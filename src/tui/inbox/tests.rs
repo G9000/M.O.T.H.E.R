@@ -2,6 +2,9 @@ use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 use serde_json::json;
 
+#[path = "correction_acceptance.rs"]
+mod correction_acceptance;
+
 fn proposal() -> Value {
     json!({"id":"11111111-1111-4111-8111-111111111111","revision":1,"status":"pending","actor":"synthetic-chatgpt","source":"Synthetic conversation, explicitly requested capture","basis":"owner_statement","generation":"22222222-2222-4222-8222-222222222222","record":{"kind":"memory","title":"Tea","content":"Green tea","status":"active","basis":"owner_statement","references":[],"sources":[]},"before":null,"currentRecord":null,"conflict":false,"duplicateRecordId":null})
 }
@@ -148,7 +151,7 @@ fn call(
 #[test]
 fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
     let (dir, auth, request) = workspace_fixture();
-    call(&dir, &auth, "mother_propose_memory", request);
+    call(&dir, &auth, "mother_propose_memory", request.clone());
     let mut inbox = Inbox::open_native(dir.path().join("native.redb")).unwrap();
     assert_eq!(inbox.items.len(), 1);
     inbox.input(press(KeyCode::Enter)).unwrap();
@@ -175,7 +178,7 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
             .is_empty()
     );
     inbox.input(press(KeyCode::Enter)).unwrap();
-    assert_eq!(inbox.page, InboxPage::List);
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
     assert!(inbox.message.starts_with("Saved"));
     assert!(inbox.items.is_empty());
     let context = call(&dir, &auth, "mother_get_context", json!({}));
@@ -187,6 +190,45 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
     );
     assert_eq!(record["content"], "Black tea — owner edited");
     assert_eq!(record["actor"], "@owner-review");
+
+    let receipt_screen = render(&inbox, 100, 16);
+    let receipt = inbox.last_save.clone().unwrap();
+    assert!(receipt_screen.contains(record["id"].as_str().unwrap()));
+    assert!(receipt_screen.contains(receipt["operationId"].as_str().unwrap()));
+    assert!(receipt_screen.contains("Revision   1"));
+
+    // Another approved correction moves current recall forward while this receipt stays open.
+    let mut correction = request;
+    correction["operationId"] = json!(uuid::Uuid::new_v4().to_string());
+    correction["id"] = record["id"].clone();
+    correction["expectedRevision"] = json!(1);
+    correction["record"]["content"] = json!("Changed after this receipt");
+    let proposed = call(&dir, &auth, "mother_propose_memory", correction);
+    let mut reviewer = Inbox::open_native(dir.path().join("native.redb")).unwrap();
+    reviewer.open_proposal(proposed["proposal"].clone());
+    reviewer.input(press(KeyCode::Char('s'))).unwrap();
+    reviewer.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(
+        reviewer.last_save.unwrap()["receipt"]["record"]["revision"],
+        2
+    );
+
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(inbox.page, InboxPage::SavedRevision);
+    let snapshot = render(&inbox, 100, 26);
+    assert!(
+        snapshot.contains(record["content"].as_str().unwrap()),
+        "{snapshot}"
+    );
+    assert!(!snapshot.contains("Changed after this receipt"));
+    assert!(snapshot.contains("Revision 1"));
+    inbox.input(press(KeyCode::Esc)).unwrap();
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
+    inbox.input(press(KeyCode::Esc)).unwrap();
+    assert_eq!(inbox.page, InboxPage::List);
+    assert!(render(&inbox, 100, 16).contains("last save receipt"));
+    inbox.input(press(KeyCode::Char('v'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
 }
 #[test]
 fn owner_controller_dismiss_keeps_proposal_out_of_recall() {
@@ -219,12 +261,16 @@ fn retry_uses_frozen_operation_and_does_not_duplicate_a_committed_save() {
         .unwrap()
         .v1_review_proposal(review.clone())
         .unwrap(); // commit succeeded but imagine its response was lost
-    inbox.pending = Some(review);
+    inbox.pending = Some(review.clone());
     inbox.page = InboxPage::ConfirmSave;
     inbox.input(press(KeyCode::Esc)).unwrap();
     assert_eq!(inbox.page, InboxPage::ConfirmSave);
     inbox.input(press(KeyCode::Enter)).unwrap();
-    assert_eq!(inbox.page, InboxPage::List);
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
+    assert_eq!(
+        inbox.last_save.as_ref().unwrap()["operationId"],
+        review["operationId"]
+    );
     assert_eq!(
         call(&dir, &auth, "mother_get_context", json!({}))["records"]
             .as_array()
@@ -326,7 +372,7 @@ fn explicit_native_inbox_reuses_review_flow_without_opening_sqlite() {
     assert_eq!(inbox.page, InboxPage::ConfirmSave);
     assert!(inbox.pending.is_none());
     inbox.input(press(KeyCode::Enter)).unwrap();
-    assert_eq!(inbox.page, InboxPage::List);
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
     assert!(inbox.pending.is_none());
     let store = mother::garden::store::GardenStore::open(path).unwrap();
     assert_eq!(
