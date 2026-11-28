@@ -360,6 +360,21 @@ impl GardenStore {
         principal(&tx, auth, scope)?;
         Ok(())
     }
+    /// Kinds for which this authorized reader can submit an inbox correction.
+    pub fn v1_comparison_kinds(&self, auth: &Auth) -> Result<Vec<&'static str>> {
+        let tx = self.db.begin_read().map_err(unavailable)?;
+        let p = principal(&tx, auth, "read")?;
+        let propose = p.scopes.iter().any(|s| s == "context:propose");
+        Ok(["memory", "decision", "task"]
+            .into_iter()
+            .filter(|kind| {
+                propose
+                    || p.scopes
+                        .iter()
+                        .any(|scope| scope.strip_suffix(":write") == Some(*kind))
+            })
+            .collect())
+    }
     pub(crate) fn v1_attachment_record(&self, client: &str, hash: &str, id: &str) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
         metadata(&tx, "workspace")?;
@@ -614,7 +629,7 @@ impl GardenStore {
                     .ok_or_else(not_found)?;
                 let mut r = op["receipt"].clone();
                 if r.get("proposal").is_some_and(Value::is_object)
-                    && gardening_review_blocked(&tx, &r["proposal"])?
+                    && evidence_read_blocked(&tx, &r["proposal"], true)?
                 {
                     redact_gardening_proposal(&mut r["proposal"]);
                 }
@@ -1943,7 +1958,7 @@ fn duplicate(tx: &impl View, draft: &Value, access: &ClientAccess) -> Result<Opt
 }
 fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<Value> {
     let w = metadata(tx, "workspace")?;
-    if gardening_review_blocked(tx, &p)? {
+    if evidence_read_blocked(tx, &p, false)? {
         redact_gardening_proposal(&mut p);
         return Ok(p);
     }
@@ -1983,6 +1998,11 @@ fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<
 
 fn redact_gardening_proposal(proposal: &mut Value) {
     proposal["conflict"] = json!(true);
+    let comparison =
+        crate::gardening::comparison_bindings(proposal["source"].as_str().unwrap_or_default())
+            .ok()
+            .flatten()
+            .is_some();
     proposal["source"] = json!("Memory Gardening evidence is no longer current or authorized.");
     proposal["record"] = json!({"kind":"memory","status":"active","basis":"model_inference",
         "title":"Memory Gardening evidence unavailable",
@@ -1992,6 +2012,10 @@ fn redact_gardening_proposal(proposal: &mut Value) {
         proposal[field] = Value::Null;
     }
     proposal["similarRecordIds"] = json!([]);
+    if comparison {
+        proposal["source"] = json!("Comparison evidence is no longer current or authorized.");
+        proposal["record"]["title"] = json!("Comparison unavailable");
+    }
 }
 
 fn gardening_evidence(
@@ -2000,6 +2024,9 @@ fn gardening_evidence(
     candidate: &Value,
     proposer: &Principal,
 ) -> Result<()> {
+    if let Some(bindings) = crate::gardening::comparison_bindings(string(proposal, "source")?)? {
+        return comparison_evidence(tx, proposal, candidate, proposer, &bindings, true);
+    }
     let Some(bindings) = crate::gardening::bindings(string(proposal, "source")?)? else {
         return Ok(());
     };
@@ -2034,15 +2061,82 @@ fn gardening_evidence(
     Ok(())
 }
 
-fn gardening_review_blocked(tx: &impl View, proposal: &Value) -> Result<bool> {
-    if crate::gardening::bindings(string(proposal, "source")?)?.is_none() {
+fn comparison_evidence(
+    tx: &impl View,
+    proposal: &Value,
+    candidate: &Value,
+    proposer: &Principal,
+    pair: &[(&str, u64)],
+    require_current: bool,
+) -> Result<()> {
+    let stale = || {
+        Error::domain(
+            "CONFLICT",
+            "The compared revisions or their authorized source links have changed. Compare the accounts again.",
+        )
+    };
+    let target = proposal
+        .get("targetId")
+        .unwrap_or(&proposal["id"])
+        .as_str()
+        .ok_or_else(stale)?;
+    if !proposer.scopes.iter().any(|scope| scope == "read")
+        || !pair
+            .iter()
+            .any(|(id, rev)| *id == target && proposal["expectedRevision"].as_u64() == Some(*rev))
+    {
+        return Err(stale());
+    }
+    for &(id, rev) in pair {
+        if !proposer.access.allows(id) {
+            return Err(stale());
+        }
+        let record = tx.get(RECORDS, id)?.ok_or_else(stale)?;
+        // Admission receipts and resolved proposals preserve earlier versions for authorized readers.
+        if !require_current {
+            continue;
+        }
+        if record["revision"].as_u64() != Some(rev) {
+            return Err(stale());
+        }
+        if id == target
+            && (candidate["references"] != record["references"]
+                || candidate["sources"] != record["sources"])
+        {
+            return Err(stale());
+        }
+    }
+    Ok(())
+}
+
+fn evidence_read_blocked(
+    tx: &impl View,
+    proposal: &Value,
+    immutable_receipt: bool,
+) -> Result<bool> {
+    let source = string(proposal, "source")?;
+    let comparison = crate::gardening::comparison_bindings(source)?;
+    if crate::gardening::bindings(source)?.is_none() && comparison.is_none() {
         return Ok(false);
     }
     let Some(value) = tx.get(PRINCIPALS, string(proposal, "actor")?)? else {
         return Ok(true);
     };
     let proposer: Principal = serde_json::from_value(value)?;
-    match gardening_evidence(tx, proposal, &proposal["record"], &proposer) {
+    let result = if let Some(pair) = comparison {
+        let require_current = !immutable_receipt && proposal["status"] == "pending";
+        comparison_evidence(
+            tx,
+            proposal,
+            &proposal["record"],
+            &proposer,
+            &pair,
+            require_current,
+        )
+    } else {
+        gardening_evidence(tx, proposal, &proposal["record"], &proposer)
+    };
+    match result {
         Ok(()) => Ok(false),
         Err(error) if error.code() == "CONFLICT" => Ok(true),
         Err(error) => Err(error),
@@ -2088,7 +2182,7 @@ fn propose(
     }
     p.access.references(&v["record"])?;
     if let Some(mut r) = prior(tx, &auth.client_id, &v, "v1_propose")? {
-        if gardening_review_blocked(tx, &r["proposal"])? {
+        if evidence_read_blocked(tx, &r["proposal"], true)? {
             redact_gardening_proposal(&mut r["proposal"]);
         }
         p.access.receipt(&auth.client_id, &mut r)?;

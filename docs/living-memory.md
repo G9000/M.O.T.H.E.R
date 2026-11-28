@@ -33,6 +33,8 @@ Save creates or updates the canonical record. Other connected agents can then re
 
 ## Corrections and conflicts
 
+When two records disagree, [compare their sources and revision histories](memory-gardening.md#compare-two-accounts) before choosing whether to keep both or propose a correction.
+
 A correction keeps the original record ID and captures its current revision. If another harness changes it before you Save, M.O.T.H.E.R rejects the stale correction. Refresh shows the current record alongside the captured version without silently rebasing your proposal or replacing your edits. Ask the agent to read the latest record and propose a reconciled correction; dismiss the stale item when ready.
 
 Identical pending proposals from the same harness are combined only when their complete draft, source, attribution and target revision match. Every submission keeps its own operation receipt. Different status, certainty, sources or proposers remain distinct. Approval checks exact canonical duplicates again within the transaction and blocks duplicate creation. Similar wording is a review responsibility, not an automatic merge.

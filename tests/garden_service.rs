@@ -255,8 +255,18 @@ fn two_real_clients_share_one_writer_and_durable_retry_survives_owner_restart() 
             .unwrap()
             .contains(&fixture.config.token)
     );
+    first
+        .call_on_original_instance("mother_get_capabilities", &json!({}))
+        .unwrap();
     drop(owner);
     let _owner = fixture.start();
+    assert_eq!(
+        first
+            .call_on_original_instance("mother_get_capabilities", &json!({}))
+            .unwrap_err()
+            .code(),
+        "OWNER_CHANGED"
+    );
     assert_eq!(
         first.call("mother_garden_apply", &request).unwrap(),
         original
