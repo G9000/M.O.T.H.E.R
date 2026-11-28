@@ -87,6 +87,8 @@ pub(crate) enum GardenCommand {
     Media(crate::media_cli::Media),
     /// Review a bounded authorized slice for non-destructive gardening suggestions.
     Tend(crate::tending::Tend),
+    /// Compare two authorized accounts and their available revision histories.
+    Compare(crate::tending::compare::Compare),
     /// Apply an explicitly reviewed owner request; this operation is never exposed through MCP.
     Review {
         #[arg(long)]
@@ -433,6 +435,7 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
         GardenCommand::SuggestLink(args) => crate::relationships::suggest(args),
         GardenCommand::Media(args) => crate::media_cli::run(args),
         GardenCommand::Tend(args) => crate::tending::run(args),
+        GardenCommand::Compare(args) => crate::tending::compare::run(args),
         GardenCommand::SemanticIndex(args) => semantic_index(&args.db, args.build, args.repair),
         GardenCommand::Review { db, request, graph } => {
             let store = GardenStore::open_active(absolute(&db)?)?;

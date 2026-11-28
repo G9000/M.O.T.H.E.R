@@ -440,12 +440,12 @@ impl Inbox {
 fn value<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
-fn sanitize(s: &str) -> String {
+pub(crate) fn sanitize(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_control() || *c == '\n')
         .collect()
 }
-fn append_record(lines: &mut Vec<String>, record: &Value) {
+pub(crate) fn append_record(lines: &mut Vec<String>, record: &Value) {
     if record.is_null() {
         lines.push("New record; nothing is being replaced.".into());
         return;
@@ -688,7 +688,7 @@ fn fit_line(text: &str, width: usize) -> String {
     out.push('\u{2026}');
     out
 }
-fn wrap_cells(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     let mut used = 0;
     for c in text.chars() {

@@ -1,4 +1,5 @@
 //! On-demand Memory Gardening with an owner-private disposition journal.
+pub(crate) mod compare;
 mod findings;
 
 use clap::Args;
@@ -45,6 +46,9 @@ pub(crate) struct Tend {
     /// Submit exactly this finding to the existing Living Memory inbox.
     #[arg(long)]
     propose: Option<Uuid>,
+    /// Compare the two accounts in a finding at the revisions reported by this pass.
+    #[arg(long, value_name = "FINDING_UUID", conflicts_with_all = ["dismiss", "propose"])]
+    compare: Option<Uuid>,
 }
 
 enum Backend {
@@ -381,6 +385,27 @@ pub(crate) fn run(args: Tend) -> Result<()> {
         today,
         args.stale_days,
     );
+    if let Some(selected) = args.compare {
+        let id = selected.to_string();
+        let finding = findings
+            .iter()
+            .find(|finding| finding.id == id)
+            .ok_or_else(|| {
+                Error::domain(
+                    "FINDING_UNAVAILABLE",
+                    "Run a fresh review with the original scope to find the current accounts.",
+                )
+            })?;
+        let [left, right] = finding.evidence.as_slice() else {
+            return Err(input("Choose a finding with two accounts to compare."));
+        };
+        return compare::open_pair(
+            &conn,
+            &left.id,
+            &right.id,
+            Some([left.revision, right.revision]),
+        );
+    }
     if let Some(selected) = args.dismiss.or(args.propose) {
         let id = selected.to_string();
         if journal.dismissed(&id)? {

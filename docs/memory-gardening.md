@@ -29,6 +29,24 @@ These local rules surface possibilities and can miss subtler cases. A gap means 
 
 The report names the configured reviewing agent. Each finding identifies its canonical evidence by **evidence[].id** and **evidence[].revision**, with the existing attributed actor and dates. To inspect a finding in the connected harness, call **mother_get_record** with each evidence ID. Compare the returned revision to the finding, then read the full original wording and sources side by side. If the revision differs or the record is unavailable, rerun the pass before acting. Authorized historical readers can use **mother_get_record_history** with the original ID and revision for context.
 
+## Compare two accounts
+
+Use the two record IDs from a finding, or choose any two accounts your connection can read. For example, if the meeting minutes say Tuesday and a participant remembers Thursday, open both before proposing a change.
+
+```sh
+mother garden compare --config /private/reviewer.json --left LEFT_RECORD_UUID --right RIGHT_RECORD_UUID
+```
+
+To open a pair directly from a Gardening report, use its finding ID with the same state directory and scope as the original pass. If either revision has changed, generate a fresh report.
+
+```sh
+mother garden tend --config /private/reviewer.json --state /private/gardening-state --compare FINDING_UUID
+```
+
+In a terminal, read each account's wording, writer, recording time and cited sources together. Use **Tab** to switch accounts and **H** to jump to the selected account's history where your connection permits it. **K** keeps both accounts as recorded. To suggest a correction, select the account, press **C**, enter the proposed wording, then press **Ctrl+S** to review it. **Enter** confirms submission to the [owner review inbox](living-memory.md). Approval creates a new revision on the chosen account. Rerun the comparison to inspect its history and the other account.
+
+With output redirected, the command returns the comparison as JSON. Use the same private reviewer configuration as the Gardening pass.
+
 ## Dismiss or submit
 
 Copy the chosen finding ID from a report. Keep the same source and date options when acting on it.

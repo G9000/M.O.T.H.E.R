@@ -166,6 +166,9 @@ fn dispatch(
             "availableTools":if graph_available {TOOLS.as_slice()} else {&[]},"definedCapabilities":["garden.entities.v2","garden.assertions.v2","garden.query.v2","garden.changes.v2","garden.proposals.v2"],
             "definedTools":["mother_garden_get","mother_garden_query","mother_garden_apply","mother_garden_propose","mother_garden_get_proposal","mother_garden_get_receipt","mother_garden_changes"],
             "reason":if !graph_available {"native_context_only_current_grant"} else if v1_enabled {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}});
+        value["v1"]["comparisonCorrectionReview"] = json!(1);
+        value["v1"]["comparisonProposalKinds"] =
+            json!(store.v1_comparison_kinds(&auth).unwrap_or_default());
         value["mediaAttachmentBridge"] = mother::service::attachment::capabilities(store, &auth);
         value["semanticIndex"] = search
             .index_status(store, Some(&auth))

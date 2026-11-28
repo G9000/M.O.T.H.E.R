@@ -296,8 +296,21 @@ impl LocalClient {
     /// # Errors
     /// Transport loss leaves writes unconfirmed; preserve the original operation UUID.
     pub fn call(&self, name: &str, arguments: &Value) -> Result<Value> {
+        self.call_checked(name, arguments, None)
+    }
+    /// Keep a capability-dependent request on the exact owner instance whose version was checked.
+    pub fn call_on_original_instance(&self, name: &str, arguments: &Value) -> Result<Value> {
+        self.call_checked(name, arguments, Some(&self.info.service_id))
+    }
+    fn call_checked(&self, name: &str, arguments: &Value, instance: Option<&str>) -> Result<Value> {
         let info = descriptor(&self.config.endpoint_path)?;
         bind_identity(&info, &self.config)?;
+        if instance.is_some_and(|expected| expected != info.service_id) {
+            return Err(Error::domain(
+                "OWNER_CHANGED",
+                "The owner service restarted. Reopen the connection to check its current capabilities.",
+            ));
+        }
         let request = Request {
             version: 1,
             service_id: info.service_id.clone(),
@@ -701,6 +714,8 @@ impl LocalService {
                     "definedTools":GRAPH_TOOLS,
                     "reason":if !graph_available {"native_context_only_current_grant"} else if self.info.v1_available {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}}))
             .map(|mut value| {
+                value["v1"]["comparisonCorrectionReview"] = json!(1);
+                value["v1"]["comparisonProposalKinds"] = json!(self.store.v1_comparison_kinds(auth).unwrap_or_default());
                 value["mediaAttachmentBridge"] = super::attachment::capabilities(&self.store, auth);
                 value["semanticIndex"] = self
                     .search

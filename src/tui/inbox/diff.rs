@@ -46,6 +46,7 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
                         ("capture time", a.captured_at != b.captured_at),
                         ("summary", a.summary != b.summary),
                         ("why it mattered", a.why_it_mattered != b.why_it_mattered),
+                        ("corrections", a.corrections != b.corrections),
                     ]
                     .into_iter()
                     .filter_map(|(label, changed)| changed.then_some(label))
@@ -134,6 +135,8 @@ struct Selected {
     source_ref: Option<String>,
     summary: Option<Note>,
     why_it_mattered: Option<Note>,
+    #[serde(default)]
+    corrections: Vec<Note>,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -193,6 +196,10 @@ pub(super) fn append_content(lines: &mut Vec<String>, content: &str) {
             lines.push(format!("{label} by {}", note.author));
             lines.extend(note.text.split('\n').map(|line| format!("  {line}")));
         }
+    }
+    for note in source.corrections {
+        lines.push(format!("Correction by {}", note.author));
+        lines.extend(note.text.split('\n').map(|line| format!("  {line}")));
     }
 }
 

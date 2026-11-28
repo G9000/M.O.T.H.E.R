@@ -11,6 +11,9 @@ use std::{
 };
 use uuid::Uuid;
 
+#[path = "support/comparison_cli.rs"]
+mod comparison_cli;
+
 struct Fixture {
     root: tempfile::TempDir,
     db: PathBuf,
@@ -251,6 +254,32 @@ fn reviews_four_finding_types_without_exposing_hidden_sources_and_preserves_orig
     );
     assert_eq!(contradiction["basis"], "suggested_interpretation");
     assert_eq!(contradiction["evidence"].as_array().unwrap().len(), 2);
+    let pair = f.result(&["--compare", contradiction["id"].as_str().unwrap()]);
+    let evidence = contradiction["evidence"].as_array().unwrap();
+    let direct = Command::new(env!("CARGO_BIN_EXE_mother"))
+        .args(["garden", "compare", "--config"])
+        .arg(&f.config)
+        .args([
+            "--left",
+            evidence[0]["id"].as_str().unwrap(),
+            "--right",
+            evidence[1]["id"].as_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        direct.status.success(),
+        "{}",
+        String::from_utf8_lossy(&direct.stderr)
+    );
+    assert_eq!(
+        pair,
+        serde_json::from_slice::<Value>(&direct.stdout).unwrap()
+    );
+    assert!(!pair.to_string().contains(&hidden));
+    let single = f.submit(&["--compare", milestone["id"].as_str().unwrap()]);
+    assert!(!single.status.success());
+    assert!(String::from_utf8_lossy(&single.stderr).contains("two accounts"));
     let after = f.store().v1_export().unwrap();
     for field in ["workspace", "records", "pins", "operations"] {
         assert_eq!(after[field], before[field]);

@@ -1,12 +1,13 @@
 //! Native owner review interfaces for canonical and graph proposals.
 mod garden_inbox;
 mod inbox;
+pub(crate) use inbox::{append_record, sanitize, wrap_cells};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use mother::error::{Error, Result};
 use std::{io::IsTerminal, path::PathBuf, time::Duration};
 
-struct TerminalGuard;
+pub(crate) struct TerminalGuard;
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = crossterm::execute!(std::io::stdout(), event::DisableBracketedPaste);
