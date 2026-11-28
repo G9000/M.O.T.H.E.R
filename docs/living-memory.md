@@ -23,8 +23,9 @@ Stop the native owner service before opening its database with an owner command.
 For interactive v1 review:
 
 1. Select a proposal with the arrows and press **Enter**.
-2. Read its source, proposing harness, attribution, before snapshot and proposed changes. Use arrows or Page Up / Page Down to scroll the full record, including source links and references.
+2. Check who proposed it and the source they gave. The change summary shows which fields, record links and sources the proposal would add, remove or change. Scroll down to compare the record at capture with the full proposed version. If you edit the candidate, review the updated comparison before saving.
 3. Press **s** for **Save**, **e** for **Edit**, or **d** for **Dismiss**. Save and Dismiss each require a final Enter confirmation. Escape returns without applying the action.
+4. After saving, the receipt identifies the approved record, revision and operation. Press **Enter** to read the exact revision that was saved, including any owner edits. **Esc** returns to the receipt, then to the list. In the same inbox session, **v** reopens the most recent save receipt. Dismissing a proposal preserves the existing record.
 
 In Edit, Tab or Shift+Tab selects the title, content, status or memory basis. Arrow keys move the text cursor; Left/Right changes a status or basis choice. Enter inserts a new line in content. Ctrl+U clears the selected text field. Ctrl+S returns the edited candidate to review; it does not publish it. Escape discards the current editor changes. Sources and references are displayed in review and retained unchanged by the editor; a different source or target requires a fresh proposal.
 

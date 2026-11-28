@@ -1,4 +1,5 @@
 //! Owner-only review controller. Pending drafts never enter normal context here.
+mod diff;
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +21,8 @@ enum InboxPage {
     Edit,
     ConfirmSave,
     ConfirmDismiss,
+    SaveReceipt,
+    SavedRevision,
 }
 
 pub(super) struct Inbox {
@@ -35,6 +38,8 @@ pub(super) struct Inbox {
     scroll: u16,
     // Retain the exact request after uncertain I/O. Enter retries it explicitly.
     pending: Option<Value>,
+    // The write receipt contains the immutable canonical record as committed.
+    last_save: Option<Value>,
     pub(super) message: String,
 }
 impl Inbox {
@@ -51,6 +56,7 @@ impl Inbox {
             editor: None,
             scroll: 0,
             pending: None,
+            last_save: None,
             message: "Ask a connected agent to keep what matters, then review its proposals here."
                 .into(),
         }
@@ -118,6 +124,9 @@ impl Inbox {
                 self.proposal = Value::Null;
                 self.editor = None;
                 let outcome = if receipt["status"] == "saved" {
+                    self.last_save = Some(receipt);
+                    self.page = InboxPage::SaveReceipt;
+                    self.scroll = 0;
                     "Saved to shared memory."
                 } else {
                     "Dismissed. Shared memory was not changed."
@@ -143,9 +152,26 @@ impl Inbox {
     }
     /// Returns true when the owner leaves this inbox for the home screen.
     pub(super) fn input(&mut self, key: KeyEvent) -> Result<bool> {
+        if matches!(
+            self.page,
+            InboxPage::Review | InboxPage::SaveReceipt | InboxPage::SavedRevision
+        ) {
+            match key.code {
+                KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
+                KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
+                KeyCode::PageDown => self.scroll = self.scroll.saturating_add(10),
+                KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
+                KeyCode::Home => self.scroll = 0,
+                _ => {}
+            }
+        }
         match self.page {
             InboxPage::List => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(true),
+                KeyCode::Char('v') if self.last_save.is_some() => {
+                    self.page = InboxPage::SaveReceipt;
+                    self.scroll = 0;
+                }
                 KeyCode::Up => self.selected = self.selected.saturating_sub(1),
                 KeyCode::Down => {
                     self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1))
@@ -167,11 +193,6 @@ impl Inbox {
                     self.reload()?;
                     self.page = InboxPage::List;
                 }
-                KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
-                KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
-                KeyCode::PageDown => self.scroll = self.scroll.saturating_add(10),
-                KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
-                KeyCode::Home => self.scroll = 0,
                 KeyCode::Char('r') => {
                     let id = self.proposal["id"].as_str().unwrap_or_default();
                     let current = self.get(id)?;
@@ -226,6 +247,22 @@ impl Inbox {
                 }
                 _ => {}
             },
+            InboxPage::SaveReceipt => match key.code {
+                KeyCode::Enter => {
+                    self.page = InboxPage::SavedRevision;
+                    self.scroll = 0;
+                }
+                KeyCode::Esc => {
+                    self.page = InboxPage::List;
+                    self.scroll = 0;
+                }
+                _ => {}
+            },
+            InboxPage::SavedRevision if key.code == KeyCode::Esc => {
+                self.page = InboxPage::SaveReceipt;
+                self.scroll = 0;
+            }
+            InboxPage::SavedRevision => {}
         }
         Ok(false)
     }
@@ -240,6 +277,8 @@ impl Inbox {
         let title = match self.page {
             InboxPage::List => " Memory Inbox · waiting for you ",
             InboxPage::Edit => " Edit candidate · not saved ",
+            InboxPage::SaveReceipt => " Save receipt ",
+            InboxPage::SavedRevision => " Saved revision ",
             _ => " Review memory ",
         };
         let block = Block::default()
@@ -252,6 +291,9 @@ impl Inbox {
                     "Proposals stay out of shared recall until you Save.".into(),
                     String::new(),
                 ];
+                if self.last_save.is_some() {
+                    lines.push("v  Open the last save receipt".into());
+                }
                 if self.items.is_empty() {
                     lines.push(
                         "Nothing waiting. In a connected chat, ask: keep what matters.".into(),
@@ -303,6 +345,7 @@ impl Inbox {
                     }
                 }
                 lines.push(String::new());
+                diff::append_changes(&mut lines, &self.proposal["before"], &self.candidate);
                 lines.push("Before (at capture)".into());
                 append_record(&mut lines, &self.proposal["before"]);
                 if self.proposal["currentRecord"] != self.proposal["before"] {
@@ -319,6 +362,11 @@ impl Inbox {
                     .into(),
                 );
                 append_record(&mut lines, &self.candidate);
+                if self.candidate != self.proposal["record"] {
+                    lines.push(String::new());
+                    lines.push("Original proposal before your edits".into());
+                    append_record(&mut lines, &self.proposal["record"]);
+                }
                 (lines.join("\n"), self.scroll)
             }
             InboxPage::Edit => {
@@ -329,6 +377,36 @@ impl Inbox {
                     )
                 });
                 (body, 0)
+            }
+            InboxPage::SaveReceipt | InboxPage::SavedRevision => {
+                let result = self
+                    .last_save
+                    .as_ref()
+                    .expect("save receipt page has a receipt");
+                let receipt = &result["receipt"];
+                let record = &receipt["record"];
+                let mut lines = Vec::new();
+                if self.page == InboxPage::SavedRevision {
+                    lines.push("Esc  Back to receipt    Up/Down  Scroll".into());
+                    lines.push(String::new());
+                    append_record(&mut lines, record);
+                } else {
+                    lines.extend([
+                        "Saved to shared memory.".into(),
+                        format!("Record     {}", value(record, "id")),
+                        format!("Revision   {}", record["revision"]),
+                        format!("Operation  {}", value(receipt, "operationId")),
+                        format!("Committed  {}", value(receipt, "committedAt")),
+                        format!("Proposal   {}", value(result, "proposalId")),
+                        format!("Generation {}", value(receipt, "generation")),
+                        String::new(),
+                        "Enter  Open this saved revision    Esc  Return to inbox".into(),
+                    ]);
+                }
+                (lines.join("\n"), self.scroll)
+            }
+            InboxPage::ConfirmSave | InboxPage::ConfirmDismiss if self.pending.is_some() => {
+                (self.message.clone(), 0)
             }
             InboxPage::ConfirmSave | InboxPage::ConfirmDismiss => {
                 let verb = if self.page == InboxPage::ConfirmSave {
@@ -392,7 +470,7 @@ fn append_record(lines: &mut Vec<String>, record: &Value) {
         lines.push(format!("Revision {revision}"));
     }
     lines.push(value(record, "title").into());
-    lines.push(value(record, "content").into());
+    diff::append_content(lines, value(record, "content"));
     if let Some(sources) = record["sources"].as_array() {
         for source in sources {
             lines.push(format!(
