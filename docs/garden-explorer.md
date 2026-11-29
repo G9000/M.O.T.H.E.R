@@ -32,6 +32,12 @@ Each record's flower stands in a small clump of smaller blooms of its own kind, 
 
 ## Open it
 
+From the repository root, run `cargo garden` to open your existing Garden in the default browser. The command reuses a running Explorer or starts the owner for a configured, stopped Garden.
+
+### Use explicit paths
+
+When you pass both paths to `cargo garden`, the running owner must verify the pair. If an older owner cannot verify it, restart that owner with an updated `mother` binary or use the endpoint directly as shown below.
+
 Add `--explore` to the owner service's startup command to keep the Garden open alongside your connected apps:
 
 ```powershell

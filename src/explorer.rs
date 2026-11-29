@@ -646,16 +646,36 @@ fn serve(site: &Site, mut stream: TcpStream) {
 }
 
 fn open_browser(url: &str) {
-    let mut command = if cfg!(windows) {
-        let mut command = std::process::Command::new("rundll32");
-        command.arg("url.dll,FileProtocolHandler");
-        command
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
+    #[cfg(windows)]
+    let result = {
+        use std::os::windows::io::AsHandle;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("NUL")
+            .and_then(|null| {
+                let executable = mother_windows_stdio::system_directory()?.join("rundll32.exe");
+                mother_windows_stdio::spawn_detached(
+                    executable.as_os_str(),
+                    ["url.dll,FileProtocolHandler", url],
+                    [null.as_handle(); 3],
+                )
+            })
+            .map(drop)
     };
-    if command.arg(url).spawn().is_err() {
+    #[cfg(unix)]
+    let result = std::process::Command::new(if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    })
+    .arg(url)
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .spawn()
+    .map(drop);
+    if result.is_err() {
         eprintln!("Could not open a browser. Open the link above yourself.");
     }
 }
@@ -835,15 +855,19 @@ fn offline_readings(
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LiveAddress {
+pub(crate) struct LiveAddress {
     port: u16,
     token: String,
 }
 
 impl LiveAddress {
-    fn announce(&self, open: bool) -> Result<()> {
+    pub(crate) fn announce(&self, open: bool, owner_pid: Option<u32>) -> Result<()> {
         let url = format!("http://127.0.0.1:{}/#{}", self.port, self.token);
-        println!("{}", json!({"url": url, "live": true, "readOnly": true}));
+        let mut response = json!({"url": url, "live": true, "readOnly": true});
+        if let Some(pid) = owner_pid {
+            response["ownerPid"] = json!(pid);
+        }
+        println!("{response}");
         std::io::stdout().flush()?;
         if open {
             open_browser(&url);
@@ -854,18 +878,20 @@ impl LiveAddress {
 
 pub(crate) struct LiveLaunch {
     path: PathBuf,
+    binding: PathBuf,
     address: LiveAddress,
 }
 
 impl LiveLaunch {
     pub(crate) fn announce(&self, open: bool) -> Result<()> {
-        self.address.announce(open)
+        self.address.announce(open, None)
     }
 }
 
 impl Drop for LiveLaunch {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
+        let _ = std::fs::remove_file(&self.binding);
     }
 }
 
@@ -879,13 +905,24 @@ pub(crate) fn open_live(endpoint: &Path, open: bool) -> Result<()> {
     mother::config::check_private_output(endpoint)?;
     let info: mother::service::ServiceInfo =
         serde_json::from_value(mother::config::read_json(endpoint, 16_384)?)?;
+    live_address(endpoint, &info)?
+        .ok_or_else(|| {
+            Error::domain(
+                "NOT_FOUND",
+                "This owner has no live Garden. Start the owner with --explore to enable it.",
+            )
+        })?
+        .announce(open, None)
+}
+
+pub(crate) fn live_address(
+    endpoint: &Path,
+    info: &mother::service::ServiceInfo,
+) -> Result<Option<LiveAddress>> {
     let path = live_address_path(endpoint, &info.service_id)?;
     mother::config::check_private_output(&path)?;
     if !path.try_exists()? {
-        return Err(Error::domain(
-            "NOT_FOUND",
-            "This owner has no live Garden. Start the owner with --explore to enable it.",
-        ));
+        return Ok(None);
     }
     let address: LiveAddress = serde_json::from_value(mother::config::read_json(&path, 1024)?)?;
     if address.port == 0
@@ -897,14 +934,57 @@ pub(crate) fn open_live(endpoint: &Path, open: bool) -> Result<()> {
             "Invalid live Garden address.",
         ));
     }
-    address.announce(open)
+    Ok(Some(address))
+}
+
+pub(crate) fn live_database_matches(
+    endpoint: &Path,
+    info: &mother::service::ServiceInfo,
+    database: &Path,
+    allow_legacy_binding: bool,
+) -> Result<bool> {
+    let binding = live_address_path(endpoint, &info.service_id)?.with_added_extension("database");
+    mother::config::check_private_output(&binding)?;
+    if !binding.try_exists()? {
+        // The default layout can reuse an installed owner that predates the binding.
+        if allow_legacy_binding {
+            return LocalService::database_has_owner(database);
+        }
+        return Err(Error::domain(
+            "WORKSPACE_UNVERIFIED",
+            "This older Garden owner cannot verify the explicit database and endpoint pair. Restart it with an updated mother binary, or use mother garden explore --endpoint <endpoint> --open with your known endpoint.",
+        ));
+    }
+    let expected: String = serde_json::from_value(mother::config::read_json(&binding, 1024)?)?;
+    Ok(expected == database_key(&std::fs::canonicalize(database)?))
+}
+
+fn database_key(canonical: &Path) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(canonical.as_os_str().as_encoded_bytes())
+    )
+}
+
+fn publish_live_file(path: &Path, value: &impl Serialize) -> Result<()> {
+    mother::config::check_private_output(path)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::domain("INVALID_ENDPOINT", "Missing owner directory."))?;
+    let mut file = tempfile::Builder::new()
+        .prefix(".garden-explorer-")
+        .tempfile_in(parent)?;
+    serde_json::to_writer(file.as_file_mut(), value)?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(path).map_err(|error| error.error)?;
+    Ok(())
 }
 
 pub(crate) fn start_live(service: &LocalService, endpoint: &Path) -> Result<LiveLaunch> {
     if !service.info().v1_available {
         return Err(Error::domain(
             "COMPAT_NOT_INITIALIZED",
-            "The live Garden requires the native v1 view.",
+            "The live Garden requires the native v1 view. See garden compat-init in docs/setup.md.",
         ));
     }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -913,16 +993,6 @@ pub(crate) fn start_live(service: &LocalService, endpoint: &Path) -> Result<Live
         token: secret(),
     };
     let path = live_address_path(endpoint, &service.info().service_id)?;
-    mother::config::check_private_output(&path)?;
-    let parent = path
-        .parent()
-        .ok_or_else(|| Error::domain("INVALID_ENDPOINT", "Missing owner directory."))?;
-    let mut file = tempfile::Builder::new()
-        .prefix(".garden-explorer-")
-        .tempfile_in(parent)?;
-    serde_json::to_writer(file.as_file_mut(), &address)?;
-    file.as_file().sync_all()?;
-    file.persist_noclobber(&path).map_err(|error| error.error)?;
     let mut site = Site::with_media(
         address.port,
         address.token.clone(),
@@ -935,7 +1005,17 @@ pub(crate) fn start_live(service: &LocalService, endpoint: &Path) -> Result<Live
         limit: 500,
         attachment_root: Some(service.attachment_root()?),
     });
-    let launch = LiveLaunch { path, address };
+    let binding = path.with_added_extension("database");
+    publish_live_file(&binding, &database_key(service.database_path()))?;
+    if let Err(error) = publish_live_file(&path, &address) {
+        let _ = std::fs::remove_file(&binding);
+        return Err(error);
+    }
+    let launch = LiveLaunch {
+        path,
+        binding,
+        address,
+    };
     thread::Builder::new()
         .name("mother-explorer".into())
         .spawn(move || {

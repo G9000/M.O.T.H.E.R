@@ -6,6 +6,7 @@ mod connection_check;
 mod cutover_cli;
 mod explorer;
 mod garden_cli;
+mod garden_open;
 mod mcp;
 mod media_cli;
 mod relationships;

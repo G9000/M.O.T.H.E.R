@@ -166,21 +166,7 @@ pub fn client(path: &Path) -> Result<Box<dyn AttachmentClient>> {
 }
 
 fn private_directory(path: &Path) -> Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    #[cfg(not(unix))]
-    let builder = &mut builder;
-    match builder.create(path) {
-        // Only a directory created here is restricted; an existing one must already pass.
-        Ok(()) => crate::private_paths::restrict_new_directory(path)?,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
-        Err(e) => return Err(e.into()),
-    }
-    crate::private_paths::owner_directory(path)
+    crate::private_paths::create_owner_directory(path)
 }
 
 fn private_temp(root: &Path) -> std::io::Result<tempfile::TempDir> {

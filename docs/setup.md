@@ -2,6 +2,18 @@
 
 M.O.T.H.E.R is a standalone Rust executable with one native redb Garden runtime. Bun, Node and AnimaOS are not required. Graph storage and the explicitly enabled v1 context view share one transactional authority. Private records, persona snapshots, backups and client credentials belong in an owner-private local directory outside this checkout and cloud-synced folders.
 
+## Open your Garden
+
+From the repository root, run:
+
+```sh
+cargo garden
+```
+
+This opens your existing Garden in the default browser. Run it again to reopen it. If you need to open the link yourself, use `cargo garden --no-open`. The link grants access to the local Garden, so keep it private.
+
+The shortcut looks for `garden.redb` and `native-runtime/service.json` under your M.O.T.H.E.R data directory. On Windows this defaults to `%LOCALAPPDATA%\MOTHER`. For another layout, pass both paths with `cargo garden --db <database> --endpoint <endpoint>`. If your owner uses a custom recall policy, supply its existing `--recall-profiles <file>` when starting it. For a first-time setup, follow the initialization instructions below.
+
 ## Build
 
 ```powershell
