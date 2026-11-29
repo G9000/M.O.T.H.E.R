@@ -2,6 +2,7 @@
 mod selected;
 mod source;
 mod submission;
+mod suggest;
 
 use crate::{
     config::{check_private_output, read_json},
@@ -79,6 +80,11 @@ impl Candidate {
 
 fn capture_error(message: &str) -> Error {
     Error::domain("CAPTURE_UNAVAILABLE", message)
+}
+
+/// Preview source-backed drafts from stdin without consulting policy, storage, or a host.
+pub fn suggest(input: impl Read) -> Result<serde_json::Value> {
+    suggest::suggest(input)
 }
 
 /// Inspect journaled capture operations, or explicitly retry a single original

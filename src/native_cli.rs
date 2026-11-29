@@ -15,10 +15,10 @@ struct Cli {
 }
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Capture selected Claude Code conversation items for owner review.
+    /// Suggest or capture selected conversation items for owner review.
     Capture {
         #[arg(long)]
-        policy: PathBuf,
+        policy: Option<PathBuf>,
         #[command(subcommand)]
         command: crate::capture_cli::CaptureCommand,
     },

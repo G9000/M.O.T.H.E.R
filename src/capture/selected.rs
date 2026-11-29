@@ -2,7 +2,7 @@
 use super::capture_error;
 use crate::{contracts, error::Result};
 use chrono::{DateTime, NaiveDate, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::io::Read;
 
@@ -10,28 +10,28 @@ use std::io::Read;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Selection {
     pub(super) operation_id: String,
-    title: String,
-    originals: Vec<Passage>,
-    source_ref: Option<String>,
-    event_date: Option<NaiveDate>,
-    summary: Option<Note>,
-    why_it_mattered: Option<Note>,
+    pub(super) title: String,
+    pub(super) originals: Vec<Passage>,
+    pub(super) source_ref: Option<String>,
+    pub(super) event_date: Option<NaiveDate>,
+    pub(super) summary: Option<Note>,
+    pub(super) why_it_mattered: Option<Note>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Passage {
-    speaker: Speaker,
+pub(super) struct Passage {
+    pub(super) speaker: Speaker,
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
-    text: String,
+    pub(super) text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     spoken_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Speaker {
+pub(super) enum Speaker {
     User,
     Assistant,
     Other,
@@ -39,14 +39,14 @@ enum Speaker {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Note {
-    author: String,
-    text: String,
+pub(super) struct Note {
+    pub(super) author: String,
+    pub(super) text: String,
 }
 
 pub(super) const FORMAT: &str = "mother.selected-conversation.v1";
 
-pub(super) fn read(input: impl Read) -> Result<Selection> {
+pub(super) fn read_conversation<T: DeserializeOwned>(input: impl Read) -> Result<T> {
     let mut bytes = Vec::new();
     input.take(96 * 1024 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > 96 * 1024 {
@@ -54,28 +54,44 @@ pub(super) fn read(input: impl Read) -> Result<Selection> {
             "Selected conversation exceeds the input limit.",
         ));
     }
-    let mut selection: Selection = serde_json::from_slice(&bytes).map_err(|_| {
+    serde_json::from_slice(&bytes).map_err(|_| {
         capture_error("Invalid selected conversation JSON. Check the selection fields.")
-    })?;
-    contracts::id(&selection.operation_id)?;
-    selection.operation_id.make_ascii_lowercase();
-    let label = |s: &str| {
-        !s.trim().is_empty() && s.encode_utf16().count() <= 200 && !s.chars().any(char::is_control)
-    };
-    if selection.originals.is_empty()
-        || selection.originals.len() > 40
-        || selection
-            .originals
-            .iter()
-            .any(|p| p.text.trim().is_empty() || p.author.as_deref().is_some_and(|s| !label(s)))
-        || [&selection.summary, &selection.why_it_mattered]
-            .into_iter()
-            .flatten()
-            .any(|n| !label(&n.author) || n.text.trim().is_empty())
-        || selection.source_ref.as_deref().is_some_and(|s| !label(s))
+    })
+}
+
+fn valid_label(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.encode_utf16().count() <= 200
+        && !text.chars().any(char::is_control)
+}
+
+pub(super) fn validate_originals(originals: &[Passage], source_ref: Option<&str>) -> Result<()> {
+    if originals.is_empty()
+        || originals.len() > 40
+        || originals.iter().any(|p| {
+            p.text.trim().is_empty() || p.author.as_deref().is_some_and(|s| !valid_label(s))
+        })
+        || source_ref.is_some_and(|s| !valid_label(s))
     {
         return Err(capture_error(
-            "Provide one to forty selected passages with valid attribution and nonempty notes or source labels.",
+            "Provide one to forty selected passages with valid attribution and nonempty source labels.",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn read(input: impl Read) -> Result<Selection> {
+    let mut selection: Selection = read_conversation(input)?;
+    contracts::id(&selection.operation_id)?;
+    selection.operation_id.make_ascii_lowercase();
+    validate_originals(&selection.originals, selection.source_ref.as_deref())?;
+    if [&selection.summary, &selection.why_it_mattered]
+        .into_iter()
+        .flatten()
+        .any(|n| !valid_label(&n.author) || n.text.trim().is_empty())
+    {
+        return Err(capture_error(
+            "Provide nonempty notes with valid attribution.",
         ));
     }
     Ok(selection)

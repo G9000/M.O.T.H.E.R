@@ -49,6 +49,25 @@ To pause, set enabled to false. Capture checks policy at startup and immediately
 
 ## What can be selected
 
+### Suggest memories from a selected conversation
+
+`mother capture suggest` reads a single JSON object from standard input. Copy or export the passages you want to consider and pass them in conversation order. The command has no capture policy or service configuration and does not open transcript files.
+
+```json
+{
+  "sourceRef": "Rehearsal planning conversation",
+  "originals": [
+    {"speaker":"user","author":"Alex","text":"I remember hearing everyone sing together for the first time."},
+    {"speaker":"user","author":"Alex","text":"What if we rehearse in the hall?"},
+    {"speaker":"assistant","text":"Reflection: The room helped everyone hear each other."}
+  ]
+}
+```
+
+Supply one to forty passages. `sourceRef`, `eventDate`, and each passage's `author` and `spokenAt` follow the same format as explicit capture below. The local selector returns up to twelve drafts for experiences, ideas, open questions, decisions and attributed assistant reflections. Each suggestion includes a verbatim supporting passage and a short reason to consider keeping it. The selector uses recognizable phrasing and may return no suggestions. If a passage contains a memory exclusion such as “do not remember”, the entire preview is withheld. Results contain private excerpts, so handle the output like the original conversation.
+
+Review the suggestions and discard the ones you do not want. Copy only a chosen suggestion's `selection` object, edit it as needed while retaining its original attribution, and supply it to `capture select` as described below. Keep its operation ID for retry or reconciliation. The preview leaves the inbox and canonical memory untouched. Submitting a chosen draft creates a proposal that still needs owner review.
+
 ### Select a passage explicitly
 
 `mother capture --policy /absolute/private/capture.json select` reads one JSON object on standard input. Supply only the passages you chose. This command requires an enabled policy with a private state directory and service configuration. It does not read the transcript directory. Use a fresh operation UUID for each selection and retain it to check the outcome or retry.

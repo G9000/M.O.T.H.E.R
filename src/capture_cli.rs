@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum CaptureCommand {
+    /// Preview memories from one explicitly supplied conversation JSON on stdin.
+    Suggest,
     /// Propose one explicitly selected conversation supplied as JSON on stdin.
     Select,
     /// Inspect capture journals and current review receipts. Omit --operation to list this configuration's saves.
@@ -34,15 +36,24 @@ pub(crate) enum CaptureCommand {
     },
 }
 
-pub(crate) fn run(policy: PathBuf, command: CaptureCommand) -> Result<()> {
+pub(crate) fn run(policy: Option<PathBuf>, command: CaptureCommand) -> Result<()> {
     use mother::capture::{CaptureRequest, run};
+    let policy = || {
+        policy.as_deref().ok_or_else(|| {
+            mother::error::Error::domain(
+                "CAPTURE_UNAVAILABLE",
+                "This capture command requires --policy.",
+            )
+        })
+    };
     let request = match command {
+        CaptureCommand::Suggest => return print(mother::capture::suggest(io::stdin().lock())?),
         CaptureCommand::Select => CaptureRequest::Select,
         CaptureCommand::Status { operation } => {
-            return print(mother::capture::recovery(&policy, operation, false)?);
+            return print(mother::capture::recovery(policy()?, operation, false)?);
         }
         CaptureCommand::Retry { operation } => {
-            return print(mother::capture::recovery(&policy, Some(operation), true)?);
+            return print(mother::capture::recovery(policy()?, Some(operation), true)?);
         }
         CaptureCommand::SessionEnd { session } => CaptureRequest::SessionEnd { session },
         CaptureCommand::Backfill {
@@ -55,7 +66,7 @@ pub(crate) fn run(policy: PathBuf, command: CaptureCommand) -> Result<()> {
             submit,
         },
     };
-    print(run(&policy, request, io::stdin().lock())?)
+    print(run(policy()?, request, io::stdin().lock())?)
 }
 
 fn print(result: impl serde::Serialize) -> Result<()> {
