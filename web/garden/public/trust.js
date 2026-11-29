@@ -3,6 +3,14 @@ const activity = document.querySelector('#activity');
 const notice = document.querySelector('#notice');
 const refresh = document.querySelector('#refresh');
 const serviceStatus = document.querySelector('#service-status');
+const recallForm = document.querySelector('#recall-form');
+const recallApp = document.querySelector('#recall-app');
+const recallProfile = document.querySelector('#recall-profile');
+const recallQuery = document.querySelector('#recall-query');
+const recallSubmit = document.querySelector('#recall-submit');
+const recallDetails = document.querySelector('#recall-details');
+const recallStatus = document.querySelector('#recall-status');
+const recallResults = document.querySelector('#recall-results');
 const session = sessionStorage.getItem('garden-session');
 const MiB = 1024 * 1024;
 const MODES = {
@@ -11,7 +19,7 @@ const MODES = {
   autonomous_gardening: 'Autonomous gardening — also self-started backfill, within limits',
 };
 
-async function request(payload) {
+async function request(payload, signal) {
   if (!session) throw new Error('Open Agent trust from your live Garden launch link.');
   const headers = { Authorization: 'Bearer ' + session };
   if (payload) headers['Content-Type'] = 'application/json';
@@ -20,6 +28,7 @@ async function request(payload) {
     headers,
     body: payload ? JSON.stringify(payload) : undefined,
     cache: 'no-store',
+    signal,
   });
   if (response.status === 401) throw new Error('Reopen the live Garden to refresh your owner session.');
   const value = await response.json().catch(() => ({}));
@@ -61,6 +70,118 @@ function renderService({ build, observedSince }) {
   addField(serviceStatus, 'Binary SHA-256', build?.binarySha256
     ? element('code', build.binarySha256) : 'Unavailable');
   addField(serviceStatus, 'Observing since', timestamp(observedSince, 'Unavailable'));
+}
+
+const RECALL_SCOPES = {
+  all: 'All records eligible for recall',
+  shared: 'Records explicitly shared with this app',
+  unavailable: 'Unavailable',
+};
+let recallAgents = new Map();
+let pendingPreview;
+
+function option(value, label) {
+  const node = element('option', label);
+  node.value = value;
+  return node;
+}
+
+function clearPreview() {
+  pendingPreview?.abort();
+  pendingPreview = undefined;
+  recallStatus.textContent = '';
+  recallResults.replaceChildren();
+  recallSubmit.disabled = recallQuery.disabled;
+}
+
+function renderRecallDetails(recall) {
+  recallDetails.replaceChildren();
+  const unobserved = recall ? 'No successful refresh observed' : 'Unavailable';
+  const profile = recall?.selectedProfile ?? (recall?.lastSuccessfulRefreshAt ? 'No profile' : unobserved);
+  addField(recallDetails, 'Selected context profile', profile);
+  addField(recallDetails, 'Effective recall scope', RECALL_SCOPES[recall?.scope] || 'Unavailable');
+  addField(recallDetails, 'Last successful context refresh',
+    timestamp(recall?.lastSuccessfulRefreshAt, recall ? 'None observed since the owner service started.' : 'Unavailable'));
+}
+
+function selectRecallApp() {
+  const app = recallAgents.get(recallApp.value);
+  const recall = app?.recall;
+  const enabled = recall?.scope === 'all' || recall?.scope === 'shared';
+  recallProfile.disabled = recallQuery.disabled = !enabled;
+  recallProfile.value = '';
+  clearPreview();
+  recallDetails.hidden = !app;
+  if (!app) return;
+  renderRecallDetails(recall);
+  if (!enabled) recallStatus.textContent = 'Recall preview is unavailable for this app.';
+}
+
+function renderRecallOptions(overview) {
+  const previousApp = recallApp.value;
+  recallAgents = new Map(overview.agents.map(agent => [agent.clientId, agent]));
+  recallApp.replaceChildren(option('', 'Choose an app'),
+    ...overview.agents.map(agent => option(agent.clientId, agent.clientId)));
+  recallApp.value = recallAgents.has(previousApp) ? previousApp : '';
+  recallApp.disabled = !recallAgents.size;
+  recallProfile.replaceChildren(option('', "Use the app's last observed profile"), option('-', 'No profile'),
+    ...(overview.recallProfiles || []).map(profile => option(profile, profile)));
+  selectRecallApp();
+  if (!recallAgents.size) recallStatus.textContent = 'No app grants are available to preview.';
+}
+
+function renderRecallList(label, records, empty) {
+  recallResults.append(element('h3', label));
+  if (!records.length) {
+    recallResults.append(element('p', empty, 'muted'));
+    return;
+  }
+  const list = element('ul');
+  for (const record of records) {
+    const item = element('li');
+    item.append(element('strong', record.title || record.id), record.kind ? ' (' + record.kind + ')' : '');
+    const excerpt = record.excerpt ?? record.content;
+    if (excerpt) item.append(element('p', excerpt, 'recall-excerpt'));
+    if (record.truncated) {
+      item.append(element('p', record.compact ? 'Excerpt omitted by the response budget.' : 'Excerpt shortened.', 'muted'));
+    }
+    list.append(item);
+  }
+  recallResults.append(list);
+}
+
+async function previewRecall(event) {
+  event.preventDefault();
+  if (recallSubmit.disabled) return;
+  const payload = { action: 'previewRecall', clientId: recallApp.value };
+  const query = recallQuery.value.trim();
+  if (query) payload.query = query;
+  if (recallProfile.value) payload.profile = recallProfile.value === '-' ? null : recallProfile.value;
+  clearPreview();
+  const preview = pendingPreview = new AbortController();
+  recallSubmit.disabled = true;
+  recallStatus.textContent = 'Loading recall preview…';
+  try {
+    const { context, recall } = await request(payload, preview.signal);
+    if (preview.signal.aborted) return;
+    renderRecallDetails(recall);
+    const records = context.records || [];
+    const pinned = context.pinned || [];
+    const profile = context.selection?.profile || 'no profile';
+    const omitted = context.selection?.omittedRecords ?? context.omitted ?? 0;
+    recallStatus.textContent = 'Preview for ' + payload.clientId + ' (' + profile + '). '
+      + records.length + ' record previews and ' + pinned.length + ' pinned records returned.'
+      + (omitted ? ' ' + omitted + ' matching records were omitted.' : '');
+    renderRecallList('Record previews', records, 'No records matched this preview.');
+    renderRecallList('Pinned context', pinned, 'No pinned records were returned.');
+  } catch (error) {
+    if (!preview.signal.aborted) recallStatus.textContent = error.message;
+  } finally {
+    if (pendingPreview === preview) {
+      pendingPreview = undefined;
+      recallSubmit.disabled = recallQuery.disabled;
+    }
+  }
 }
 
 function renderAgent(agent, limits, observedSince) {
@@ -185,6 +306,7 @@ async function load() {
   try {
     const overview = await request();
     renderService(overview);
+    renderRecallOptions(overview);
     agents.replaceChildren(...overview.agents.map(agent => renderAgent(agent, overview.limits, overview.observedSince)));
     if (!overview.agents.length) agents.append(element('p', 'No app grants.', 'muted'));
     renderActivity(overview.activity || []);
@@ -196,4 +318,8 @@ async function load() {
 }
 
 refresh.addEventListener('click', load);
+recallApp.addEventListener('change', selectRecallApp);
+recallProfile.addEventListener('change', clearPreview);
+recallQuery.addEventListener('input', clearPreview);
+recallForm.addEventListener('submit', previewRecall);
 load();

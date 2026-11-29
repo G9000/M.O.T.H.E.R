@@ -17,6 +17,16 @@ pub enum AccessMode {
     /// Explicit canonical record allowlist, without persona or canonical writes.
     Shared,
 }
+
+impl AccessMode {
+    pub(crate) fn recall_scope(self, can_read: bool) -> &'static str {
+        match (self, can_read) {
+            (_, false) => "unavailable",
+            (Self::Shared, true) => "shared",
+            (_, true) => "all",
+        }
+    }
+}
 /// A policy bound by the owner to a private client credential.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

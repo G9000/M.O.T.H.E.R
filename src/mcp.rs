@@ -3,6 +3,8 @@ mod attachment;
 mod discovery;
 mod garden;
 mod read_output;
+
+pub(crate) use read_output::context_preview;
 mod service;
 
 use mother::error::{Error, Result};

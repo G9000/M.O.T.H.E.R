@@ -9,6 +9,7 @@ use crate::{
         store::GardenStore,
         v1_search::NativeSearch,
     },
+    recall_profiles::{ContextRefresh, RecallProfiles},
 };
 use chrono::{DateTime, Utc};
 use fs2::FileExt;
@@ -373,6 +374,8 @@ struct BridgeObservation {
     last_record_read_at: Option<DateTime<Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_read: Option<ReadObservation>,
+    #[serde(skip)]
+    context_refresh: Option<ContextRefresh>,
 }
 
 #[derive(Debug, Serialize)]
@@ -388,6 +391,8 @@ pub struct BridgeActivity {
     credentials: Mutex<HashMap<String, BridgeObservation>>,
     executable: Mutex<Option<File>>,
     binary_sha256: OnceLock<Option<String>>,
+    recall_profiles: RecallProfiles,
+    workspace_id: String,
 }
 
 impl Default for BridgeActivity {
@@ -397,6 +402,8 @@ impl Default for BridgeActivity {
             credentials: Mutex::default(),
             executable: Mutex::new(open_owner_executable().ok()),
             binary_sha256: OnceLock::new(),
+            recall_profiles: RecallProfiles::default(),
+            workspace_id: String::new(),
         }
     }
 }
@@ -411,22 +418,48 @@ impl BridgeActivity {
             io::copy(&mut executable, &mut digest).ok()?;
             Some(format!("{:x}", digest.finalize()))
         });
-        let credentials = self.credentials.lock().map_err(|_| unavailable())?;
         let mut overview = store.trust_overview_with_activity(|hash| {
-            credentials.get(hash).map_or((None, None), |observation| {
-                (
-                    observation.last_host_request_at,
-                    observation.last_record_read_at,
-                )
-            })
+            let credentials = self.credentials.lock().map_err(|_| unavailable())?;
+            Ok(credentials
+                .get(hash)
+                .map_or((None, None, None), |observation| {
+                    (
+                        observation.last_host_request_at,
+                        observation.last_record_read_at,
+                        observation.context_refresh.clone(),
+                    )
+                }))
         })?;
         overview["observedSince"] = json!(self.observed_since);
+        overview["recallProfiles"] = json!(self.recall_profiles.names(&self.workspace_id));
         overview["build"] = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "revision": Some(env!("MOTHER_BUILD_REVISION")).filter(|value| !value.is_empty()),
             "binarySha256": binary_sha256,
         });
         Ok(overview)
+    }
+
+    /// Preview a specific current grant without recording host activity.
+    pub fn preview_recall(&self, store: &GardenStore, request: &Value) -> Result<Value> {
+        crate::contracts::strict(request, &["action", "clientId", "query", "profile"])?;
+        let client = request["clientId"]
+            .as_str()
+            .filter(|id| valid_client(id))
+            .ok_or_else(|| Error::domain("INVALID_INPUT", "A valid app clientId is required."))?;
+        let mut args = serde_json::Map::new();
+        if let Some(query) = request.get("query") {
+            args.insert("query".into(), query.clone());
+        }
+        if let Some(profile) = request.get("profile") {
+            args.insert("profile".into(), profile.clone());
+        }
+        store.v1_owner_context(client, args, &self.recall_profiles, |hash| {
+            let credentials = self.credentials.lock().map_err(|_| unavailable())?;
+            Ok(credentials
+                .get(hash)
+                .and_then(|entry| entry.context_refresh.clone()))
+        })
     }
 }
 
@@ -450,7 +483,6 @@ pub struct LocalService {
     database_path: PathBuf,
     _owner_lease: File,
     search: NativeSearch,
-    recall_profiles: crate::recall_profiles::RecallProfiles,
 }
 impl LocalService {
     /// Exclusively bind an existing native workspace to an owner-private descriptor.
@@ -538,7 +570,11 @@ impl LocalService {
         file.persist_noclobber(endpoint_path)
             .map_err(|_| unavailable())?;
         Ok(Self {
-            bridge_activity: Default::default(),
+            bridge_activity: Arc::new(BridgeActivity {
+                workspace_id: info.workspace_id.clone(),
+                recall_profiles,
+                ..BridgeActivity::default()
+            }),
             store: Arc::new(store),
             listener,
             info,
@@ -546,7 +582,6 @@ impl LocalService {
             database_path: canonical_db,
             _owner_lease: owner_lease,
             search: NativeSearch::from_environment(),
-            recall_profiles,
         })
     }
     /// Return the public descriptor, including native v1 availability.
@@ -747,18 +782,18 @@ impl LocalService {
         let args = request.arguments;
         if matches!(name, "local_bridge_activity" | "local_bridge_observe") {
             let key = crate::contracts::hash(&auth.token);
-            let mut activity = self
-                .bridge_activity
-                .credentials
-                .lock()
-                .map_err(|_| unavailable())?;
             if name == "local_bridge_activity" {
                 crate::contracts::strict(&args, &[])?;
+                let activity = self
+                    .bridge_activity
+                    .credentials
+                    .lock()
+                    .map_err(|_| unavailable())?;
                 return activity
                     .get(&key)
                     .map_or_else(|| Ok(json!({})), |entry| Ok(serde_json::to_value(entry)?));
             }
-            crate::contracts::strict(&args, &["event"])?;
+            crate::contracts::strict(&args, &["event", "contextProfile"])?;
             let event = args["event"].as_str().ok_or_else(invalid)?;
             if !matches!(
                 event,
@@ -766,9 +801,34 @@ impl LocalService {
             ) {
                 return Err(invalid());
             }
+            let refreshed_profile = args
+                .get("contextProfile")
+                .map(|profile| {
+                    if !matches!(event, "record" | "empty") {
+                        return Err(invalid());
+                    }
+                    self.store.v1_identity(auth)?;
+                    if profile.is_null() {
+                        return Ok(None);
+                    }
+                    let name = profile.as_str().ok_or_else(invalid)?;
+                    self.bridge_activity
+                        .recall_profiles
+                        .pins(name, &self.info.workspace_id)?;
+                    Ok(Some(name.to_owned()))
+                })
+                .transpose()?;
+            let mut activity = self
+                .bridge_activity
+                .credentials
+                .lock()
+                .map_err(|_| unavailable())?;
             let entry = activity.entry(key).or_default();
             let now = Utc::now();
             entry.last_host_request_at = Some(now);
+            if let Some(profile) = refreshed_profile {
+                entry.context_refresh = Some(ContextRefresh { profile, at: now });
+            }
             if !matches!(event, "connected" | "request") {
                 entry.last_read = Some(ReadObservation {
                     at: now,
@@ -795,7 +855,7 @@ impl LocalService {
             }
             return Ok(json!({"version":1,"workspace":identity,
                 "v1":{"available":self.info.v1_available,"contractVersion":1,"gardeningEvidenceReview":1,"projectResume":1,"momentLookup":1,"explicitReadBudget":1,"readOriginal":1},
-                "bridgeObservations":1,
+                "bridgeObservations":1,"contextRefreshObservations":1,
                 "garden":{"contractVersion":2,"available":graph_available,"status":"prototype",
                     "optionalVectorProfile":crate::search::embedding_profile(),
                     "vectorPreparation":"explicit_local_sdk_or_owner_cli",
@@ -847,7 +907,9 @@ impl LocalService {
                 return self.search.search(&self.store, auth, args);
             }
             if name == "mother_get_context" {
-                return self.store.v1_context(auth, args, &self.recall_profiles);
+                return self
+                    .store
+                    .v1_context(auth, args, &self.bridge_activity.recall_profiles);
             }
             return self.store.v1_call(auth, name, args);
         }

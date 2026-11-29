@@ -371,6 +371,12 @@ impl Site {
                     }
                     let body: serde_json::Value = serde_json::from_str(body)?;
                     match body["action"].as_str() {
+                        Some("previewRecall") => {
+                            let mut preview = live.activity.preview_recall(&store, &body)?;
+                            preview["context"] =
+                                crate::mcp::context_preview(preview["context"].take())?;
+                            Ok(preview)
+                        }
                         Some("set") => {
                             let mode: mother::garden::store::trust::TrustMode =
                                 serde_json::from_value(body["mode"].clone()).map_err(|_| {

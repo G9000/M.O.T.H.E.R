@@ -132,6 +132,8 @@ Open **Agent trust** using the shield icon in the live Garden. The page shows th
 
 Each granted app shows its last observed request and last successful record read. Use **Refresh** to check again. These timestamps cover the current service run. When the service has observed no requests from an app, the page says **No activity observed since the owner service started**. A grant shows what an app may do, and a timestamp shows an observed event.
 
+Under **Recall preview**, choose an app to see its last successfully observed context profile and refresh time, and its current recall scope. Enter a sample query or leave it empty for an overview. Run the preview with the app's observed profile, another loaded profile, or **No profile**. The preview reads through the app's current grant and applies its chosen profile and the Garden's keepsake exclusions, just as a host context read does. It shows the returned record excerpts and pinned context. An unavailable profile returns an error. Running the preview makes no changes and does not update the app's observed activity.
+
 The same page manages attachment trust and shows recent attachment activity. The activity timestamps above each app's trust controls are separate from the attachment activity history. Offline snapshots do not show app activity or trust controls.
 
 ## Safety

@@ -4,6 +4,10 @@
 //! session or owner CLI), never through MCP or local IPC, and never add scopes.
 use super::{GardenStore, PRINCIPALS};
 use crate::error::{Error, Result, invalid};
+use crate::{
+    access::AccessMode,
+    recall_profiles::{ContextRefresh, recall_summary},
+};
 use redb::{ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -130,17 +134,18 @@ impl GardenStore {
     /// Owner-only: every credential with its authorization summary and trust policy.
     /// Credential verifier hashes never appear in the result.
     pub fn trust_overview(&self) -> Result<Value> {
-        self.trust_overview_with_activity(|_| (None, None))
+        self.trust_overview_with_activity(|_| Ok((None, None, None)))
     }
 
     pub(crate) fn trust_overview_with_activity(
         &self,
         activity: impl Fn(
             &str,
-        ) -> (
+        ) -> Result<(
             Option<chrono::DateTime<chrono::Utc>>,
             Option<chrono::DateTime<chrono::Utc>>,
-        ),
+            Option<ContextRefresh>,
+        )>,
     ) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
         let principals = tx.open_table(PRINCIPALS).map_err(unavailable)?;
@@ -151,13 +156,20 @@ impl GardenStore {
             let principal: Value = serde_json::from_slice(value.value())?;
             let policy = self.trust_policy(&client)?;
             let ok = eligible(&principal);
-            let (last_request, last_record) = principal["token_hash"]
+            let (last_request, last_record, refresh) = principal["token_hash"]
                 .as_str()
                 .map(&activity)
+                .transpose()?
                 .unwrap_or_default();
+            let scopes = scopes(&principal);
+            let recall_scope =
+                serde_json::from_value::<AccessMode>(principal["access"]["mode"].clone())
+                    .map_or("unavailable", |access| {
+                        access.recall_scope(scopes.iter().any(|scope| scope == "read"))
+                    });
             agents.push(json!({
                 "clientId": client,
-                "scopes": scopes(&principal),
+                "scopes": scopes,
                 "visibility": principal["access"]["mode"],
                 "graphAccess": principal["garden"]["mode"],
                 "eligibleForTrust": ok,
@@ -165,6 +177,7 @@ impl GardenStore {
                 "effective": policy.effective(ok),
                 "lastHostRequestAt": last_request,
                 "lastRecordReadAt": last_record,
+                "recall": recall_summary(recall_scope, refresh.as_ref()),
             }));
         }
         Ok(
