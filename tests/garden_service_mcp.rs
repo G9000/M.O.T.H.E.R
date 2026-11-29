@@ -588,7 +588,7 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
         assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
         serde_json::from_slice(&body).unwrap()
     };
-    let overview = || ok(request("GET", &session, &Value::Null));
+    let overview = || ok(browser_request(port, "GET", "/api/trust", &session, ""));
     let recall = || agent(&overview(), &reader.client_id)["recall"].clone();
     let query = "Synthetic preview fixture";
     let args = json!({"action":"previewRecall","clientId":reader.client_id,"query":query});

@@ -159,6 +159,40 @@ fn a_second_client_can_read_the_selected_words_and_attribution_after_owner_revie
             "whyItMattered":{"author":"River","text":"The lighting test needs dusk."}
         });
         capture(&policy, &["select"], Some(&selection));
+        let preview = capture(
+            &policy,
+            &["suggest"],
+            Some(&json!({
+                "sourceRef": "synthetic:meeting-43",
+                "eventDate": "2026-09-04",
+                "originals": [
+                    {"speaker":"user","author":"River","text":"Idea: Print the program on recycled paper."},
+                    {"speaker":"user","text":"Open question: Where should we store the spare lanterns?"}
+                ]
+            })),
+        );
+        let suggestions = preview["suggestions"].as_array().unwrap();
+        assert_eq!(suggestions.len(), 2, "{preview}");
+        assert_eq!(
+            service.store().v1_inbox_list().unwrap()["proposals"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
+        let mut chosen = suggestions
+            .iter()
+            .find(|item| item["kind"] == "idea")
+            .unwrap()["selection"]
+            .clone();
+        chosen["title"] = json!("Program paper stock");
+        let submitted = capture(&policy, &["select"], Some(&chosen));
+        assert_eq!(submitted["submitted"], 1);
+        assert_eq!(submitted["operationIds"], json!([chosen["operationId"]]));
+        let resubmitted = capture(&policy, &["select"], Some(&chosen));
+        assert_eq!(resubmitted["submitted"], 0);
+        assert_eq!(resubmitted["previouslySubmitted"], 1);
+        assert_eq!(resubmitted["operationIds"], submitted["operationIds"]);
         let reader = LocalClient::new(reader_config).unwrap();
         let search = |query: &str| {
             reader
@@ -170,9 +204,10 @@ fn a_second_client_can_read_the_selected_words_and_attribution_after_owner_revie
         };
         assert_eq!(search("cover")["records"], json!([]));
         assert_eq!(search("Lantern launch")["records"], json!([]));
+        assert_eq!(search("Program paper stock")["records"], json!([]));
         let inbox = service.store().v1_inbox_list().unwrap();
         let proposals = inbox["proposals"].as_array().unwrap();
-        assert_eq!(proposals.len(), 3);
+        assert_eq!(proposals.len(), 4);
         let review_and_read = |title: &str| {
             let proposal = proposals.iter().find(|p| p["title"] == title).unwrap();
             let detail = service
@@ -252,6 +287,11 @@ fn a_second_client_can_read_the_selected_words_and_attribution_after_owner_revie
         ] {
             assert_eq!(source[field], selection[field], "{field}");
         }
+        let source = review_and_read("Program paper stock");
+        for field in ["originals", "sourceRef", "eventDate"] {
+            assert_eq!(source[field], chosen[field], "{field}");
+        }
+        assert_eq!(search("spare lanterns")["records"], json!([]));
         assert_eq!(search("teapot")["records"], json!([]));
     });
 }

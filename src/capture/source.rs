@@ -298,32 +298,33 @@ fn plain_text(content: &Value) -> Option<&str> {
     }
 }
 
+pub(super) fn excludes(text: &str) -> bool {
+    let normalized = text
+        .to_lowercase()
+        .replace(['’', '‘'], "'")
+        .replace(['-', '‑', '–'], " ");
+    let normalized = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
+    [
+        "do not remember",
+        "don't remember",
+        "do not retain",
+        "don't retain",
+        "off the record",
+        "[private]",
+        "do not save",
+        "don't save",
+        "do not capture",
+        "don't capture",
+        "do not store",
+        "don't store",
+        "not for memory",
+        "forget this",
+    ]
+    .iter()
+    .any(|phrase| normalized.contains(phrase))
+}
+
 fn matches_exclusion(content: &Value) -> bool {
-    let excludes = |text: &str| {
-        let normalized = text
-            .to_lowercase()
-            .replace(['’', '‘'], "'")
-            .replace(['-', '‑', '–'], " ");
-        let normalized = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
-        [
-            "do not remember",
-            "don't remember",
-            "do not retain",
-            "don't retain",
-            "off the record",
-            "[private]",
-            "do not save",
-            "don't save",
-            "do not capture",
-            "don't capture",
-            "do not store",
-            "don't store",
-            "not for memory",
-            "forget this",
-        ]
-        .iter()
-        .any(|phrase| normalized.contains(phrase))
-    };
     content.as_str().is_some_and(excludes)
         || content.as_array().is_some_and(|parts| {
             parts
@@ -379,7 +380,7 @@ fn fragments(words: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn selection(role: &str, text: &str) -> Option<(Kind, String, String)> {
+pub(super) fn selection(role: &str, text: &str) -> Option<(Kind, String, String)> {
     // The original is stored verbatim, including boundary whitespace.
     if text.encode_utf16().count() > 1024 {
         return None;
@@ -471,7 +472,7 @@ fn ordinary_statement(text: &str) -> Option<(Kind, String, String)> {
     Some((kind, title, format!("{attribution} {phrase}.")))
 }
 
-fn safe_summary(text: &str, max: usize) -> bool {
+pub(super) fn safe_summary(text: &str, max: usize) -> bool {
     if text.is_empty() || text.chars().count() > max {
         return false;
     }
