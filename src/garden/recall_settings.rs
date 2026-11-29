@@ -32,12 +32,24 @@ pub(super) fn name(raw: &str) -> Result<String> {
     Ok(normalized)
 }
 
-fn valid_date(date: &str) -> bool {
+pub(super) fn valid_date(date: &str) -> bool {
     date.len() == 10
         && chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok_and(|d| d.to_string() == date)
 }
 
 impl Settings {
+    pub(super) fn curate(&mut self, id: &str, keepsake: bool, date: Option<&str>) {
+        if keepsake {
+            self.keepsakes.insert(id.into());
+        } else {
+            self.keepsakes.remove(id);
+        }
+        if let Some(date) = date {
+            self.event_dates.insert(id.into(), date.into());
+        } else {
+            self.event_dates.remove(id);
+        }
+    }
     pub(super) fn load(tx: &impl View) -> Result<Self> {
         Ok(tx
             .get(V1_META, "recallSettings")?
@@ -148,6 +160,7 @@ impl GardenStore {
     pub fn set_keepsake(&self, id: &str, enabled: bool) -> Result<Value> {
         self.edit_recall(|s, tx| {
             record(tx, id)?;
+            super::curation::advance(tx, id)?;
             if enabled {
                 s.keepsakes.insert(id.into());
             } else {
@@ -160,6 +173,7 @@ impl GardenStore {
     pub fn set_event_date(&self, id: &str, date: Option<&str>) -> Result<Value> {
         self.edit_recall(|s, tx| {
             record(tx, id)?;
+            super::curation::advance(tx, id)?;
             if let Some(date) = date {
                 if !valid_date(date) {
                     return Err(invalid("Use a calendar date in YYYY-MM-DD format."));

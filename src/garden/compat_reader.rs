@@ -271,6 +271,7 @@ impl GardenStore {
                     "createdAt": r["createdAt"],
                     "updatedAt": r["updatedAt"],
                     "eventDate": settings.date(id), "keepsake":settings.hidden(id),
+                    "curation": super::curation::state(&tx,id)?,
                     "content": body,
                     "truncated": truncated,
                     "length": length,

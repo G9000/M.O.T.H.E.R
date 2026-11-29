@@ -1,6 +1,6 @@
 # Memory garden explorer
 
-A read-only way to walk through what M.O.T.H.E.R holds. The place is one painted hill with a great tree on its crown. A footpath leaves the tree and winds down the hill in a spiral, and **the path is time**: the newest record stands where the walk begins, and every step along the path is a step further back, to the first record beside the pool at the path's end.
+A way to walk through what M.O.T.H.E.R holds, with explicit owner curation in the live reader. The place is one painted hill with a great tree on its crown. A footpath leaves the tree and winds down the hill in a spiral, and **the path is time**: the newest record stands where the walk begins, and every step along the path is a step further back, to the first record beside the pool at the path's end.
 
 A wisteria arbor stands between the lantern ring and the first turn of the path. Above the ring, the old cherry spreads from eight buttress roots into a broad crown of flowering boughs. Five-petalled blossoms hang from the outer twigs. Choose **Blossom tree** beside **Walk the garden** for a view of the whole tree, or **Walk here** to stand under the branches. Select **Cherry blossoms** in the atlas to orbit the low, Blender-modeled branch at petal height. Water lilies float in the shallows beside the photo grove.
 
@@ -132,7 +132,7 @@ The reader opens one record over the garden, which stays exactly where it was. I
 
 - **Mother's Eyes** shows reflections that already exist: memories with basis `model_inference`, either the record itself or active ones whose stored `references` name it. Each one shows who wrote it, when, and its review status. **Owner-reviewed** means that revision was approved in the owner inbox, and the writer shown is the proposer. Anything else reads **Review status unavailable**: `active` does not mean approved. A reflection is shown because it names the record, not because it was chosen as the record's story. When none exists, the lens says so. Nothing is generated.
 - **My Memories** shows the record's own text, labelled by how it was captured. `owner_statement` reads **Account captured from a conversation**, credited to its writer. `source` reads as a summary from a source. Checkpoints, tasks and other working records read as **A working record, not a recollection**, with their next step, completed items and open questions. No stored field marks text as the owner's exact words, so nothing is presented as a quotation or a first-person diary. A reflection's own record says there is no account in the owner's words.
-- **The Archive** shows the record ID, kind, status, revision, last writer, basis, owner review, created and revised times, text length and completeness, source addresses (copied, never opened), the records it names and those that name it, and up to 100 revisions. v1 records carry no event date, so the reader shows the recorded date and says the event date is not recorded. A reference to a record that is not available is shown as a gap, not as evidence that it never existed.
+- **The Archive** shows the record ID, kind, status, revision, last writer, basis, owner review, created and revised times, text length and completeness, source addresses (copied, never opened), the records it names and those that name it, and up to 100 revisions. An owner event date appears separately from the original recorded time; when absent, the Archive says the event date is not recorded. A reference to a record that is not available is shown as a gap, not as evidence that it never existed.
 
 **How do we know?** at the foot of a lens goes to the Archive. **Linked records** lists only exact stored links. **Later** and **Earlier** step through records in garden order. **A−** and **A+** change the text size, and **Walk there** closes the reader and stands you by the flower. Esc closes the reader and returns focus to where you opened it. While it is open, focus stays inside it and the garden's walking keys do nothing. The tabs work with the arrow keys, Home and End.
 
@@ -140,7 +140,7 @@ The browser remembers the last lens and text size. It never stores what a record
 
 The reader asks the server for `GET /api/garden/records/<id>` under the same session, host and origin checks as the snapshot. It returns the record's full text (the snapshot carries only 4,000 characters), its provenance and links. Unknown, malformed and outside-the-snapshot IDs all answer 404. The live Garden reads each record when it is opened. The offline command reads every shown record's reading with the snapshot, up to 64 MiB, before releasing the database. If a reading can't be fetched, the reader shows the snapshot's preview and says it is partial. The snapshot itself now also carries each record's `basis` and `sources`.
 
-Graph media and event dates are not attached to v1 records in the reader. That needs a verified v1↔graph association, which does not exist yet.
+Owner event dates are stored in recall settings separately from account text. Attached media appears through verified memory links and the owner session.
 
 To look at the reader with synthetic narrative fixtures:
 
@@ -150,7 +150,7 @@ MOTHER_READER_DEMO=<new file> cargo test --locked --test garden_reader demo -- -
 
 then run `garden explore --db` on that file.
 
-The Garden's record views are read-only. Pinning and handoffs stay with the existing owner tools.
+Account text remains read-only in the Garden. The live reader provides explicit owner keepsake and event-date curation; pinning and handoffs stay with the existing owner tools.
 
 ## Check connected apps
 
@@ -208,3 +208,11 @@ npm run build
 then rebuild `mother`. Node is needed for that step only; the executable needs no Node. The file names in `assets/garden-explorer/` are fixed and listed in `src/explorer.rs`; a new file must be added there to be served. The snapshot is `GardenStore::v1_garden_view` in `src/garden/compat_view.rs`.
 
 For event dates, evidence and historical comparisons in native Garden records, use the [Life Timeline](life-timeline.md).
+
+## Curate an account while reading
+
+In the live owner Garden, open an account from the 3D Garden or Reading Path. **Mark as keepsake** sets it aside from ordinary recall; **Release keepsake** makes it eligible again. The owner can still read keepsakes here. Choose **Event date** and **Save event date**, or **Clear event date** to remove the owner-supplied date. Clearing an override does not edit a date preserved inside a source conversation. The header always shows the original **Recorded** date and time separately from any owner event date.
+
+These controls save through the running owner service and survive reopening or reloading. Account text, authorship, sources, record revision and saved timestamps stay unchanged. Offline snapshots remain read-only. A stale account or curation revision is refused and refreshed before another choice. If the response is lost, use **Check save**: the browser retains and resends the exact operation, and the service returns its immutable receipt. Browser session storage must be available before sending an edit. Save receipts and curation revision counters are local to the current Garden generation; a backup carries the keepsake/date settings, and restore starts fresh counters under the new generation.
+
+Verification for MOT-12 used synthetic records: all four changes survived page reload and reopening; full canonical readback remained identical. Transaction and HTTP tests cover stale/foreign requests, idempotency, source immutability, offline/session/origin barriers, bounded bodies and backup/restore.

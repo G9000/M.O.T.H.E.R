@@ -908,3 +908,83 @@ fn search_pages_share_one_ranking_and_refuse_stale_cursors() {
         .unwrap();
     assert_eq!(none["pagination"]["matchingRecords"], 0);
 }
+
+#[test]
+fn reader_curation_is_atomic_recoverable_and_keeps_originals() {
+    let f = Fixture::new();
+    let original = f.write(&f.chatgpt, "The opening", "owner_statement");
+    let id = original["id"].as_str().unwrap();
+    let mut request = json!({"workspaceId":f.workspace,"generation":f.generation,
+        "operationId":Uuid::new_v4().to_string(),"recordId":id,
+        "expectedRecordRevision":1,"expectedCurationRevision":0,
+        "keepsake":true,"eventDate":"2026-09-02"});
+    let receipt = f.store.v1_curate(request.clone()).unwrap();
+    assert_eq!(receipt["curation"]["revision"], 1);
+    assert_eq!(f.store.v1_curate(request.clone()).unwrap(), receipt);
+    let reading = f.store.v1_garden_reader(id).unwrap();
+    assert_eq!(reading["keepsake"], true);
+    assert_eq!(reading["eventDate"]["value"], "2026-09-02");
+    assert_eq!(reading["createdAt"], original["createdAt"]);
+    request["keepsake"] = json!(false);
+    assert_eq!(
+        f.store.v1_curate(request.clone()).unwrap_err().code(),
+        "OPERATION_REUSED"
+    );
+    request["operationId"] = json!(Uuid::new_v4().to_string());
+    assert_eq!(
+        f.store.v1_curate(request.clone()).unwrap_err().code(),
+        "CONFLICT"
+    );
+    request["expectedCurationRevision"] = json!(1);
+    request["eventDate"] = Value::Null;
+    let clear = f.store.v1_curate(request.clone()).unwrap();
+    assert_eq!(clear["curation"]["revision"], 2);
+    let reading = f.store.v1_garden_reader(id).unwrap();
+    assert_eq!(reading["keepsake"], false);
+    assert!(reading["eventDate"].is_null());
+    f.store.set_keepsake(id, true).unwrap();
+    request["operationId"] = json!(Uuid::new_v4().to_string());
+    request["expectedCurationRevision"] = json!(2);
+    assert_eq!(
+        f.store.v1_curate(request.clone()).unwrap_err().code(),
+        "CONFLICT"
+    );
+    request["expectedCurationRevision"] = json!(3);
+    for (key, value, code) in [
+        (
+            "generation",
+            json!(Uuid::new_v4().to_string()),
+            "STALE_GENERATION",
+        ),
+        (
+            "workspaceId",
+            json!(Uuid::new_v4().to_string()),
+            "WORKSPACE_MISMATCH",
+        ),
+        ("expectedRecordRevision", json!(0), "CONFLICT"),
+        ("eventDate", json!("2026-02-30"), "INVALID_INPUT"),
+        ("unexpected", json!(true), "INVALID_INPUT"),
+    ] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        assert_eq!(f.store.v1_curate(bad).unwrap_err().code(), code, "{key}");
+    }
+    let path = f.dir.path().join("native.redb");
+    drop(f.store);
+    let store = GardenStore::open_active(path).unwrap();
+    assert_eq!(store.v1_curate(request).unwrap()["curation"]["revision"], 4);
+    assert_eq!(
+        store
+            .v1_curate(json!({"workspaceId":f.workspace,"generation":f.generation,
+        "operationId":receipt["operationId"],"recordId":id,"expectedRecordRevision":1,
+        "expectedCurationRevision":0,"keepsake":true,"eventDate":"2026-09-02"}))
+            .unwrap(),
+        receipt
+    );
+    assert_eq!(
+        store
+            .v1_call(&f.chatgpt, "mother_get_record", json!({"id":id}))
+            .unwrap(),
+        original
+    );
+}

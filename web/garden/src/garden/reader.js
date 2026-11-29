@@ -1,5 +1,6 @@
 import { companionAppearance, gardenAppearance } from './seed.js';
-import { attachmentBlob } from './session.js';
+import { attachmentBlob, saveCuration } from './session.js';
+import { createCuration } from './curation.js';
 
 // The reader: one memory, opened for reading, through three lenses over the same stored evidence.
 //
@@ -123,6 +124,8 @@ export function fromSnapshot(src, all) {
  */
 export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal }) {
   let current = null;
+  const curation = createCuration({ send: saveCuration });
+  let curationNotice = '';
   let lens = recall('garden-reader-lens', '');
   let size = Number(recall('garden-reader-size', '17')) || 17;
   let opener = null;
@@ -152,8 +155,44 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         <p class="rkind">${esc(KIND[r.kind] ?? r.kind)}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</p>
         <h2 id="reader-title" tabindex="-1">${esc(r.title)}</h2>
         ${r.sourceReview?.state === 'needs_review' ? '<p class="rlabel">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
-        <p class="rdate">${r.eventDate?.value ? `${esc(r.eventDate.value)}` : `Recorded ${date(r.createdAt)}`}${r.updatedAt && r.updatedAt !== r.createdAt ? ` · last revised ${date(r.updatedAt)}` : ''}</p>
+        <p class="rdate">${r.eventDate?.value ? `Event ${esc(r.eventDate.value)} · ` : ''}Recorded ${stamp(r.createdAt)}${r.updatedAt && r.updatedAt !== r.createdAt ? ` · last revised ${date(r.updatedAt)}` : ''}</p>
       </header>`;
+  }
+
+  function curationForm(r) {
+    const message = curationNotice || (curation.pending ? 'A previous save needs checking before another edit.' : '');
+    const notice = message ? `<p class="rnote" role="status">${esc(message)}</p>` : '';
+    if (!r.curation?.editable || r.loading || r.partial) return notice;
+    const disabled = curation.busy || curation.pending ? 'disabled' : '';
+    return `<section class="rcuration" aria-label="Curate this account">
+      <p class="rmeta">${r.keepsake ? 'Keepsake: set aside from ordinary recall, still available here.' : 'This account is available for ordinary recall.'}</p>
+      <button data-curate="keepsake" ${disabled}>${r.keepsake ? 'Release keepsake' : 'Mark as keepsake'}</button>
+      <label>Event date <input type="date" data-curation-date value="${esc(r.eventDate?.value || '')}" ${disabled}></label>
+      <button data-curate="date" ${disabled}>Save event date</button>
+      <button data-curate="clear" ${disabled || (!r.eventDate?.value ? 'disabled' : '')}>Clear event date</button>
+      ${curation.pending ? `<button data-curate="check" ${curation.busy ? 'disabled' : ''}>Check save</button>` : ''}
+      ${notice}
+    </section>`;
+  }
+
+  async function curate(action) {
+    const r = current, ask = asked;
+    const input = root.querySelector('[data-curation-date]');
+    if (action === 'date' && (!input?.value || !input.checkValidity())) {
+      curationNotice = 'Choose a valid event date.'; render(); return;
+    }
+    const changes = action === 'keepsake' ? { keepsake: !r.keepsake } : { eventDate: action === 'clear' ? null : input?.value };
+    const operation = action === 'check' ? curation.check() : curation.save(r, changes);
+    curationNotice = 'Saving owner curation…';
+    render();
+    try {
+      await operation;
+      if (ask === asked && !root.hidden) await load(r.recordId, 'Owner curation saved. Original account and recorded time are unchanged.');
+    } catch (error) {
+      if (ask !== asked || root.hidden) return;
+      if (error.status === 409) await load(r.recordId, 'Curation changed elsewhere. Review the current settings and choose again.');
+      else { curationNotice = error.message; render(); }
+    }
   }
 
   function tabs(active) {
@@ -345,6 +384,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
           </div>
         </div>
         ${header(r)}
+        ${curationForm(r)}
         ${r.loading ? '<p class="rnote" role="status">Reading the full record…</p>' : r.partial ? '<p class="rnote" role="status">Showing what this garden snapshot holds. The full record could not be read just now.</p>' : ''}
         ${tabs(active)}
         <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${attachments(r)}</div>
@@ -373,7 +413,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     root.querySelector('#reader-title')?.focus();
   }
 
-  async function load(id) {
+  async function load(id, notice = '') {
+    curationNotice = notice;
     const ask = ++asked;
     const src = snapshotOf(id);
     if (src) show({ ...fromSnapshot(src, all()), loading: true });
@@ -415,7 +456,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (e.target === root) return close();
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
-    if (t.dataset.attachment !== undefined) void openAttachment(t);
+    if (t.dataset.curate) void curate(t.dataset.curate);
+    else if (t.dataset.attachment !== undefined) void openAttachment(t);
     else if (t.dataset.close !== undefined) close();
     else if (t.dataset.lens) {
       pick(t.dataset.lens);
@@ -466,7 +508,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     }
     if (e.key === 'Tab') {
       // focus stays in the reader while it is open
-      const stops = [...root.querySelectorAll('button:not([disabled]), [tabindex="0"], [href]')].filter((el) => el.offsetParent !== null);
+      const stops = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"], [href]')].filter((el) => el.offsetParent !== null);
       if (!stops.length) return;
       const first = stops[0];
       const last = stops[stops.length - 1];
