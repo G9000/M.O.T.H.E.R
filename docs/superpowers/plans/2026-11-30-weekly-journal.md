@@ -24,7 +24,9 @@
 
 - [x] Run all frontend tests and synthetic native-service browser acceptance including actual save/edit/reopen, source links and unchanged source revisions.
 - [x] Run cargo fmt --all -- --check; cargo test --locked; cargo build --release --locked; cargo clippy --locked --all-targets --all-features -- -D warnings. Audit cargo tree --locked --edges normal,build for SQLite dependencies. Use established private Windows test roots.
-- [ ] Obtain code review, fix findings, commit, push g9000/mot-23-weekly-journal and open a PR. Check publication state.
-- [ ] Mark MOT-23 Done in the M.O.T.H.E.R Linear workspace, verify persisted status and save a Mother checkpoint.
+- [x] Obtain code review, fix findings, commit, push g9000/mot-23-weekly-journal and open a PR. Check publication state.
+- [x] Mark MOT-23 Done in the M.O.T.H.E.R Linear workspace, verify persisted status and save a Mother checkpoint.
 
 Validation: 26 frontend tests passed. Required Cargo qualification passed: 368 tests, 8 ignored; formatting, release build, Clippy and normal/build dependency audit passed. Review approved after speaker-role, stale file-read and generation-isolation fixes. Edge acceptance verified actual edited journal download/reopen, source navigation, insufficient material, and a native MCP audit confirmed all five synthetic source records retain their original revisions and wording.
+
+Published as PR #53. MOT-23 Done was verified after a Linear reload. GitHub CI is running; merge and installed-runtime activation are outside this request.
