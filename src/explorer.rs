@@ -2,7 +2,7 @@
 use mother::{
     error::{Error, Result},
     garden::store::GardenStore,
-    service::{LocalService, attachment},
+    service::{BridgeActivity, LocalService, attachment},
 };
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -98,6 +98,7 @@ impl Gallery {
 
 struct LiveView {
     store: Weak<GardenStore>,
+    activity: Arc<BridgeActivity>,
     limit: usize,
     attachment_root: Option<PathBuf>,
 }
@@ -350,7 +351,7 @@ impl Site {
                         None => Ok(json!({"items": []})),
                     };
                     if method == "GET" {
-                        let mut overview = store.trust_overview()?;
+                        let mut overview = live.activity.trust_overview(&store)?;
                         overview["activity"] = activity(&store)?["items"].take();
                         return Ok(overview);
                     }
@@ -924,6 +925,7 @@ pub(crate) fn start_live(service: &LocalService, endpoint: &Path) -> Result<Live
     );
     site.live = Some(LiveView {
         store: service.explorer_store(),
+        activity: service.explorer_activity(),
         limit: 500,
         attachment_root: Some(service.attachment_root()?),
     });
@@ -1000,6 +1002,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            activity: Arc::default(),
             limit: 1,
             attachment_root: Some(temp.path().join("synthetic-sessions")),
         });
@@ -1072,6 +1075,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            activity: Arc::default(),
             limit: 1,
             attachment_root: Some(temp.path().join("synthetic-sessions")),
         });
@@ -1467,6 +1471,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            activity: Arc::default(),
             limit: 500,
             attachment_root: None,
         });

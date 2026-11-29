@@ -128,8 +128,20 @@ impl GardenStore {
     }
 
     /// Owner-only: every credential with its authorization summary and trust policy.
-    /// Token hashes are never read into the result.
+    /// Credential verifier hashes never appear in the result.
     pub fn trust_overview(&self) -> Result<Value> {
+        self.trust_overview_with_activity(|_| (None, None))
+    }
+
+    pub(crate) fn trust_overview_with_activity(
+        &self,
+        activity: impl Fn(
+            &str,
+        ) -> (
+            Option<chrono::DateTime<chrono::Utc>>,
+            Option<chrono::DateTime<chrono::Utc>>,
+        ),
+    ) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
         let principals = tx.open_table(PRINCIPALS).map_err(unavailable)?;
         let mut agents = Vec::new();
@@ -139,6 +151,10 @@ impl GardenStore {
             let principal: Value = serde_json::from_slice(value.value())?;
             let policy = self.trust_policy(&client)?;
             let ok = eligible(&principal);
+            let (last_request, last_record) = principal["token_hash"]
+                .as_str()
+                .map(&activity)
+                .unwrap_or_default();
             agents.push(json!({
                 "clientId": client,
                 "scopes": scopes(&principal),
@@ -147,6 +163,8 @@ impl GardenStore {
                 "eligibleForTrust": ok,
                 "policy": policy,
                 "effective": policy.effective(ok),
+                "lastHostRequestAt": last_request,
+                "lastRecordReadAt": last_record,
             }));
         }
         Ok(

@@ -37,7 +37,7 @@ fn probe(client: &LocalClient, report: &mut Value) -> Result<()> {
         _ if activity["available"] == false =>
             "Update the owner and bridge to collect host activity.",
         _ if activity["lastHostRequestAt"].is_string() =>
-            "Discovery reached the bridge. Ask the host to read one authorized record.",
+            "A host request reached the bridge. Ask the host to read one authorized record.",
         _ => "Open the intended host and request a Garden record using this connection.",
     });
     Ok(())

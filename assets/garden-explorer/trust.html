@@ -43,6 +43,17 @@
       Agents can never change their own trust. Uncertain matches, media with location or other details that can't be removed,
       self-started work (unless you allow it) and anything over the daily limits always come to <a href="/attachments">Attachment review</a>.</p>
     <p id="notice" role="status"></p>
+    <section aria-labelledby="service-heading">
+      <h2 id="service-heading">Owner service</h2>
+      <dl id="service-status">
+        <dt>Running build</dt><dd>Unavailable</dd>
+        <dt>Source HEAD</dt><dd>Unavailable</dd>
+        <dt>Binary SHA-256</dt><dd>Unavailable</dd>
+        <dt>Observing since</dt><dd>Unavailable</dd>
+      </dl>
+      <p class="muted">The build can include local changes beyond the source HEAD.</p>
+      <p class="muted">App activity resets when the owner service restarts. Use Refresh to check for new requests.</p>
+    </section>
     <div id="agents"></div>
     <h3>Recent attachment activity</h3>
     <p class="muted">Automatic commits are marked “trust policy”; your own approvals are marked “you approved”. Retracting removes the link from the memory; the original file and its receipt stay in the Garden.</p>
