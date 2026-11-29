@@ -7,6 +7,7 @@
 import { createReader } from './reader.js';
 import { rankMoments } from './moments.js';
 import { createWalks } from './walks.js';
+import { createChapters } from './chapters.js';
 import { illustrateWisteria } from './botanical.js';
 import specimenSamples from './specimen-samples.jpg?inline';
 import { attachmentListing } from './session.js';
@@ -54,6 +55,8 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
   let mediaMemories = new Set();
   let photos = [];
   const walks = createWalks(snapshot, read);
+  const chapters = createChapters(snapshot, read);
+  let mediaRequest = 0;
   let reflections = new Map();
   let opener = null;
   let behind = [];
@@ -63,6 +66,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     snapshot = next;
     records = (next.records ?? []).filter((r) => KINDS.includes(r.kind));
     walks.update(records, photos);
+    chapters.update(records, photos);
     reflections = new Map();
     for (const r of records) if (reflection(r)) for (const id of new Set(r.references ?? [])) if (id !== r.id) reflections.set(id, (reflections.get(id) ?? 0) + 1);
   }
@@ -167,6 +171,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
         </header>
         ${banner}
         ${partial}
+        <details class="rpchapters"></details>
         <div class="rpcontrols">
           <details class="rpwalks"></details>
           <label class="rpfind"><span>Search</span><input id="rp-q" type="search" autocomplete="off" spellcheck="false" placeholder="Words in a title or its text" /></label>
@@ -191,6 +196,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
       </div>`;
     illustrateWisteria(root.querySelector('.plate'));
     walks.mount(root.querySelector('.rpwalks'));
+    chapters.mount(root.querySelector('.rpchapters'));
     root.querySelector('#rp-q').value = want.words.join(' ');
     list();
   }
@@ -269,12 +275,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     opener = from;
     draw();
     root.hidden = false;
-    void attachmentListing().then(({ images = [] }) => {
-      photos = images;
-      walks.update(records, photos);
-      mediaMemories = new Set(images.flatMap(item => (item.memoryLinks ?? []).map(link => link.memoryId)));
-      if (!root.hidden) list();
-    });
+    void refreshPhotos();
     // over the garden, what is behind can't be reached by Tab or a screen reader; the reader stays reachable
     if (closeable) {
       behind = [...root.parentElement.children].filter((el) => el !== root && el.id !== 'reader' && !el.inert && !['SCRIPT', 'NOSCRIPT'].includes(el.tagName));
@@ -286,7 +287,9 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
   function close() {
     if (root.hidden || !closeable) return;
     root.hidden = true;
+    mediaRequest++;
     walks.unmount();
+    chapters.unmount();
     root.innerHTML = '';
     for (const el of behind) el.inert = false;
     behind = [];
@@ -297,13 +300,26 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
   }
   /** A newer snapshot: the list is drawn again, keeping the search, the place in it and the record in focus. */
   function update(next) {
+    const mediaChanged = snapshot.liveMediaRevision !== next.liveMediaRevision;
     take(next);
     if (root.hidden) return;
+    if (mediaChanged) void refreshPhotos();
     const focused = document.activeElement?.closest?.('.rpentry')?.dataset.id;
     const scroll = root.scrollTop;
     list();
     root.scrollTop = scroll;
     if (focused) root.querySelector(`.rpentry[data-id="${window.CSS.escape(focused)}"]`)?.focus();
+  }
+
+  async function refreshPhotos() {
+    const request = ++mediaRequest;
+    const {images = []} = await attachmentListing();
+    if (request !== mediaRequest || root.hidden) return;
+    photos = images;
+    walks.update(records, photos);
+    chapters.update(records, photos);
+    mediaMemories = new Set(images.flatMap(item => (item.memoryLinks ?? []).map(link => link.memoryId)));
+    list();
   }
 
   return {

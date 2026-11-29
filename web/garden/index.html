@@ -1421,6 +1421,35 @@
       #soundBtn.off {
         color: var(--text-3);
       }
+      .rpchapters {
+        grid-column: 1 / -1;
+        border: 1px solid var(--hair-soft);
+        border-radius: 16px;
+        padding: 16px;
+        margin-bottom: 22px;
+      }
+      .rpchapters > summary { cursor: pointer; font: 500 22px var(--display); }
+      .chapter-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; margin-top: 18px; }
+      .chapter-editor { display: flex; flex-direction: column; gap: 10px; align-self: start; }
+      .chapter-editor label { display: grid; gap: 5px; }
+      .chapter-editor .chapter-check { display: flex; align-items: center; gap: 7px; }
+      .chapter-editor input:not([type=checkbox]), .chapter-editor select {
+        min-width: 0; width: 100%; box-sizing: border-box; padding: 8px;
+        color: var(--text); background: var(--glass); border: 1px solid var(--hair); border-radius: 7px; font: inherit;
+      }
+      .rpchapters button { cursor: pointer; padding: 8px 12px; margin: 3px 5px 3px 0; border: 1px solid var(--hair); border-radius: 7px; color: var(--text); background: var(--glass); font: inherit; }
+      .rpchapters button:disabled { cursor: default; opacity: .5; }
+      .chapter-accounts { min-width: 0; }
+      .chapter-accounts article { border-top: 1px solid var(--hair-soft); padding: 15px 0; overflow-wrap: anywhere; }
+      .chapter-accounts h2 { font: 500 23px var(--display); margin: 0 0 18px; }
+      .chapter-accounts h3 { font: 500 20px var(--display); margin: 4px 0 10px; }
+      .chapter-accounts p { margin: 7px 0; }
+      .chapter-excerpt { white-space: pre-wrap; max-height: 16em; overflow: auto; }
+      .chapter-accounts figure { margin: 16px 0; padding: 12px; border: 1px solid var(--hair-soft); border-radius: 10px; }
+      .chapter-accounts img, .chapter-accounts video { display: block; max-width: 100%; max-height: 50vh; margin-top: 10px; }
+      .chapter-accounts audio { display: block; max-width: 100%; margin-top: 10px; }
+      .rpchapters [role=status]:empty { display: none; }
+      @media (max-width: 760px) { .chapter-layout { grid-template-columns: 1fr; } }
       @media (min-width: 900px) {
         .rpwrap { width: min(1100px, 100%); grid-template-columns: 248px minmax(0, 1fr); column-gap: 28px; }
         .rpwrap > :is(.rptop, .rpintro, .rpnote) { grid-column: 1 / -1; }
