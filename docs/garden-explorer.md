@@ -106,6 +106,16 @@ Open **Reading Path → Curated walks**. Enter a name, choose a record or photo,
 
 **Save walk file** downloads a named `.walk.json` file. Reopen it with **Open walk file**, including after an owner restart changes the browser address. The file contains the walk name, workspace and generation, and ordered references. The Garden resolves the contents each time. Missing stops keep their place and appear as unavailable. Save before reloading or leaving the page.
 
+## Life Chapters
+
+Open **Reading Path → Life Chapters** to gather accounts and letters into a named period. Set **From event date** and **Through event date**, then select **Add accounts in period**. Both dates are inclusive. **Include undated accounts** also gathers accounts whose event date is unknown. You can add any visible account individually or remove it from the chapter.
+
+The chapter orders accounts by event date, keeping the recording date and author visible separately. An owner-supplied date takes precedence over an explicit event date in a preserved selected conversation. Prose dates are left as written. Undated accounts appear in their own section, followed by saved references unavailable in the current view. **Open full account** uses the existing record reader.
+
+Approved photos, recordings and videos appear beside the accounts that cite them. **Open supporting account** returns to the evidence. Media loads when you choose to show it.
+
+**Save chapter file** downloads a `.chapter.json` file. **Open chapter file** restores the name, date range and chosen account IDs in the same Garden workspace and generation. The file resolves current accounts and media when reopened. It contains references, with record contents and media kept in the Garden. Save the file before leaving or reloading the page. A chapter can hold up to 100 accounts.
+
 ## Reading a memory
 
 The reader opens one record over the garden, which stays exactly where it was. It shows three lenses over the same stored record. Switching lenses fetches nothing new and writes nothing.
