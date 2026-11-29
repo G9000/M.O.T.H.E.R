@@ -386,6 +386,7 @@ struct ReadObservation {
 pub struct BridgeActivity {
     observed_since: DateTime<Utc>,
     credentials: Mutex<HashMap<String, BridgeObservation>>,
+    executable: Mutex<Option<File>>,
     binary_sha256: OnceLock<Option<String>>,
 }
 
@@ -394,6 +395,7 @@ impl Default for BridgeActivity {
         Self {
             observed_since: Utc::now(),
             credentials: Mutex::default(),
+            executable: Mutex::new(open_owner_executable().ok()),
             binary_sha256: OnceLock::new(),
         }
     }
@@ -402,6 +404,13 @@ impl Default for BridgeActivity {
 impl BridgeActivity {
     /// Join current grants with selected fields for the authenticated owner view.
     pub fn trust_overview(&self, store: &GardenStore) -> Result<Value> {
+        // The first owner GET waits for the digest, independently of IPC and observations.
+        let binary_sha256 = self.binary_sha256.get_or_init(|| {
+            let mut executable = self.executable.lock().ok()?.take()?;
+            let mut digest = Sha256::new();
+            io::copy(&mut executable, &mut digest).ok()?;
+            Some(format!("{:x}", digest.finalize()))
+        });
         let credentials = self.credentials.lock().map_err(|_| unavailable())?;
         let mut overview = store.trust_overview_with_activity(|hash| {
             credentials.get(hash).map_or((None, None), |observation| {
@@ -411,26 +420,23 @@ impl BridgeActivity {
                 )
             })
         })?;
-        drop(credentials);
         overview["observedSince"] = json!(self.observed_since);
         overview["build"] = json!({
             "version": env!("CARGO_PKG_VERSION"),
             "revision": Some(env!("MOTHER_BUILD_REVISION")).filter(|value| !value.is_empty()),
-            "binarySha256": self.binary_sha256.get().and_then(Option::as_deref),
+            "binarySha256": binary_sha256,
         });
         Ok(overview)
     }
 }
 
-fn owner_binary_sha256() -> io::Result<String> {
+fn open_owner_executable() -> io::Result<File> {
     // Linux exposes the process's actual executable even after its path is replaced.
     #[cfg(target_os = "linux")]
-    let mut executable = File::open("/proc/self/exe")?;
+    let path = PathBuf::from("/proc/self/exe");
     #[cfg(not(target_os = "linux"))]
-    let mut executable = File::open(std::env::current_exe()?)?;
-    let mut digest = Sha256::new();
-    io::copy(&mut executable, &mut digest)?;
-    Ok(format!("{:x}", digest.finalize()))
+    let path = std::env::current_exe()?;
+    File::open(path)
 }
 
 /// One local process retaining the native database and an exclusive owner lease.
@@ -550,9 +556,6 @@ impl LocalService {
 
     /// Share the current observation window with the in-process owner UI.
     pub fn explorer_activity(&self) -> Arc<BridgeActivity> {
-        self.bridge_activity
-            .binary_sha256
-            .get_or_init(|| owner_binary_sha256().ok());
         Arc::clone(&self.bridge_activity)
     }
     /// Access trusted owner operations inside this process; never expose this through IPC.
