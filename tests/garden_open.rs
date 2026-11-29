@@ -57,9 +57,14 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        // macOS's per-user temporary directory can exceed its Unix socket path limit.
+        #[cfg(target_os = "macos")]
+        let temp_root = PathBuf::from("/tmp");
+        #[cfg(not(target_os = "macos"))]
+        let temp_root = std::env::temp_dir();
         let home = tempfile::Builder::new()
             .prefix("g-")
-            .tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap())
+            .tempdir_in(std::fs::canonicalize(temp_root).unwrap())
             .unwrap();
         private_directory(home.path());
         Self {
