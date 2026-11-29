@@ -71,6 +71,24 @@ pub(crate) fn owner_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Create one private directory, or verify the directory already there.
+pub(crate) fn create_owner_directory(path: &Path) -> Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    #[cfg(not(unix))]
+    let builder = &mut builder;
+    match builder.create(path) {
+        Ok(()) => restrict_new_directory(path)?,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => (),
+        Err(error) => return Err(error.into()),
+    }
+    owner_directory(path)
+}
+
 /// Give a directory this process has just exclusively created an owner-only DACL.
 ///
 /// Windows has no creation mode, so a new directory inherits its parent's

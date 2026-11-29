@@ -20,6 +20,17 @@ pub fn check_private_output(path: &Path) -> Result<()> {
     )?;
     crate::private_paths::single_link(path)
 }
+/// Create one owner-private directory with a verified owner-private parent.
+pub fn create_private_directory(path: &Path) -> Result<()> {
+    if !path.is_absolute() {
+        return Err(invalid("Private directory must be absolute"));
+    }
+    crate::private_paths::owner_directory(
+        path.parent()
+            .ok_or_else(|| invalid("Private directory needs a parent"))?,
+    )?;
+    crate::private_paths::create_owner_directory(path)
+}
 /// Read at most the specified number of bytes and parse a UTF-8 JSON file.
 pub fn read_json(path: &Path, max: usize) -> Result<Value> {
     let mut bytes = Vec::new();

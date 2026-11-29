@@ -485,6 +485,41 @@ pub struct LocalService {
     search: NativeSearch,
 }
 impl LocalService {
+    /// Check whether a native service, rather than a direct reader, holds this database.
+    pub fn database_has_owner(database_path: &Path) -> Result<bool> {
+        let lease_path =
+            fs::canonicalize(database_path)?.with_added_extension("service-owner.lock");
+        crate::private_paths::single_link(&lease_path)?;
+        let lease = match OpenOptions::new().read(true).write(true).open(&lease_path) {
+            Ok(lease) => lease,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        match FileExt::try_lock_exclusive(&lease) {
+            Ok(()) => Ok(false),
+            Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
+                Ok(true)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Canonical database path used by this owner.
+    pub fn database_path(&self) -> &Path {
+        &self.database_path
+    }
+
+    /// Find the active owner advertised by an owner-private endpoint.
+    pub fn running_info(endpoint_path: &Path) -> Result<Option<ServiceInfo>> {
+        crate::config::check_private_output(endpoint_path)?;
+        let info = match descriptor(endpoint_path) {
+            Ok(info) => info,
+            Err(Error::Io(error)) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(connect(&info).is_ok().then_some(info))
+    }
+
     /// Exclusively bind an existing native workspace to an owner-private descriptor.
     /// # Errors
     /// Rejects another database owner, unsafe paths and unrelated existing descriptors.

@@ -32,6 +32,10 @@ Each record's flower stands in a small clump of smaller blooms of its own kind, 
 
 ## Open it
 
+From the repository root, run `cargo garden` to open your existing Garden in the default browser. The command reuses a running Explorer or starts the owner for a configured, stopped Garden.
+
+### Use explicit paths
+
 Add `--explore` to the owner service's startup command to keep the Garden open alongside your connected apps:
 
 ```powershell

@@ -1,0 +1,252 @@
+//! Open the live reader for an existing native workspace.
+use crate::explorer::{LiveAddress, live_address, live_database_matches};
+use clap::Args;
+use fs2::FileExt;
+use mother::{
+    config::{check_private_output, create_private_directory, data_directory},
+    error::{Error, Result},
+    garden::migrate::check_destination,
+    service::{LocalService, ServiceInfo},
+};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, BufRead, BufReader, Read, Seek},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+
+const POLL_INTERVAL: Duration = Duration::from_millis(50);
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Args, Debug)]
+pub(crate) struct OpenGarden {
+    /// Existing native database. Supply with --endpoint for a custom layout.
+    #[arg(long, requires = "endpoint")]
+    db: Option<PathBuf>,
+    /// Existing owner-private runtime directory's endpoint path.
+    #[arg(long, requires = "db")]
+    endpoint: Option<PathBuf>,
+    /// Owner-private recall policy to use when starting the service.
+    #[arg(long)]
+    recall_profiles: Option<PathBuf>,
+    /// Print the private local URL without opening a browser.
+    #[arg(long)]
+    no_open: bool,
+}
+
+pub(crate) fn run(args: OpenGarden) -> Result<()> {
+    let default_layout = args.db.is_none();
+    let (database, endpoint) = if let (Some(db), Some(endpoint)) = (args.db, args.endpoint) {
+        (std::path::absolute(db)?, std::path::absolute(endpoint)?)
+    } else {
+        let home = data_directory()?;
+        (
+            home.join("garden.redb"),
+            home.join("native-runtime/service.json"),
+        )
+    };
+    check_destination(&database)?;
+    if !database.try_exists()? {
+        return Err(Error::domain(
+            "WORKSPACE_NOT_FOUND",
+            "The native Garden database was not found. Set MOTHER_HOME to your existing data directory, pass --db and --endpoint, or see docs/setup.md to initialize a workspace explicitly.",
+        ));
+    }
+    let endpoint_dir = endpoint.parent().ok_or_else(|| {
+        Error::domain(
+            "CONFIGURATION",
+            "The Garden endpoint needs a private directory.",
+        )
+    })?;
+    if !default_layout && !endpoint_dir.try_exists()? {
+        return Err(Error::domain(
+            "CONFIGURATION",
+            "The Garden endpoint directory is missing. Create the owner-private runtime directory or pass --db and --endpoint for your existing layout. See docs/garden-service.md.",
+        ));
+    }
+    let launch_lock = database.with_added_extension("garden-launch.lock");
+    let _lock = lock_launch(&launch_lock)?;
+    if default_layout && !endpoint_dir.try_exists()? {
+        create_private_directory(endpoint_dir)?;
+    }
+    if let Some(address) = running_garden(&database, &endpoint)? {
+        return address.announce(!args.no_open, None);
+    }
+    let mut recall_profiles = args.recall_profiles;
+    if recall_profiles.is_none() && default_layout {
+        let path = database.with_file_name("recall-profiles.json");
+        match fs::symlink_metadata(&path) {
+            Ok(_) => recall_profiles = Some(path),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let (address, pid) = start_owner(&database, &endpoint, recall_profiles.as_deref())?;
+    address.announce(!args.no_open, pid)
+}
+
+fn lock_launch(path: &Path) -> Result<File> {
+    check_private_output(path)?;
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    let deadline = Instant::now() + START_TIMEOUT;
+    loop {
+        match FileExt::try_lock_exclusive(&file) {
+            Ok(()) => return Ok(file),
+            Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
+                if Instant::now() >= deadline {
+                    return Err(Error::domain(
+                        "STORE_UNAVAILABLE",
+                        "Another Garden launcher is still starting the owner. Try again shortly.",
+                    ));
+                }
+                thread::sleep(POLL_INTERVAL);
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+fn running_garden(database: &Path, endpoint: &Path) -> Result<Option<LiveAddress>> {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        let Some(info) = LocalService::running_info(endpoint)? else {
+            return Ok(None);
+        };
+        if !info.v1_available {
+            return Err(Error::domain(
+                "COMPAT_NOT_INITIALIZED",
+                "The live Garden requires the native v1 view. See garden compat-init in docs/setup.md.",
+            ));
+        }
+        if let Some(address) = live_address(endpoint, &info)? {
+            if !live_database_matches(endpoint, &info, database)? {
+                return Err(Error::domain(
+                    "WORKSPACE_MISMATCH",
+                    "The running endpoint does not own the configured database. Check your --db and --endpoint paths.",
+                ));
+            }
+            return Ok(Some(address));
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::domain(
+                "EXPLORER_DISABLED",
+                "The Garden owner is running without the live reader. Stop it through its existing launcher, then restart it with garden service --explore and the same database, endpoint and owner options.",
+            ));
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+}
+
+fn start_owner(
+    database: &Path,
+    endpoint: &Path,
+    recall_profiles: Option<&Path>,
+) -> Result<(LiveAddress, Option<u32>)> {
+    let mut log = tempfile::tempfile()?;
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .args(["garden", "service", "--explore", "--db"])
+        .arg(database)
+        .arg("--endpoint")
+        .arg(endpoint)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(log.try_clone()?);
+    if let Some(path) = recall_profiles {
+        command.arg("--recall-profiles").arg(path);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+    }
+    let mut child = command.spawn()?;
+    let stdout = child.stdout.take().expect("owner startup stdout is piped");
+    let (send, ready) = mpsc::sync_channel(1);
+    thread::spawn(move || {
+        let mut stdout = BufReader::new(stdout.take(8192));
+        let mut descriptor = String::new();
+        let mut announcement = String::new();
+        // Existing service startup writes the descriptor followed by the live URL.
+        // Drain both lines so neither is reported to the terminal by the child.
+        if stdout.read_line(&mut descriptor).is_ok()
+            && stdout
+                .read_line(&mut announcement)
+                .is_ok_and(|count| count > 0)
+            && let Ok(info) = serde_json::from_str::<ServiceInfo>(&descriptor)
+        {
+            let _ = send.send(info);
+        }
+    });
+    let result = await_start(&mut child, endpoint, ready);
+    if result.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    match result? {
+        Some(address) => Ok((address, Some(child.id()))),
+        None => {
+            if let Some(address) = running_garden(database, endpoint)? {
+                return Ok((address, None));
+            }
+            let mut detail = Vec::new();
+            log.rewind()?;
+            log.take(4096).read_to_end(&mut detail)?;
+            let detail = String::from_utf8_lossy(&detail);
+            Err(Error::domain(
+                "STORE_UNAVAILABLE",
+                format!(
+                    "The native Garden owner could not start. Verify the database and owner settings, and check for an owner using a different endpoint. {}",
+                    detail.trim()
+                ),
+            ))
+        }
+    }
+}
+
+fn await_start(
+    child: &mut Child,
+    endpoint: &Path,
+    ready: mpsc::Receiver<ServiceInfo>,
+) -> Result<Option<LiveAddress>> {
+    let deadline = Instant::now() + START_TIMEOUT;
+    let mut started = None;
+    loop {
+        if child.try_wait()?.is_some() {
+            return Ok(None);
+        }
+        if started.is_none() {
+            started = ready.try_recv().ok();
+        }
+        if let Some(info) = &started
+            && LocalService::running_info(endpoint)?.as_ref() == Some(info)
+            && let Some(address) = live_address(endpoint, info)?
+        {
+            return Ok(Some(address));
+        }
+        if Instant::now() >= deadline {
+            return Err(Error::domain(
+                "STORE_UNAVAILABLE",
+                "The Garden owner did not finish starting. Verify the native database and retry.",
+            ));
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+}

@@ -41,6 +41,8 @@ impl clap::Subcommand for DeferredGardenCommand {
 }
 #[derive(Debug, Subcommand)]
 pub(crate) enum GardenCommand {
+    /// Open the live Garden for the configured native workspace.
+    Open(crate::garden_open::OpenGarden),
     /// Register an explicit former name for a project.
     ProjectAlias {
         #[arg(long)]
@@ -411,6 +413,7 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
         mother::garden::migrate::check_destination(&absolute(path)?)?;
     }
     match command {
+        GardenCommand::Open(args) => crate::garden_open::run(args),
         GardenCommand::ProjectAlias {
             db,
             project,
