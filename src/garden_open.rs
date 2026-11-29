@@ -72,7 +72,7 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
     if default_layout && !endpoint_dir.try_exists()? {
         create_private_directory(endpoint_dir)?;
     }
-    if let Some(address) = running_garden(&database, &endpoint)? {
+    if let Some(address) = running_garden(&database, &endpoint, default_layout)? {
         return address.announce(!args.no_open, None);
     }
     let mut recall_profiles = args.recall_profiles;
@@ -84,7 +84,12 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
             Err(error) => return Err(error.into()),
         }
     }
-    let (address, pid) = start_owner(&database, &endpoint, recall_profiles.as_deref())?;
+    let (address, pid) = start_owner(
+        &database,
+        &endpoint,
+        recall_profiles.as_deref(),
+        default_layout,
+    )?;
     address.announce(!args.no_open, pid)
 }
 
@@ -116,7 +121,11 @@ fn lock_launch(path: &Path) -> Result<File> {
     }
 }
 
-fn running_garden(database: &Path, endpoint: &Path) -> Result<Option<LiveAddress>> {
+fn running_garden(
+    database: &Path,
+    endpoint: &Path,
+    allow_legacy_binding: bool,
+) -> Result<Option<LiveAddress>> {
     let deadline = Instant::now() + Duration::from_secs(1);
     loop {
         let Some(info) = LocalService::running_info(endpoint)? else {
@@ -129,7 +138,7 @@ fn running_garden(database: &Path, endpoint: &Path) -> Result<Option<LiveAddress
             ));
         }
         if let Some(address) = live_address(endpoint, &info)? {
-            if !live_database_matches(endpoint, &info, database)? {
+            if !live_database_matches(endpoint, &info, database, allow_legacy_binding)? {
                 return Err(Error::domain(
                     "WORKSPACE_MISMATCH",
                     "The running endpoint does not own the configured database. Check your --db and --endpoint paths.",
@@ -151,6 +160,7 @@ fn start_owner(
     database: &Path,
     endpoint: &Path,
     recall_profiles: Option<&Path>,
+    allow_legacy_binding: bool,
 ) -> Result<(LiveAddress, Option<u32>)> {
     let mut log = tempfile::tempfile()?;
     let mut command = Command::new(std::env::current_exe()?);
@@ -203,7 +213,7 @@ fn start_owner(
     match result? {
         Some(address) => Ok((address, Some(child.id()))),
         None => {
-            if let Some(address) = running_garden(database, endpoint)? {
+            if let Some(address) = running_garden(database, endpoint, allow_legacy_binding)? {
                 return Ok((address, None));
             }
             let mut detail = Vec::new();

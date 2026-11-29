@@ -304,6 +304,35 @@ fn live_endpoint_for_another_store_is_rejected() {
 }
 
 #[test]
+fn legacy_explorer_reuses_default_layout_and_requires_a_binding_for_explicit_paths() {
+    let fixture = Fixture::new();
+    fixture.provision(true);
+    let _owner = fixture.start_owner(true);
+    let descriptor = fixture.descriptor();
+    let service_id = descriptor["serviceId"].as_str().unwrap();
+    let binding = fixture
+        .endpoint
+        .with_added_extension(format!("{service_id}.explorer.database"));
+    std::fs::remove_file(binding).unwrap();
+
+    let output = fixture
+        .cli()
+        .args(["open", "--no-open", "--db"])
+        .arg(&fixture.db)
+        .arg("--endpoint")
+        .arg(&fixture.endpoint)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("WORKSPACE_UNVERIFIED"));
+    assert!(stderr.contains("garden explore --endpoint"));
+    assert_explorer_responds(&live_url(fixture.launch()));
+    assert_eq!(fixture.descriptor(), descriptor);
+}
+
+#[test]
 fn missing_setup_reports_provisioning_without_creating_a_store() {
     let fixture = Fixture::new();
     let output = fixture.launch();

@@ -921,12 +921,19 @@ pub(crate) fn live_database_matches(
     endpoint: &Path,
     info: &mother::service::ServiceInfo,
     database: &Path,
+    allow_legacy_binding: bool,
 ) -> Result<bool> {
     let binding = live_address_path(endpoint, &info.service_id)?.with_added_extension("database");
     mother::config::check_private_output(&binding)?;
     if !binding.try_exists()? {
-        // An installed owner may predate the private Explorer binding.
-        return LocalService::database_has_owner(database);
+        // The default layout can reuse an installed owner that predates the binding.
+        if allow_legacy_binding {
+            return LocalService::database_has_owner(database);
+        }
+        return Err(Error::domain(
+            "WORKSPACE_UNVERIFIED",
+            "This older Garden owner cannot verify the explicit database and endpoint pair. Restart it with an updated mother binary, or use mother garden explore --endpoint <endpoint> --open with your known endpoint.",
+        ));
     }
     let expected: String = serde_json::from_value(mother::config::read_json(&binding, 1024)?)?;
     Ok(expected == database_key(&std::fs::canonicalize(database)?))
