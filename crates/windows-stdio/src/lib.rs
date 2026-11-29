@@ -1,30 +1,243 @@
 #![cfg(windows)]
 #![deny(unsafe_op_in_unsafe_fn)]
 
-use std::io;
+use std::{
+    ffi::{OsStr, OsString},
+    io,
+    os::windows::{
+        ffi::{OsStrExt, OsStringExt},
+        io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
+    },
+    path::PathBuf,
+    ptr,
+};
 use windows_sys::Win32::{
-    Foundation::{HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation},
-    System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+    Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    System::{
+        SystemInformation::GetSystemDirectoryW,
+        Threading::{
+            CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS,
+            DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
+            INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
+            STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+        },
+    },
 };
 
-/// Keep this process's standard handles out of child processes unless they are
-/// explicitly passed as stdio. Use before spawning detached children.
-pub fn prevent_stdio_inheritance() -> io::Result<()> {
-    for selector in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: The selectors are the three documented GetStdHandle constants.
-        // Windows owns these handles and this function never closes them.
-        let handle = unsafe { GetStdHandle(selector) };
-        if handle == INVALID_HANDLE_VALUE {
+pub struct Child {
+    process: OwnedHandle,
+    id: u32,
+}
+
+impl Child {
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    pub fn try_wait(&self) -> io::Result<Option<()>> {
+        self.wait_for_exit(0).map(|exited| exited.then_some(()))
+    }
+
+    pub fn kill(&self) -> io::Result<()> {
+        // SAFETY: The process handle is valid and owned by this child.
+        if unsafe { TerminateProcess(self.process.as_raw_handle(), 1) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        if handle.is_null() {
-            continue;
-        }
-        // SAFETY: Only the inheritance flag of this process's standard handle is
-        // changed. The handle remains open and usable by this process.
-        if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
-            return Err(io::Error::last_os_error());
+        Ok(())
+    }
+
+    pub fn wait(&self) -> io::Result<()> {
+        self.wait_for_exit(INFINITE).map(|_| ())
+    }
+
+    fn wait_for_exit(&self, timeout: u32) -> io::Result<bool> {
+        // SAFETY: The process handle stays valid for the duration of the wait.
+        match unsafe { WaitForSingleObject(self.process.as_raw_handle(), timeout) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
         }
     }
+}
+
+struct AttributeList(Vec<usize>);
+
+impl AttributeList {
+    fn new() -> io::Result<Self> {
+        let mut size = 0;
+        // SAFETY: A null list asks Windows how much storage it needs.
+        unsafe { InitializeProcThreadAttributeList(ptr::null_mut(), 1, 0, &mut size) };
+        if size == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut storage = vec![0; size.div_ceil(size_of::<usize>())];
+        // SAFETY: The allocated, aligned storage has at least the requested size.
+        if unsafe {
+            InitializeProcThreadAttributeList(storage.as_mut_ptr().cast(), 1, 0, &mut size)
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(storage))
+    }
+
+    fn as_ptr(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+        self.0.as_mut_ptr().cast()
+    }
+}
+
+impl Drop for AttributeList {
+    fn drop(&mut self) {
+        // SAFETY: Self is constructed only after successful initialization.
+        unsafe { DeleteProcThreadAttributeList(self.as_ptr()) };
+    }
+}
+
+/// Start a detached process with only the three supplied standard handles.
+/// The process inherits the current environment and working directory.
+pub fn spawn_detached(
+    program: &OsStr,
+    arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    stdio: [BorrowedHandle<'_>; 3],
+) -> io::Result<Child> {
+    let mut command_line = Vec::new();
+    append_arg(&mut command_line, program)?;
+    let application: Vec<_> = program.encode_wide().chain([0]).collect();
+    for argument in arguments {
+        command_line.push(b' ' as u16);
+        append_arg(&mut command_line, argument.as_ref())?;
+    }
+    command_line.push(0);
+
+    let stdio = [
+        inheritable_copy(stdio[0])?,
+        inheritable_copy(stdio[1])?,
+        inheritable_copy(stdio[2])?,
+    ];
+    let handles = stdio.each_ref().map(AsRawHandle::as_raw_handle);
+    let mut attributes = AttributeList::new()?;
+    // SAFETY: The list is initialized, and the handle array remains live until after the list.
+    if unsafe {
+        UpdateProcThreadAttribute(
+            attributes.as_ptr(),
+            0,
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+            handles.as_ptr().cast(),
+            size_of_val(&handles),
+            ptr::null_mut(),
+            ptr::null(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+
+    let mut startup = STARTUPINFOEXW::default();
+    startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    [
+        startup.StartupInfo.hStdInput,
+        startup.StartupInfo.hStdOutput,
+        startup.StartupInfo.hStdError,
+    ] = handles;
+    startup.lpAttributeList = attributes.as_ptr();
+    let mut process = PROCESS_INFORMATION::default();
+    // SAFETY: The command line is writable and NUL-terminated. Startup carries an
+    // initialized list and open inheritable handles. PROCESS_INFORMATION is writable.
+    if unsafe {
+        CreateProcessW(
+            application.as_ptr(),
+            command_line.as_mut_ptr(),
+            ptr::null(),
+            ptr::null(),
+            1,
+            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT,
+            ptr::null(),
+            ptr::null(),
+            &startup.StartupInfo,
+            &mut process,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: Successful CreateProcessW transfers ownership of both handles.
+    let (process_handle, thread_handle) = unsafe {
+        (
+            OwnedHandle::from_raw_handle(process.hProcess),
+            OwnedHandle::from_raw_handle(process.hThread),
+        )
+    };
+    drop(thread_handle);
+    Ok(Child {
+        process: process_handle,
+        id: process.dwProcessId,
+    })
+}
+
+pub fn system_directory() -> io::Result<PathBuf> {
+    let mut path = [0_u16; 260];
+    // SAFETY: The buffer is writable for the number of supplied UTF-16 units.
+    let len = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
+    if len == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if len >= path.len() {
+        return Err(io::Error::other("Windows system directory is too long"));
+    }
+    Ok(OsString::from_wide(&path[..len]).into())
+}
+
+fn inheritable_copy(handle: BorrowedHandle<'_>) -> io::Result<OwnedHandle> {
+    let mut copy: HANDLE = ptr::null_mut();
+    // SAFETY: The pseudo handle refers to this process. The input is borrowed
+    // and the output pointer is valid. Successful duplication transfers ownership.
+    unsafe {
+        let process = GetCurrentProcess();
+        if DuplicateHandle(
+            process,
+            handle.as_raw_handle(),
+            process,
+            &mut copy,
+            0,
+            1,
+            DUPLICATE_SAME_ACCESS,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(OwnedHandle::from_raw_handle(copy))
+    }
+}
+
+fn append_arg(line: &mut Vec<u16>, argument: &OsStr) -> io::Result<()> {
+    const QUOTE: u16 = b'"' as u16;
+    const SLASH: u16 = b'\\' as u16;
+    line.push(QUOTE);
+    let mut slashes = 0;
+    for unit in argument.encode_wide() {
+        match unit {
+            0 => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "NUL in argument",
+                ));
+            }
+            SLASH => slashes += 1,
+            _ => {
+                let count = if unit == QUOTE {
+                    2 * slashes + 1
+                } else {
+                    slashes
+                };
+                line.extend(std::iter::repeat_n(SLASH, count));
+                line.push(unit);
+                slashes = 0;
+            }
+        }
+    }
+    line.extend(std::iter::repeat_n(SLASH, 2 * slashes));
+    line.push(QUOTE);
     Ok(())
 }

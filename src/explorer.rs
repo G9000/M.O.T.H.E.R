@@ -646,23 +646,36 @@ fn serve(site: &Site, mut stream: TcpStream) {
 }
 
 fn open_browser(url: &str) {
-    let mut command = if cfg!(windows) {
-        let mut command = std::process::Command::new("rundll32");
-        command.arg("url.dll,FileProtocolHandler");
-        command
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
+    #[cfg(windows)]
+    let result = {
+        use std::os::windows::io::AsHandle;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("NUL")
+            .and_then(|null| {
+                let executable = mother_windows_stdio::system_directory()?.join("rundll32.exe");
+                mother_windows_stdio::spawn_detached(
+                    executable.as_os_str(),
+                    ["url.dll,FileProtocolHandler", url],
+                    [null.as_handle(); 3],
+                )
+            })
+            .map(drop)
     };
-    if command
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .is_err()
-    {
+    #[cfg(unix)]
+    let result = std::process::Command::new(if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    })
+    .arg(url)
+    .stdin(std::process::Stdio::null())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .spawn()
+    .map(drop);
+    if result.is_err() {
         eprintln!("Could not open a browser. Open the link above yourself.");
     }
 }

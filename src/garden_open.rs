@@ -12,11 +12,16 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Seek},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::Command,
     sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
+
+#[cfg(windows)]
+use mother_windows_stdio::Child;
+#[cfg(unix)]
+use std::process::{Child, Stdio};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 const START_TIMEOUT: Duration = Duration::from_secs(15);
@@ -38,10 +43,6 @@ pub(crate) struct OpenGarden {
 }
 
 pub(crate) fn run(args: OpenGarden) -> Result<()> {
-    // Windows also passes inherited handles unrelated to redirected child stdio.
-    #[cfg(windows)]
-    mother_windows_stdio::prevent_stdio_inheritance()?;
-
     let default_layout = args.db.is_none();
     let (database, endpoint) = if let (Some(db), Some(endpoint)) = (args.db, args.endpoint) {
         (std::path::absolute(db)?, std::path::absolute(endpoint)?)
@@ -172,27 +173,34 @@ fn start_owner(
         .args(["garden", "service", "--explore", "--db"])
         .arg(database)
         .arg("--endpoint")
-        .arg(endpoint)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(log.try_clone()?);
+        .arg(endpoint);
     if let Some(path) = recall_profiles {
         command.arg("--recall-profiles").arg(path);
     }
     #[cfg(unix)]
-    {
+    let (mut child, stdout) = {
         use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
+        let mut child = command
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(log.try_clone()?)
+            .spawn()?;
+        let stdout = child.stdout.take().expect("owner startup stdout is piped");
+        (child, stdout)
+    };
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
-    let mut child = command.spawn()?;
-    let stdout = child.stdout.take().expect("owner startup stdout is piped");
+    let (mut child, stdout) = {
+        use std::os::windows::io::AsHandle;
+        let input = File::open("NUL")?;
+        let (reader, writer) = io::pipe()?;
+        let child = mother_windows_stdio::spawn_detached(
+            command.get_program(),
+            command.get_args(),
+            [input.as_handle(), writer.as_handle(), log.as_handle()],
+        )?;
+        (child, reader)
+    };
     let (send, ready) = mpsc::sync_channel(1);
     thread::spawn(move || {
         let mut stdout = BufReader::new(stdout.take(8192));

@@ -13,6 +13,8 @@ use std::{
 use uuid::Uuid;
 
 const WAIT: Duration = Duration::from_secs(15);
+#[cfg(windows)]
+const WRAPPED_GARDEN_HOME: &str = "MOTHER_TEST_WRAPPED_GARDEN_HOME";
 const LAUNCH_WAIT: Duration = Duration::from_secs(45);
 
 struct Process(Child);
@@ -101,9 +103,30 @@ impl Fixture {
     }
 
     fn launch_with_pipes(&self) -> (Output, Option<DetachedOwner>) {
+        #[cfg(unix)]
+        let mut launcher = {
+            let mut command = self.cli();
+            command.args(["open", "--no-open"]);
+            command
+        };
+        #[cfg(windows)]
+        let mut launcher = {
+            // Cargo adds an inherited copy of its own stdio handles on Windows.
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "launch_garden_with_inherited_stdio",
+                    "--ignored",
+                    "--quiet",
+                    "--nocapture",
+                ])
+                .env(WRAPPED_GARDEN_HOME, self.home.path())
+                .stdin(Stdio::null());
+            command
+        };
         let mut child = Process(
-            self.cli()
-                .args(["open", "--no-open"])
+            launcher
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
@@ -112,17 +135,26 @@ impl Fixture {
         let stdout = read_pipe(child.0.stdout.take().unwrap());
         let stderr = read_pipe(child.0.stderr.take().unwrap());
         let deadline = Instant::now() + LAUNCH_WAIT;
-        let first = match stdout.recv_timeout(LAUNCH_WAIT) {
-            Ok(line) => line,
-            Err(RecvTimeoutError::Disconnected) => Vec::new(),
-            Err(RecvTimeoutError::Timeout) => panic!("Garden launcher produced no stdout or EOF"),
+        let first = loop {
+            match stdout.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                Ok(line) if cfg!(unix) || line.starts_with(b"{") => break line,
+                Ok(_) => (),
+                Err(RecvTimeoutError::Disconnected) => break Vec::new(),
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!("Garden launcher produced no stdout or EOF")
+                }
+            }
         };
         // Take responsibility for the synthetic process before checking EOF. A
         // leaked handle must fail the test even while that owner is alive.
         let owner = detached_owner(&first);
         let status = wait_for_launch(&mut child, deadline).expect("Garden launcher did not exit");
         let eof_deadline = Instant::now() + Duration::from_secs(5);
-        let stdout = collect_pipe(stdout, first, eof_deadline, "stdout");
+        let mut stdout = collect_pipe(stdout, first.clone(), eof_deadline, "stdout");
+        if cfg!(windows) {
+            // The wrapper's own test harness may print its result after the CLI exits.
+            stdout = first;
+        }
         let stderr = collect_pipe(stderr, Vec::new(), eof_deadline, "stderr");
         (
             Output {
@@ -197,6 +229,23 @@ impl Fixture {
         }
         owner
     }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "Invoked by the cold-start test with its synthetic Garden"]
+fn launch_garden_with_inherited_stdio() {
+    let Some(home) = std::env::var_os(WRAPPED_GARDEN_HOME).map(PathBuf::from) else {
+        return;
+    };
+    let result = Command::new(env!("CARGO_BIN_EXE_mother"))
+        .args(["garden", "open", "--no-open"])
+        .env("MOTHER_HOME", &home)
+        .env("MOTHER_MODEL_DIR", home.join("missing-model"))
+        .env("MOTHER_SEMANTIC_INDEX", "off")
+        .status()
+        .unwrap();
+    assert!(result.success());
 }
 
 fn wait_for_launch(child: &mut Process, deadline: Instant) -> Option<ExitStatus> {
