@@ -20,6 +20,7 @@ struct Bridge {
     client: LocalClient,
     tools: Vec<Tool>,
     observes: bool,
+    observes_context_refresh: bool,
     accepts_read_budget: bool,
 }
 // Only successful record-bearing results count as a read of an actual record.
@@ -119,9 +120,17 @@ impl ServerHandler for Bridge {
         };
         if self.observes {
             let event = read_event(&name, &reply).unwrap_or("request");
+            let mut observation = json!({"event": event});
+            if self.observes_context_refresh
+                && name == "mother_get_context"
+                && matches!(event, "record" | "empty")
+                && let Some(context) = &reply.structured_content
+            {
+                observation["contextProfile"] = context["selection"]["profile"].clone();
+            }
             let client = self.client.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                client.call("local_bridge_observe", &json!({"event":event}))
+                client.call("local_bridge_observe", &observation)
             })
             .await;
         }
@@ -186,6 +195,7 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
             client,
             tools,
             observes: available["bridgeObservations"] == 1,
+            observes_context_refresh: available["contextRefreshObservations"] == 1,
             accepts_read_budget,
         })
     })

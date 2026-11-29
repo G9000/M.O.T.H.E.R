@@ -4,7 +4,9 @@ use crate::{
     contracts,
     error::{Error, Result, invalid},
 };
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -30,6 +32,20 @@ struct Profile {
 pub struct RecallProfiles {
     workspace_id: String,
     profiles: BTreeMap<String, BTreeSet<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ContextRefresh {
+    pub(crate) profile: Option<String>,
+    pub(crate) at: DateTime<Utc>,
+}
+
+pub(crate) fn recall_summary(scope: &str, refresh: Option<&ContextRefresh>) -> Value {
+    json!({
+        "scope": scope,
+        "selectedProfile": refresh.and_then(|refresh| refresh.profile.as_deref()),
+        "lastSuccessfulRefreshAt": refresh.map(|refresh| refresh.at),
+    })
 }
 
 impl RecallProfiles {
@@ -75,6 +91,13 @@ impl RecallProfiles {
             .filter(|_| self.workspace_id == workspace_id)
             .ok_or_else(|| Error::domain("RECALL_PROFILE_UNAVAILABLE",
                 "The requested recall profile is unavailable for this workspace. No unprofiled context was returned."))
+    }
+
+    pub(crate) fn names(&self, workspace_id: &str) -> Vec<&str> {
+        if self.workspace_id != workspace_id {
+            return Vec::new();
+        }
+        self.profiles.keys().map(String::as_str).collect()
     }
 }
 

@@ -211,6 +211,11 @@ fn principal_for_hash(tx: &impl View, client: &str, hash: &str, scope: &str) -> 
             "Client is unknown, revoked, or has an invalid token.",
         ));
     }
+    require_principal_scope(&p, scope)?;
+    Ok(p)
+}
+
+fn require_principal_scope(p: &Principal, scope: &str) -> Result<()> {
     p.access.validate()?;
     p.garden.validate()?;
     if !p.scopes.iter().any(|s| s == scope) {
@@ -230,7 +235,7 @@ fn principal_for_hash(tx: &impl View, client: &str, hash: &str, scope: &str) -> 
             "Shared clients cannot write canonical records.",
         ));
     }
-    Ok(p)
+    Ok(())
 }
 fn identity(tx: &impl View, v: &Value) -> Result<Value> {
     let w = metadata(tx, "workspace")?;
@@ -659,17 +664,58 @@ impl GardenStore {
         let tx = self.db.begin_read().map_err(unavailable)?;
         let workspace = metadata(&tx, "workspace")?;
         let p = principal(&tx, auth, "read")?;
-        let mut result = context(
+        context_for_principal(
             &tx,
             &auth.client_id,
-            &p.access,
+            &p,
             args,
             workspace,
             profiles,
             self.clock.as_ref(),
+        )
+    }
+
+    /// Run an owner preview under the grant currently bound to this client ID.
+    /// The observation callback is internal and returns no credential material.
+    pub(crate) fn v1_owner_context(
+        &self,
+        client: &str,
+        mut args: serde_json::Map<String, Value>,
+        profiles: &crate::recall_profiles::RecallProfiles,
+        refresh: impl FnOnce(&str) -> Result<Option<crate::recall_profiles::ContextRefresh>>,
+    ) -> Result<Value> {
+        let tx = self.db.begin_read().map_err(unavailable)?;
+        let workspace = metadata(&tx, "workspace")?;
+        let p: Principal =
+            serde_json::from_value(tx.get(PRINCIPALS, client)?.ok_or_else(|| {
+                Error::domain("NOT_FOUND", "This app has no current Garden grant.")
+            })?)?;
+        require_principal_scope(&p, "read")?;
+        let refresh = refresh(&p.token_hash)?;
+        if args.get("profile").is_none()
+            && let Some(profile) = refresh
+                .as_ref()
+                .and_then(|refresh| refresh.profile.as_ref())
+        {
+            args.insert("profile".into(), json!(profile));
+        }
+        if args.get("profile") == Some(&Value::Null) {
+            args.remove("profile");
+        }
+        let context = context_for_principal(
+            &tx,
+            client,
+            &p,
+            Value::Object(args),
+            workspace,
+            profiles,
+            self.clock.as_ref(),
         )?;
-        p.access.scrub(&mut result);
-        Ok(result)
+        Ok(json!({
+            "recall": crate::recall_profiles::recall_summary(
+                p.access.mode.recall_scope(true), refresh.as_ref()),
+            "context": context,
+        }))
     }
     /// Credential-free small portable export; incompatible graph state requires a full backup.
     pub fn v1_export(&self) -> Result<Value> {
@@ -1479,6 +1525,28 @@ fn visible_records(tx: &impl View, access: &ClientAccess) -> Result<Vec<Value>> 
     let settings = settings::Settings::load(tx)?;
     summary_review::records(tx, |id| access.allows(id) && !settings.hidden(id))
 }
+fn context_for_principal(
+    tx: &impl View,
+    client: &str,
+    principal: &Principal,
+    query: Value,
+    workspace: Value,
+    profiles: &crate::recall_profiles::RecallProfiles,
+    clock: &dyn super::Clock,
+) -> Result<Value> {
+    let mut result = context(
+        tx,
+        client,
+        &principal.access,
+        query,
+        workspace,
+        profiles,
+        clock,
+    )?;
+    principal.access.scrub(&mut result);
+    Ok(result)
+}
+
 fn context(
     tx: &impl View,
     client: &str,

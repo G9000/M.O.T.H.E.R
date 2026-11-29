@@ -409,6 +409,25 @@ pub(super) fn result_with_budget(
     result(name, value)
 }
 
+pub(crate) fn context_preview(value: Value) -> mother::error::Result<Value> {
+    let reply = result_with_budget("mother_get_context", value, None);
+    let value = reply.structured_content.ok_or_else(|| {
+        mother::error::Error::domain(
+            "STORE_UNAVAILABLE",
+            "Context preview produced no structured response.",
+        )
+    })?;
+    if reply.is_error == Some(true) {
+        return Err(mother::error::Error::domain(
+            "READ_RESULT_TOO_LARGE",
+            value["error"]["message"]
+                .as_str()
+                .unwrap_or("Context preview exceeds the response budget."),
+        ));
+    }
+    Ok(value)
+}
+
 pub(super) fn result(name: &str, mut value: Value) -> CallToolResult {
     if name == "mother_find_moment" {
         loop {

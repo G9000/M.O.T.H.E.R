@@ -49,3 +49,7 @@ If the host already makes an automatic unprofiled context call, change or disabl
 The policy does not expand access. An included pin must still be visible under the current grant. A pin omitted by profile or by grant stays out of the pin list, navigation previews and context counts. The profile does not edit text authored separately in the persona or other visible records. Search and full-record reads continue to follow the underlying grant, so use a narrower grant when a host must be unable to read specific records at all.
 
 Pin attribution and truncation still work as described in [bounded MCP reads](bounded-mcp-reads.md). Use **mother_get_record** with an included pin’s ID for its complete current record, subject to the current grant. The 12 KiB navigation and 48 KiB wire limits still apply. If the required response fields alone cannot fit, the read returns **READ_RESULT_TOO_LARGE**.
+
+## Preview in the live Garden
+
+Open **Agent trust**, then choose an app under **Recall preview**. The page shows its effective recall scope and the profile used on its last observed successful context refresh. Set a sample query and choose a profile to see the record excerpts and pinned context returned under that app's grant. A preview leaves the app's activity and profile observations unchanged.

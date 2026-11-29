@@ -1,7 +1,8 @@
 //! Real owner process and two stdio harness bridges; every store and key is synthetic.
 use mother::{
-    access::ClientAccess,
+    access::{AccessMode, ClientAccess},
     garden::{access::GardenAccess, store::GardenStore},
+    service::ServiceClientConfig,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use uuid::Uuid;
 #[path = "support/mcp_discovery.rs"]
 mod discovery;
 
@@ -54,6 +56,31 @@ fn agent<'a>(overview: &'a Value, client_id: &str) -> &'a Value {
         .unwrap()
 }
 
+fn explorer_session(endpoint: &Path) -> (u16, String) {
+    let descriptor = mother::config::read_json(endpoint, 16_384).unwrap();
+    let explorer_path = endpoint.with_added_extension(format!(
+        "{}.explorer",
+        descriptor["serviceId"].as_str().unwrap()
+    ));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !explorer_path.exists() {
+        assert!(Instant::now() < deadline, "live explorer startup timed out");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let explorer = mother::config::read_json(&explorer_path, 16_384).unwrap();
+    let port = explorer["port"].as_u64().unwrap() as u16;
+    let (status, body) = browser_request(
+        port,
+        "POST",
+        "/api/session",
+        explorer["token"].as_str().unwrap(),
+        "",
+    );
+    assert_eq!(status, 200);
+    let session: Value = serde_json::from_slice(&body).unwrap();
+    (port, session["session"].as_str().unwrap().to_owned())
+}
+
 struct Process(Child);
 impl Drop for Process {
     fn drop(&mut self) {
@@ -61,6 +88,19 @@ impl Drop for Process {
         let _ = self.0.wait();
     }
 }
+
+fn wait_for_endpoint(owner: &mut Process, endpoint: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !endpoint.exists() {
+        assert!(
+            owner.0.try_wait().unwrap().is_none(),
+            "owner exited before publishing local endpoint"
+        );
+        assert!(Instant::now() < deadline, "owner startup timed out");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 struct Harness {
     _process: Process,
     input: ChildStdin,
@@ -192,15 +232,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
             .spawn()
             .unwrap(),
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !endpoint.exists() {
-        assert!(
-            owner.0.try_wait().unwrap().is_none(),
-            "owner exited before publishing local endpoint"
-        );
-        assert!(Instant::now() < deadline, "owner startup timed out");
-        thread::sleep(Duration::from_millis(10));
-    }
+    wait_for_endpoint(&mut owner, &endpoint);
     let configure = |direct: &Path, config: &Path| {
         let configured = Command::new(env!("CARGO_BIN_EXE_mother"))
             .args(["garden", "service-config", "--config"])
@@ -228,28 +260,8 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let other_config = dir.path().join("attachment.service.json");
     configure(&direct, &config);
     configure(&other_direct, &other_config);
-    let descriptor = mother::config::read_json(&endpoint, 16_384).unwrap();
-    let explorer_path = endpoint.with_added_extension(format!(
-        "{}.explorer",
-        descriptor["serviceId"].as_str().unwrap()
-    ));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !explorer_path.exists() {
-        assert!(Instant::now() < deadline, "live explorer startup timed out");
-        thread::sleep(Duration::from_millis(10));
-    }
-    let explorer = mother::config::read_json(&explorer_path, 16_384).unwrap();
-    let port = explorer["port"].as_u64().unwrap() as u16;
-    let (status, session) = browser_request(
-        port,
-        "POST",
-        "/api/session",
-        explorer["token"].as_str().unwrap(),
-        "",
-    );
-    assert_eq!(status, 200);
-    let session: Value = serde_json::from_slice(&session).unwrap();
-    let bearer = session["session"].as_str().unwrap();
+    let (port, session) = explorer_session(&endpoint);
+    let bearer = session.as_str();
     assert_eq!(browser_request(port, "GET", "/api/trust", "", "").0, 401);
     let trust = || -> Value {
         let (status, body) = browser_request(port, "GET", "/api/trust", bearer, "");
@@ -461,4 +473,226 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let reopened = GardenStore::open(&db).unwrap();
     assert!(reopened.v1_initialized().unwrap());
     assert!(!dir.path().join("context.sqlite").exists());
+}
+
+#[test]
+fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    let db = dir.path().join("garden.redb");
+    let endpoint = dir.path().join("owner.json");
+    let workspace_id = Uuid::new_v4().to_string();
+    let generation = Uuid::new_v4().to_string();
+    let store = GardenStore::initialize(&db, &workspace_id, &generation).unwrap();
+    store.v1_initialize("Synthetic private persona").unwrap();
+    let writer = store
+        .v1_grant(
+            "preview-fixture-writer",
+            &["read".into(), "memory:write".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let memory = |label: &str| {
+        let record = store
+            .v1_call(&writer, "mother_write_record", json!({
+                "workspaceId": workspace_id, "generation": generation,
+                "expectedRevision": 0, "operationId": Uuid::new_v4().to_string(),
+                "record": {"kind": "memory", "status": "active", "basis": "owner_statement",
+                    "title": format!("Synthetic preview fixture {label}"), "content": format!("Synthetic content for {label}.")}
+            }))
+            .unwrap();
+        let id = record["record"]["id"].as_str().unwrap().to_owned();
+        store
+            .v1_call(&writer, "mother_pin_record", json!({"id":id,"pinned":true}))
+            .unwrap();
+        id
+    };
+    let work = memory("work");
+    let personal = memory("personal");
+    let keepsake = memory("keepsake");
+    let private = memory("outside grant");
+    store.set_keepsake(&keepsake, true).unwrap();
+    let reader = store
+        .v1_grant(
+            "preview-fixture-reader",
+            &["read".into()],
+            &ClientAccess {
+                mode: AccessMode::Shared,
+                subject: Some("synthetic-subject".into()),
+                records: vec![work.clone(), personal.clone(), keepsake.clone()],
+            },
+            None,
+        )
+        .unwrap();
+    let proposal_only = store
+        .v1_grant(
+            "preview-fixture-proposer",
+            &["context:propose".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    drop(store);
+
+    let policy = dir.path().join("recall.private.json");
+    serde_json::to_writer(
+        mother::config::create_private_file(&policy).unwrap(),
+        &json!({"version":1,"workspaceId":workspace_id,"profiles":[
+            {"name":"work","pins":[work,keepsake,private]},
+            {"name":"personal","pins":[personal,keepsake,private]}
+        ]}),
+    )
+    .unwrap();
+    let config = dir.path().join("reader.private.json");
+    serde_json::to_writer(
+        mother::config::create_private_file(&config).unwrap(),
+        &ServiceClientConfig {
+            version: 3,
+            backend: "garden_service".into(),
+            endpoint_path: endpoint.clone(),
+            workspace_id,
+            generation,
+            client_id: reader.client_id.clone(),
+            token: reader.token,
+        },
+    )
+    .unwrap();
+    let mut owner = Process(
+        Command::new(env!("CARGO_BIN_EXE_mother"))
+            .args(["garden", "service", "--db"])
+            .arg(&db)
+            .arg("--endpoint")
+            .arg(&endpoint)
+            .arg("--recall-profiles")
+            .arg(&policy)
+            .arg("--explore")
+            .env("MOTHER_HOME", dir.path())
+            .env("MOTHER_MODEL_DIR", dir.path().join("missing-model"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_endpoint(&mut owner, &endpoint);
+    let (port, session) = explorer_session(&endpoint);
+    let request = |method, bearer, body: &Value| {
+        browser_request(port, method, "/api/trust", bearer, &body.to_string())
+    };
+    let ok = |(status, body): (u16, Vec<u8>)| -> Value {
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+        serde_json::from_slice(&body).unwrap()
+    };
+    let overview = || ok(request("GET", &session, &Value::Null));
+    let recall = || agent(&overview(), &reader.client_id)["recall"].clone();
+    let query = "Synthetic preview fixture";
+    let args = json!({"action":"previewRecall","clientId":reader.client_id,"query":query});
+    let preview = |args: &Value| ok(request("POST", &session, args));
+    let sample = |profile: Value| {
+        let mut args = args.clone();
+        args["profile"] = profile;
+        preview(&args)
+    };
+    assert_eq!(request("POST", "", &args).0, 401);
+    assert_eq!(overview()["recallProfiles"], json!(["personal", "work"]));
+    assert_eq!(
+        agent(&overview(), &proposal_only.client_id)["recall"]["scope"],
+        "unavailable"
+    );
+    let mut denied = args.clone();
+    denied["clientId"] = json!(proposal_only.client_id);
+    let (status, body) = request("POST", &session, &denied);
+    assert_eq!(status, 403);
+    let denied: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(denied["code"], "FORBIDDEN");
+    assert!(denied.get("context").is_none());
+    let initial = recall();
+    assert_eq!(initial["scope"], "shared");
+    assert_eq!(initial.get("selectedProfile"), Some(&Value::Null));
+    assert_eq!(initial.get("lastSuccessfulRefreshAt"), Some(&Value::Null));
+    let unprofiled = preview(&args);
+    assert_eq!(unprofiled["recall"], initial);
+    assert_eq!(unprofiled["context"]["inventory"]["totalRecords"], 2);
+    assert_eq!(recall(), initial);
+
+    let mut bridge = Harness::new(&config);
+    let actual = |bridge: &mut Harness, profile: &str| {
+        bridge.call(
+            "mother_get_context",
+            json!({"query":query,"profile":profile}),
+        )
+    };
+    let compare = |sample: &Value, actual: &Value, profile: &str, expected: &str| {
+        let context = &sample["context"];
+        for field in ["access", "inventory", "records", "pinned", "pinnedSummary"] {
+            assert_eq!(
+                context[field], actual[field],
+                "mismatch for {profile} {field}"
+            );
+        }
+        assert_eq!(context["selection"]["profile"], profile);
+        assert_eq!(context["selection"]["scope"], "profiled_granted_records");
+        assert_eq!(context["records"].as_array().unwrap().len(), 1);
+        assert_eq!(context["records"][0]["id"], expected);
+        assert_eq!(context["pinned"].as_array().unwrap().len(), 1);
+        assert_eq!(context["pinned"][0]["id"], expected);
+        assert!(context.get("persona").is_none());
+        let json = sample.to_string();
+        assert!(!json.contains(&private));
+        assert!(!json.contains(&keepsake));
+    };
+    let work_context = actual(&mut bridge, "work");
+    let after_work = recall();
+    assert_eq!(after_work["selectedProfile"], "work");
+    let work_time = activity_time(&after_work["lastSuccessfulRefreshAt"]);
+    compare(&preview(&args), &work_context, "work", &work);
+
+    let personal_sample = sample(json!("personal"));
+    assert_eq!(personal_sample["recall"], after_work);
+    assert_eq!(recall(), after_work);
+    let personal_context = actual(&mut bridge, "personal");
+    compare(&personal_sample, &personal_context, "personal", &personal);
+    let after_personal = recall();
+    assert_eq!(after_personal["selectedProfile"], "personal");
+    assert!(activity_time(&after_personal["lastSuccessfulRefreshAt"]) >= work_time);
+
+    let failed = bridge.rpc(
+        "tools/call",
+        json!({"name":"mother_get_context","arguments":{"profile":"missing"}}),
+    );
+    assert_eq!(failed["result"]["isError"], true);
+    assert_eq!(
+        failed["result"]["structuredContent"]["error"]["code"],
+        "RECALL_PROFILE_UNAVAILABLE"
+    );
+    let mut invalid = args.clone();
+    invalid["profile"] = json!("missing");
+    let (status, body) = request("POST", &session, &invalid);
+    assert!((400..500).contains(&status));
+    let error: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(error["code"], "RECALL_PROFILE_UNAVAILABLE");
+    assert!(error.get("context").is_none());
+    assert_eq!(recall(), after_personal);
+    compare(&preview(&args), &personal_context, "personal", &personal);
+    let mut no_match = args.clone();
+    no_match["query"] = json!("No matching synthetic phrase");
+    let no_match = preview(&no_match);
+    assert_eq!(no_match["context"]["records"], json!([]));
+    assert_eq!(no_match["recall"], after_personal);
+    let unprofiled = sample(Value::Null);
+    assert_eq!(unprofiled["recall"], after_personal);
+    assert_eq!(unprofiled["context"]["inventory"]["totalRecords"], 2);
+    assert!(unprofiled["context"]["selection"].get("profile").is_none());
+    assert_eq!(recall(), after_personal);
+    let actual_unprofiled = bridge.call("mother_get_context", json!({"query":query}));
+    assert_eq!(
+        unprofiled["context"]["records"],
+        actual_unprofiled["records"]
+    );
+    let after_unprofiled = recall();
+    assert_eq!(after_unprofiled["selectedProfile"], Value::Null);
+    assert!(
+        activity_time(&after_unprofiled["lastSuccessfulRefreshAt"])
+            >= activity_time(&after_personal["lastSuccessfulRefreshAt"])
+    );
 }
