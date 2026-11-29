@@ -478,6 +478,11 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
 #[test]
 fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
     let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     let db = dir.path().join("garden.redb");
     let endpoint = dir.path().join("owner.json");
     let workspace_id = Uuid::new_v4().to_string();
