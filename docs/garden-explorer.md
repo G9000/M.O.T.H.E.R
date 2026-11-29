@@ -116,6 +116,16 @@ Approved photos, recordings and videos appear beside the accounts that cite them
 
 **Save chapter file** downloads a `.chapter.json` file. **Open chapter file** restores the name, date range and chosen account IDs in the same Garden workspace and generation. The file resolves current accounts and media when reopened. It contains references, with record contents and media kept in the Garden. Save the file before leaving or reloading the page. A chapter can hold up to 100 accounts.
 
+## Weekly journal
+
+Open **Reading Path → Weekly journal**, choose **Week starting**, and select **Generate weekly draft**. The selected calendar date and the following six days are included. Drafting happens locally and on demand, using active memories and letters in the current Garden view. It does not schedule work or send records to an external model.
+
+The draft connects preserved accounts in event-date order with numbered source references. Explicit event dates follow Life Chapters precedence. Accounts without an event date are listed separately when saved during the week, using the browser time zone named in the draft. Saved assistant reflections have their own section; conversation passages retain both the speaker role and author. The draft identifies missing days, partial views, source limits and excerpts. Incomplete structured conversation text is omitted with an explanation. Sparse or empty weeks say when material is insufficient.
+
+Edit **Journal title** and **Journal draft**, then **Save journal file** to download a separate .journal.json artifact. Files include edited text, the week, time zone, edit-state and source IDs/revisions. Keep them private. **Open journal file** restores a file from the same Garden workspace and generation. Files are limited to 256 KiB, 64,000 body characters and 30 sources. **Open source [n]** opens its supporting account; revised or unavailable sources are labelled. A reopened draft retains its saved text even if sources have since changed.
+
+Edits survive Garden refreshes and closing/reopening Reading Path within the tab. Save before reloading or leaving. **Replace draft from selected week** and **Open journal file** explicitly replace the current draft, so save existing edits first. Journal editing and file operations never change the source memories or write the journal into canonical recall.
+
 ## Reading a memory
 
 The reader opens one record over the garden, which stays exactly where it was. It shows three lenses over the same stored record. Switching lenses fetches nothing new and writes nothing.
