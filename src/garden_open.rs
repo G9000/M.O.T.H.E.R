@@ -38,6 +38,10 @@ pub(crate) struct OpenGarden {
 }
 
 pub(crate) fn run(args: OpenGarden) -> Result<()> {
+    // Windows also passes inherited handles unrelated to redirected child stdio.
+    #[cfg(windows)]
+    mother_windows_stdio::prevent_stdio_inheritance()?;
+
     let default_layout = args.db.is_none();
     let (database, endpoint) = if let (Some(db), Some(endpoint)) = (args.db, args.endpoint) {
         (std::path::absolute(db)?, std::path::absolute(endpoint)?)

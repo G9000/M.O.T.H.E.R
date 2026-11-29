@@ -2,16 +2,18 @@
 use mother::{config::read_json, garden::store::GardenStore};
 use serde_json::Value;
 use std::{
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     path::{Path, PathBuf},
-    process::{Child, Command, Output, Stdio},
+    process::{Child, Command, ExitStatus, Output, Stdio},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
 use uuid::Uuid;
 
 const WAIT: Duration = Duration::from_secs(15);
+const LAUNCH_WAIT: Duration = Duration::from_secs(45);
 
 struct Process(Child);
 
@@ -95,7 +97,68 @@ impl Fixture {
     }
 
     fn launch(&self) -> Output {
-        self.cli().args(["open", "--no-open"]).output().unwrap()
+        self.run(self.cli().args(["open", "--no-open"]))
+    }
+
+    fn launch_with_pipes(&self) -> (Output, Option<DetachedOwner>) {
+        let mut child = Process(
+            self.cli()
+                .args(["open", "--no-open"])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let stdout = read_pipe(child.0.stdout.take().unwrap());
+        let stderr = read_pipe(child.0.stderr.take().unwrap());
+        let deadline = Instant::now() + LAUNCH_WAIT;
+        let first = match stdout.recv_timeout(LAUNCH_WAIT) {
+            Ok(line) => line,
+            Err(RecvTimeoutError::Disconnected) => Vec::new(),
+            Err(RecvTimeoutError::Timeout) => panic!("Garden launcher produced no stdout or EOF"),
+        };
+        // Take responsibility for the synthetic process before checking EOF. A
+        // leaked handle must fail the test even while that owner is alive.
+        let owner = detached_owner(&first);
+        let status = wait_for_launch(&mut child, deadline).expect("Garden launcher did not exit");
+        let eof_deadline = Instant::now() + Duration::from_secs(5);
+        let stdout = collect_pipe(stdout, first, eof_deadline, "stdout");
+        let stderr = collect_pipe(stderr, Vec::new(), eof_deadline, "stderr");
+        (
+            Output {
+                status,
+                stdout,
+                stderr,
+            },
+            owner,
+        )
+    }
+
+    fn run(&self, command: &mut Command) -> Output {
+        // A detached descendant may inherit a write handle. Regular files allow
+        // reading the launcher's output as soon as it exits without waiting for EOF.
+        let stdout = tempfile::NamedTempFile::new_in(self.home.path()).unwrap();
+        let stderr = tempfile::NamedTempFile::new_in(self.home.path()).unwrap();
+        let mut child = Process(
+            command
+                .stdout(stdout.reopen().unwrap())
+                .stderr(stderr.reopen().unwrap())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + LAUNCH_WAIT;
+        let status = wait_for_launch(&mut child, deadline).unwrap_or_else(|| {
+            let stderr = std::fs::read(stderr.path()).unwrap();
+            panic!(
+                "Garden launcher timed out: {}",
+                String::from_utf8_lossy(&stderr)
+            );
+        });
+        Output {
+            status,
+            stdout: std::fs::read(stdout.path()).unwrap(),
+            stderr: std::fs::read(stderr.path()).unwrap(),
+        }
     }
 
     fn descriptor(&self) -> Value {
@@ -133,6 +196,47 @@ impl Fixture {
             }
         }
         owner
+    }
+}
+
+fn wait_for_launch(child: &mut Process, deadline: Instant) -> Option<ExitStatus> {
+    while Instant::now() < deadline {
+        if let Some(status) = child.0.try_wait().unwrap() {
+            return Some(status);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    None
+}
+
+fn read_pipe(pipe: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut pipe = BufReader::new(pipe);
+        loop {
+            let mut line = Vec::new();
+            if pipe.read_until(b'\n', &mut line).unwrap() == 0 || sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    receiver
+}
+
+fn collect_pipe(
+    receiver: Receiver<Vec<u8>>,
+    mut output: Vec<u8>,
+    deadline: Instant,
+    name: &str,
+) -> Vec<u8> {
+    loop {
+        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(line) => output.extend_from_slice(&line),
+            Err(RecvTimeoutError::Disconnected) => return output,
+            Err(RecvTimeoutError::Timeout) => {
+                panic!("Garden launcher exited but a descendant kept {name} open")
+            }
+        }
     }
 }
 
@@ -191,15 +295,15 @@ fn live_url(output: Output) -> url::Url {
     url
 }
 
-fn detached_owner(output: &Output) -> Option<DetachedOwner> {
-    let value = serde_json::from_slice::<Value>(&output.stdout).ok()?;
+fn detached_owner(stdout: &[u8]) -> Option<DetachedOwner> {
+    let value = serde_json::from_slice::<Value>(stdout).ok()?;
     let pid = u32::try_from(value["ownerPid"].as_u64()?).ok()?;
     (pid > 0).then_some(DetachedOwner(pid))
 }
 
 fn assert_explorer_responds(url: &url::Url) {
     let port = url.port().unwrap();
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), WAIT).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     write!(
         stream,
@@ -231,8 +335,7 @@ fn first_launch_starts_the_explorer_for_the_existing_store() {
     let fixture = Fixture::new();
     fixture.provision(true);
     assert!(!fixture.endpoint.parent().unwrap().exists());
-    let output = fixture.launch();
-    let owner = detached_owner(&output);
+    let (output, owner) = fixture.launch_with_pipes();
     let url = live_url(output);
     assert!(owner.is_some());
     assert_explorer_responds(&url);
@@ -256,7 +359,7 @@ fn simultaneous_launches_replace_a_stopped_owner_once() {
     });
     let owners: Vec<_> = [&first, &second]
         .into_iter()
-        .filter_map(detached_owner)
+        .filter_map(|output| detached_owner(&output.stdout))
         .collect();
     let url = live_url(first);
     assert_eq!(live_url(second), url);
@@ -294,14 +397,14 @@ fn live_endpoint_for_another_store_is_rejected() {
     let _other_owner = other.start_owner(true);
     let other_descriptor = other.descriptor();
 
-    let output = fixture
-        .cli()
-        .args(["open", "--no-open", "--db"])
-        .arg(&other.db)
-        .arg("--endpoint")
-        .arg(&fixture.endpoint)
-        .output()
-        .unwrap();
+    let output = fixture.run(
+        fixture
+            .cli()
+            .args(["open", "--no-open", "--db"])
+            .arg(&other.db)
+            .arg("--endpoint")
+            .arg(&fixture.endpoint),
+    );
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("WORKSPACE_MISMATCH"));
     assert_eq!(fixture.descriptor(), descriptor);
@@ -320,14 +423,14 @@ fn legacy_explorer_reuses_default_layout_and_requires_a_binding_for_explicit_pat
         .with_added_extension(format!("{service_id}.explorer.database"));
     std::fs::remove_file(binding).unwrap();
 
-    let output = fixture
-        .cli()
-        .args(["open", "--no-open", "--db"])
-        .arg(&fixture.db)
-        .arg("--endpoint")
-        .arg(&fixture.endpoint)
-        .output()
-        .unwrap();
+    let output = fixture.run(
+        fixture
+            .cli()
+            .args(["open", "--no-open", "--db"])
+            .arg(&fixture.db)
+            .arg("--endpoint")
+            .arg(&fixture.endpoint),
+    );
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -358,12 +461,7 @@ fn browser_launch_failure_leaves_a_working_private_url() {
     // Avoid invoking a browser by setting PATH to a directory with no launch helper.
     let empty_path = fixture.home.path().join("empty-path");
     std::fs::create_dir(&empty_path).unwrap();
-    let output = fixture
-        .cli()
-        .arg("open")
-        .env("PATH", empty_path)
-        .output()
-        .unwrap();
+    let output = fixture.run(fixture.cli().arg("open").env("PATH", empty_path));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Open the link above"));
     assert_explorer_responds(&live_url(output));
 }

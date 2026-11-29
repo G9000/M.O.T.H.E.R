@@ -48,6 +48,7 @@ ureq = { version = "3.5", default-features = false }
 jsonschema = { version = "0.60", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+mother-windows-stdio = { path = "crates/windows-stdio" }
 winapi-util = "=0.1.11"
 windows-permissions = "=0.2.4"
 

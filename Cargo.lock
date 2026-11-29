@@ -1641,6 +1641,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mother-windows-stdio"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "mother-workspace"
 version = "0.6.0"
 dependencies = [
@@ -1655,6 +1662,7 @@ dependencies = [
  "hmac",
  "interprocess",
  "jsonschema",
+ "mother-windows-stdio",
  "rand",
  "ratatui",
  "redb",

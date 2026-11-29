@@ -655,7 +655,14 @@ fn open_browser(url: &str) {
     } else {
         std::process::Command::new("xdg-open")
     };
-    if command.arg(url).spawn().is_err() {
+    if command
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_err()
+    {
         eprintln!("Could not open a browser. Open the link above yourself.");
     }
 }
