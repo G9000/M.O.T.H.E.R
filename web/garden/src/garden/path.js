@@ -8,6 +8,7 @@ import { createReader } from './reader.js';
 import { rankMoments } from './moments.js';
 import { createWalks } from './walks.js';
 import { createChapters } from './chapters.js';
+import { createJournal } from './journal-editor.js';
 import { illustrateWisteria } from './botanical.js';
 import specimenSamples from './specimen-samples.jpg?inline';
 import { attachmentListing } from './session.js';
@@ -56,6 +57,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
   let photos = [];
   const walks = createWalks(snapshot, read);
   const chapters = createChapters(snapshot, read);
+  const journal = createJournal(snapshot, read);
   let mediaRequest = 0;
   let reflections = new Map();
   let opener = null;
@@ -67,6 +69,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     records = (next.records ?? []).filter((r) => KINDS.includes(r.kind));
     walks.update(records, photos);
     chapters.update(records, photos);
+    journal.update({...next, records});
     reflections = new Map();
     for (const r of records) if (reflection(r)) for (const id of new Set(r.references ?? [])) if (id !== r.id) reflections.set(id, (reflections.get(id) ?? 0) + 1);
   }
@@ -172,6 +175,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
         ${banner}
         ${partial}
         <details class="rpchapters"></details>
+        <details class="rpjournal"></details>
         <div class="rpcontrols">
           <details class="rpwalks"></details>
           <label class="rpfind"><span>Search</span><input id="rp-q" type="search" autocomplete="off" spellcheck="false" placeholder="Words in a title or its text" /></label>
@@ -197,6 +201,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     illustrateWisteria(root.querySelector('.plate'));
     walks.mount(root.querySelector('.rpwalks'));
     chapters.mount(root.querySelector('.rpchapters'));
+    journal.mount(root.querySelector('.rpjournal'));
     root.querySelector('#rp-q').value = want.words.join(' ');
     list();
   }
@@ -251,7 +256,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
       }
       return;
     }
-    if (e.key === '/' && !inSearch && e.target.tagName !== 'INPUT') {
+    if (e.key === '/' && !inSearch && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
       e.preventDefault();
       root.querySelector('#rp-q').focus();
       return;
@@ -290,6 +295,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     mediaRequest++;
     walks.unmount();
     chapters.unmount();
+    journal.unmount();
     root.innerHTML = '';
     for (const el of behind) el.inert = false;
     behind = [];
