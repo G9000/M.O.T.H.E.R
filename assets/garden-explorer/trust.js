@@ -2,6 +2,7 @@ const agents = document.querySelector('#agents');
 const activity = document.querySelector('#activity');
 const notice = document.querySelector('#notice');
 const refresh = document.querySelector('#refresh');
+const serviceStatus = document.querySelector('#service-status');
 const session = sessionStorage.getItem('garden-session');
 const MiB = 1024 * 1024;
 const MODES = {
@@ -37,16 +38,45 @@ function element(tag, text, className) {
   return node;
 }
 
-function renderAgent(agent, limits) {
+function addField(fields, label, value) {
+  const detail = element('dd');
+  detail.append(value);
+  fields.append(element('dt', label), detail);
+}
+
+function timestamp(value, fallback) {
+  if (!value) return fallback;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unavailable';
+  const time = element('time', date.toLocaleString());
+  time.dateTime = value;
+  time.title = value;
+  return time;
+}
+
+function renderService({ build, observedSince }) {
+  serviceStatus.replaceChildren();
+  addField(serviceStatus, 'Running build', build?.version || 'Unavailable');
+  addField(serviceStatus, 'Source HEAD', build?.revision ? element('code', build.revision) : 'Unavailable');
+  addField(serviceStatus, 'Binary SHA-256', build?.binarySha256
+    ? element('code', build.binarySha256) : 'Unavailable');
+  addField(serviceStatus, 'Observing since', timestamp(observedSince, 'Unavailable'));
+}
+
+function renderAgent(agent, limits, observedSince) {
   const section = element('section');
   section.append(element('h2', agent.clientId));
   const automatic = agent.effective.routineAttachments === 'automatic';
   section.append(element('p', automatic ? 'Routine attachments commit automatically.' : 'Every attachment waits for your review.',
     automatic ? 'mode-auto' : 'mode-manual'));
   const fields = element('dl');
-  const field = (label, value) => fields.append(element('dt', label), element('dd', value));
+  const field = (label, value) => addField(fields, label, value);
   field('Granted scopes', agent.scopes.join(', ') || 'none');
   field('Record visibility', String(agent.visibility ?? 'unknown'));
+  field('Last observed request', timestamp(agent.lastHostRequestAt,
+    observedSince ? 'No activity observed since the owner service started.' : 'Unavailable'));
+  field('Last successful record read', timestamp(agent.lastRecordReadAt,
+    observedSince ? 'No successful record read observed since the owner service started.' : 'Unavailable'));
   field('Policy revision', String(agent.policy.revision) + (agent.policy.updatedAt ? ' · ' + new Date(agent.policy.updatedAt).toLocaleString() : ' · default'));
   section.append(fields);
   if (!agent.eligibleForTrust) {
@@ -154,7 +184,9 @@ async function load() {
   refresh.disabled = true;
   try {
     const overview = await request();
-    agents.replaceChildren(...overview.agents.map(agent => renderAgent(agent, overview.limits)));
+    renderService(overview);
+    agents.replaceChildren(...overview.agents.map(agent => renderAgent(agent, overview.limits, overview.observedSince)));
+    if (!overview.agents.length) agents.append(element('p', 'No app grants.', 'muted'));
     renderActivity(overview.activity || []);
   } catch (error) {
     notice.textContent = error.message;

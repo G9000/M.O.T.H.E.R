@@ -124,7 +124,15 @@ MOTHER_READER_DEMO=<new file> cargo test --locked --test garden_reader demo -- -
 
 then run `garden explore --db` on that file.
 
-Nothing can be changed from the garden. Pinning, handoffs and review stay with the existing owner tools.
+The Garden's record views are read-only. Pinning and handoffs stay with the existing owner tools.
+
+## Check connected apps
+
+Open **Agent trust** using the shield icon in the live Garden. The page shows the running owner service version, its source HEAD when available, and the SHA-256 checksum of the executable when available. The build can include local changes beyond that source commit. Copy the full checksum to compare it with another build.
+
+Each granted app shows its last observed request and last successful record read. Use **Refresh** to check again. These timestamps cover the current service run. When the service has observed no requests from an app, the page says **No activity observed since the owner service started**. A grant shows what an app may do, and a timestamp shows an observed event.
+
+The same page manages attachment trust and shows recent attachment activity. The activity timestamps above each app's trust controls are separate from the attachment activity history. Offline snapshots do not show app activity or trust controls.
 
 ## Safety
 

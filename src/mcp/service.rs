@@ -117,9 +117,8 @@ impl ServerHandler for Bridge {
                 )
             }
         };
-        if self.observes
-            && let Some(event) = read_event(&name, &reply)
-        {
+        if self.observes {
+            let event = read_event(&name, &reply).unwrap_or("request");
             let client = self.client.clone();
             let _ = tokio::task::spawn_blocking(move || {
                 client.call("local_bridge_observe", &json!({"event":event}))

@@ -4,6 +4,7 @@ use mother::{
     garden::{access::GardenAccess, store::GardenStore},
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
@@ -36,6 +37,21 @@ fn browser_request(port: u16, method: &str, path: &str, token: &str, body: &str)
         .parse()
         .unwrap();
     (status, response.split_off(end + 4))
+}
+
+fn activity_time(value: &Value) -> chrono::DateTime<chrono::FixedOffset> {
+    let time = chrono::DateTime::parse_from_rfc3339(value.as_str().unwrap()).unwrap();
+    assert_eq!(time.offset().local_minus_utc(), 0);
+    time
+}
+
+fn agent<'a>(overview: &'a Value, client_id: &str) -> &'a Value {
+    overview["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["clientId"] == client_id)
+        .unwrap()
 }
 
 struct Process(Child);
@@ -212,6 +228,54 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let other_config = dir.path().join("attachment.service.json");
     configure(&direct, &config);
     configure(&other_direct, &other_config);
+    let descriptor = mother::config::read_json(&endpoint, 16_384).unwrap();
+    let explorer_path = endpoint.with_added_extension(format!(
+        "{}.explorer",
+        descriptor["serviceId"].as_str().unwrap()
+    ));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !explorer_path.exists() {
+        assert!(Instant::now() < deadline, "live explorer startup timed out");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let explorer = mother::config::read_json(&explorer_path, 16_384).unwrap();
+    let port = explorer["port"].as_u64().unwrap() as u16;
+    let (status, session) = browser_request(
+        port,
+        "POST",
+        "/api/session",
+        explorer["token"].as_str().unwrap(),
+        "",
+    );
+    assert_eq!(status, 200);
+    let session: Value = serde_json::from_slice(&session).unwrap();
+    let bearer = session["session"].as_str().unwrap();
+    assert_eq!(browser_request(port, "GET", "/api/trust", "", "").0, 401);
+    let trust = || -> Value {
+        let (status, body) = browser_request(port, "GET", "/api/trust", bearer, "");
+        assert_eq!(status, 200);
+        serde_json::from_slice(&body).unwrap()
+    };
+    let initial_trust = trust();
+    assert_eq!(initial_trust["build"]["version"], env!("CARGO_PKG_VERSION"));
+    let revision = env!("MOTHER_BUILD_REVISION");
+    assert_eq!(
+        initial_trust["build"].get("revision"),
+        Some(&json!(Some(revision).filter(|value| !value.is_empty())))
+    );
+    let mut binary = std::fs::File::open(env!("CARGO_BIN_EXE_mother")).unwrap();
+    let mut digest = Sha256::new();
+    std::io::copy(&mut binary, &mut digest).unwrap();
+    assert_eq!(
+        initial_trust["build"]["binarySha256"],
+        format!("{:x}", digest.finalize())
+    );
+    let observed_since = activity_time(&initial_trust["observedSince"]);
+    for client in ["synthetic-client", "attachment-client"] {
+        let row = agent(&initial_trust, client);
+        assert_eq!(row.get("lastHostRequestAt"), Some(&Value::Null));
+        assert_eq!(row.get("lastRecordReadAt"), Some(&Value::Null));
+    }
     let connection_check = |path: &Path| {
         let result = Command::new(env!("CARGO_BIN_EXE_mother"))
             .args(["garden", "connection-check", "--config"])
@@ -228,11 +292,20 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let initial = connection_check(&config);
     assert_eq!(initial["probe"], "empty");
     assert_eq!(initial["hostActivity"], json!({}));
+    assert_eq!(
+        agent(&trust(), "synthetic-client")["lastHostRequestAt"],
+        Value::Null
+    );
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
     assert_eq!(tools.len(), 23);
     assert!(connection_check(&config)["hostActivity"]["lastHostRequestAt"].is_string());
+    let after_discovery = trust();
+    let row = agent(&after_discovery, "synthetic-client");
+    let discovered_at = activity_time(&row["lastHostRequestAt"]);
+    assert!(discovered_at >= observed_since);
+    assert_eq!(row["lastRecordReadAt"], Value::Null);
     let legacy: Value = serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for expected in legacy.as_array().unwrap() {
         let actual = tools
@@ -248,10 +321,46 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let request = json!({"workspaceId":ws,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"IPC continuity","content":"Synthetic selected memory","status":"active","basis":"owner_statement"}});
     let receipt = first.call("mother_write_record", request.clone());
     assert_eq!(second.call("mother_write_record", request), receipt);
+    let missing = first.rpc(
+        "tools/call",
+        json!({"name":"mother_get_record","arguments":{"id":uuid::Uuid::new_v4().to_string()}}),
+    );
+    assert_eq!(missing["result"]["isError"], true);
+    let record_id = receipt["record"]["id"].as_str().unwrap();
+    let record_path = format!("/api/garden/records/{record_id}");
+    assert_eq!(
+        browser_request(port, "GET", &record_path, bearer, "").0,
+        200
+    );
+    assert_eq!(
+        agent(&trust(), "synthetic-client")["lastRecordReadAt"],
+        Value::Null
+    );
     assert_eq!(
         second.call("mother_get_record", json!({"id":receipt["record"]["id"]})),
         receipt["record"]
     );
+    let after_read = trust();
+    let row = agent(&after_read, "synthetic-client");
+    let read_at = activity_time(&row["lastRecordReadAt"]);
+    assert!(read_at >= discovered_at);
+    assert!(activity_time(&row["lastHostRequestAt"]) >= read_at);
+    assert_eq!(after_read["observedSince"], initial_trust["observedSince"]);
+    assert_eq!(
+        agent(&after_read, "attachment-client"),
+        agent(&initial_trust, "attachment-client")
+    );
+    let trust_json = after_read.to_string();
+    let config_json = mother::config::read_json(&config, 16_384).unwrap();
+    for private in [
+        config_json["token"].as_str().unwrap(),
+        bearer,
+        record_id,
+        "IPC continuity",
+        "Synthetic selected memory",
+    ] {
+        assert!(!trust_json.contains(private));
+    }
     assert_eq!(
         second.call("mother_get_context", json!({}))["inventory"]["totalRecords"],
         1
@@ -266,7 +375,6 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     assert_eq!(report["hostActivity"]["lastRead"]["outcome"], "record");
     assert!(report["hostActivity"]["lastRecordReadAt"].is_string());
     assert_eq!(connection_check(&other_config)["hostActivity"], json!({}));
-    use sha2::{Digest, Sha256};
     assert!(tools.iter().all(|tool| tool["name"] != PREPARE));
     let mut transfer = Harness::new(&other_config);
     let catalog = discovery::collect(|params| transfer.rpc("tools/list", params));
@@ -319,23 +427,6 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         json!({"name":"local_media_finish_review","arguments":query}),
     );
     assert!(denied["error"].is_object());
-    let descriptor = mother::config::read_json(&endpoint, 16_384).unwrap();
-    let explorer_path = endpoint.with_added_extension(format!(
-        "{}.explorer",
-        descriptor["serviceId"].as_str().unwrap()
-    ));
-    let explorer = mother::config::read_json(&explorer_path, 16_384).unwrap();
-    let port = explorer["port"].as_u64().unwrap() as u16;
-    let (status, session) = browser_request(
-        port,
-        "POST",
-        "/api/session",
-        explorer["token"].as_str().unwrap(),
-        "",
-    );
-    assert_eq!(status, 200);
-    let session: Value = serde_json::from_slice(&session).unwrap();
-    let bearer = session["session"].as_str().unwrap();
     let approval =
         json!({"action":"approve","operationId":operation,"reviewId":staged["originalReviewId"]});
     let (status, approved) = browser_request(

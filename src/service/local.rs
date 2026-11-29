@@ -10,6 +10,7 @@ use crate::{
         v1_search::NativeSearch,
     },
 };
+use chrono::{DateTime, Utc};
 use fs2::FileExt;
 use interprocess::local_socket::{
     Listener, ListenerNonblockingMode, ListenerOptions,
@@ -17,12 +18,14 @@ use interprocess::local_socket::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -361,11 +364,85 @@ impl LocalClient {
     }
 }
 
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeObservation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_host_request_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_record_read_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_read: Option<ReadObservation>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReadObservation {
+    at: DateTime<Utc>,
+    outcome: String,
+}
+
+/// Service-lifetime bridge observations, accessible to the in-process owner UI.
+#[derive(Debug)]
+pub struct BridgeActivity {
+    observed_since: DateTime<Utc>,
+    credentials: Mutex<HashMap<String, BridgeObservation>>,
+    executable: Mutex<Option<File>>,
+    binary_sha256: OnceLock<Option<String>>,
+}
+
+impl Default for BridgeActivity {
+    fn default() -> Self {
+        Self {
+            observed_since: Utc::now(),
+            credentials: Mutex::default(),
+            executable: Mutex::new(open_owner_executable().ok()),
+            binary_sha256: OnceLock::new(),
+        }
+    }
+}
+
+impl BridgeActivity {
+    /// Join current grants with selected fields for the authenticated owner view.
+    pub fn trust_overview(&self, store: &GardenStore) -> Result<Value> {
+        // The first owner GET waits for the digest, independently of IPC and observations.
+        let binary_sha256 = self.binary_sha256.get_or_init(|| {
+            let mut executable = self.executable.lock().ok()?.take()?;
+            let mut digest = Sha256::new();
+            io::copy(&mut executable, &mut digest).ok()?;
+            Some(format!("{:x}", digest.finalize()))
+        });
+        let credentials = self.credentials.lock().map_err(|_| unavailable())?;
+        let mut overview = store.trust_overview_with_activity(|hash| {
+            credentials.get(hash).map_or((None, None), |observation| {
+                (
+                    observation.last_host_request_at,
+                    observation.last_record_read_at,
+                )
+            })
+        })?;
+        overview["observedSince"] = json!(self.observed_since);
+        overview["build"] = json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "revision": Some(env!("MOTHER_BUILD_REVISION")).filter(|value| !value.is_empty()),
+            "binarySha256": binary_sha256,
+        });
+        Ok(overview)
+    }
+}
+
+fn open_owner_executable() -> io::Result<File> {
+    // Linux exposes the process's actual executable even after its path is replaced.
+    #[cfg(target_os = "linux")]
+    let path = PathBuf::from("/proc/self/exe");
+    #[cfg(not(target_os = "linux"))]
+    let path = std::env::current_exe()?;
+    File::open(path)
+}
+
 /// One local process retaining the native database and an exclusive owner lease.
 #[derive(Debug)]
 pub struct LocalService {
-    // Service-lifetime observations, partitioned by authenticated credential.
-    bridge_activity: std::sync::Mutex<std::collections::HashMap<String, Value>>,
+    bridge_activity: Arc<BridgeActivity>,
     store: Arc<GardenStore>,
     listener: Listener,
     info: ServiceInfo,
@@ -475,6 +552,11 @@ impl LocalService {
     /// Return the public descriptor, including native v1 availability.
     pub fn info(&self) -> &ServiceInfo {
         &self.info
+    }
+
+    /// Share the current observation window with the in-process owner UI.
+    pub fn explorer_activity(&self) -> Arc<BridgeActivity> {
+        Arc::clone(&self.bridge_activity)
     }
     /// Access trusted owner operations inside this process; never expose this through IPC.
     pub fn store(&self) -> &GardenStore {
@@ -665,26 +747,35 @@ impl LocalService {
         let args = request.arguments;
         if matches!(name, "local_bridge_activity" | "local_bridge_observe") {
             let key = crate::contracts::hash(&auth.token);
-            let mut activity = self.bridge_activity.lock().map_err(|_| unavailable())?;
+            let mut activity = self
+                .bridge_activity
+                .credentials
+                .lock()
+                .map_err(|_| unavailable())?;
             if name == "local_bridge_activity" {
                 crate::contracts::strict(&args, &[])?;
-                return Ok(activity.get(&key).cloned().unwrap_or_else(|| json!({})));
+                return activity
+                    .get(&key)
+                    .map_or_else(|| Ok(json!({})), |entry| Ok(serde_json::to_value(entry)?));
             }
             crate::contracts::strict(&args, &["event"])?;
             let event = args["event"].as_str().ok_or_else(invalid)?;
             if !matches!(
                 event,
-                "connected" | "record" | "empty" | "failed" | "too_large"
+                "connected" | "request" | "record" | "empty" | "failed" | "too_large"
             ) {
                 return Err(invalid());
             }
-            let entry = activity.entry(key).or_insert_with(|| json!({}));
-            let now = json!(chrono::Utc::now());
-            entry["lastHostRequestAt"] = now.clone();
-            if event != "connected" {
-                entry["lastRead"] = json!({"at":now,"outcome":event});
+            let entry = activity.entry(key).or_default();
+            let now = Utc::now();
+            entry.last_host_request_at = Some(now);
+            if !matches!(event, "connected" | "request") {
+                entry.last_read = Some(ReadObservation {
+                    at: now,
+                    outcome: event.to_owned(),
+                });
                 if event == "record" {
-                    entry["lastRecordReadAt"] = now;
+                    entry.last_record_read_at = Some(now);
                 }
             }
             return Ok(json!({}));
