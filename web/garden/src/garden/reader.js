@@ -192,6 +192,12 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       if (ask !== asked || root.hidden) return;
       if (error.status === 409) await load(r.recordId, 'Curation changed elsewhere. Review the current settings and choose again.');
       else { curationNotice = error.message; render(); }
+    } finally {
+      if (ask !== asked && !root.hidden) {
+        // Update the visible controls without interrupting the newly opened account.
+        const controls = root.querySelector('.rcuration');
+        if (controls) controls.outerHTML = curationForm(current);
+      }
     }
   }
 
