@@ -701,3 +701,385 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
             >= activity_time(&after_personal["lastSuccessfulRefreshAt"])
     );
 }
+
+#[test]
+fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart() {
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    let db = dir.path().join("recall.redb");
+    let workspace = Uuid::new_v4().to_string();
+    let generation = Uuid::new_v4().to_string();
+    let store = GardenStore::initialize(&db, &workspace, &generation).unwrap();
+    store
+        .v1_initialize("Synthetic recall acceptance persona")
+        .unwrap();
+    let scopes = [
+        "read",
+        "memory:write",
+        "decision:write",
+        "task:write",
+        "checkpoint:write",
+    ]
+    .map(String::from);
+    let seed = store
+        .v1_grant("seed-writer", &scopes, &ClientAccess::default(), None)
+        .unwrap();
+    let write = |record| {
+        store
+            .v1_call(
+                &seed,
+                "mother_write_record",
+                json!({
+        "workspaceId":workspace,"generation":generation,"operationId":Uuid::new_v4().to_string(),
+        "expectedRevision":0,"record":record}),
+            )
+            .unwrap()["record"]
+            .clone()
+    };
+    let memory = write(
+        json!({"kind":"memory","title":"Hearth lantern rehearsal","content":"We carried copper lanterns through the cedar corridor.","status":"active","basis":"source"}),
+    );
+    let decision = write(
+        json!({"kind":"decision","title":"Hearth delivery decision","content":"Use the local package.","status":"confirmed"}),
+    );
+    let checkpoint = write(
+        json!({"kind":"checkpoint","title":"Hearth progress","content":"Package ready.","status":"active","nextStep":"Inspect the parcel."}),
+    );
+    let task = write(
+        json!({"kind":"task","title":"Hearth parcel inspection","content":"Inspect the package.","status":"blocked"}),
+    );
+    let hidden = write(
+        json!({"kind":"memory","title":"Hearth private keepsake","content":"Violet keepsake rehearsal.","status":"active","basis":"owner_statement"}),
+    );
+    let unrelated = write(
+        json!({"kind":"memory","title":"Paperweight inventory","content":"The blue paperweight stayed on the desk.","status":"active","basis":"source"}),
+    );
+    let letter = write(
+        json!({"kind":"memory","title":"Witness account","content":"The lamps were lit.","status":"active","basis":"source","references":[memory["id"]]}),
+    );
+    let image=base64::decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/6e8AAAAASUVORK5CYII=").unwrap();
+    std::fs::write(dir.path().join("pixel.png"), image).unwrap();
+    let plan = store
+        .plan_attachment(
+            dir.path(),
+            "pixel.png",
+            memory["id"].as_str().unwrap(),
+            None,
+            false,
+        )
+        .unwrap();
+    store
+        .apply_attachment(dir.path(), &plan, &plan.operation_id)
+        .unwrap();
+    for record in [&memory, &hidden] {
+        store
+            .v1_call(
+                &seed,
+                "mother_pin_record",
+                json!({"id":record["id"],"pinned":true}),
+            )
+            .unwrap();
+    }
+    store
+        .set_keepsake(hidden["id"].as_str().unwrap(), true)
+        .unwrap();
+    store.project_alias("Ember", "Hearth", false).unwrap();
+    let writer_direct = dir.path().join("writer.native.json");
+    store
+        .v1_grant_to_file_with_access(
+            "transport-writer",
+            &scopes,
+            &writer_direct,
+            &db,
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let readers = [
+        dir.path().join("first.native.json"),
+        dir.path().join("second.native.json"),
+        dir.path().join("restricted.native.json"),
+    ];
+    for (index, path) in readers.iter().enumerate() {
+        let access = if index == 2 {
+            ClientAccess {
+                mode: AccessMode::Shared,
+                subject: Some("restricted-reader".into()),
+                records: vec![unrelated["id"].as_str().unwrap().into()],
+            }
+        } else {
+            ClientAccess::default()
+        };
+        let scopes = if index == 0 {
+            ["read", "garden:read", "media:meta"]
+                .map(String::from)
+                .to_vec()
+        } else {
+            vec!["read".into()]
+        };
+        let graph = (index == 0).then_some(GardenAccess::All {});
+        store
+            .v1_grant_to_file_with_access(
+                &format!("reader-{index}"),
+                &scopes,
+                path,
+                &db,
+                &access,
+                graph.as_ref(),
+            )
+            .unwrap();
+    }
+    drop(store);
+    let endpoint = dir.path().join("service.json");
+    let start = || {
+        Process(
+            Command::new(env!("CARGO_BIN_EXE_mother"))
+                .args(["garden", "service", "--db"])
+                .arg(&db)
+                .arg("--endpoint")
+                .arg(&endpoint)
+                .env("MOTHER_HOME", dir.path())
+                .env("MOTHER_MODEL_DIR", dir.path().join("missing-model"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let mut owner = start();
+    wait_for_endpoint(&mut owner, &endpoint);
+    let configure = |direct: &Path, index| {
+        let output = dir.path().join(format!("client-{index}.service.json"));
+        let result = Command::new(env!("CARGO_BIN_EXE_mother"))
+            .args(["garden", "service-config", "--config"])
+            .arg(direct)
+            .arg("--endpoint")
+            .arg(&endpoint)
+            .arg("--out")
+            .arg(&output)
+            .env("MOTHER_HOME", dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        output
+    };
+    let configs: Vec<_> = readers
+        .iter()
+        .enumerate()
+        .map(|(i, p)| configure(p, i))
+        .collect();
+    let writer_config = configure(&writer_direct, 3);
+    let mut first = Harness::new(&configs[0]);
+    let mut second = Harness::new(&configs[1]);
+    let mut restricted = Harness::new(&configs[2]);
+    let mut writer = Harness::new(&writer_config);
+    let resume = |h: &mut Harness, project: &str| {
+        h.call("mother_project_resume", json!({"project":project}))
+    };
+    let ack = |h: &mut Harness, project: &str, page: &Value| {
+        let seen: Vec<_> = page["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|change| change["seen"].clone())
+            .collect();
+        h.call(
+            "mother_mark_project_seen",
+            json!({"workspaceId":workspace,"generation":generation,"project":project,"seen":seen}),
+        )
+    };
+    let initial = resume(&mut first, "Hearth");
+    assert_eq!(initial["project"], "ember");
+    assert_eq!(initial["matchingRecords"], 4);
+    assert_eq!(initial["confirmedDecision"]["id"], decision["id"]);
+    assert_eq!(initial["checkpoint"]["id"], checkpoint["id"]);
+    assert_eq!(initial["checkpoint"]["nextStep"], "Inspect the parcel.");
+    assert_eq!(initial["openTask"]["id"], task["id"]);
+    ack(&mut first, "Hearth", &initial);
+    let next = resume(&mut first, "Hearth");
+    ack(&mut first, "Hearth", &next);
+    assert_eq!(resume(&mut first, "Ember")["changes"], json!([]));
+    assert_eq!(resume(&mut first, "Paperweight")["hasPreviousVisit"], false);
+    assert_eq!(resume(&mut first, "Paperweight")["matchingRecords"], 1);
+    assert_eq!(resume(&mut second, "Ember")["hasPreviousVisit"], false);
+    let context = first.call("mother_get_context", json!({"order":"recent"}));
+    assert!(!context.to_string().contains(hidden["id"].as_str().unwrap()));
+    let pin = context["pinned"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == memory["id"])
+        .unwrap();
+    assert_eq!(pin["recallReason"], "pinned");
+    assert_eq!(
+        first.call("mother_get_record", json!({"id":pin["id"]})),
+        memory
+    );
+    let literal = first.call(
+        "mother_search_context",
+        json!({"query":"copper lanterns","mode":"literal"}),
+    );
+    let hit = literal["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == memory["id"])
+        .unwrap();
+    assert_eq!(hit["recallReason"]["lexical"], "query phrase");
+    assert_eq!(hit["recallReason"]["semantic"], false);
+    assert_eq!(
+        first.call("mother_get_record", json!({"id":hit["id"]})),
+        memory
+    );
+    let alias = first.call(
+        "mother_search_context",
+        json!({"query":"Ember","mode":"literal"}),
+    );
+    assert!(alias["records"].as_array().unwrap().iter().any(
+        |r| r["id"] == memory["id"] && r["recallReason"]["lexical"]["projectName"] == "hearth"
+    ));
+    let alias_hit = alias["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == memory["id"])
+        .unwrap();
+    assert_eq!(
+        first.call("mother_get_record", json!({"id":alias_hit["id"]})),
+        memory
+    );
+    assert_eq!(
+        first.call(
+            "mother_search_context",
+            json!({"query":"violet keepsake","mode":"literal"})
+        )["records"],
+        json!([])
+    );
+    let ordinary = first.call(
+        "mother_find_moment",
+        json!({"clue":"violet keepsake rehearsal"}),
+    );
+    assert!(
+        !ordinary
+            .to_string()
+            .contains(hidden["id"].as_str().unwrap())
+    );
+    let explicit = first.call(
+        "mother_find_moment",
+        json!({"clue":"violet keepsake rehearsal","includeKeepsakes":true}),
+    );
+    assert_eq!(explicit["records"][0]["id"], hidden["id"]);
+    assert_eq!(
+        first.call("mother_get_record", json!({"id":hidden["id"]})),
+        hidden
+    );
+    let denied = restricted.call(
+        "mother_find_moment",
+        json!({"clue":"violet keepsake rehearsal","includeKeepsakes":true}),
+    );
+    assert_eq!(denied["records"], json!([]));
+    let denied = restricted.rpc(
+        "tools/call",
+        json!({"name":"mother_get_record","arguments":{"id":hidden["id"]}}),
+    );
+    assert_eq!(denied["result"]["isError"], true);
+    let clue = json!({"clue":"I remember carrying copper lanterns through the cedar corridor"});
+    let moment = first.call("mother_find_moment", clue.clone());
+    let account = &moment["records"][0];
+    assert_eq!(account["id"], memory["id"]);
+    assert!(account["eventDate"].is_null());
+    assert_eq!(account["recordedAt"], memory["createdAt"]);
+    assert_eq!(account["photos"][0]["sha256"], plan.sha256);
+    assert!(
+        account["linkedRecords"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == letter["id"])
+    );
+    assert_eq!(
+        first.call("mother_get_record", json!({"id":account["id"]})),
+        memory
+    );
+    let without_media = second.call("mother_find_moment", clue);
+    assert_eq!(without_media["mediaCoverage"], "unavailable");
+    assert!(!without_media.to_string().contains(&plan.sha256));
+    assert!(
+        without_media["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r.get("photos").is_none())
+    );
+    let mut revised = memory.clone();
+    for field in ["id", "revision", "actor", "createdAt", "updatedAt"] {
+        revised.as_object_mut().unwrap().remove(field);
+    }
+    revised["content"] = json!("We carried silver lanterns through the cedar corridor.");
+    writer.call("mother_write_record",json!({"workspaceId":workspace,"generation":generation,
+        "operationId":Uuid::new_v4().to_string(),"id":memory["id"],"expectedRevision":1,"record":revised}));
+    let changed = resume(&mut first, "Ember");
+    assert_eq!(changed["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(changed["changes"][0]["lastSeenRevision"], 1);
+    assert_eq!(changed["changes"][0]["before"]["revision"], 1);
+    assert_eq!(changed["changes"][0]["current"]["revision"], 2);
+    assert!(
+        changed["changes"][0]["wording"]["after"]
+            .as_str()
+            .unwrap()
+            .contains("silver")
+    );
+    assert!(
+        resume(&mut second, "Hearth")["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["lastSeenRevision"].is_null())
+    );
+    ack(&mut first, "Hearth", &changed);
+    drop(first);
+    let mut first = Harness::new(&configs[0]);
+    assert_eq!(resume(&mut first, "Ember")["changes"], json!([]));
+    let old_service = mother::config::read_json(&endpoint, 16_384).unwrap()["serviceId"].clone();
+    drop(first);
+    drop(second);
+    drop(restricted);
+    drop(writer);
+    drop(owner);
+    let mut owner = start();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(owner.0.try_wait().unwrap().is_none());
+        if mother::config::read_json(&endpoint, 16_384).is_ok_and(|v| v["serviceId"] != old_service)
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "new owner endpoint timed out");
+        thread::sleep(Duration::from_millis(10));
+    }
+    let mut first = Harness::new(&configs[0]);
+    let mut second = Harness::new(&configs[1]);
+    let resumed = resume(&mut first, "Ember");
+    assert_eq!(resumed["project"], "ember");
+    assert_eq!(resumed["matchingRecords"], 4);
+    assert_eq!(resumed["hasPreviousVisit"], true);
+    assert_eq!(resumed["changes"], json!([]));
+    assert_eq!(resume(&mut second, "Hearth")["matchingRecords"], 4);
+    assert!(
+        !first
+            .call("mother_get_context", json!({}))
+            .to_string()
+            .contains(hidden["id"].as_str().unwrap())
+    );
+    assert_eq!(resume(&mut second, "Hearth")["hasPreviousVisit"], false);
+    for original in [&decision, &checkpoint, &task, &hidden, &unrelated, &letter] {
+        assert_eq!(
+            first.call("mother_get_record", json!({"id":original["id"]})),
+            *original
+        );
+    }
+}
