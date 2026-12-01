@@ -111,7 +111,9 @@ impl LiveView {
     }
 
     fn reading(&self, id: &str) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.store()?.v1_garden_reader(id)?)?)
+        let mut reading = self.store()?.v1_garden_reader(id)?;
+        reading["curation"]["editable"] = json!(true);
+        Ok(serde_json::to_vec(&reading)?)
     }
 
     fn snapshot(&self, since: Option<&str>) -> Result<Vec<u8>> {
@@ -127,6 +129,7 @@ impl LiveView {
         if since == Some(&revision) {
             return Ok(br#"{"unchanged":true}"#.to_vec());
         }
+        view["ownerCuration"] = json!(true);
         view["generatedAt"] = generated_at;
         view["liveRevision"] = json!(revision);
         view["liveMediaRevision"] = json!(media_revision);
@@ -502,6 +505,28 @@ impl Site {
                     }
                 }
             }
+            ("POST", "/api/garden/curation") => {
+                if !self.signed_in(bearer) {
+                    return Reply::refuse(401, "Open the live Garden first.");
+                }
+                let Some(live) = &self.live else {
+                    return Reply::refuse(404, "Curation requires the live owner Garden.");
+                };
+                if origin.is_none() {
+                    return Reply::refuse(403, "A same-origin owner request is required.");
+                }
+                if header("content-type") != Some("application/json") || body.len() > 4096 {
+                    return Reply::refuse(400, "Expected a bounded JSON body.");
+                }
+                let result = serde_json::from_str(body)
+                    .map_err(Error::from)
+                    .and_then(|request| live.store()?.v1_curate(request));
+                match result {
+                    Ok(value)=>Reply {status:200,kind:JSON,body:Cow::Owned(value.to_string().into_bytes())},
+                    Err(error)=>Reply {status:match error.code(){"CONFLICT"|"OPERATION_REUSED"|"WORKSPACE_MISMATCH"|"STALE_GENERATION"=>409,"NOT_FOUND"=>404,"STORE_UNAVAILABLE"=>503,_=>400},
+                        kind:JSON,body:Cow::Owned(json!({"code":error.code(),"message":if error.code()=="STORE_UNAVAILABLE" {"Save outcome is uncertain. Check this save before editing again.".to_owned()} else {error.to_string()}}).to_string().into_bytes())},
+                }
+            }
             ("GET", "/api/garden") => {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
@@ -576,7 +601,10 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
         return None;
     }
     let headers = std::str::from_utf8(&head[..end]).ok()?;
-    if headers.starts_with("POST /api/attachments ") || headers.starts_with("POST /api/trust ") {
+    if headers.starts_with("POST /api/attachments ")
+        || headers.starts_with("POST /api/trust ")
+        || headers.starts_with("POST /api/garden/curation ")
+    {
         let mut length = None;
         for line in headers.lines().skip(1) {
             if let Some((name, value)) = line.split_once(':') {
@@ -1072,6 +1100,98 @@ mod tests {
         assert_eq!(reply.status, 200);
         let body: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
         body["session"].as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn curation_body_is_read_completely_from_the_socket() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let body = json!({"padding":"x".repeat(3000)}).to_string();
+        let header = format!(
+            "POST /api/garden/curation HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let expected = header.clone() + &body;
+        let sender = thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream.write_all(header.as_bytes()).unwrap();
+            for chunk in body.as_bytes().chunks(128) {
+                stream.write_all(chunk).unwrap();
+            }
+        });
+        let (mut stream, _) = listener.accept().unwrap();
+        assert_eq!(read_head(&mut stream).unwrap(), expected);
+        sender.join().unwrap();
+    }
+
+    #[test]
+    fn reader_curation_requires_live_owner_session_and_same_origin() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(
+            GardenStore::initialize(
+                temp.path().join("test.redb"),
+                &uuid::Uuid::new_v4().to_string(),
+                &uuid::Uuid::new_v4().to_string(),
+            )
+            .unwrap(),
+        );
+        store.v1_initialize("Synthetic soul").unwrap();
+        let mut site = site();
+        site.live = Some(LiveView {
+            store: Arc::downgrade(&store),
+            activity: Arc::default(),
+            limit: 1,
+            attachment_root: None,
+        });
+        let workspace = store.v1_garden_view(1).unwrap();
+        let auth = store
+            .v1_grant(
+                "writer",
+                &["read".into(), "memory:write".into()],
+                &mother::access::ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        let saved=store.v1_call(&auth,"mother_write_record",json!({"workspaceId":workspace["workspaceId"],"generation":workspace["generation"],"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","status":"active","basis":"source","title":"Synthetic opening","content":"Original words"}})).unwrap();
+        let id = saved["record"]["id"].as_str().unwrap();
+        let body=json!({"workspaceId":workspace["workspaceId"],"generation":workspace["generation"],"operationId":uuid::Uuid::new_v4().to_string(),"recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":0,"keepsake":true,"eventDate":"2026-09-02"}).to_string();
+        let path = "/api/garden/curation";
+        let bearer = format!("Authorization: Bearer {}", session(&site));
+        let kind = "Content-Type: application/json";
+        let post = |headers: &[&str], body: &str| {
+            site.respond(&(request("POST", path, headers) + body))
+                .status
+        };
+        assert_eq!(post(&[ORIGIN, kind], "{}"), 401);
+        assert_eq!(post(&[&bearer, kind], "{}"), 403);
+        assert_eq!(post(&[&bearer, ORIGIN], "{}"), 400);
+        assert_eq!(post(&[&bearer, ORIGIN, kind], "{}"), 400);
+        assert_eq!(
+            post(&[&bearer, "Origin: https://other.test", kind], "{}"),
+            403
+        );
+        assert_eq!(post(&[&bearer, ORIGIN, kind], &body), 200);
+        assert_eq!(post(&[&bearer, ORIGIN, kind], &body), 200);
+        assert_eq!(post(&[&bearer, ORIGIN, kind], &"x".repeat(4097)), 400);
+        assert_eq!(store.v1_garden_reader(id).unwrap()["keepsake"], true);
+        let reading: serde_json::Value = serde_json::from_slice(
+            &site
+                .respond(&request("GET", &format!("{READINGS}{id}"), &[&bearer]))
+                .body,
+        )
+        .unwrap();
+        assert_eq!(reading["curation"]["editable"], true);
+        assert!(
+            store.v1_garden_reader(id).unwrap()["curation"]
+                .get("editable")
+                .is_none()
+        );
+        site.live = None;
+        assert_eq!(
+            site.respond(&(request("POST", path, &[&bearer, ORIGIN, kind]) + "{}"))
+                .status,
+            404
+        );
     }
 
     #[test]

@@ -1,4 +1,6 @@
 //! Native v1 compatibility records, credentials and receipts in the Garden transaction.
+#[path = "curation.rs"]
+mod curation;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
 #[path = "moments.rs"]
@@ -82,11 +84,29 @@ fn reused() -> Error {
 }
 
 trait View {
+    fn optional_get(
+        &self,
+        table: TableDefinition<&str, &[u8]>,
+        key: &str,
+    ) -> Result<Option<Value>> {
+        self.get(table, key)
+    }
     fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>>;
     fn get(&self, table: TableDefinition<&str, &[u8]>, key: &str) -> Result<Option<Value>>;
     fn values(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<Value>>;
 }
 impl View for redb::ReadTransaction {
+    fn optional_get(
+        &self,
+        table: TableDefinition<&str, &[u8]>,
+        key: &str,
+    ) -> Result<Option<Value>> {
+        match self.open_table(table) {
+            Err(redb::TableError::TableDoesNotExist(_)) => Ok(None),
+            Err(error) => Err(unavailable(error)),
+            Ok(_) => self.get(table, key),
+        }
+    }
     fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>> {
         self.open_table(table)
             .map_err(unavailable)?

@@ -80,7 +80,7 @@ Use this to garden a harness's memories without changing anything:
 
 ## Project names, keepsakes and event dates
 
-The owner can register a former project name, set a record aside as a keepsake, and supply the date an event happened. Run these commands with the owner service stopped. Replace the example arguments with the native database path and record ID.
+The live [Garden reader](garden-explorer.md#curate-an-account-while-reading) lets the owner mark/release keepsakes and set/clear event dates without stopping the owner service. The owner commands below also register former project names. Run these commands with the owner service stopped. Replace the example arguments with the native database path and record ID.
 
 ```text
 mother garden project-alias --db <database> --project <current-name> --alias <former-name>

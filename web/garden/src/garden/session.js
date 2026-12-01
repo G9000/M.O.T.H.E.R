@@ -1,5 +1,5 @@
 // The page's one conversation with the local server that served it: a session traded for the launch link, then
-// read-only requests for the snapshot, its media and single records. Nothing else is sent, and to nowhere else.
+// reads for the snapshot, media and records, plus explicit owner curation on this same origin.
 /**
  * The link from the terminal carries a single-use token after the "#". It is traded once for this tab's session
  * and taken out of the address bar; a reload uses the session again.
@@ -66,6 +66,18 @@ export async function fetchSnapshot(since) {
   const path = since ? `./api/garden?since=${encodeURIComponent(since)}` : './api/garden';
   const res = await fetch(path, { headers: { Authorization: `Bearer ${session}` } });
   return res.ok ? res.json() : null;
+}
+
+/** Explicit owner curation; no automatic retry after an uncertain outcome. */
+export async function saveCuration(request) {
+  if (!session) throw Error('Open the live owner Garden first.');
+  const res = await fetch('./api/garden/curation', {
+    method: 'POST', headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  const value = await res.json();
+  if (!res.ok) throw Object.assign(Error(value.message || 'Curation was refused.'), { status: res.status, code: value.code });
+  return value;
 }
 
 /** The attached photos, recordings and videos of the same snapshot, each with its bytes: [{ item, blob }]. */

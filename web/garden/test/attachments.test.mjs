@@ -51,3 +51,66 @@ test('approved video is visible in each lens and fetched only on demand', async 
   reader.close();
   assert.equal(await attachmentBlob('invalid'), null);
 });
+
+test('curation settlement refreshes recovery controls after navigating to another record', async t => {
+  for (const succeeds of [false, true]) {
+    await t.test(succeeds ? 'confirmed save enables editing' : 'uncertain save enables recovery', async () => {
+      const sources = ['first', 'second'].map(id => ({
+        id, title: id, kind: 'memory', status: 'active', revision: 1, content: id,
+      }));
+      const values = new Map([['garden-session', 'synthetic-session']]);
+      globalThis.sessionStorage = {
+        getItem: key => values.get(key),
+        setItem: (key, value) => values.set(key, value),
+        removeItem: key => values.delete(key),
+      };
+      let settle;
+      globalThis.fetch = async (url, options) => {
+        if (url.endsWith('/garden')) return Response.json({});
+        assert.equal(url, './api/garden/curation');
+        const {operationId, recordId, workspaceId, generation} = JSON.parse(options.body);
+        return new Promise((resolve, reject) => {
+          settle = () => succeeds
+            ? resolve(Response.json({saved: true, operationId, recordId, workspaceId, generation}))
+            : reject(Error('connection lost'));
+        });
+      };
+      await loadSnapshot();
+      const handlers = {};
+      const root = {
+        hidden: true, innerHTML: '', setAttribute() {},
+        querySelector(selector) {
+          if (selector !== '.rcuration') return {focus() {}};
+          return {set outerHTML(html) {
+            root.innerHTML = root.innerHTML.replace(/<section class="rcuration"[\s\S]*?<\/section>/, html);
+          }};
+        },
+        addEventListener(name, handler) { handlers[name] = handler; },
+      };
+      const reader = createReader(root, {
+        fetchReading: async id => ({
+          ...fromSnapshot(sources.find(src => src.id === id), sources),
+          partial: false, curation: {editable: true, workspaceId: 'workspace', generation: 'generation', revision: 0},
+        }),
+        snapshotOf: () => undefined, all: () => sources, order: () => sources.map(src => src.id),
+      });
+      const tick = () => new Promise(resolve => setImmediate(resolve));
+      reader.open('first', null);
+      await tick();
+      handlers.click({target: {closest: () => ({dataset: {curate: 'keepsake'}})}});
+      reader.open('second', null);
+      await tick();
+      assert.match(root.innerHTML, /data-curate="check" disabled/);
+      settle();
+      await tick();
+      assert.equal(reader.recordId, 'second');
+      assert.doesNotMatch(root.innerHTML, /Owner curation saved|Save outcome is uncertain/);
+      if (succeeds) {
+        assert.doesNotMatch(root.innerHTML, /data-curate="check"|data-curate="keepsake" disabled/);
+      } else {
+        assert.match(root.innerHTML, /data-curate="check"\s*>Check save/);
+        assert.match(root.innerHTML, /data-curate="keepsake" disabled/);
+      }
+    });
+  }
+});

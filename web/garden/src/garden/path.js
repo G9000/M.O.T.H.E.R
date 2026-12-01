@@ -167,7 +167,7 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
         <header class="rptop">
           <canvas class="plate" aria-hidden="true"></canvas>
           <div>
-            <p class="rpkicker">Memory Garden · read-only</p>
+            <p class="rpkicker">Memory Garden · accounts preserved</p>
             <h1 id="rp-title" tabindex="-1">Reading Path</h1>
           </div>
           ${closeable ? '<button class="rpback" data-back>Back to the garden</button>' : ''}

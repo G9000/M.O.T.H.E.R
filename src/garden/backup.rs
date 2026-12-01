@@ -152,6 +152,8 @@ fn known_tables() -> BTreeSet<String> {
             [
                 "garden_principals",
                 "garden_project_visits",
+                // Owner curation receipts/counters are generation-local; settings are exported.
+                "garden_owner_curation",
                 // Trust policies follow grants: never exported, never restored.
                 "garden_trust_policies",
                 "garden_replacement_incoming",
@@ -1012,11 +1014,21 @@ mod recall_restore_tests {
         store.project_alias("Aviary", "Bluebird", false).unwrap();
         store.set_event_date(id, Some("2026-03-14")).unwrap();
         store.set_keepsake(id, true).unwrap();
+        let curate = json!({"workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":2,"keepsake":true,"eventDate":"2026-03-14"});
+        store.v1_curate(curate.clone()).unwrap();
         let bundle = dir.path().join("backup");
         store.backup_to(&bundle).unwrap();
         let (restored, _) =
             super::restore_staging(&bundle, &dir.path().join("restored.redb"), &mut |_| {})
                 .unwrap();
+        assert_eq!(
+            restored.v1_garden_reader(id).unwrap()["curation"]["revision"],
+            0
+        );
+        assert_eq!(
+            restored.v1_curate(curate).unwrap_err().code(),
+            "STALE_GENERATION"
+        );
         let guest = restored
             .v1_grant(
                 "restored-visitor",
