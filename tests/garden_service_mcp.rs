@@ -705,7 +705,8 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
 #[test]
 fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart() {
     let mut fixture = tempfile::Builder::new();
-    fixture.prefix("recall-acceptance-");
+    // macOS temporary paths leave little room for the owner's Unix socket name.
+    fixture.prefix("g-");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
