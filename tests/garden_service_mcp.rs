@@ -704,7 +704,16 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
 
 #[test]
 fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart() {
-    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    let mut fixture = tempfile::Builder::new();
+    fixture.prefix("recall-acceptance-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fixture.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let dir = fixture
+        .tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap())
+        .unwrap();
     let db = dir.path().join("recall.redb");
     let workspace = Uuid::new_v4().to_string();
     let generation = Uuid::new_v4().to_string();
