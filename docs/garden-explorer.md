@@ -201,11 +201,25 @@ The built page in `assets/garden-explorer/` is committed, so building `mother` n
 
 ```
 cd web/garden
-npm install --ignore-scripts
+npm ci --ignore-scripts
+npm test
 npm run build
 ```
 
 then rebuild `mother`. Node is needed for that step only; the executable needs no Node. The file names in `assets/garden-explorer/` are fixed and listed in `src/explorer.rs`; a new file must be added there to be served. The snapshot is `GardenStore::v1_garden_view` in `src/garden/compat_view.rs`.
+
+Use the exact Node version in `web/garden/.node-version`. The CI **Garden frontend**
+job installs from the lockfile with scripts disabled, runs every frontend test,
+and runs `npm run check:assets`. The existing Rust matrix remains independent;
+ordinary Cargo builds require no Node or npm installation.
+
+From `web/garden`, `npm run check` runs the same tests and asset check locally.
+The asset check snapshots the current `assets/garden-explorer` files, rebuilds
+them, and fails for changed, missing or added output. It leaves the rebuilt files
+in place for review; commit them alongside source changes, then rerun the check.
+CI compares against the committed assets from its clean checkout. Text CRLF/LF
+differences are normalized; binary media must match byte for byte. No generated
+asset is excluded from comparison.
 
 For event dates, evidence and historical comparisons in native Garden records, use the [Life Timeline](life-timeline.md).
 

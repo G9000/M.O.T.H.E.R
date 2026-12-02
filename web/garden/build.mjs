@@ -1,4 +1,4 @@
-// Builds the page the executable embeds: `npm install --ignore-scripts`, then `npm run build`, then rebuild
+// Builds the page the executable embeds: `npm ci --ignore-scripts`, then `npm run build`, then rebuild
 // `mother`. Node is needed only for this step, never to run the executable.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '../../assets/garden-explorer');
 execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
+// Vite can retain duplicate CR characters around injected HTML on CRLF checkouts.
+// Canonicalize emitted HTML newlines so Windows and Linux embed the same page.
+const html = path.join(out, 'index.html');
+fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/\r+\n/g, '\n'));
 for (const name of ['LICENSE', 'LICENCE-NOTES.md']) fs.copyFileSync(path.join(here, name), path.join(out, name === 'LICENSE' ? 'LICENSE.txt' : name));
 // the recordings that are here, so the page asks for no others
 const audio = path.join(out, 'audio');

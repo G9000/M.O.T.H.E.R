@@ -6,7 +6,10 @@
   "description": "The memory garden page served by `mother garden explore`: Patch's painted valley (MIT/CC0) with the owner's records planted in it.",
   "scripts": {
     "dev": "vite --config vite.config.mjs --host 127.0.0.1 --port 5384 --strictPort",
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check:assets": "node check-assets.mjs",
+    "check": "npm test && npm run check:assets"
   },
   "dependencies": {
     "three": "0.186.1"
