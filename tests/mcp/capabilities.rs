@@ -14,6 +14,12 @@ fn capability_discovery_is_persona_independent_and_does_not_enable_graph_tools()
     assert_eq!(before["garden"]["available"], false);
     assert_eq!(before["garden"]["capabilities"], json!([]));
     assert_eq!(before["v1"]["available"], true);
+    assert_eq!(before["graphStatus"]["state"], "not_enabled");
+    assert_eq!(
+        before["graphStatus"]["message"],
+        "Relationship tools are not enabled for this connection. Memory reading remains available."
+    );
+    assert!(before["indexStatus"]["state"].is_string());
     let future: Value =
         serde_json::from_str(include_str!("../../contracts/garden-tools-v2.json")).unwrap();
     let media: Value =

@@ -75,6 +75,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -1114,6 +1121,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -2352,6 +2366,13 @@
                 },
                 "minItems": 1,
                 "maxItems": 64
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -4314,6 +4335,13 @@
                 },
                 "minItems": 1,
                 "maxItems": 64
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -5237,6 +5265,13 @@
                 "minLength": 36,
                 "maxLength": 36,
                 "format": "uuid"
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -6468,6 +6503,13 @@
                 "minLength": 36,
                 "maxLength": 36,
                 "format": "uuid"
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [
@@ -7679,6 +7721,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "conversationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_.:-]+$",
+                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
               }
             },
             "required": [

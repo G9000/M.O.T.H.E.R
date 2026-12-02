@@ -47,6 +47,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/attachment-review.js" => (JS, asset!("attachment-review.js")),
         "/trust" => ("text/html; charset=utf-8", asset!("trust.html")),
         "/trust.js" => (JS, asset!("trust.js")),
+        "/memory-controls.js" => (JS, asset!("memory-controls.js")),
         "/assets/index.js" => (JS, asset!("assets/index.js")),
         "/assets/bake.worker.js" => (JS, asset!("assets/bake.worker.js")),
         "/glasshouse-pool.jpg" => (JPEG, asset!("glasshouse-pool.jpg")),
@@ -374,6 +375,10 @@ impl Site {
                     }
                     let body: serde_json::Value = serde_json::from_str(body)?;
                     match body["action"].as_str() {
+                        Some("memoryOverview") => store.memory_controls_overview(),
+                        Some("memoryControls") => {
+                            store.set_memory_controls(body["request"].clone())
+                        }
                         Some("previewRecall") => {
                             let mut preview = live.activity.preview_recall(&store, &body)?;
                             preview["context"] =

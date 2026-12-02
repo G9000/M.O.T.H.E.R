@@ -840,6 +840,7 @@ fn principal_write(
     auth: &Auth,
     action: GardenAction,
 ) -> Result<Principal> {
+    compat::memory_controls::require_unscoped_write(tx,&auth.client_id).map_err(|_| failure(GardenErrorCode::Forbidden,"Relationship tools are not enabled for this scoped connection. Selected memory reading remains available."))?;
     let table = tx.open_table(PRINCIPALS).map_err(storage_error)?;
     let principal = table
         .get(auth.client_id.as_str())
@@ -852,6 +853,7 @@ fn principal_read(
     auth: &Auth,
     action: GardenAction,
 ) -> Result<Principal> {
+    compat::memory_controls::require_unscoped_read(tx,&auth.client_id).map_err(|_| failure(GardenErrorCode::Forbidden,"Relationship tools are not enabled for this scoped connection. Selected memory reading remains available."))?;
     let table = tx.open_table(PRINCIPALS).map_err(storage_error)?;
     let principal = table
         .get(auth.client_id.as_str())
@@ -1413,6 +1415,7 @@ fn prepare_grant(
         Auth {
             client_id: client.into(),
             token,
+            conversation_id: None,
         },
         principal,
     ))

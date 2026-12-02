@@ -144,9 +144,9 @@ fn dispatch(
     search: &NativeSearch,
     recall_profiles: &RecallProfiles,
     name: &str,
-    args: Value,
+    mut args: Value,
 ) -> Result<Value> {
-    let auth = config.auth();
+    let auth = config.auth().with_conversation(&mut args)?;
     if name == "mother_get_capabilities" {
         if args.as_object().is_none_or(|fields| !fields.is_empty()) {
             return Err(input_error());
@@ -167,12 +167,20 @@ fn dispatch(
             "definedTools":["mother_garden_get","mother_garden_query","mother_garden_apply","mother_garden_propose","mother_garden_get_proposal","mother_garden_get_receipt","mother_garden_changes"],
             "reason":if !graph_available {"native_context_only_current_grant"} else if v1_enabled {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}});
         value["v1"]["comparisonCorrectionReview"] = json!(1);
+        value["v1"]["memoryControls"] = json!(1);
+        if let Err(error) = store.require_unscoped_memory_path(&auth) {
+            value["garden"]["available"] = json!(false);
+            value["garden"]["availableTools"] = json!([]);
+            value["garden"]["capabilities"] = json!([]);
+            value["garden"]["reason"] = json!(error.code());
+        }
         value["v1"]["comparisonProposalKinds"] =
             json!(store.v1_comparison_kinds(&auth).unwrap_or_default());
         value["mediaAttachmentBridge"] = mother::service::attachment::capabilities(store, &auth);
         value["semanticIndex"] = search
             .index_status(store, Some(&auth))
             .unwrap_or_else(|e| json!({"error":e.code()}));
+        mother::recall_status::annotate_capabilities(&mut value);
         mother::garden::media_tools::add_capabilities(
             &mut value,
             &store.media_tools(&auth).map_err(domain_error)?,
@@ -180,9 +188,11 @@ fn dispatch(
         return Ok(value);
     }
     if name == LIST_TOOL {
+        store.require_unscoped_memory_path(&auth)?;
         return store.media_list(&auth, &args).map_err(domain_error);
     }
     if name == GET_TOOL {
+        store.require_unscoped_memory_path(&auth)?;
         return store.media_get(&auth, &args).map_err(domain_error);
     }
     if !TOOLS.contains(&name) {
@@ -207,6 +217,7 @@ fn dispatch(
         "mother_garden_changes" => GardenTool::Changes,
         _ => return Err(input_error()),
     };
+    store.require_unscoped_memory_path(&auth)?;
     let parsed = GardenRequest::parse(tool, &args).map_err(domain_error)?;
     match (tool, parsed) {
         (GardenTool::Get, GardenRequest::Get(request)) => {

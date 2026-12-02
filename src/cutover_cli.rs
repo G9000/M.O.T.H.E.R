@@ -78,6 +78,7 @@ pub fn service_config(config: PathBuf, endpoint: PathBuf, out: PathBuf) -> Resul
         generation: info.generation,
         client_id: source.client_id,
         token: source.token,
+        conversation_id: source.conversation_id,
     };
     LocalClient::new(config.clone())?;
     let out = absolute(&out)?;

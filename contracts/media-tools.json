@@ -15,14 +15,43 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "version": { "const": 2 },
-          "workspaceId": { "type": "string", "format": "uuid" },
-          "generation": { "type": "string", "format": "uuid" },
-          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "after": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          "version": {
+            "const": 2
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "after": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "conversationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+          }
         },
-        "required": ["version", "workspaceId", "generation"],
+        "required": [
+          "version",
+          "workspaceId",
+          "generation"
+        ],
         "additionalProperties": false
       },
       "outputSchema": {
@@ -32,26 +61,64 @@
           {
             "type": "object",
             "properties": {
-              "version": { "const": 2 },
-              "workspaceId": { "type": "string" },
-              "generation": { "type": "string" },
-              "assets": { "type": "array", "maxItems": 50, "items": { "type": "object" } },
-              "nextCursor": { "type": ["string", "null"] },
+              "version": {
+                "const": 2
+              },
+              "workspaceId": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "string"
+              },
+              "assets": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "coverage": {
                 "type": "object",
                 "properties": {
-                  "complete": { "type": "boolean" },
-                  "scanned": { "type": "integer", "minimum": 0 }
+                  "complete": {
+                    "type": "boolean"
+                  },
+                  "scanned": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
                 },
-                "required": ["complete", "scanned"]
+                "required": [
+                  "complete",
+                  "scanned"
+                ]
               }
             },
-            "required": ["version", "workspaceId", "generation", "assets", "nextCursor", "coverage"]
+            "required": [
+              "version",
+              "workspaceId",
+              "generation",
+              "assets",
+              "nextCursor",
+              "coverage"
+            ]
           },
           {
             "type": "object",
-            "properties": { "error": { "type": "object" } },
-            "required": ["error"]
+            "properties": {
+              "error": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "error"
+            ]
           }
         ]
       },
@@ -69,13 +136,42 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-          "version": { "const": 2 },
-          "workspaceId": { "type": "string", "format": "uuid" },
-          "generation": { "type": "string", "format": "uuid" },
-          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "variant": { "enum": ["auto", "original", "derivative"] }
+          "version": {
+            "const": 2
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "generation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "variant": {
+            "enum": [
+              "auto",
+              "original",
+              "derivative"
+            ]
+          },
+          "conversationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+          }
         },
-        "required": ["version", "workspaceId", "generation", "sha256"],
+        "required": [
+          "version",
+          "workspaceId",
+          "generation",
+          "sha256"
+        ],
         "additionalProperties": false
       },
       "outputSchema": {
@@ -85,23 +181,66 @@
           {
             "type": "object",
             "properties": {
-              "version": { "const": 2 },
-              "workspaceId": { "type": "string" },
-              "generation": { "type": "string" },
-              "sha256": { "type": "string" },
-              "originalSha256": { "type": "string" },
-              "variant": { "enum": ["original", "derivative"] },
-              "mediaType": { "type": "string" },
-              "sizeBytes": { "type": "integer", "minimum": 1 },
-              "width": { "type": ["integer", "null"] },
-              "height": { "type": ["integer", "null"] }
+              "version": {
+                "const": 2
+              },
+              "workspaceId": {
+                "type": "string"
+              },
+              "generation": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string"
+              },
+              "originalSha256": {
+                "type": "string"
+              },
+              "variant": {
+                "enum": [
+                  "original",
+                  "derivative"
+                ]
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "width": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "height": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
             },
-            "required": ["version", "sha256", "originalSha256", "variant", "mediaType", "sizeBytes"]
+            "required": [
+              "version",
+              "sha256",
+              "originalSha256",
+              "variant",
+              "mediaType",
+              "sizeBytes"
+            ]
           },
           {
             "type": "object",
-            "properties": { "error": { "type": "object" } },
-            "required": ["error"]
+            "properties": {
+              "error": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "error"
+            ]
           }
         ]
       },

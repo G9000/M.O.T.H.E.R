@@ -40,6 +40,9 @@ fn advertised_tools() -> Result<Vec<Tool>> {
     tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(
         "../contracts/project-tools.json"
     ))?);
+    tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(
+        "../contracts/memory-controls-tools.json"
+    ))?);
     tools.push(serde_json::from_str(include_str!(
         "../contracts/read-original-tool.json"
     ))?);

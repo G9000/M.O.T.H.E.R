@@ -298,6 +298,7 @@ impl RecallFixture {
             database_path: self.fixture.database.clone(),
             client_id: auth.client_id.clone(),
             token: auth.token,
+            conversation_id: None,
         };
         let path = self
             .fixture
@@ -347,6 +348,7 @@ impl RecallFixture {
             generation: service.info().generation.clone(),
             client_id: auth.client_id.clone(),
             token: auth.token,
+            conversation_id: None,
         };
         let path = self
             .fixture

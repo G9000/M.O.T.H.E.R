@@ -22,6 +22,7 @@ struct Bridge {
     observes: bool,
     observes_context_refresh: bool,
     accepts_read_budget: bool,
+    accepts_memory_controls: bool,
 }
 // Only successful record-bearing results count as a read of an actual record.
 fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
@@ -65,14 +66,18 @@ impl ServerHandler for Bridge {
     ) -> std::result::Result<ListToolsResult, ErrorData> {
         let client = self.client.clone();
         let observes = self.observes;
-        super::attachment::list_tools(&self.tools, request, move || {
+        let mut page = super::attachment::list_tools(&self.tools, request, move || {
             let caps = client.call("mother_get_capabilities", &json!({}))?;
             if observes {
                 let _ = client.call("local_bridge_observe", &json!({"event":"connected"}));
             }
             Ok(caps["mediaAttachmentBridge"]["available"] == true)
         })
-        .await
+        .await?;
+        if !self.accepts_memory_controls {
+            remove_memory_controls_from_catalog(&mut page.tools);
+        }
+        Ok(page)
     }
     async fn call_tool(
         &self,
@@ -87,8 +92,14 @@ impl ServerHandler for Bridge {
         let client = self.client.clone();
         let name = request.name.clone();
         let accepts_read_budget = self.accepts_read_budget;
+        let accepts_memory_controls = self.accepts_memory_controls;
         let result = tokio::task::spawn_blocking(move || {
             let args = Value::Object(request.arguments.unwrap_or_default());
+            if !accepts_memory_controls
+                && (args.get("conversationId").is_some() || args.get("destination").is_some())
+            {
+                return Err(Error::domain("UNSUPPORTED_VERSION", "This owner service does not support conversation memory controls. Upgrade the owner and reconnect before using them; no unrestricted request was sent."));
+            }
             let budget = super::read_budget(&request.name, &args)?;
             if budget.is_some() && !accepts_read_budget {
                 return Err(Error::domain("UNSUPPORTED_VERSION", "This owner service does not support explicit recall budgets. Upgrade the owner and reconnect."));
@@ -149,6 +160,31 @@ fn remove_read_budget_from_catalog(tools: &mut [Tool]) {
     }
 }
 
+fn remove_memory_controls_from_catalog(tools: &mut [Tool]) {
+    for tool in tools {
+        let schema = std::sync::Arc::make_mut(&mut tool.input_schema);
+        if let Some(fields) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+            fields.remove("conversationId");
+            fields.remove("destination");
+        }
+        let definition = schema
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|r| r.strip_prefix("#/$defs/"))
+            .map(str::to_owned);
+        if let Some(name) = definition
+            && let Some(fields) = schema
+                .get_mut("$defs")
+                .and_then(|defs| defs.get_mut(name))
+                .and_then(|definition| definition.get_mut("properties"))
+                .and_then(Value::as_object_mut)
+        {
+            fields.remove("conversationId");
+            fields.remove("destination");
+        }
+    }
+}
+
 pub(super) async fn serve(path: &Path) -> Result<()> {
     let path = path.to_owned();
     let bridge = tokio::task::spawn_blocking(move || -> Result<Bridge> {
@@ -183,6 +219,11 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
         if !accepts_read_budget {
             remove_read_budget_from_catalog(&mut tools);
         }
+        let accepts_memory_controls = available["v1"]["memoryControls"] == 1;
+        if !accepts_memory_controls {
+            tools.retain(|tool| tool.name != "mother_get_memory_controls");
+            remove_memory_controls_from_catalog(&mut tools);
+        }
         if available["v1"]["projectResume"] != 1 {
             tools.retain(|t| {
                 !matches!(
@@ -197,6 +238,7 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
             observes: available["bridgeObservations"] == 1,
             observes_context_refresh: available["contextRefreshObservations"] == 1,
             accepts_read_budget,
+            accepts_memory_controls,
         })
     })
     .await
@@ -214,6 +256,26 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_owner_catalog_omits_unsupported_memory_controls_but_keeps_read_filters() {
+        let mut catalog = garden::advertised_tools(true).unwrap();
+        remove_memory_controls_from_catalog(&mut catalog);
+        for tool in &catalog {
+            let schema = serde_json::to_value(&tool.input_schema).unwrap();
+            assert!(
+                !schema.to_string().contains("\"conversationId\""),
+                "{}",
+                tool.name
+            );
+            assert!(schema["properties"].get("destination").is_none());
+        }
+        for name in ["mother_get_context", "mother_search_context"] {
+            let tool = catalog.iter().find(|t| t.name == name).unwrap();
+            assert_eq!(tool.input_schema["properties"]["actor"]["type"], "string");
+            assert_eq!(tool.input_schema["properties"]["cursor"]["type"], "string");
+        }
+    }
 
     #[test]
     fn older_owner_catalog_keeps_cursors_and_omits_unsupported_budget() {

@@ -338,6 +338,7 @@ fn timeline_uses_current_grants_and_real_dated_revisions() {
             generation: GENERATION.into(),
             client_id: reader.client_id,
             token: reader.token,
+            conversation_id: None,
         },
     )
     .unwrap();

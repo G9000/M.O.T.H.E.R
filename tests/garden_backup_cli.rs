@@ -103,6 +103,7 @@ fn owner_can_enable_native_v1_back_up_verify_and_restore_without_installation() 
     let old = mother::contracts::Auth {
         client_id: "synthetic".into(),
         token: credential["token"].as_str().unwrap().into(),
+        conversation_id: None,
     };
     assert_eq!(
         store
