@@ -27,6 +27,7 @@ export function createWalks(snapshot, read) {
   let photoUrl;
   let viewing = false;
   let renderId = 0;
+  let fileRequest = 0;
 
   function release() {
     renderId++;
@@ -116,22 +117,24 @@ export function createWalks(snapshot, read) {
         <button data-prev>Previous stop</button> <button data-next>Next stop</button> <button data-edit>Edit walk</button>
       </div><p role="status" aria-live="polite"></p>`;
     field('name').value = walk.name;
-    field('name').oninput = e => { walk.name = e.target.value; };
+    field('name').oninput = e => {fileRequest++; walk.name = e.target.value;};
     field('order').onchange = e => { at = Math.max(0,e.target.selectedIndex); render(); };
     field('file').onchange = async e => {
       const file = e.target.files[0];
       if (!file) return;
+      const request = ++fileRequest;
+      // Clear now, not after an asynchronous read that may become obsolete.
+      e.target.value = '';
       try {
         if (file.size > 16384) throw Error('Choose a walk file smaller than 16 KiB.');
         const loaded = parseWalk(await file.text(),workspace,generation);
-        if (panel !== root) return;
+        if (panel !== root || request !== fileRequest) return;
         walk = loaded;
         field('name').value = walk.name;
         at = 0;
         render();
         status('Opened ' + walk.name + '.');
-      } catch (err) { if (panel === root) status(err instanceof SyntaxError ? 'Invalid walk file.' : err.message); }
-      e.target.value = '';
+      } catch (err) { if (panel === root && request === fileRequest) status(err instanceof SyntaxError ? 'Invalid walk file.' : err.message); }
     };
     panel.onclick = e => {
       const b = e.target.closest('button');
@@ -144,11 +147,13 @@ export function createWalks(snapshot, read) {
           const id = field('pick').value;
           if (!id) return status('Choose a stop first.');
           if (walk.stops.length >= MAX_STOPS) return status('A walk holds up to 100 stops.');
+          fileRequest++;
           walk.stops.push(id); at = walk.stops.length - 1; break;
         }
-        case 'remove': walk.stops.splice(at,1); at = Math.max(0,Math.min(at,walk.stops.length-1)); break;
+        case 'remove': fileRequest++; walk.stops.splice(at,1); at = Math.max(0,Math.min(at,walk.stops.length-1)); break;
         case 'up': case 'down': {
           const next = at + (action === 'up' ? -1 : 1);
+          fileRequest++;
           [walk.stops[next],walk.stops[at]] = [walk.stops[at],walk.stops[next]];
           at = next; break;
         }
@@ -176,5 +181,5 @@ export function createWalks(snapshot, read) {
     };
     render();
   }
-  return { mount, update, unmount() { release(); panel = null; } };
+  return { mount, update, unmount() { fileRequest++; release(); panel = null; } };
 }
