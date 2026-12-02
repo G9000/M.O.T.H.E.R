@@ -124,7 +124,20 @@ The draft connects preserved accounts in event-date order with numbered source r
 
 Edit **Journal title** and **Journal draft**, then **Save journal file** to download a separate .journal.json artifact. Files include edited text, the week, time zone, edit-state and source IDs/revisions. Keep them private. **Open journal file** restores a file from the same Garden workspace and generation. Files are limited to 256 KiB, 64,000 body characters and 30 sources. **Open source [n]** opens its supporting account; revised or unavailable sources are labelled. A reopened draft retains its saved text even if sources have since changed.
 
-Edits survive Garden refreshes and closing/reopening Reading Path within the tab. Save before reloading or leaving. **Replace draft from selected week** and **Open journal file** explicitly replace the current draft, so save existing edits first. Journal editing and file operations never change the source memories or write the journal into canonical recall.
+Edits survive Garden refreshes and closing/reopening Reading Path within the tab.
+New drafts and changes to an opened file show **Unsaved journal**. Replacing them
+with another week or a valid file asks for confirmation; Cancel keeps the current
+draft. Invalid files leave it unchanged. Opening a saved file establishes a clean
+baseline, even when that file contains earlier edits.
+
+**Save journal file** initiates a download; the page cannot confirm that it reached
+disk. Protection remains active until you reopen your downloaded copy. The page
+requests a browser warning before reload or navigation while a journal is unsaved,
+including when Reading Path is closed. These warnings require prior interaction
+and cannot protect against every mobile termination, crash or forced shutdown.
+Save and check your file before leaving. Journals are not automatically persisted
+in browser storage. Editing and file operations never change the source memories
+or write the journal into canonical recall.
 
 ## Reading a memory
 
