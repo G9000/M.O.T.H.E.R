@@ -12,8 +12,29 @@ export function createJournal(initial, read) {
   let panel = null;
   let fileRequest = 0;
   let selectedWeek = '';
+  let savedText = null;
+  const textState = () => JSON.stringify([draft?.title, draft?.body]);
+  const unsaved = () => !!draft && textState() !== savedText;
+  const warnBeforeLeaving = event => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
   const field = name => panel.querySelector('[data-journal-' + name + ']');
   const status = text => {field('status').textContent = text;};
+
+  function protection() {
+    if (unsaved()) window.addEventListener('beforeunload', warnBeforeLeaving);
+    else window.removeEventListener('beforeunload', warnBeforeLeaving);
+    if (panel) field('unsaved').textContent = !draft ? '' : unsaved() ?
+      'Unsaved journal. Save your file before leaving. After downloading, reopen it to verify your saved copy.' :
+      'Journal matches the opened file.';
+  }
+
+  function canReplace() {
+    if (!unsaved() || window.confirm('Discard the unsaved journal and replace it? Cancel to keep your current draft.')) return true;
+    status('Replacement canceled. Your current journal is unchanged.');
+    return false;
+  }
 
   function sources() {
     if (!panel) return;
@@ -48,11 +69,15 @@ export function createJournal(initial, read) {
       'Local composition from preserved accounts. Saved assistant reflections and their authors are labelled in the text.') +
       ' Recording calendar: ' + draft.timeZone + '.' : '';
     sources();
+    protection();
   }
 
   function generate() {
     const candidate = draftJournal(snapshot, field('week').value, Intl.DateTimeFormat().resolvedOptions().timeZone);
-    draft = parseJournal(JSON.stringify(candidate), snapshot.workspaceId, snapshot.generation ?? null);
+    const loaded = parseJournal(JSON.stringify(candidate), snapshot.workspaceId, snapshot.generation ?? null);
+    if (!canReplace()) return;
+    draft = loaded;
+    savedText = null;
     fileRequest++;
     selectedWeek = draft.from;
     render();
@@ -68,10 +93,11 @@ export function createJournal(initial, read) {
       '<button type="button" data-journal-action="replace" data-journal-replace>Replace draft from selected week</button>' +
       '<button type="button" data-journal-action="load">Open journal file</button>' +
       '<input data-journal-file hidden type="file" accept="application/json,.json"></div>' +
-      '<p>Generating a replacement or opening a file replaces the current draft. Save your edits first. Save before leaving or reloading this page.</p>' +
+      '<p>Save before leaving or reloading this page. Replacing an unsaved journal asks for confirmation. Browser warnings cannot protect against every shutdown.</p>' +
       '<label>Journal title<input data-journal-title maxlength="120"></label>' +
       '<p data-journal-attribution></p><label>Journal draft<textarea data-journal-body maxlength="64000" rows="24"></textarea></label>' +
       '<button type="button" data-journal-action="save" data-journal-save>Save journal file</button>' +
+      '<p data-journal-unsaved role="status" aria-live="polite"></p>' +
       '<p data-journal-status role="status" aria-live="polite"></p>' +
       '<section aria-label="Journal sources"><h2>Supporting accounts</h2><ol data-journal-sources></ol></section>';
     if (!selectedWeek) {
@@ -79,23 +105,27 @@ export function createJournal(initial, read) {
       selectedWeek = start.toLocaleDateString('en-CA');
     }
     field('week').value = selectedWeek;
-    field('week').oninput = event => {selectedWeek = event.target.value;};
+    field('week').oninput = event => {selectedWeek = event.target.value; fileRequest++;};
     for (const name of ['title', 'body']) field(name).oninput = event => {
       if (!draft) return;
       draft[name] = event.target.value;
       draft.edited = true;
       fileRequest++;
+      protection();
       field('attribution').textContent = 'Edited journal artifact. Its text is owner-controlled; source accounts remain unchanged. Recording calendar: ' + draft.timeZone + '.';
     };
     field('file').onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
       const request = ++fileRequest;
+      event.target.value = '';
       try {
         if (file.size > 262144) throw Error('Choose a journal file smaller than 256 KiB.');
         const loaded = parseJournal(await file.text(), snapshot.workspaceId, snapshot.generation ?? null);
         if (panel !== root || request !== fileRequest) return;
+        if (!canReplace()) return;
         draft = loaded;
+        savedText = textState();
         selectedWeek = draft.from;
         field('week').value = selectedWeek;
         render();
@@ -103,7 +133,6 @@ export function createJournal(initial, read) {
       } catch (error) {
         if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid journal file.' : error.message);
       }
-      event.target.value = '';
     };
     panel.onclick = event => {
       const button = event.target.closest('button');
@@ -120,9 +149,9 @@ export function createJournal(initial, read) {
         const link = document.createElement('a');
         link.href = url;
         link.download = (saved.title.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'week') + '.journal.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        status('Journal file ready to download. This artifact includes your edited text; keep it private.');
+        try {link.click();}
+        finally {setTimeout(() => URL.revokeObjectURL(url), 1000);}
+        status('Journal file ready to download. The browser cannot confirm it was saved. Reopen the downloaded file to verify your copy. Keep it private.');
       } catch (error) {status(error.message);}
     };
     render();
