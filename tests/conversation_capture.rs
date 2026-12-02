@@ -222,6 +222,7 @@ fn real_local_inbox_receives_only_selected_claude_turns_and_resumes_backfill() {
         generation: generation.clone(),
         client_id: auth.client_id,
         token: auth.token,
+        conversation_id: None,
     };
     let client_config = parent.path().join("service.private.json");
     serde_json::to_writer(

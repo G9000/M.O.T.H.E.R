@@ -64,7 +64,7 @@ mother mcp --config "C:\private-data\mother\codex.service.json"
 
 Repeat with a separate owner-issued grant and output file for each harness. `service-config` authenticates the running owner and writes a new file exclusively; it preserves the supplied grant and token. It neither creates additional authority nor edits harness settings. A previously activated cutover destination needs explicitly reissued native credentials first; reissue does not activate a prepared destination. Graph-only setup can omit v1 initialization and use the [graph provisioning commands](garden-proposals.md).
 
-The service configuration has exactly `version: 3`, `backend: "garden_service"`, `endpointPath`, `workspaceId`, `generation`, `clientId` and `token`. Unknown fields and other formats fail closed. The endpoint descriptor contains public identity and address only. Keep both credential files private; debug formatting redacts their tokens.
+The service configuration requires `version: 3`, `backend: "garden_service"`, `endpointPath`, `workspaceId`, `generation`, `clientId` and `token`. Its optional `conversationId` binds this connection to the owner's active conversation and prevents tool arguments from selecting a different conversation. `service-config` preserves this binding from the direct native configuration. See [memory controls](memory-controls.md) before configuring it; unknown or inactive conversations never fall back to unrestricted context. Other unknown fields and formats fail closed. The endpoint descriptor contains public identity and address only. Keep both credential files private; debug formatting redacts their tokens.
 
 ## Upgrade an existing owner and verify recall
 

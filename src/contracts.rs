@@ -10,6 +10,32 @@ use sha2::{Digest, Sha256};
 pub struct Auth {
     pub client_id: String,
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+impl Auth {
+    /// Bind the host's conversation envelope before strict tool argument parsing.
+    pub fn with_conversation(&self, args: &mut Value) -> Result<Self> {
+        let mut auth = self.clone();
+        if let Some(value) = args
+            .as_object_mut()
+            .and_then(|o| o.remove("conversationId"))
+        {
+            let id = value
+                .as_str()
+                .ok_or_else(|| invalid("Invalid conversationId."))?;
+            crate::memory_controls::validate_conversation(id)?;
+            if auth
+                .conversation_id
+                .as_deref()
+                .is_some_and(|bound| bound != id)
+            {
+                return Err(invalid("Conversation differs from the connection binding."));
+            }
+            auth.conversation_id = Some(id.to_owned());
+        }
+        Ok(auth)
+    }
 }
 impl std::fmt::Debug for Auth {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

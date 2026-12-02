@@ -30,13 +30,20 @@ fn reading_position(visits: &Value, names: &[&str]) -> Value {
     seen
 }
 
-fn key(auth: &Auth, workspace: &Value) -> String {
-    format!(
+fn key(tx: &impl View, auth: &Auth, workspace: &Value) -> Result<String> {
+    let mut key = format!(
         "{}/{}/{}",
         workspace["generation"],
         auth.client_id,
         contracts::hash(&auth.token)
-    )
+    );
+    if auth.conversation_id.is_some() {
+        key.push('/');
+        key.push_str(&contracts::hash(
+            &super::memory_controls::stamp(tx, auth)?.to_string(),
+        ));
+    }
+    Ok(key)
 }
 
 fn card(r: &Value) -> Value {
@@ -61,7 +68,9 @@ pub(super) fn resume(
     let project = names[0];
     let workspace = metadata(tx, "workspace")?;
     let visits = match tx.open_table(VISITS) {
-        Ok(_) => tx.get(VISITS, &key(auth, &workspace))?.unwrap_or_default(),
+        Ok(_) => tx
+            .get(VISITS, &key(tx, auth, &workspace)?)?
+            .unwrap_or_default(),
         Err(redb::TableError::TableDoesNotExist(_)) => Value::Null,
         Err(e) => return Err(unavailable(e)),
     };
@@ -140,12 +149,14 @@ pub(super) fn mark(store: &GardenStore, auth: &Auth, args: &Value) -> Result<Val
         .filter(|a| (1..=6).contains(&a.len()))
         .ok_or_else(|| invalid("Acknowledge one to six returned record revisions."))?;
     let tx = store.db.begin_write().map_err(unavailable)?;
-    let access = principal(&tx, auth, "read")?.access;
+    let mut caller = principal(&tx, auth, "read")?;
+    super::memory_controls::narrow(&tx, auth, &mut caller)?;
+    let access = caller.access;
     let workspace = identity(&tx, args)?;
     let settings = Settings::load(&tx)?;
     let names = settings.names(&name);
     let project = names[0];
-    let key = key(auth, &workspace);
+    let key = key(&tx, auth, &workspace)?;
     let mut visits = tx.get(VISITS, &key)?.unwrap_or_else(|| json!({}));
     let seen = reading_position(&visits, &names);
     for item in items {

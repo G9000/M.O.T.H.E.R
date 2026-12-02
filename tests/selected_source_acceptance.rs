@@ -114,6 +114,7 @@ fn a_second_client_can_read_the_selected_words_and_attribution_after_owner_revie
             generation: generation.clone(),
             client_id: auth.client_id,
             token: auth.token,
+            conversation_id: None,
         }
     };
     let writer_config = root.path().join("capture-client.json");

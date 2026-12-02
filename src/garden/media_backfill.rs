@@ -459,6 +459,11 @@ impl GardenStore {
             ));
         }
         let tx = self.begin()?;
+        if let Some(client) = plan.proposed_by.as_deref() {
+            compat::memory_controls::require_unscoped_write(&tx, client).map_err(|_| {
+                failure(GardenErrorCode::Forbidden, "Queued attachments without conversation controls are not enabled for this connection")
+            })?;
+        }
         let state = state_write(&tx)?;
         envelope(&state, &plan.workspace_id, &plan.generation)?;
         let key = operation_key(&state.generation, inbox::OWNER, approval);

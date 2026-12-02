@@ -14,6 +14,7 @@ fn config(root: &Path, db: &Path, auth: Auth) -> PathBuf {
         database_path: db.to_owned(),
         client_id: auth.client_id,
         token: auth.token,
+        conversation_id: None,
     };
     serde_json::to_writer(mother::config::create_private_file(&path).unwrap(), &conf).unwrap();
     path

@@ -3,6 +3,8 @@
 mod curation;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
+#[path = "memory_controls.rs"]
+pub mod memory_controls;
 #[path = "moments.rs"]
 mod moments;
 #[path = "original.rs"]
@@ -579,7 +581,15 @@ impl GardenStore {
         tx.commit().map_err(unavailable)
     }
     /// Dispatch v1 tools against native canonical tables without an owner profile policy.
-    pub fn v1_call(&self, auth: &Auth, tool: &str, args: Value) -> Result<Value> {
+    pub fn v1_call(&self, auth: &Auth, tool: &str, mut args: Value) -> Result<Value> {
+        let bound = auth.with_conversation(&mut args)?;
+        let auth = &bound;
+        if tool == "mother_get_memory_controls" {
+            contracts::strict(&args, &[])?;
+            let tx = self.db.begin_read().map_err(unavailable)?;
+            principal(&tx, auth, "read")?;
+            return memory_controls::controls(&tx, auth);
+        }
         if tool == "mother_mark_project_seen" {
             return project::mark(self, auth, &args);
         }
@@ -608,6 +618,28 @@ impl GardenStore {
             tx.set_durability(Durability::Immediate)
                 .map_err(unavailable)?;
             metadata(&tx, "workspace")?;
+            if matches!(tool, "mother_pin_record" | "mother_assign_task") {
+                memory_controls::validate_write_target(&tx, auth, &args)?;
+                let result = if tool == "mother_pin_record" {
+                    pin(&tx, auth, args, self.clock.as_ref())?
+                } else {
+                    assign(&tx, auth, args, self.clock.as_ref())?
+                };
+                tx.commit().map_err(unavailable)?;
+                return Ok(result);
+            }
+            let requested_destination = args.as_object_mut().and_then(|o| o.remove("destination"));
+            let destination = memory_controls::require_save(
+                &tx,
+                auth,
+                tool == "mother_propose_memory",
+                requested_destination.as_ref(),
+            )?;
+            memory_controls::validate_write_target(&tx, auth, &args)?;
+            memory_controls::bind_operation(&tx, auth, &args, destination.as_ref())?;
+            let operation_key = key(&args, &auth.client_id)?;
+            let replay = tx.get(OPERATIONS, &operation_key)?.is_some()
+                || tx.get(INBOX_OPERATIONS, &operation_key)?.is_some();
             let result = match tool {
                 "mother_write_record" | "mother_checkpoint" => {
                     if tool == "mother_checkpoint" && args["record"]["kind"] != "checkpoint" {
@@ -617,23 +649,44 @@ impl GardenStore {
                     principal(&tx, auth, &input.kind.scope())?;
                     write_transaction(&tx, &auth.client_id, &input, self.clock.as_ref(), false)?
                 }
-                "mother_propose_memory" => propose(&tx, auth, args, self.clock.as_ref())?,
+                "mother_propose_memory" => {
+                    let result = propose(&tx, auth, args, self.clock.as_ref())?;
+                    if let Some(id) = result["proposal"]["id"]
+                        .as_str()
+                        .or_else(|| result["id"].as_str())
+                    {
+                        memory_controls::bind_proposal(&tx, auth, id, destination.as_ref())?;
+                    }
+                    result
+                }
                 "mother_pin_record" => pin(&tx, auth, args, self.clock.as_ref())?,
                 _ => assign(&tx, auth, args, self.clock.as_ref())?,
             };
+            if let Some(destination) = destination.as_ref()
+                && !replay
+                && result["record"].is_object()
+            {
+                memory_controls::classify_saved(&tx, &result["record"], destination)?;
+            }
+            let result = memory_controls::scoped_receipt(&tx, auth, result)?;
             tx.commit().map_err(unavailable)?;
             return Ok(result);
         }
         let tx = self.db.begin_read().map_err(unavailable)?;
         metadata(&tx, "workspace")?;
-        let p = principal(&tx, auth, "read")?;
+        let mut p = principal(&tx, auth, "read")?;
+        memory_controls::narrow(&tx, auth, &mut p)?;
         let mut result = match tool {
             "mother_read_original" => original::read(&tx, auth, &p.access, &args)?,
             "mother_find_moment" => moments::find(&tx, auth, &p.access, &args)?,
             "mother_project_resume" => project::resume(&tx, auth, &p.access, &args)?,
             "mother_get_record" => {
                 let id = required_id(&args, "id")?;
-                summary_review::inspect(&tx, &p.access, id)?
+                let mut r = summary_review::inspect(&tx, &p.access, id)?;
+                if memory_controls::restricted(&tx, auth)? {
+                    memory_controls::annotate(&tx, &mut r)?;
+                }
+                r
             }
             "mother_get_record_history" => {
                 if p.access.mode == AccessMode::Shared {
@@ -658,10 +711,17 @@ impl GardenStore {
                 {
                     redact_gardening_proposal(&mut r["proposal"]);
                 }
-                p.access.receipt(&auth.client_id, &mut r)?;
+                if memory_controls::restricted(&tx, auth)? {
+                    r = memory_controls::scoped_receipt(&tx, auth, r)?;
+                } else {
+                    p.access.receipt(&auth.client_id, &mut r)?;
+                }
                 r
             }
             "mother_get_proposal" => {
+                if memory_controls::restricted(&tx, auth)? {
+                    return memory_controls::proposal_status(&tx, auth, required_id(&args, "id")?);
+                }
                 let id = required_id(&args, "id")?;
                 let mut proposal = tx.get(PROPOSALS, id)?.ok_or_else(not_found)?;
                 p.access.proposal(&auth.client_id, &mut proposal)?;
@@ -678,15 +738,20 @@ impl GardenStore {
     pub fn v1_context(
         &self,
         auth: &Auth,
-        args: Value,
+        mut args: Value,
         profiles: &crate::recall_profiles::RecallProfiles,
     ) -> Result<Value> {
+        let bound = auth.with_conversation(&mut args)?;
+        let auth = &bound;
         let tx = self.db.begin_read().map_err(unavailable)?;
         let workspace = metadata(&tx, "workspace")?;
-        let p = principal(&tx, auth, "read")?;
+        let mut p = principal(&tx, auth, "read")?;
+        memory_controls::narrow(&tx, auth, &mut p)?;
+        // Include both identity and policy revision in cursor binding, even if no record changed.
+        let client_binding = (&*auth.client_id, memory_controls::stamp(&tx, auth)?);
         context_for_principal(
             &tx,
-            &auth.client_id,
+            client_binding,
             &p,
             args,
             workspace,
@@ -706,11 +771,20 @@ impl GardenStore {
     ) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
         let workspace = metadata(&tx, "workspace")?;
-        let p: Principal =
+        let mut p: Principal =
             serde_json::from_value(tx.get(PRINCIPALS, client)?.ok_or_else(|| {
                 Error::domain("NOT_FOUND", "This app has no current Garden grant.")
             })?)?;
         require_principal_scope(&p, "read")?;
+        let conversation_id = args
+            .remove("conversationId")
+            .and_then(|v| v.as_str().map(str::to_owned));
+        let preview_auth = Auth {
+            client_id: client.into(),
+            token: String::new(),
+            conversation_id,
+        };
+        memory_controls::narrow(&tx, &preview_auth, &mut p)?;
         let refresh = refresh(&p.token_hash)?;
         if args.get("profile").is_none()
             && let Some(profile) = refresh
@@ -724,7 +798,7 @@ impl GardenStore {
         }
         let context = context_for_principal(
             &tx,
-            client,
+            (client, memory_controls::stamp(&tx, &preview_auth)?),
             &p,
             Value::Object(args),
             workspace,
@@ -740,7 +814,10 @@ impl GardenStore {
     /// Credential-free small portable export; incompatible graph state requires a full backup.
     pub fn v1_export(&self) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
-        if graph_state_exists(&tx)? || settings::Settings::load(&tx)? != Default::default() {
+        if graph_state_exists(&tx)?
+            || settings::Settings::load(&tx)? != Default::default()
+            || tx.optional_get(V1_META, "memoryPrivacy")?.is_some()
+        {
             return Err(Error::domain(
                 "FULL_BACKUP_REQUIRED",
                 "This workspace contains data that requires a full Garden backup.",
@@ -831,6 +908,7 @@ fn prepare_grant(
         Auth {
             client_id: client.into(),
             token: token.clone(),
+            conversation_id: None,
         },
         Principal {
             token_hash: contracts::hash(&token),
@@ -1386,8 +1464,16 @@ fn audit_native(tx: &redb::ReadTransaction) -> Result<()> {
                     "pins",
                     "assignments",
                     "recallSettings",
+                    "memoryPrivacy",
                 ]
                 .contains(&k.value())
+                    && ![
+                        "memoryPrivacyOperation/",
+                        "memoryCapture/",
+                        "memoryProposal/",
+                    ]
+                    .iter()
+                    .any(|prefix| k.value().starts_with(prefix))
                 {
                     return Err(invalid("Unknown native metadata"));
                 }
@@ -1410,6 +1496,7 @@ fn audit_native(tx: &redb::ReadTransaction) -> Result<()> {
     }
     let w = metadata(tx, "workspace")?;
     settings::Settings::load(tx)?.validate(tx)?;
+    memory_controls::validate(tx)?;
     contracts::validate_workspace(&w)?;
     contracts::validate_persona(&metadata(tx, "persona")?)?;
     let state = super::state_read(tx).map_err(graph)?;
@@ -1547,7 +1634,7 @@ fn visible_records(tx: &impl View, access: &ClientAccess) -> Result<Vec<Value>> 
 }
 fn context_for_principal(
     tx: &impl View,
-    client: &str,
+    client: (&str, Value),
     principal: &Principal,
     query: Value,
     workspace: Value,
@@ -1564,18 +1651,20 @@ fn context_for_principal(
         clock,
     )?;
     principal.access.scrub(&mut result);
+    result["memoryStatus"] = crate::recall_status::context_status(&result);
     Ok(result)
 }
 
 fn context(
     tx: &impl View,
-    client: &str,
+    client: (&str, Value),
     access: &ClientAccess,
     query: Value,
     workspace: Value,
     profiles: &crate::recall_profiles::RecallProfiles,
     clock: &dyn super::Clock,
 ) -> Result<Value> {
+    let (client, policy_stamp) = client;
     contracts::strict(
         &query,
         &[
@@ -1768,6 +1857,8 @@ fn context(
             before,
             order.name(),
             profile,
+            access,
+            policy_stamp,
             contracts::hash(&serde_json::to_string(&settings)?)
         ]));
         let page = crate::pagination::keyset(matching, order, limit, &query, &binding)?;
@@ -2259,11 +2350,12 @@ fn propose(
 ) -> Result<Value> {
     let v = crate::inbox::parse_proposal(raw)?;
     let kind = Kind::parse(string(&v["record"], "kind")?)?;
-    let p = match principal(tx, auth, "context:propose") {
+    let mut p = match principal(tx, auth, "context:propose") {
         Ok(p) => p,
         Err(e) if e.code() == "FORBIDDEN" => principal(tx, auth, &kind.scope())?,
         Err(e) => return Err(e),
     };
+    memory_controls::narrow(tx, auth, &mut p)?;
     identity(tx, &v)?;
     if let Some(id) = v["id"].as_str() {
         p.access.require(id)?;
@@ -2355,6 +2447,7 @@ impl GardenStore {
         let save = v["action"] == "save";
         let receipt = if save {
             identity(&tx, &p)?;
+            let destination = memory_controls::review_destination(&tx, &p)?;
             let draft = v.get("record").unwrap_or(&p["record"]).clone();
             if draft["kind"] != p["record"]["kind"] {
                 return Err(Error::domain(
@@ -2395,13 +2488,17 @@ impl GardenStore {
             if !p["targetId"].is_null() {
                 write["id"] = p["targetId"].clone();
             }
-            Some(write_transaction(
+            let written = write_transaction(
                 &tx,
                 inbox::OWNER,
                 &Write::parse(write)?,
                 self.clock.as_ref(),
                 true,
-            )?)
+            )?;
+            if let Some(destination) = destination.as_ref() {
+                memory_controls::classify_saved(&tx, &written["record"], destination)?;
+            }
+            Some(written)
         } else {
             None
         };

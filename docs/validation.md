@@ -2,6 +2,8 @@
 
 Current removal qualification: [native-only runtime](benchmarks/native-only-runtime.md).
 
+Memory context/privacy changes have separate [Windows, MCP bridge and browser verification](memory-controls-validation.md), including the remaining live deployment and hosted-catalogue acceptance steps.
+
 Memory quality now has a separate [synthetic evaluation baseline](memory-evaluation.md#recorded-baseline-17-november-2026): 196 observations, honest no-model fallback, temporal/access hard gates, and retained quality failures. This is separate from storage/protocol qualification and real AnimaOS answer/host acceptance. The eval slice passes the four required Windows checks on its frozen source plus the dependency audit; concurrent checkout edits are excluded explicitly in that report.
 
 The sole current runtime is the native redb Garden, including its v1 compatibility view. The SQLite runtime, feature and converter are removed. Current qualification must use this source and its native command/dependency boundary. The [G9 acceptance report](benchmarks/garden-acceptance.md) preserves source/build identity, commands, engine measurements, platform coverage, workflow results and unresolved gates for its recorded source; it is not proof of qualification after removal. The entries below preserve historical milestone evidence and do not establish current platform, scale or host acceptance. G8 source was integrated and pushed at `df6c6eb07337ab28a153f5c9decf27d63b34d8d1`; a source merge is separate from installation, migration or release publication.

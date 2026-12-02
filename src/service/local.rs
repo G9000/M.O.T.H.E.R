@@ -55,6 +55,8 @@ pub struct ServiceClientConfig {
     pub generation: String,
     pub client_id: String,
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
 }
 impl std::fmt::Debug for ServiceClientConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -87,6 +89,7 @@ impl ServiceClientConfig {
         Auth {
             client_id: self.client_id.clone(),
             token: self.token.clone(),
+            conversation_id: self.conversation_id.clone(),
         }
     }
 }
@@ -442,7 +445,10 @@ impl BridgeActivity {
 
     /// Preview a specific current grant without recording host activity.
     pub fn preview_recall(&self, store: &GardenStore, request: &Value) -> Result<Value> {
-        crate::contracts::strict(request, &["action", "clientId", "query", "profile"])?;
+        crate::contracts::strict(
+            request,
+            &["action", "clientId", "query", "profile", "conversationId"],
+        )?;
         let client = request["clientId"]
             .as_str()
             .filter(|id| valid_client(id))
@@ -453,6 +459,9 @@ impl BridgeActivity {
         }
         if let Some(profile) = request.get("profile") {
             args.insert("profile".into(), profile.clone());
+        }
+        if let Some(conversation) = request.get("conversationId") {
+            args.insert("conversationId".into(), conversation.clone());
         }
         store.v1_owner_context(client, args, &self.recall_profiles, |hash| {
             let credentials = self.credentials.lock().map_err(|_| unavailable())?;
@@ -805,7 +814,9 @@ impl LocalService {
                 "Configured generation does not match the service.",
             ));
         }
-        let auth = &request.auth;
+        let mut args = request.arguments;
+        let bound_auth = request.auth.with_conversation(&mut args)?;
+        let auth = &bound_auth;
         let (identity, graph_available) = match self.store.identity(auth) {
             Ok(identity) => (identity, true),
             Err(error) if error.code == GardenErrorCode::Forbidden && self.info.v1_available => {
@@ -814,7 +825,6 @@ impl LocalService {
             Err(error) => return Err(domain_error(error)),
         };
         let name = request.method.as_str();
-        let args = request.arguments;
         if matches!(name, "local_bridge_activity" | "local_bridge_observe") {
             let key = crate::contracts::hash(&auth.token);
             if name == "local_bridge_activity" {
@@ -876,6 +886,7 @@ impl LocalService {
             return Ok(json!({}));
         }
         if super::attachment::is_tool(name) {
+            self.store.require_unscoped_memory_path(auth)?;
             return super::attachment::dispatch(
                 &self.store,
                 auth,
@@ -900,6 +911,13 @@ impl LocalService {
                     "definedTools":GRAPH_TOOLS,
                     "reason":if !graph_available {"native_context_only_current_grant"} else if self.info.v1_available {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}}))
             .map(|mut value| {
+                value["v1"]["memoryControls"] = json!(1);
+                if let Err(error) = self.store.require_unscoped_memory_path(auth) {
+                    value["garden"]["available"] = json!(false);
+                    value["garden"]["availableTools"] = json!([]);
+                    value["garden"]["capabilities"] = json!([]);
+                    value["garden"]["reason"] = json!(error.code());
+                }
                 value["v1"]["comparisonCorrectionReview"] = json!(1);
                 value["v1"]["comparisonProposalKinds"] = json!(self.store.v1_comparison_kinds(auth).unwrap_or_default());
                 value["mediaAttachmentBridge"] = super::attachment::capabilities(&self.store, auth);
@@ -907,6 +925,7 @@ impl LocalService {
                     .search
                     .index_status(&self.store, Some(auth))
                     .unwrap_or_else(|e| json!({"error":e.code()}));
+                crate::recall_status::annotate_capabilities(&mut value);
                 crate::garden::media_tools::add_capabilities(
                     &mut value,
                     &self.store.media_tools(auth).unwrap_or_default(),
@@ -915,9 +934,11 @@ impl LocalService {
             });
         }
         if name == crate::garden::media_tools::LIST_TOOL {
+            self.store.require_unscoped_memory_path(auth)?;
             return self.store.media_list(auth, &args).map_err(domain_error);
         }
         if name == crate::garden::media_tools::GET_TOOL {
+            self.store.require_unscoped_memory_path(auth)?;
             return self.store.media_get(auth, &args).map_err(domain_error);
         }
         if !GRAPH_TOOLS.contains(&name) {
@@ -932,6 +953,7 @@ impl LocalService {
                     | "mother_mark_project_seen"
                     | "mother_find_moment"
                     | "mother_read_original"
+                    | "mother_get_memory_controls"
             ) && !catalog
                 .as_array()
                 .is_some_and(|tools| tools.iter().any(|tool| tool["name"] == name))
@@ -949,6 +971,7 @@ impl LocalService {
             return self.store.v1_call(auth, name, args);
         }
         let tool = GardenTool::parse(name).map_err(domain_error)?;
+        self.store.require_unscoped_memory_path(auth)?;
         let parsed = GardenRequest::parse(tool, &args).map_err(domain_error)?;
         match (tool, parsed) {
             (GardenTool::Get, GardenRequest::Get(request)) => {

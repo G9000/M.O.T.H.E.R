@@ -62,6 +62,7 @@ impl Fixture {
             generation,
             client_id: auth.client_id,
             token: auth.token,
+            conversation_id: None,
         };
         Self {
             _directory: directory,

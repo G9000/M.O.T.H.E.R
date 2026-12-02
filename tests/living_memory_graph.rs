@@ -416,6 +416,7 @@ fn mapped_relationships_are_reviewed_attributed_and_permission_bounded() {
             generation: f.generation.clone(),
             client_id: restricted.client_id,
             token: restricted.token,
+            conversation_id: None,
         })
         .unwrap(),
     )
