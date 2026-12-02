@@ -209,6 +209,14 @@ then rebuild `mother`. Node is needed for that step only; the executable needs n
 
 For event dates, evidence and historical comparisons in native Garden records, use the [Life Timeline](life-timeline.md).
 
+Chapter and walk drafts stay in memory when you close and reopen the Reading Path,
+including a chapter's period and **Include undated accounts** choice. A file that
+finishes loading after a newer selection, an edit, or closing the Reading Path
+cannot replace that newer work. Opening a chapter uses its exact saved references
+and resets **Include undated accounts**, which only controls the next gathering
+of accounts. Save a portable file before reloading or leaving the page; these
+drafts are not automatically written to disk or browser storage.
+
 ## Curate an account while reading
 
 In the live owner Garden, open an account from the 3D Garden or Reading Path. **Mark as keepsake** sets it aside from ordinary recall; **Release keepsake** makes it eligible again. The owner can still read keepsakes here. Choose **Event date** and **Save event date**, or **Clear event date** to remove the owner-supplied date. Clearing an override does not edit a date preserved inside a source conversation. The header always shows the original **Recorded** date and time separately from any owner event date.

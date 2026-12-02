@@ -78,6 +78,8 @@ export function createChapters(snapshot, read) {
   let records = [];
   let media = [];
   let panel = null;
+  let fileRequest = 0;
+  let includeUndated = false;
   let renderVersion = 0;
   let renderedEntries = '';
   let urls = [];
@@ -174,6 +176,7 @@ export function createChapters(snapshot, read) {
       const remove = element('button', 'Remove from chapter');
       remove.type = 'button';
       remove.onclick = () => {
+        fileRequest++;
         chapter.records = chapter.records.filter(id => id !== entry.id);
         render();
       };
@@ -213,24 +216,34 @@ export function createChapters(snapshot, read) {
     field('name').value = chapter.name;
     field('from').value = chapter.from;
     field('through').value = chapter.through;
-    field('name').oninput = event => {chapter.name = event.target.value;};
+    field('undated').checked = includeUndated;
+    for (const name of ['name', 'from', 'through']) field(name).oninput = event => {
+      fileRequest++;
+      chapter[name] = event.target.value;
+    };
+    field('undated').oninput = event => {fileRequest++; includeUndated = event.target.checked;};
     field('file').onchange = async event => {
       const file = event.target.files[0];
       if (!file) return;
+      const request = ++fileRequest;
+      // Clear at selection time so the same file can be picked again. An older
+      // completion must never reset an input now owned by a newer selection.
+      event.target.value = '';
       try {
         if (file.size > 16384) throw Error('Choose a chapter file smaller than 16 KiB.');
         const loaded = parseChapter(await file.text(), chapter.workspace, chapter.generation);
-        if (panel !== root) return;
+        if (panel !== root || request !== fileRequest) return;
         chapter = loaded;
+        includeUndated = false;
         field('name').value = chapter.name;
         field('from').value = chapter.from;
         field('through').value = chapter.through;
+        field('undated').checked = includeUndated;
         render();
         status('Opened ' + chapter.name + '.');
       } catch (error) {
-        if (panel === root) status(error instanceof SyntaxError ? 'Invalid chapter file.' : error.message);
+        if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid chapter file.' : error.message);
       }
-      event.target.value = '';
     };
     panel.onclick = event => {
       const button = event.target.closest('button');
@@ -244,7 +257,7 @@ export function createChapters(snapshot, read) {
           const id = field('pick').value;
           if (!id) throw Error('Choose an account first.');
           if (chapter.records.length >= MAX_RECORDS) throw Error('A chapter holds up to 100 accounts.');
-          if (!chapter.records.includes(id)) chapter.records.push(id);
+          if (!chapter.records.includes(id)) {fileRequest++; chapter.records.push(id);}
         } else if (action === 'gather') {
           const range = period();
           const included = records.filter(record => {
@@ -253,6 +266,7 @@ export function createChapters(snapshot, read) {
           }).map(record => record.id);
           const ids = [...new Set([...chapter.records, ...included])];
           if (ids.length > MAX_RECORDS) throw Error('This selection exceeds 100 accounts. Choose a shorter period or add accounts individually.');
+          fileRequest++;
           chapter = {...chapter, ...range, records: ids};
         } else if (action === 'save') {
           const candidate = {...chapter, ...period()};
@@ -274,6 +288,6 @@ export function createChapters(snapshot, read) {
   return {
     mount,
     update(nextRecords, nextMedia) {records = nextRecords; media = nextMedia; render();},
-    unmount() {release(); panel = null;},
+    unmount() {fileRequest++; release(); panel = null;},
   };
 }
