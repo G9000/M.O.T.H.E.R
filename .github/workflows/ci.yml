@@ -16,6 +16,26 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  frontend:
+    name: Garden frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/garden
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/garden/.node-version
+          cache: npm
+          cache-dependency-path: web/garden/package-lock.json
+      - name: Install locked build dependencies
+        run: npm ci --ignore-scripts
+      - name: Frontend tests
+        run: npm test
+      - name: Embedded asset freshness
+        run: npm run check:assets
+
   # The same four commands AGENTS.md asks contributors to run, on every
   # platform the executable supports. Tests use synthetic context only.
   check:
