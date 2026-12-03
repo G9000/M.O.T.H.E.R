@@ -54,6 +54,7 @@ How concurrent changes behave:
 - In `created` order, revisions don't move records and new records arrive at the end.
 - In `recent` order, a revised record moves ahead of the cursor. It's reported once in `pagination.changed`, so nothing is skipped silently.
 - If more than 10 records change between two pages, the next page returns `CURSOR_STALE`. Start again without a cursor.
+- When more than 32 matching records share the newest `updatedAt`, the cursor carries a digest of that group instead of its IDs. A change inside the group then returns `CURSOR_STALE` rather than appearing in `changed`.
 - A cursor is bound to its filters, client and workspace generation. Reusing it with other filters, from another credential or after a restore returns `INVALID_INPUT`.
 
 Search pages are offsets into one ranking. When matching records, the grant or semantic index coverage changes, the cursor returns `CURSOR_STALE`. For a stable full enumeration, use `mother_get_context` with `order: "created"`.

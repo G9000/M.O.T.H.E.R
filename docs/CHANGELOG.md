@@ -1,5 +1,12 @@
 # Documentation changes
 
+## 4 December 2026
+
+- `garden explore --endpoint` now refuses with `STORE_UNAVAILABLE` when the owner behind the endpoint has stopped, instead of printing its old address as a live Garden.
+- Context pagination without `maxResponseBytes` can cross more than 32 records that share the newest `updatedAt`. It previously reported unchanged records in `pagination.changed`, then returned `CURSOR_STALE` on every attempt.
+- A service bridge now returns `CURSOR_STALE` and `READ_RESULT_TOO_LARGE` from the owner as themselves. They used to arrive as `STORE_UNAVAILABLE` with a message about reconciling a write.
+- Removed the `cargo dev` shortcut, which ran the retired `mother tui` command. The missing-persona error now names `garden compat-init --soul`.
+
 ## 26 November 2026
 
 - Added the [context retrieval guide](context-retrieval.md): server-side `actor`, `status` and `basis` filters, `order`, cursor pagination with explicit consistency rules, `includePersona`, `includePinned` and `previewMaxChars`, the new response-budget order, and a read-only workflow for reviewing a harness's memories. Updated [bounded MCP reads](bounded-mcp-reads.md) to match.

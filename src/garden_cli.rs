@@ -349,7 +349,7 @@ fn read_soul(path: &Path) -> Result<String> {
         if error.kind() == std::io::ErrorKind::NotFound {
             Error::domain(
                 "SOUL_REQUIRED",
-                "SOUL.md was not found. Use an existing file with init --soul <path> or soul update --file <path>; init also accepts SOUL.md beside the database.",
+                "SOUL.md was not found. Pass your own existing file with garden compat-init --soul <path>.",
             )
         } else {
             error.into()

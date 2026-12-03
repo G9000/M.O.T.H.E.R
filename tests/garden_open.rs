@@ -423,6 +423,29 @@ fn simultaneous_launches_replace_a_stopped_owner_once() {
 }
 
 #[test]
+fn explore_endpoint_refuses_the_address_of_a_stopped_owner() {
+    let fixture = Fixture::new();
+    fixture.provision(true);
+    let owner = fixture.start_owner(true);
+    let explore = || {
+        fixture.run(
+            fixture
+                .cli()
+                .args(["explore", "--endpoint"])
+                .arg(&fixture.endpoint),
+        )
+    };
+    assert_explorer_responds(&live_url(explore()));
+
+    // A killed owner leaves its descriptor and live address files behind.
+    drop(owner);
+    let output = explore();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not running"));
+}
+
+#[test]
 fn headless_owner_requires_an_explicit_explorer_restart() {
     let fixture = Fixture::new();
     fixture.provision(true);
