@@ -2,8 +2,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CORPUS: &str = include_str!("../../evals/memory-v1/corpus.json");
-pub const CASES: &str = include_str!("../../evals/memory-v1/cases.json");
+pub const CORPUS: &str = include_str!("../../evals/memory-v2/corpus.json");
+pub const CASES: &str = include_str!("../../evals/memory-v2/cases.json");
 pub const GRAPH_KEYS: &[&str] = &["person", "old_city", "new_city", "evidence"];
 
 #[derive(Debug, Deserialize)]
@@ -115,7 +115,7 @@ pub fn load() -> Result<(Corpus, Suite), String> {
     Ok((corpus, suite))
 }
 pub fn validate(corpus: &Corpus, suite: &Suite) -> Result<(), String> {
-    if corpus.version != 1 || suite.version != 1 || suite.k != 5 || suite.cases.is_empty() {
+    if corpus.version != 2 || suite.version != 2 || suite.k != 5 || suite.cases.is_empty() {
         return Err("Unsupported or empty evaluation dataset".into());
     }
     let mut keys = BTreeSet::new();
