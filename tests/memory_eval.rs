@@ -220,3 +220,18 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     first["gates"]["hardGatesPass"] = serde_json::json!(false);
     assert_eq!(evaluation::exit_code(&first, false), 2);
 }
+
+#[test]
+fn a_named_model_directory_that_cannot_load_is_an_error_not_a_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let error = evaluation::run_with(Some(&dir.path().join("absent"))).unwrap_err();
+    assert!(error.to_string().contains("model"), "{error}");
+}
+
+#[test]
+fn scale_lane_measures_a_small_synthetic_garden() {
+    let report = evaluation::scale::measure(40).unwrap();
+    assert_eq!(report["records"], 40);
+    assert!(report["queries"].as_u64().unwrap() >= 10);
+    assert!(report["p95Ms"].as_f64().unwrap() >= report["p50Ms"].as_f64().unwrap());
+}
