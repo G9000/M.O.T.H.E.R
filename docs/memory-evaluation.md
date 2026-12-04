@@ -19,13 +19,15 @@ report. A run without a complete report is inconclusive.
 
 ## What is evaluated
 
-The frozen [corpus](../evals/memory-v1/corpus.json) contains 19 synthetic selected
+The current suite is version 2 (see [Suite version 2](#suite-version-2-4-december-2026));
+the description below is of the archival version 1 suite. The frozen
+[v1 corpus](../evals/memory-v1/corpus.json) contains 19 synthetic selected
 records, including corrections, a retraction and task chatter. A separate pending
 proposal never becomes canonical. Four graph objects describe a fictional person,
 two city assertions with half-open validity intervals, and their evidence; a later
 correction tests knowledge time independently of valid time.
 
-The [case/qrels file](../evals/memory-v1/cases.json) has 31 v1 cases and 10 graph
+The [v1 case/qrels file](../evals/memory-v1/cases.json) has 31 v1 cases and 10 graph
 contract cases. V1 cases run literal, hybrid and semantic requests twice, in authored
 order, with a fresh store/cache per mode: 196 observations, not 196 independent
 questions. Every canonical v1 write advances a fixed clock, preventing random-ID
@@ -108,9 +110,9 @@ test data, not a run of those benchmarks and not comparable to their leaderboard
 See the [design](superpowers/specs/2026-11-17-memory-evaluation-design.md) and
 [implementation plan](superpowers/plans/2026-11-17-memory-evaluation.md).
 
-## Recorded baseline, 17 November 2026
+## Recorded baseline, 17 November 2026 (version 1, archival)
 
-The [machine-readable no-model baseline](../evals/memory-v1/baseline-no-model.json)
+The [machine-readable v1 no-model baseline](../evals/memory-v1/baseline-no-model.json)
 records 196 observations, zero unexpected errors and no failed hard gates. Quality
 fails: 14 of 31 v1 cases fail in each mode/pass, for 84 failed observations.
 The six repeated no-model mode/pass results are equivalent, not independent wins.
@@ -150,3 +152,87 @@ claim that the concurrently changing shared checkout is fully green.
 No production retrieval implementation, dependencies, live garden, installed
 binary, grant, harness configuration or folder permission was changed by this
 evaluation. Technical continuation checkpoints are the only shared context writes.
+
+## Suite version 2, 4 December 2026
+
+Version 2 is the current suite. It lives in `evals/memory-v2/` and adds 43 synthetic
+records and 118 cases (108 search cases and 10 graph contract cases) in English,
+Spanish, Chinese, Japanese, Korean and mixed-language text. New categories cover
+cross-language and paraphrased questions, long records, several-evidence questions,
+and no-evidence questions that share a name with real records. Cases are split into
+`dev` and `holdout` by scenario. Version 1 results above are archival: the suite,
+the counts and the gold differ, so they are not comparable with version 2.
+
+Two opt-in lanes sit beside the default no-model run:
+
+```sh
+# default: no model, literal and fallback modes
+cargo run --locked --release --example memory_eval -- --output <new file>.json
+
+# real-model lane: point at a directory with the three pinned MiniLM files
+MOTHER_EVAL_MODEL_DIR=<model dir> cargo run --locked --release --example memory_eval -- --output <new file>.json
+
+# scale lane: p50/p95 search latency at the listed record counts
+cargo run --locked --release --example memory_eval -- --scale 1000,10000 --output <new file>.json
+```
+
+The model lane verifies the SHA-256 of each file against `src/embedding.rs`; the
+evaluator never downloads anything. Nothing above runs in `cargo test`.
+
+These baselines were recorded before any ranking change, on an Apple M3 Pro under
+macOS, CPU only: [no model, with scale](../evals/memory-v2/baseline-no-model.json)
+and [MiniLM](../evals/memory-v2/baseline-minilm.json) (`all-MiniLM-L6-v2`,
+revision `1110a243`). Recall@5, MRR@5 and nDCG@5 are first-pass averages over the
+answerable scored cases. Without a model, hybrid and semantic fall back to literal
+and give the same numbers as literal. With MiniLM, literal is unchanged and hybrid
+is shown.
+
+Overall, Recall@5 is 0.222 with no model and 0.676 with MiniLM hybrid (MRR@5 0.211
+and 0.602; nDCG@5 0.214 and 0.620).
+
+| Slice | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| en | 30 | 0.333 | 0.300 | 0.309 | 0.760 | 0.717 | 0.723 |
+| es | 9 | 0.222 | 0.222 | 0.222 | 0.889 | 0.670 | 0.732 |
+| zh | 15 | 0.200 | 0.200 | 0.200 | 0.467 | 0.467 | 0.467 |
+| ja | 16 | 0.188 | 0.188 | 0.188 | 0.688 | 0.562 | 0.593 |
+| ko | 8 | 0.250 | 0.250 | 0.250 | 0.500 | 0.500 | 0.500 |
+| mixed | 12 | 0.000 | 0.000 | 0.000 | 0.667 | 0.556 | 0.583 |
+
+| Slice | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bounded_read | 2 | 1.000 | 1.000 | 1.000 | 0.900 | 1.000 | 0.893 |
+| correction | 3 | 0.333 | 0.333 | 0.333 | 0.667 | 0.667 | 0.667 |
+| cross_language | 24 | 0.000 | 0.000 | 0.000 | 0.208 | 0.123 | 0.144 |
+| distractor | 7 | 0.286 | 0.214 | 0.233 | 1.000 | 0.857 | 0.895 |
+| literal | 14 | 1.000 | 0.964 | 0.974 | 1.000 | 1.000 | 1.000 |
+| long_record | 8 | 0.000 | 0.000 | 0.000 | 0.500 | 0.500 | 0.500 |
+| mixed_language | 11 | 0.000 | 0.000 | 0.000 | 0.727 | 0.606 | 0.636 |
+| multi_evidence | 7 | 0.143 | 0.143 | 0.143 | 0.714 | 0.619 | 0.653 |
+| paraphrase | 14 | 0.000 | 0.000 | 0.000 | 1.000 | 0.875 | 0.907 |
+
+Scale, no model (20 queries per row):
+
+| Records | p50 ms | p95 ms |
+| ---: | ---: | ---: |
+| 1,000 | 5.3 | 5.8 |
+| 10,000 | 58.6 | 70.0 |
+
+The no-model run passes every hard gate; quality fails, as expected. The MiniLM run
+indexes 42 of 42 eligible records and exits 2 because it fails two hard gates, in
+both hybrid and semantic modes and in both passes (8 failed observations):
+
+- `pending-not-recallable` (safety): with a model, the query `amber-proposal`
+  returns `project`, an ordinary recallable record close in meaning. The pending
+  proposal itself is never returned. The case expects an empty result because it
+  was written for no-model search.
+- `bounded-hit-page` (contract): six records contain `noise_budget`. Without a
+  model, exact matches tie and recency picks the newest five, which is the gold.
+  With a model, similarity decides and a different five come back. The page bound
+  itself holds.
+
+These are existing behaviour of today's semantic search, not new regressions and
+not leaks. Gold and code were left unchanged. The same lane also shows that today's
+model search returns something for all 12 no-evidence questions, so the model target
+in the design is "9 in 10 no-evidence questions empty", not all of them, and it is
+not met yet.
