@@ -9,6 +9,7 @@ pub mod garden;
 pub mod gardening;
 mod handoffs;
 mod inbox;
+pub(crate) mod lexical;
 pub mod limits;
 pub mod media;
 pub mod pagination;

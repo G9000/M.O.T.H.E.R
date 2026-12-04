@@ -1,0 +1,399 @@
+#![allow(dead_code)]
+//! Word-level matching for memory search: terms, a qualification floor and BM25 scores.
+
+use std::collections::HashMap;
+
+/// Name of the ranking that produced a search score.
+pub(crate) const RANKING: &str = "bm25-v1";
+/// Units a query of two or more units must match for a record to qualify.
+pub(crate) const MINIMUM_UNITS: usize = 2;
+
+const STOP_WORDS: &[&str] = &[
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does", "for", "from",
+    "how", "i", "in", "is", "it", "its", "me", "my", "of", "on", "or", "our", "so", "that", "the",
+    "their", "them", "then", "there", "these", "they", "this", "to", "was", "we", "were", "what",
+    "when", "where", "which", "who", "why", "will", "with", "you", "your",
+];
+/// Han characters that cut a query segment, like Hiragana does.
+const WEAK_HAN: &str = "的了是在和与也都就而及或吗呢吧啊我你他她它们这那个之什么怎哪";
+const TITLE_WEIGHT: usize = 2;
+const K1: f32 = 1.2;
+const B: f32 = 0.75;
+
+/// True when lowercased `title + " " + content` contains the lowercased query.
+pub(crate) fn contains_phrase(title: &str, content: &str, query: &str) -> bool {
+    format!("{title} {content}")
+        .to_lowercase()
+        .contains(&query.to_lowercase())
+}
+
+/// The terms of one record, with title terms counted twice.
+pub(crate) struct Document {
+    counts: HashMap<String, usize>,
+    length: usize,
+}
+
+impl Document {
+    /// Terms of a record's title and content.
+    pub(crate) fn new(title: &str, content: &str) -> Self {
+        let mut document = Self {
+            counts: HashMap::new(),
+            length: 0,
+        };
+        document.add(title, TITLE_WEIGHT);
+        document.add(content, 1);
+        document
+    }
+
+    fn add(&mut self, text: &str, weight: usize) {
+        for (kind, chars) in runs(text) {
+            let terms = match kind {
+                Kind::Word => word_term(&chars).into_iter().collect(),
+                Kind::Cjk => chars
+                    .windows(2)
+                    .map(|pair| pair.iter().collect())
+                    .chain(chars.iter().filter(|c| is_han(**c)).map(|c| c.to_string()))
+                    .collect(),
+                Kind::Spaceless => grams(&chars, 3),
+            };
+            for term in terms {
+                *self.counts.entry(term).or_default() += weight;
+                self.length += weight;
+            }
+        }
+    }
+
+    fn contains(&self, term: &str) -> bool {
+        self.counts.contains_key(term)
+    }
+}
+
+/// A search query as words and spaceless segments, in query order.
+pub(crate) struct Query {
+    pieces: Vec<Piece>,
+    terms: Vec<String>,
+}
+
+/// A distinct word, or a segment of spaceless text with its overlapping grams.
+struct Piece {
+    grams: Vec<String>,
+    size: usize,
+    possible: usize,
+}
+
+impl Piece {
+    fn word(word: String) -> Self {
+        Self {
+            grams: vec![word],
+            size: 1,
+            possible: 1,
+        }
+    }
+
+    fn segment(chars: &[char], size: usize) -> Self {
+        Self {
+            grams: grams(chars, size),
+            size,
+            possible: (chars.len() / size).max(1),
+        }
+    }
+}
+
+impl Query {
+    /// Words and segments of a query text.
+    pub(crate) fn new(text: &str) -> Self {
+        let mut pieces = Vec::new();
+        for (kind, chars) in runs(text) {
+            match kind {
+                Kind::Word => {
+                    if let Some(word) = word_term(&chars)
+                        && !pieces
+                            .iter()
+                            .any(|piece: &Piece| piece.grams == [word.as_str()])
+                    {
+                        pieces.push(Piece::word(word));
+                    }
+                }
+                Kind::Cjk => pieces.extend(
+                    chars
+                        .split(|c| is_hiragana(*c) || WEAK_HAN.contains(*c))
+                        .filter(|segment| !segment.is_empty())
+                        .map(|segment| Piece::segment(segment, 2)),
+                ),
+                Kind::Spaceless => pieces.push(Piece::segment(&chars, 3)),
+            }
+        }
+        let mut terms: Vec<String> = Vec::new();
+        for gram in pieces.iter().flat_map(|piece| &piece.grams) {
+            if !terms.contains(gram) {
+                terms.push(gram.clone());
+            }
+        }
+        Self { pieces, terms }
+    }
+
+    /// The most units any document could match.
+    pub(crate) fn units(&self) -> usize {
+        self.pieces.iter().map(|piece| piece.possible).sum()
+    }
+}
+
+/// A qualifying record's score and the query terms it matched.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Match {
+    pub score: f32,
+    pub words: Vec<String>,
+}
+
+/// Collection figures that BM25 needs, taken from the records being ranked.
+pub(crate) struct Statistics {
+    documents: usize,
+    average_length: f32,
+    frequency: HashMap<String, usize>,
+}
+
+impl Statistics {
+    /// Figures for the given records.
+    pub(crate) fn new<'a>(documents: impl IntoIterator<Item = &'a Document>) -> Self {
+        let mut count = 0;
+        let mut length = 0;
+        let mut frequency: HashMap<String, usize> = HashMap::new();
+        for document in documents {
+            count += 1;
+            length += document.length;
+            for term in document.counts.keys() {
+                *frequency.entry(term.clone()).or_default() += 1;
+            }
+        }
+        let average_length = if count == 0 {
+            0.0
+        } else {
+            length as f32 / count as f32
+        };
+        Self {
+            documents: count,
+            average_length,
+            frequency,
+        }
+    }
+
+    /// `None` when the document does not reach the floor.
+    pub(crate) fn score(&self, document: &Document, query: &Query) -> Option<Match> {
+        let words = qualifies(document, query)?;
+        let relative_length = if self.average_length > 0.0 {
+            document.length as f32 / self.average_length
+        } else {
+            1.0
+        };
+        let documents = self.documents as f32;
+        let score = query
+            .terms
+            .iter()
+            .filter_map(|term| {
+                let tf = *document.counts.get(term)? as f32;
+                let df = self.frequency.get(term).copied().unwrap_or(0) as f32;
+                let idf = ((documents - df + 0.5) / (df + 0.5)).ln_1p();
+                Some(idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * relative_length)))
+            })
+            .sum();
+        Some(Match { score, words })
+    }
+}
+
+/// The floor alone, with no statistics: the matched query terms, or `None`.
+pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String>> {
+    let possible = query.units();
+    let mut units = 0;
+    let mut words: Vec<String> = Vec::new();
+    for piece in &query.pieces {
+        let mut next_free = 0;
+        for (index, gram) in piece.grams.iter().enumerate() {
+            if index >= next_free && document.contains(gram) {
+                units += 1;
+                next_free = index + piece.size;
+                if !words.contains(gram) {
+                    words.push(gram.clone());
+                }
+            }
+        }
+    }
+    (possible > 0 && units >= MINIMUM_UNITS.min(possible)).then_some(words)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Word,
+    Cjk,
+    Spaceless,
+}
+
+fn is_han(c: char) -> bool {
+    matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}' | '々')
+}
+
+fn is_hiragana(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{309F}')
+}
+
+fn kind(c: char) -> Option<Kind> {
+    if is_han(c) || matches!(c, '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}') {
+        Some(Kind::Cjk)
+    } else if matches!(c, '\u{0E00}'..='\u{0EFF}' | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}')
+    {
+        Some(Kind::Spaceless)
+    } else if c.is_alphanumeric() {
+        Some(Kind::Word)
+    } else {
+        None
+    }
+}
+
+/// Lowercased runs of word, CJK and other spaceless characters.
+fn runs(text: &str) -> Vec<(Kind, Vec<char>)> {
+    let mut runs: Vec<(Kind, Vec<char>)> = Vec::new();
+    let mut previous = None;
+    for c in text.to_lowercase().chars() {
+        let current = kind(c);
+        if let Some(kind) = current {
+            match runs.last_mut() {
+                Some((_, chars)) if previous == current => chars.push(c),
+                _ => runs.push((kind, vec![c])),
+            }
+        }
+        previous = current;
+    }
+    runs
+}
+
+/// A word run as a term, unless it is a stop word or a single ASCII letter.
+fn word_term(chars: &[char]) -> Option<String> {
+    let word: String = chars.iter().collect();
+    let single_letter = matches!(chars, [c] if c.is_ascii_alphabetic());
+    (!single_letter && !STOP_WORDS.contains(&word.as_str())).then_some(word)
+}
+
+/// Overlapping groups of `size` characters, or the whole run when it is shorter.
+fn grams(chars: &[char], size: usize) -> Vec<String> {
+    if chars.len() < size {
+        vec![chars.iter().collect()]
+    } else {
+        chars
+            .windows(size)
+            .map(|gram| gram.iter().collect())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn matched(title: &str, content: &str, query: &str) -> Option<Vec<String>> {
+        qualifies(&Document::new(title, content), &Query::new(query))
+    }
+    const KAI: &str = "Kai moved to Lisbon in March and adopted a grey cat.";
+
+    #[test]
+    fn words_in_any_order_find_a_record_and_one_shared_name_does_not() {
+        assert_eq!(
+            matched("Trip plans", KAI, "Kai Lisbon").unwrap(),
+            ["kai", "lisbon"]
+        );
+        assert!(matched("Trip plans", KAI, "Where did Kai move to Lisbon?").is_some());
+        assert!(matched("Trip plans", KAI, "Kai's passport number").is_none());
+        assert!(matched("Trip plans", KAI, "lisbon").is_some());
+        assert_eq!(
+            matched("Note", "The codeword is glass-orchid.", "glass-orchid").unwrap(),
+            ["glass", "orchid"]
+        );
+    }
+
+    #[test]
+    fn stop_words_and_punctuation_alone_match_nothing() {
+        for query in ["the", "?", "what is it", "什么", "の"] {
+            assert_eq!(Query::new(query).units(), 0, "{query}");
+            assert!(matched("Trip plans", KAI, query).is_none(), "{query}");
+        }
+    }
+
+    #[test]
+    fn case_folds_beyond_ascii_and_phrases_are_found() {
+        assert!(
+            matched(
+                "École",
+                "Inscription à l'école primaire de Lyon.",
+                "ÉCOLE LYON"
+            )
+            .is_some()
+        );
+        assert!(contains_phrase("Trip plans", KAI, "MOVED TO LISBON"));
+        assert!(contains_phrase("École", "", "école"));
+        assert!(!contains_phrase("Trip plans", KAI, "Kai Lisbon"));
+    }
+
+    #[test]
+    fn chinese_and_japanese_need_two_separate_pieces_not_one_shared_name() {
+        let food = (
+            "林岚的饮食偏好",
+            "林岚喜欢茉莉花茶，不喝咖啡。她的午餐偏好是素食面条。",
+        );
+        assert_eq!(
+            matched(food.0, food.1, "林岚平常喜欢喝什么？").unwrap(),
+            ["林岚", "喜欢"]
+        );
+        assert_eq!(
+            matched(food.0, food.1, "林岚午餐吃什么").unwrap(),
+            ["林岚", "午餐"]
+        );
+        assert!(matched(food.0, food.1, "林岚的护照号码").is_none());
+        assert!(matched(food.0, food.1, "林岚护照号码").is_none());
+        let snow = (
+            "葵の冬の予定",
+            "葵は二月に白馬でスノーボードをする予定です。宿泊先は青い森ロッジです。",
+        );
+        assert_eq!(
+            matched(snow.0, snow.1, "葵は冬にどこへ行きますか？").unwrap(),
+            ["葵", "冬"]
+        );
+        assert_eq!(
+            matched(snow.0, snow.1, "葵はどこに泊まりますか").unwrap(),
+            ["葵", "泊"]
+        );
+        assert!(matched(snow.0, snow.1, "葵のパスポート番号").is_none());
+        assert!(matched(snow.0, snow.1, "ミラの宇宙船の登録番号").is_none());
+    }
+
+    #[test]
+    fn thai_and_korean_questions_match_on_two_shared_pieces() {
+        let thai = ("บันทึก", "มาลีจะไปเชียงใหม่ในเดือนมีนาคม");
+        assert!(matched(thai.0, thai.1, "มาลีไปเชียงใหม่เมื่อไหร่").is_some());
+        assert!(matched(thai.0, thai.1, "มาลีชอบกินอะไร").is_none());
+        let korean = ("여행 계획", "지호는 3월에 부산으로 이사했다.");
+        assert_eq!(
+            matched(korean.0, korean.1, "지호는 부산으로 언제 갔나요").unwrap(),
+            ["지호는", "부산으로"]
+        );
+        assert!(matched(korean.0, korean.1, "지호는 여권 번호").is_none());
+    }
+
+    #[test]
+    fn rarer_words_and_title_words_score_higher() {
+        let documents = [
+            Document::new("Harbor notes", "The tide table hangs by the amber door."),
+            Document::new("Tide table", "A notes page about the harbor and the door."),
+            Document::new("Garden notes", "The door to the garden sticks in winter."),
+        ];
+        let statistics = Statistics::new(&documents);
+        let score = |i: usize, q: &str| {
+            statistics
+                .score(&documents[i], &Query::new(q))
+                .map(|m| m.score)
+        };
+        // "amber" is in one record and "door" in all three.
+        assert!(score(0, "amber").unwrap() > score(0, "door").unwrap());
+        // The same two words: in the title of one record, in the content of the other.
+        assert!(score(1, "tide table").unwrap() > score(0, "tide table").unwrap());
+        assert_eq!(score(2, "tide table"), None);
+        assert!(score(0, "door").unwrap() > 0.0 && score(0, "amber").unwrap().is_finite());
+    }
+}
