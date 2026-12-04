@@ -32,7 +32,7 @@
   - `holdout-words`: read once, in Task 5.
   - `holdout-final`: read once, in Task 16.
 
-  Gold is never edited to make a case pass. Numbers that miss after a holdout read are reported as misses, and no code changes after that read.
+  The evaluator's `--splits` flag (Task 2) enforces this: a holdout is not run until its read-once task. Gold is never edited to make a case pass. Numbers that miss after a holdout read are reported as misses, and no code changes after that read.
 - A record containing the whole query as a phrase ranks ahead of every other record in every mode where word matching applies. Capture's exact-title check (`src/capture/submission.rs`, `exact_title_may_be_hidden`) relies on this.
 - Ranking statistics come only from records the caller can read. No cache holds statistics.
 - A hard gate (`safety` or `contract`) that passed before a task and fails after it is a defect. Stop and report it. Model-lane hard failures that already fail are separate. They are `pending-not-recallable` and `bounded-hit-page`, in hybrid and semantic, in both passes: 8 observations. Each task that touches model ranking reports their status. They are never fixed by editing gold.
@@ -170,7 +170,10 @@ git commit -m "fix: fail safe on a missing omitted count, deterministic graph-bu
 - Modify: `examples/memory_eval/dataset.rs:5-6, 117-160`, `tests/memory_eval.rs`, `docs/memory-evaluation.md`
 
 **Interfaces:**
-- Produces: `dataset::load()` returns version 3. `Corpus.version == 3`, `Suite.version == 3`. Valid splits are `dev`, `seen`, `holdout-words` and `holdout-final`. Scenario split leakage is still refused.
+- Produces:
+  - `dataset::load()` returns version 3. `Corpus.version == 3`, `Suite.version == 3`. Valid splits are `dev`, `seen`, `holdout-words` and `holdout-final`. Scenario split leakage is still refused.
+  - `evaluation::run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value>`. It runs and writes only cases in `splits`; graph cases always run. `run_with` calls it with every split. An unknown split name is an error.
+  - CLI `--splits <a,b,...>` passes through. Every command in this plan passes `--splits` explicitly. Until its read-once task, a split is never run, so no committed report or scratch file holds its rows.
 
 Authoring rules:
 
@@ -218,7 +221,18 @@ fn suite_v3_keeps_v2_and_adds_fresh_multilingual_splits() {
     assert!(suite.cases.iter().filter(|c| old.contains(c.id.as_str()))
         .all(|c| c.split == "dev" || c.split == "seen"));
 }
+
+#[test]
+fn a_split_filter_never_runs_or_writes_the_other_splits() {
+    let report = evaluation::run_splits(None, &["dev"]).unwrap();
+    let rows = report["results"].as_array().unwrap();
+    assert!(rows.iter().all(|r| r["split"] == "dev" || r["operation"].as_str().is_some_and(|o| o.starts_with("graph"))));
+    assert!(!report.to_string().contains("holdout-final"));
+    assert!(evaluation::run_splits(None, &["holdout"]).is_err());
+}
 ```
+
+(Use the result rows' real field names for split and operation; read `ResultRow` in `runner.rs`.)
 
 - [ ] **Step 2: Run it and confirm it fails** on `(2, 2, 5) != (3, 3, 5)`.
 
@@ -231,17 +245,17 @@ Run: `cargo test --locked --test memory_eval suite_v3`
 - [ ] **Step 5: Run `cargo test --locked --test memory_eval`.** Expected: PASS. Then commit. This commit contains no change under `src/`.
 
 ```bash
-git add evals/memory-v3/corpus.json evals/memory-v3/cases.json examples/memory_eval/dataset.rs tests/memory_eval.rs
+git add evals/memory-v3/corpus.json evals/memory-v3/cases.json examples/memory_eval examples/memory_eval.rs tests/memory_eval.rs
 git commit -m "eval: memory suite v3 gold with fresh dev and holdout splits, authored before tuning"
 ```
 
 - [ ] **Step 6: Record baselines for the current code.**
 
-Run: `cargo run --locked --release --example memory_eval -- --output evals/memory-v3/baseline-no-model.json`
+Run: `cargo run --locked --release --example memory_eval -- --splits dev,seen --output evals/memory-v3/baseline-no-model.json`
 
-With the MiniLM directory from "Before You Start", run: `MOTHER_EVAL_MODEL_DIR=<dir> cargo run --locked --release --example memory_eval -- --output evals/memory-v3/baseline-minilm.json`
+With the MiniLM directory from "Before You Start", run: `MOTHER_EVAL_MODEL_DIR=<dir> cargo run --locked --release --example memory_eval -- --splits dev,seen --output evals/memory-v3/baseline-minilm.json`
 
-If no directory exists, the same download plan 1 Task 3 describes (about 91 MB from huggingface.co) needs the owner's yes. Without it, skip the MiniLM baseline and say so. Read only `dev` and `seen` summaries. Do not open `holdout-*` rows yet; the report contains them, so look only at filtered output (`jq '.summaries[] | select(.split=="dev" or .split=="seen")'`).
+If no directory exists, the same download plan 1 Task 3 describes (about 91 MB from huggingface.co) needs the owner's yes. Without it, skip the MiniLM baseline and say so. Holdout baselines are not recorded here. Each holdout's single read, in Task 5 or Task 16, runs the baseline code (this task's commit, checked out in a temporary `git worktree`) and the final code together, so before and after are both read at that one moment.
 
 - [ ] **Step 7: Document and commit.** Add a "Suite version 3" section to `docs/memory-evaluation.md`. Cover what v3 adds, the four splits and the read-once rule, and dev and `seen` baselines by language and category.
 
@@ -266,11 +280,17 @@ git commit -m "eval: record v3 baselines for word ranking, with and without Mini
 Replace `STOP_WORDS` with the current English list plus these lists, unchanged. A word that is also an English content word is deliberately absent.
 
 - Spanish: `al cual cuál cuando cuándo como cómo de del donde dónde el ella ellas ellos en es esa ese esta está este fue la las le les lo los mi mis más nos o para pero por que qué quien quién se su sus tu un una unos unas y ya`
-- French: `au aux ce ces cet cette comment dans de des du elle elles en est et il ils je la le les leur leurs mes mon nous où ou pourquoi quand que quel quelle quels quelles qui quoi sa ses sont sur ta tes tu un une vous`
-- German: `am auf aus bei das dass dem der des du ein eine einem einen einer er es für ich ihr im ist mein meine mit nach nicht oder sie sind und von vor was wann warum welche welcher wer wie wir wo zu zum zur über`
-- Portuguese: `ao aos as da das de do dos é ela elas ele eles em eu foi meu minha na nas não nos o os para pela pelo por qual quais quando que quem são se seu sua seus suas um uma umas uns você`
+- French: `au ces cet cette dans de des du elle elles en est et il ils je la le les leur leurs mes nous où ou pourquoi quand que quel quelle quels quelles qui quoi ses sont sur tes tu un une vous`
+- German: `am auf aus bei das dass der des du ein eine einem einen einer es für ich ihr im ist mein meine nach nicht oder sie sind und von vor was wann warum welche welcher wer wie wir wo zu zum zur über`
+- Portuguese: `ao aos as da das de do é ela elas ele eles em foi meu minha na nas não nos o para pela pelo por qual quais quando que quem são se seu sua seus suas um uma umas uns você`
 
-These are deliberately absent because they are English content words: `son`, `car`, `pour`, `plus`, `par`, `ton` (French); `die`, `war`, `man`, `hat`, `bin`, `den`, `also` (German); `sin`, `con`, `era`, `no` (Spanish and Portuguese).
+Some words are deliberately absent because they are English words or common lowercased abbreviations:
+
+- French: `son`, `car`, `pour`, `plus`, `par`, `ton`, `comment`, `aux`, `mon`, `ta`, `sa`, `ce`.
+- German: `die`, `war`, `man`, `hat`, `bin`, `den`, `also`, `mit`, `er`, `dem`.
+- Spanish and Portuguese: `sin`, `con`, `era`, `no`, `os`, `eu`, `dos`.
+
+Five kept words collide with lowercased abbreviations: `la`, `un`, `est`, `des`, `am`. They are kept because the measured failures depend on them. The cost is that "LA", "UN", "EST", "DES" and "AM" stop counting as pieces; Task 5 documents this.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -292,7 +312,8 @@ fn function_words_of_four_more_languages_are_not_pieces() {
 #[test]
 fn english_content_words_that_are_function_words_elsewhere_stay_searchable() {
     for word in ["die", "war", "man", "son", "car", "sin", "con", "era", "hat", "bin",
-                 "pour", "plus", "par", "ton", "den", "no", "also"] {
+                 "pour", "plus", "par", "ton", "den", "no", "also", "comment", "os", "eu",
+                 "dos", "mit", "er", "aux", "mon", "ta", "sa", "dem", "ce"] {
         assert_eq!(Query::new(word).units(), 1, "{word}");
     }
     assert!(matched("Film night", "We watched Die Hard and an old war film.", "Die Hard war film").is_some());
@@ -323,12 +344,22 @@ git commit -m "feat: drop Spanish, French, German and Portuguese function words,
 **Interfaces:**
 - Produces: `Document::adjacent(&self, left: &str, right: &str) -> bool`. `Document::heap_bytes` counts the new pair set. `qualifies` and `Statistics::score` keep their signatures, and `Match.words` keeps its meaning: the matched terms, in query order.
 
-**Rule.** Matched units are grouped into *spans*:
+**Rule (variant A).** Matched units are grouped into *spans*:
 
-- **Adjacent units.** Two matched units are adjacent in the query in two cases. They are word units from consecutive word runs with only non-word characters between them; a dropped stop word in between breaks adjacency. Or they are grams of one segment at positions `i` and `i + size`.
-- **Contiguous in the record.** Two word units are contiguous when the record holds the same two words as consecutive word runs. `Document` stores, for every pair of consecutive word terms in title and content, the 64-bit `std::hash::DefaultHasher` hash of `left + "\u{1F}" + right` in a `HashSet<u64>`. Two grams are contiguous when the record contains every gram of that segment starting between `i` and `i + size`. That is the overlapping grams, which `Document` already stores for CJK and other spaceless runs.
+- **Word runs.** Adjacency is defined on word runs, not on terms. A stop word or a single letter is still a run, so it breaks adjacency. In "Lisbon in March", `lisbon` and `march` are not adjacent.
+- **Adjacent units.** Two matched units are adjacent in the query in two cases:
+  - Word units from consecutive word runs, with only non-word characters between them, where **both words begin with an uppercase letter in the original query text**. This is name casing. `Query` keeps that flag per word unit, so it reads casing before lowercasing.
+  - Grams of one segment at positions `i` and `i + size`. This applies in any spaceless script, with no casing condition.
+- **Contiguous in the record.** Two word units are contiguous when the record holds the same two words as consecutive word runs, in any case. `Document` stores a `HashSet<u64>` of the `std::hash::DefaultHasher` hash of `left + "\u{1F}" + right`, for every pair of consecutive word runs that are both terms. Two grams are contiguous when the record contains every gram of that segment starting between `i` and `i + size`. Those are the overlapping grams, which `Document` already stores.
 - **Spans.** Matched units that are adjacent in the query and contiguous in the record join one span.
 - **Floor.** A record qualifies when one span covers every unit counted by `Query::units()`, or when it has at least `min(MINIMUM_UNITS, Query::units())` spans.
+
+The casing condition keeps lowercase compounds separate: "How long is the bike chain?" still counts `bike` and `chain` as two pieces. A Chinese or Japanese compound of four or more characters does count once, the same as a name. Task 5's gate measures that cost.
+
+Fallbacks, fixed now, are used in this order if Task 5's gate rejects A. Each is the same code with a part switched off by a constant (`SPAN_WORDS`, `SPAN_GRAMS`):
+
+- **B.** Spans for spaceless grams only. Two-word Latin names are reported as a known miss.
+- **C.** No spans. This is the Task 3 state, with names reported as a known miss.
 
 Rejected alternative, for the record: a floor of more than half the query's units. It also fixes names, but drops paraphrase questions of five or more units that share two words.
 
@@ -347,6 +378,13 @@ fn a_name_counts_once_however_many_words_or_characters_it_has() {
     assert!(matched(violin.0, violin.1, "森下健太はいつバイオリンを習いますか").is_some());
     let thai = ("บันทึก", "มาลีจะไปเชียงใหม่ในเดือนมีนาคม");
     assert!(matched(thai.0, thai.1, "เชียงใหม่อากาศเป็นอย่างไร").is_none());
+}
+
+#[test]
+fn lowercase_compounds_and_the_specs_own_question_still_match() {
+    assert!(matched("Bike", "Kai repaired the bike chain.", "How long is the bike chain?").is_some());
+    assert!(matched("Pets", "Mira adopted a cat named Pip.", "What is Mira's cat called?").is_some());
+    assert!(matched("Trip plans", "Kai moved to Lisbon in March.", "Lisbon March").is_some());
 }
 ```
 
@@ -372,23 +410,29 @@ git commit -m "feat: adjacent matched words or characters count as one piece tow
 - Create: `evals/memory-v3/floor-no-model.json`, `evals/memory-v3/floor-minilm.json`
 - Modify: `docs/memory-evaluation.md`, `docs/semantic-search.md`
 
-- [ ] **Step 1: Measure dev.** Run the evaluation to a scratch file. Read the `dev` and `seen` summaries and the failing dev cases only.
+- [ ] **Step 1: Measure dev.** Run the evaluation with `--splits dev,seen` to a scratch file, once at the Task 3 commit and once at the Task 4 commit. Read the summaries and the failing cases.
 
-- [ ] **Step 2: Tune, at most three rounds.** Allowed changes: `K1`, `B`, `TITLE_WEIGHT`, the function-word lists (never adding an English content word) and `WEAK_HAN`. Every lexical test still passes. Stop when a round does not improve dev Recall@5 without making a dev no-evidence case return records.
+- [ ] **Step 2: Gate the span rule (fixed in advance).** Keep variant A if, on `dev` with no model, both hold:
+  - It makes more no-evidence cases return nothing than the Task 3 commit does.
+  - It loses at most one answerable case that passed at the Task 3 commit. Count case by case, not by average.
 
-- [ ] **Step 3: Record the final reports, once.**
+  Otherwise switch to B and apply the same test against Task 3. If B fails too, use C. Record the variant and the case lists in the commit message and in `docs/memory-evaluation.md`.
 
-Run: `cargo run --locked --release --example memory_eval -- --output evals/memory-v3/floor-no-model.json`
+- [ ] **Step 3: Tune, at most three rounds.** Allowed changes: `K1`, `B`, `TITLE_WEIGHT`, the function-word lists (never adding an English content word) and `WEAK_HAN`. Every lexical test still passes. Stop when a round does not improve dev Recall@5 without making a dev no-evidence case return records.
 
-With the MiniLM directory, run: `MOTHER_EVAL_MODEL_DIR=<dir> cargo run --locked --release --example memory_eval -- --output evals/memory-v3/floor-minilm.json`
+- [ ] **Step 4: Record the final reports, once.**
 
-Now read `holdout-words`. Do not change code after this. Do not read `holdout-final` rows; report them nowhere yet.
+Run: `cargo run --locked --release --example memory_eval -- --splits dev,seen,holdout-words --output evals/memory-v3/floor-no-model.json`
 
-- [ ] **Step 4: Document.**
+With the MiniLM directory, run: `MOTHER_EVAL_MODEL_DIR=<dir> cargo run --locked --release --example memory_eval -- --splits dev,seen,holdout-words --output evals/memory-v3/floor-minilm.json`
+
+In a temporary `git worktree` of the Task 2 commit, run the same two commands with `--splits holdout-words` into the scratch directory. These are the before numbers. Now read `holdout-words`, before and after together. Do not change code after this. `holdout-final` was not run.
+
+- [ ] **Step 5: Document.**
   - `docs/memory-evaluation.md`: "Floor results". Give before and after for `dev`, `holdout-words` and `seen`; no-evidence cases returning nothing, out of how many, per split; the same-language Recall@5 target, under plan 1's definition; and each remaining named failure.
   - `docs/semantic-search.md`: rewrite the "Limits of word matching" bullets that changed. Covered languages for function words; names and long spaceless words counting once; that adjacency is order-sensitive ("Wrenfield, Tomasz" is two pieces).
 
-- [ ] **Step 5: Run the checks and commit**
+- [ ] **Step 6: Run the checks and commit**
 
 ```bash
 git add src/lexical.rs evals/memory-v3 docs
@@ -436,7 +480,7 @@ impl NativeSearch {
 
 Each design point, and what it removes from the measured 10,000 × 2,000-character search:
 
-- **Cache key.** An entry is reused only when its revision matches **and** its stored text is byte-equal to the current `title\ncontent`. A byte comparison costs a few milliseconds where SHA-256 cost about 49 ms, and exactness means a stale entry is impossible, not just unlikely. The entry keeps the digest, so `Record.digest` comes from the cache.
+- **Cache key.** An entry is reused only when its revision and `title_len` match **and** its stored text is byte-equal to the current `title\ncontent`. A byte comparison costs a few milliseconds where SHA-256 cost about 49 ms, and exactness means a stale entry is impossible, not just unlikely. The entry keeps the digest, so `Record.digest` comes from the cache.
 - **Statistics.** Count document frequency only for the query's terms, from the caller's records. This replaces the ~38 ms count over every term.
 - **Phrase test.** Run the phrase test on the cached lowered text instead of formatting and lowercasing each record per search.
 - **Fingerprint.** Feed `value` through `serde_json::to_writer` into a `Sha256` writer adapter instead of building one large string. The fingerprint changes value, so cursors issued before go stale once.
@@ -456,6 +500,10 @@ fn an_entry_is_reused_only_for_the_same_revision_and_byte_identical_text() {
     for changed in [key(2, "t\nharbor ferry"), key(1, "t\nHarbor ferry"), key(1, "t\nharbor ferrz")] {
         assert!(!Arc::ptr_eq(&first[0].document, &terms.prepare(&[changed])[0].document));
     }
+    // The same text split differently between title and content is a different record.
+    let split = terms.prepare(&[TermKey { id: "b", revision: 1, text: "a\nb\nc", title_len: 1 }]);
+    let resplit = terms.prepare(&[TermKey { id: "b", revision: 1, text: "a\nb\nc", title_len: 3 }]);
+    assert!(!Arc::ptr_eq(&split[0].document, &resplit[0].document));
     assert_eq!(&*first[0].digest, crate::contracts::hash("t\nharbor ferry"));
     assert_eq!(&*first[0].lowered, "t harbor ferry");
 }
@@ -490,7 +538,7 @@ fn a_context_query_through_the_search_service_reuses_cached_terms() {
 
 - [ ] **Step 5: Measure.** Add `termCacheRecords` and `termDocumentsBuilt` to each scale row. Run three times and keep the worst p95 of each row:
 
-Run: `cargo run --locked --release --example memory_eval -- --scale 1000,10000 --output <scratch>/scale-<n>.json` (n = 1, 2, 3)
+Run: `cargo run --locked --release --example memory_eval -- --splits dev,seen --scale 1000,10000 --output <scratch>/scale-<n>.json` (n = 1, 2, 3)
 
 Expected: at 10,000 long records, `termDocumentsBuilt` stops rising after the first query. If the worst p95 is still above 250 ms, profile with `cargo build --release` and `samply`, or with timing prints removed before commit. Report the remaining parts as plan 1 did. Do not loosen exactness to meet the target.
 
@@ -499,7 +547,7 @@ Expected: at 10,000 long records, `termDocumentsBuilt` stops rising after the fi
 ```bash
 git add src tests
 git commit -m "perf: exact-text term cache shared by both search tools; statistics for query terms only"
-cargo run --locked --release --example memory_eval -- --scale 1000,10000 --output evals/memory-v3/scale-no-model.json
+cargo run --locked --release --example memory_eval -- --splits dev,seen --scale 1000,10000 --output evals/memory-v3/scale-no-model.json
 git add evals/memory-v3/scale-no-model.json docs/memory-evaluation.md
 git commit -m "eval: long-record latency after the term cache rework (worst of three runs in the doc)"
 ```
@@ -601,6 +649,14 @@ The layout is little-endian:
 - New table `garden_v1_vectors_v3`. The first index pass, `reset_index` and `--repair` delete `garden_v1_vectors_v2` (derived). `reset_index` also lists v3.
 - `NativeSearch` holds `vectors: Mutex<VectorCache>`, keyed by `(scope, record id)`. It stores `(revision, digest, Arc<Entry>)`, is bounded by `limits(dimensions).bytes` and empties when the scope changes. `load_cached` consults memory first, reads only missing rows from redb and inserts them.
 - `MAX_CACHE_BYTES` and `MAX_CACHED_PASSAGES` are replaced by `limits(profile.dimensions)` in publication. The per-entry bound is `limits(..).bytes / 64`.
+- **No write transaction without work.** Today `run` (`compat_search.rs:683-731`) opens a write transaction on every model search and parses every vector row to total usage. That serializes hybrid searches behind redb's single writer and would undo Task 7.
+  - When nothing was staged, the recheck runs in a read transaction instead: `capture_in` over a fresh read, compared by fingerprint.
+  - When rows were staged, publication keeps today's write transaction and fingerprint recheck.
+- **Usage totals.** Totals are kept in `garden_v1_index_state` under key `usage:<scope>` as `{"bytes", "passages"}`. They are updated in the same write transaction as every insert, prune and discard. A missing or unparsable usage row is rebuilt by one scan inside that write transaction.
+- **Corrupt rows.** A search reads a disk row only when memory lacks that record's entry. A row it reads that fails `decode` gives `cache_unavailable` for that search. Corrupt rows a search does not read affect nothing, and the indexer's prune removes them. The existing test `corrupt_unselected_derived_cache_row_falls_back_without_affecting_canonical_reads` changes accordingly:
+  - It is renamed `a_corrupt_vector_row_falls_back_only_when_a_search_reads_it`.
+  - It corrupts the searched record's own `garden_v1_vectors_v3` row and still expects `cache_unavailable` and intact canonical reads.
+  - It adds that a corrupt row in another scope leaves semantic search working.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -626,12 +682,18 @@ fn vectors_round_trip_and_damaged_rows_are_refused() {
 #[test]
 fn a_second_search_reads_no_vector_rows_from_disk() {
     // Index with Synthetic, search twice, then corrupt every garden_v1_vectors_v3 row in redb.
-    // A third search still uses semantics (served from memory), and a fresh NativeSearch falls
-    // back with reason "cache_unavailable".
+    // A third search on the same NativeSearch still uses semantics (served from memory), and a
+    // fresh NativeSearch falls back with reason "cache_unavailable".
+}
+
+#[test]
+fn a_search_with_nothing_to_index_takes_no_write_transaction() {
+    // After a first search indexes everything, note search.write_transactions(); two more
+    // hybrid searches return semanticUsed true and leave the count unchanged.
 }
 ```
 
-The second test's comment is its assertions. Corrupt rows by opening the store's database the way `corrupt_unselected_derived_cache_row_falls_back_without_affecting_canonical_reads` already does.
+The comments are the assertions. Corrupt rows by reopening the database the way the existing corrupt-row test does. Add `pub fn write_transactions(&self) -> u64` on `NativeSearch`: a counter of the write transactions its search path opened. `index_status` also reports it as `searchWriteTransactions`.
 
 - [ ] **Step 2: Run them and confirm they fail.**
 
@@ -705,7 +767,7 @@ Today's order is `[words_only, both, meaning_only]`, so the first assertion fail
 
 - [ ] **Step 4: Run all tests.** An existing test that asserted the interim order changes only in the expected order. Keep every access, retraction, proposal, cursor and bound assertion.
 
-- [ ] **Step 5: Measure with MiniLM on dev,** if the directory exists. Report dev and `seen` hybrid Recall@5 and MRR@5 against `floor-minilm.json`, and the 8 known hard failures. Expected: `bounded-hit-page` still fails: the six records all contain the phrase, and fusion orders them. `pending-not-recallable` still fails: MiniLM keeps the 0.35 floor until Task 11. Remove the "interim" paragraphs from `docs/semantic-search.md`, and describe fusion and the limits that remain.
+- [ ] **Step 5: Measure with MiniLM on dev** (`--splits dev,seen`), if the directory exists. Report dev and `seen` hybrid Recall@5 and MRR@5 against `floor-minilm.json`, and the 8 known hard failures. Expected: `bounded-hit-page` still fails: the six records all contain the phrase, and fusion orders them. `pending-not-recallable` still fails: MiniLM keeps the 0.35 floor until Task 11. Remove the "interim" paragraphs from `docs/semantic-search.md`, and describe fusion and the limits that remain.
 
 - [ ] **Step 6: Commit**
 
@@ -736,9 +798,22 @@ No product code is committed in this task. Its outputs are `docs/model-profiles.
 
 - [ ] **Step 3: Reference vectors.** Write `evals/tools/reference_vectors.py`. It takes a model directory, a profile id and an output path. It embeds the six fixed synthetic texts in the script with the upstream reference implementation (`sentence-transformers`, with each model card's documented prompts) and writes `{"profile", "model", "revision", "texts", "vectors", "upstream": {"package", "version"}}`. Run it with `python3 -I` from the virtual environment, per embedding model. Rerankers get `{"pairs", "scores"}` using each model card's scoring recipe.
 
-- [ ] **Step 4: Qwen3 and Candle.** In the scratch crate, load `Qwen3-Embedding-0.6B` with `candle_transformers::models::qwen3::Model`. Use last-token pooling after appending the end-of-text token, then L2-normalize, and compare against the reference vectors. Pass means cosine ≥ 0.999 on CPU F32 for every text. Repeat on Metal F16 (pass at ≥ 0.99), and time 20 passages of 512 tokens on CPU and on Metal. Check whether a Candle release newer than 0.9.2 exposes Gemma3 hidden states; if so, note harrier-270m as measurable.
+- [ ] **Step 4: Every loader against Candle.** In the scratch crate, run each candidate through the loader Tasks 11, 13 and 15 will use, and compare against its reference output.
 
-- [ ] **Step 5: Stop gate.** If Qwen3 parity fails on CPU, stop and report to the owner. The spec's fallback is ONNX Runtime, which is a new dependency and a spec change. Otherwise write `docs/model-profiles.md`. Per model, give: repository, revision, file names, sizes and SHA-256 from the downloaded files; licence; architecture; width; pooling; prompts; tokenizer result; parity result; and measured speed. Commit it with the script.
+  | Model | Candle path | Output |
+  | --- | --- | --- |
+  | `multilingual-e5-small` | `bert::BertModel` | mean pooling with `query: ` / `passage: `, L2 |
+  | `harrier-oss-v1-0.6b` | `qwen3::Model` | its card's pooling and prompt |
+  | `Qwen3-Embedding-0.6B` | `qwen3::Model` | last-token pooling after the end-of-text token, L2 |
+  | `Qwen3-Reranker-0.6B` | `qwen3::ModelForCausalLM` | yes/no softmax at the last position |
+  | `bge-reranker-v2-m3` | `xlm_roberta::XLMRobertaForSequenceClassification` | one label, sigmoid |
+
+  - Embedding pass: cosine ≥ 0.999 on CPU F32 for every text, and ≥ 0.99 on Metal F16.
+  - Reranker pass: scores within 0.01 on CPU, and within 0.02 on Metal.
+  - Time 20 passages of 512 tokens on CPU and on Metal for each Large candidate and each reranker.
+  - Check whether a Candle release newer than 0.9.2 exposes Gemma3 hidden states. If so, note harrier-270m as measurable.
+
+- [ ] **Step 5: Stop gate.** A candidate that fails CPU parity is dropped from its tier. If a tier (Small, Large, reranker) has no passing candidate, stop and report to the owner. The spec's fallback is ONNX Runtime, which is a new dependency and a spec change. Otherwise write `docs/model-profiles.md`. Per model, give: repository, revision, file names, sizes and SHA-256 from the downloaded files; licence; architecture; width; pooling; prompts; tokenizer result; parity result; and measured speed. Commit it with the script.
 
 ```bash
 git add docs/model-profiles.md evals/tools/reference_vectors.py
@@ -843,7 +918,7 @@ fn installed_profile_matches_upstream_reference_vectors() {
 
 Run: `MOTHER_PARITY_MODEL_DIR=<e5 dir> MOTHER_PARITY_PROFILE=e5-small-v1 cargo test --locked --test model_parity -- --ignored`
 
-- [ ] **Step 5: Provisional floor.** Add `MOTHER_EVAL_PROFILE` to the eval model lane (`examples/memory_eval.rs`). It defaults to `minilm-l6-v2` and is recorded under `lanes.learnedRetrieval.profile`. Run the e5 lane and read `dev` only. Set `similarity_floor` to the smallest value at which every dev no-evidence case's best similarity falls below the floor, rounded up to 0.01. Do the same for `minilm-l6-v2`, replacing its 0.35, and report what that costs in dev Recall@5. Report the status of `pending-not-recallable`.
+- [ ] **Step 5: Provisional floor.** Add `MOTHER_EVAL_PROFILE` to the eval model lane (`examples/memory_eval.rs`). It defaults to `minilm-l6-v2` and is recorded under `lanes.learnedRetrieval.profile`. Run the e5 lane with `--splits dev,seen`. Set `similarity_floor` to the smallest value at which every dev no-evidence case's best similarity falls below the floor, rounded up to 0.01. Do the same for `minilm-l6-v2`, replacing its 0.35, and report what that costs in dev Recall@5. Report the status of `pending-not-recallable`.
 
 - [ ] **Step 6: Run all checks and commit**
 
@@ -947,7 +1022,7 @@ fn qwen3_query_text_carries_the_profile_prompt_and_ends_with_end_of_text() {
 
 - [ ] **Step 4: Run the opt-in parity test** for both Large profiles on CPU. Expected: minimum cosine ≥ 0.999.
 
-- [ ] **Step 5: Provisional floors and dev measurement.** Use the same rule as Task 11 step 5. Run both Large profiles on dev, and report dev Recall@5, cross-language and mixed Recall@5, and no-evidence counts.
+- [ ] **Step 5: Provisional floors and dev measurement.** Use the same rule as Task 11 step 5. Run both Large profiles with `--splits dev,seen`, and report dev Recall@5, cross-language and mixed Recall@5, and no-evidence counts.
 
 - [ ] **Step 6: Run all checks and commit**
 
@@ -1014,7 +1089,7 @@ fn an_encoder_failing_mid_search_falls_back_without_an_error() {
 
 - [ ] **Step 2: Run and confirm the first fails to compile.**
 
-- [ ] **Step 3: Implement.** Regenerate the lock with `cargo update -p candle-core --precise 0.9.2` or `cargo generate-lockfile`, whichever changes the fewest packages. Then run the SQLite audit, which must print `0`, for default features and for `--features metal`.
+- [ ] **Step 3: Implement.** Update the lock with a single `cargo check --features metal`, without `--locked`. Cargo resolves the lock for every feature of this package, so the CUDA crates are added too. Do not run `cargo generate-lockfile` or `cargo update`: they re-resolve every caret dependency. `git diff Cargo.lock` must only add packages, with no version changes. Then run the SQLite audit, which must print `0`, for default features and for `--features metal`.
 
 - [ ] **Step 4: Verify on this Mac.** Run the new checks, both Large parity tests and `e5-small-v1` with `MOTHER_DEVICE` unset on a `--features metal` build. Expected: minimum cosine ≥ 0.99 on Metal F16. Record CPU and Metal p50 for one query and for 32 passages.
 
@@ -1066,6 +1141,7 @@ impl NativeSearch {
 - **Defaults.** On by default when the device is a GPU and a reranker is selected. On CPU it runs only when `reranker_on_cpu` is set.
 - **Warm-up.** The service loads the reranker on a background thread at start. Until it is ready, searches skip it with reason `reranker_loading`. A scoring error skips it with `reranker_failed`, and a missed deadline sets `time_budget` on the report.
 - **Metadata.** `search.reranker = {"profile", "candidates", "rescored", "dropped", "floor", "reason"}`, or `null` when none is selected. `search.stages` appends `"rerank"` only when `rescored > 0`. Capabilities report `semanticIndex.reranker = {"profile", "state", "onCpu"}`.
+- **Pagination.** Cursors are offsets into one ranking, and a time budget or `reranker_loading` can make two page requests rerank differently. The stamp therefore also hashes the reranker profile, `rescored`, `dropped`, `reason` and the ids of the reranked top candidates in their new order. A continuation whose rerank came out differently gets `CURSOR_STALE`, never a page with duplicates or gaps.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1101,6 +1177,13 @@ fn a_reranker_still_loading_is_skipped_with_a_reason() {
     // NativeSearch::for_store over settings selecting a reranker whose directory is a slow
     // synthetic loader (a test Reranker factory that blocks 2 s): the first hybrid search returns
     // within 1 s, search.reranker.reason == "reranker_loading", and stages has no "rerank".
+}
+#[test]
+fn a_continuation_after_a_different_rerank_is_stale_not_shuffled() {
+    // limit 2 over five fused records with a reranker that rescores all on the first call and
+    // exceeds the budget on the second (an AtomicBool switches it to sleeping past the deadline):
+    // the cursor from page 1 gives error code CURSOR_STALE. With the reranker unchanged, the same
+    // cursor gives page 2 with no id from page 1.
 }
 #[test]
 fn the_reranker_reorders_within_fused_results_and_phrases_stay_first() {
@@ -1147,7 +1230,7 @@ git commit -m "feat: time-budgeted reranker over fused results, on by default wi
   - Similarity floors, by the Task 11 rule.
   - Reranker: pick by dev MRR@5. Its floor is the smallest value that keeps every dev no-evidence case empty. Pick `RERANK_BUDGET` in {300, 600, 1000} ms and `RERANK_CANDIDATES` in {10, 20, 30}, the smallest that keeps dev MRR@5 within 0.005 of the best.
 
-- [ ] **Step 3: Record the final reports, once.** Read `holdout-final` now. Change no code afterwards. Lanes:
+- [ ] **Step 3: Record the final reports, once.** Run every lane with all four splits, and run the no-model and MiniLM lanes again at the Task 2 commit in a temporary `git worktree` for the before numbers. Read `holdout-final` now. Change no code afterwards. Lanes:
   - no model;
   - Small winner on CPU;
   - Large winner on CPU;
