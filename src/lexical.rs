@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Word-level matching for memory search: terms, a qualification floor and BM25 scores.
 
 use std::collections::HashMap;
