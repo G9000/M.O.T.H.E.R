@@ -1,13 +1,15 @@
 # Memory evaluation
 
-This is the baseline to run **before** changing Mother's retrieval. It evaluates
-the existing native APIs in fresh synthetic Gardens; it does not improve retrieval
-or import conversations. The Rust example needs no AnimaOS runtime, provider key,
-network connection, downloaded dataset or installed model.
+This evaluation measures Mother's retrieval before and after a change. It calls
+the native APIs in fresh synthetic Gardens; it does not change retrieval or import
+conversations. The default run needs no AnimaOS runtime, provider key, network
+connection, downloaded dataset or installed model. Two opt-in lanes, a real model
+and a scale test, are described under [Suite version 2](#suite-version-2-4-december-2026).
 
 ```powershell
 cargo test --locked --test memory_eval
-cargo run --locked --example memory_eval -- --output target/memory-eval-no-model.json
+# default lane: no model
+cargo run --locked --release --example memory_eval -- --output target/memory-eval-no-model.json
 ```
 
 Choose a new output name for each run. Existing files are never overwritten.
@@ -66,13 +68,12 @@ provide a portable performance guarantee. The denied-write operation includes it
 before/after backup snapshots and receipt verification in its timing; compare that
 category separately from search latency.
 
-## Honest no-model baseline
+## Honest no-model lane
 
-This slice deliberately selects absent assets, ignoring `MOTHER_MODEL_DIR`. Hybrid
+The default lane deliberately selects absent assets, ignoring `MOTHER_MODEL_DIR`. Hybrid
 and semantic requests must report literal fallback, `semanticUsed: false` and
 `model_unavailable`. Their identical results are not three retrieval capabilities.
-Learned retrieval is `not_run`: a separate follow-up must stabilize bounded index
-preparation order before comparing real model candidates. No keyword translation
+Learned retrieval is `not_run` in this lane; the opt-in model lane runs it. No keyword translation
 table, synthetic encoder, hidden prewarming or retry-until-success is used here.
 
 AnimaOS answer/tool-use, capture quality and physical restart are separate `not_run`
@@ -172,7 +173,7 @@ cargo run --locked --release --example memory_eval -- --output <new file>.json
 # real-model lane: point at a directory with the three pinned MiniLM files
 MOTHER_EVAL_MODEL_DIR=<model dir> cargo run --locked --release --example memory_eval -- --output <new file>.json
 
-# scale lane: p50/p95 search latency at the listed record counts
+# scale lane: p50/p95 literal and hybrid search latency at the listed record counts
 cargo run --locked --release --example memory_eval -- --scale 1000,10000 --output <new file>.json
 ```
 
@@ -190,7 +191,9 @@ is shown.
 Overall, Recall@5 is 0.222 with no model and 0.676 with MiniLM hybrid (MRR@5 0.211
 and 0.602; nDCG@5 0.214 and 0.620).
 
-| Slice | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
+By language:
+
+| Language | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | en | 30 | 0.333 | 0.300 | 0.309 | 0.760 | 0.717 | 0.723 |
 | es | 9 | 0.222 | 0.222 | 0.222 | 0.889 | 0.670 | 0.732 |
@@ -199,7 +202,9 @@ and 0.602; nDCG@5 0.214 and 0.620).
 | ko | 8 | 0.250 | 0.250 | 0.250 | 0.500 | 0.500 | 0.500 |
 | mixed | 12 | 0.000 | 0.000 | 0.000 | 0.667 | 0.556 | 0.583 |
 
-| Slice | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
+By category:
+
+| Category | Scored | No model R@5 | MRR@5 | nDCG@5 | MiniLM hybrid R@5 | MRR@5 | nDCG@5 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | bounded_read | 2 | 1.000 | 1.000 | 1.000 | 0.900 | 1.000 | 0.893 |
 | correction | 3 | 0.333 | 0.333 | 0.333 | 0.667 | 0.667 | 0.667 |
@@ -236,3 +241,150 @@ not leaks. Gold and code were left unchanged. The same lane also shows that toda
 model search returns something for all 12 no-evidence questions, so the model target
 in the design is "9 in 10 no-evidence questions empty", not all of them, and it is
 not met yet.
+
+## Word ranking results, 4 December 2026
+
+Search now ranks by shared words (see [semantic search](semantic-search.md#results-and-freshness)).
+The constants were tuned on the dev split only; no change was kept, because no round
+raised dev Recall@5. The holdout split was then run once. Same machine and settings
+as the baselines: [no model, with scale](../evals/memory-v2/word-ranking-no-model.json)
+and [MiniLM](../evals/memory-v2/word-ranking-minilm.json). All figures are first-pass
+averages over answerable scored cases, taken from each report's `summaries`.
+
+| Lane | Recall@5 before | after | dev before | dev after | holdout before | holdout after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No model, literal | 0.222 | 0.567 | 0.261 | 0.565 | 0.182 | 0.568 |
+| MiniLM, hybrid | 0.676 | 0.709 | 0.691 | 0.713 | 0.659 | 0.705 |
+
+MRR@5 moved from 0.211 to 0.548 with no model and from 0.602 to 0.662 with MiniLM;
+nDCG@5 from 0.214 to 0.554 and from 0.620 to 0.673.
+
+### No model, literal
+
+By language:
+
+| Language | Scored | R@5 before | after | MRR@5 before | after | nDCG@5 before | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| en | 30 | 0.333 | 0.667 | 0.300 | 0.633 | 0.309 | 0.642 |
+| es | 9 | 0.222 | 0.778 | 0.222 | 0.704 | 0.222 | 0.730 |
+| zh | 15 | 0.200 | 0.333 | 0.200 | 0.333 | 0.200 | 0.333 |
+| ja | 16 | 0.188 | 0.625 | 0.188 | 0.625 | 0.188 | 0.625 |
+| ko | 8 | 0.250 | 0.250 | 0.250 | 0.250 | 0.250 | 0.250 |
+| mixed | 12 | 0.000 | 0.583 | 0.000 | 0.583 | 0.000 | 0.583 |
+
+By category:
+
+| Category | Scored | R@5 before | after | MRR@5 before | after | nDCG@5 before | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bounded_read | 2 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| correction | 3 | 0.333 | 0.667 | 0.333 | 0.667 | 0.333 | 0.667 |
+| cross_language | 24 | 0.000 | 0.083 | 0.000 | 0.083 | 0.000 | 0.083 |
+| distractor | 7 | 0.286 | 1.000 | 0.214 | 1.000 | 0.233 | 1.000 |
+| literal | 14 | 1.000 | 1.000 | 0.964 | 0.964 | 0.974 | 0.974 |
+| long_record | 8 | 0.000 | 0.625 | 0.000 | 0.625 | 0.000 | 0.625 |
+| mixed_language | 11 | 0.000 | 0.545 | 0.000 | 0.545 | 0.000 | 0.545 |
+| multi_evidence | 7 | 0.143 | 0.714 | 0.143 | 0.619 | 0.143 | 0.653 |
+| paraphrase | 14 | 0.000 | 0.571 | 0.000 | 0.536 | 0.000 | 0.545 |
+
+### MiniLM, hybrid
+
+By language:
+
+| Language | Scored | R@5 before | after | MRR@5 before | after | nDCG@5 before | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| en | 30 | 0.760 | 0.760 | 0.717 | 0.717 | 0.723 | 0.723 |
+| es | 9 | 0.889 | 0.889 | 0.670 | 0.726 | 0.732 | 0.773 |
+| zh | 15 | 0.467 | 0.467 | 0.467 | 0.467 | 0.467 | 0.467 |
+| ja | 16 | 0.688 | 0.688 | 0.562 | 0.641 | 0.593 | 0.652 |
+| ko | 8 | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 | 0.500 |
+| mixed | 12 | 0.667 | 0.917 | 0.556 | 0.861 | 0.583 | 0.875 |
+
+By category:
+
+| Category | Scored | R@5 before | after | MRR@5 before | after | nDCG@5 before | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bounded_read | 2 | 0.900 | 0.900 | 1.000 | 1.000 | 0.893 | 0.893 |
+| correction | 3 | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 |
+| cross_language | 24 | 0.208 | 0.208 | 0.123 | 0.123 | 0.144 | 0.144 |
+| distractor | 7 | 1.000 | 1.000 | 0.857 | 1.000 | 0.895 | 1.000 |
+| literal | 14 | 1.000 | 1.000 | 1.000 | 0.964 | 1.000 | 0.974 |
+| long_record | 8 | 0.500 | 0.625 | 0.500 | 0.625 | 0.500 | 0.625 |
+| mixed_language | 11 | 0.727 | 0.909 | 0.606 | 0.848 | 0.636 | 0.864 |
+| multi_evidence | 7 | 0.714 | 0.714 | 0.619 | 0.619 | 0.653 | 0.653 |
+| paraphrase | 14 | 1.000 | 1.000 | 0.875 | 0.964 | 0.907 | 0.974 |
+
+### Scale
+
+No model, 20 queries per row. The scale lane now times hybrid as well as literal on
+the same store; hybrid is the default mode and, with no model, falls back to literal
+after reading the records twice. The baseline timed literal only.
+
+| Records | Mode | p50 ms before | p95 ms before | p50 ms after | p95 ms after |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1,000 | literal | 5.3 | 5.8 | 10.6 | 16.0 |
+| 1,000 | hybrid | not measured | not measured | 21.3 | 21.5 |
+| 10,000 | literal | 58.6 | 70.0 | 121.7 | 130.8 |
+| 10,000 | hybrid | not measured | not measured | 241.9 | 246.2 |
+
+Both modes are under the 250 ms target at 10,000 records, but hybrid has 3.8 ms of
+margin. This is a single run of 20 queries, and hybrid was timed after literal on the
+same store, so a cold or noisier run could exceed 250 ms. An in-memory term cache and removing the double read belong to the
+service-readiness plan.
+
+### Targets
+
+| Target | Measured | Met |
+| --- | --- | --- |
+| No model: Recall@5 at least 0.85 on answerable same-language cases | 0.870 (40 of 46 cases; dev 0.875, holdout 0.864); 0.742 under the looser reading below | yes under the definition below, by one case; no under the looser reading |
+| No model: every no-evidence case returns nothing | 6 of 12 return nothing (before: 12 of 12) | no |
+| No model: p95 search at 10,000 records at most 250 ms | literal 130.8 ms, hybrid 246.2 ms | yes |
+
+"Same-language" means the question's language matches the language of every
+relevant record; mixed-language questions are excluded. This figure is computed from
+the per-case `results`, not from `summaries`. Under a looser reading that only drops
+the `cross_language` category (66 cases, including mixed-language questions and
+questions in other categories asked in another language), Recall@5 is 0.742 and the
+target is missed.
+
+The six same-language misses are paraphrases with fewer than two shared words:
+`bakery-paraphrase`, `garden-paraphrase`, `bookclub-paraphrase` (dev) and
+`hike-paraphrase`, `tea-paraphrase`, `marathon-paraphrase` (holdout).
+
+No-evidence questions that now return records, and why:
+
+- A two-word name passes the floor by itself: `bakery-shared-name` (Tomasz
+  Wrenfield), `hike-shared-name` (Rowan Achterberg), `recipe-shared-name` (Inés
+  Calvera).
+- A four-character Japanese name counts as two pieces: `violin-shared-name`
+  (森下健太), `pottery-shared-name` (高瀬美咲).
+- Spanish function words (`la`, `de`, `del`, `es`) are not stop words:
+  `unknown-es` returns four Spanish records.
+
+Other remaining no-model failures: 22 `cross_language` cases (`pet-cross-zh`,
+`pet-cross-ja`, `food-cross-en`, `snow-cross-zh`, `bakery-cross-zh`,
+`bakery-cross-es`, `garden-cross-en`, `garden-cross-ja`, `violin-cross-en`,
+`violin-cross-ko`, `bookclub-cross-en`, `bookclub-cross-zh`, `move-cross-ja`,
+`hike-cross-ko`, `hike-cross-zh`, `tea-cross-en`, `pottery-cross-es`,
+`pottery-cross-ko`, `marathon-cross-ja`, `marathon-cross-en`, `recipe-cross-en`,
+`recipe-cross-zh`), five mixed-language
+cases (`pet-mixed`, `food-mixed`, `garden-mixed`, `bookclub-mixed`,
+`marathon-mixed`), three long records asked in another language
+(`renovation-long-zh`, `minutes-long-ko`, `survey-long-ja`), `dentist-correction-zh`,
+and two multi-evidence questions asked in another language (`trip-cross-ja`,
+`conference-multi-en`). These need a model.
+
+The no-model run passes every hard gate. The MiniLM run indexes every eligible
+record and again exits 2 with exactly the two known hard failures,
+`pending-not-recallable` and `bounded-hit-page`, in hybrid and semantic and in both
+passes (8 observations), as described above. With MiniLM, hybrid search returns
+something for 12 of 12 no-evidence questions, as before; the model target of 9 in 10
+empty is not met. Its other remaining failures are 19 `cross_language` cases (the
+no-model list without `bakery-cross-es`, `garden-cross-ja` and `tea-cross-en`),
+`pet-mixed`, the same three long records, `dentist-correction-zh`, `trip-cross-ja`
+and `conference-multi-en`.
+
+Word matches now come before meaning-only matches in hybrid. With MiniLM this cost one
+first-place hit: `project-literal` (query `Lighthouse`) now ranks the short build task
+`noise_release` above `project`, because both contain the word and BM25 prefers the
+shorter record that repeats it; similarity put `project` first before. That is the
+drop in the `literal` category's MRR@5 from 1.000 to 0.964.

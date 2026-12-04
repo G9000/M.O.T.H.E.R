@@ -20,7 +20,30 @@ The objects file is a bounded JSON array of typed `{kind,id}` references. Stop t
 
 ## Results and freshness
 
-Hybrid search puts exact literal matches first, followed by semantic candidates ordered by cosine similarity. A 0.35 cosine floor is a relevance heuristic, not a truth probability or quality guarantee. Literal mode never loads or invokes an encoder. Exact identifiers remain available through hybrid/literal search.
+Literal search ranks by shared words. A question is split into pieces: words in scripts with spaces (common English stop words dropped, single ASCII letters ignored), two-character groups in Chinese and Japanese (cut at Hiragana and a few common function characters), and three-character groups in Thai, Lao, Myanmar and Khmer. A record qualifies when it contains the whole question as a phrase (ignoring case), matches a registered project name, or matches at least two pieces of the question. A one-piece question needs that piece. Records are then ordered:
+
+1. Records containing the whole question as a phrase.
+2. In hybrid mode, every word or project-name match ahead of meaning-only matches.
+3. Records matching more of the question's pieces.
+4. BM25 score (`bm25-v1`; title words count twice), computed only over records the caller can read.
+5. Similarity, then newest update, then record ID.
+
+Hybrid then adds semantic candidates ordered by cosine similarity. A 0.35 cosine floor is a relevance heuristic, not a truth probability or quality guarantee. Semantic mode with a usable index orders by similarity alone. Literal mode never loads or invokes an encoder. Exact identifiers remain available through hybrid/literal search. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match; search metadata reports `lexicalRanking` and `minimumMatchedUnits`.
+
+Limits of word matching:
+
+- Without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport.
+- There is no stemming: `move` does not match `moved`.
+- Korean words match only with the same particle or ending: `지우는` does not match `서지우는`.
+- In Japanese, a single shared kanji (for example `泊` in `泊まります`) counts as a matching piece.
+- Full-width Latin letters are not folded to ASCII.
+- Lowercasing is Unicode lowercasing, not full case folding. A Greek word with a final `Σ` inside a longer uppercase word, the dotted `İ`, and decomposed accents (NFD `é`) do not match their other forms.
+- A question in a different language from the memory needs a model.
+- Two words of one name can pass the floor on their own: "Tomasz Wrenfield's passport number" finds Tomasz's bakery note.
+
+`mother_search_context` cursors issued before this change return `CURSOR_STALE`; start the search again. `mother_get_context` cursors keep paging under the new matching rules.
+
+With a model loaded, a question that has no answer in memory usually still returns its nearest records: in the [MiniLM evaluation](memory-evaluation.md#word-ranking-results-4-december-2026) hybrid search returned something for 12 of 12 no-evidence questions. Harnesses should read `recallReason` and never treat a returned record as evidence by itself.
 
 Responses report requested/effective mode, whether semantics participated, fallback/partial reason, model/profile and coverage. `semanticUsed: false` must not be described as semantic retrieval. Omitted candidates, unindexed records, partial coverage and zero-token records are distinct outcomes. A prepared vector is not evidence of actual host recall.
 

@@ -2,6 +2,7 @@
 
 ## 4 December 2026
 
+- Search now ranks by shared words, and `mother_get_context` `query` filters by the same rules. Described word ranking, its floor, phrase precedence and its limits in [semantic search](semantic-search.md), the new `query` filter and `recallReason` forms in [context retrieval](context-retrieval.md), and before-and-after results for both evaluation lanes, with the scale lane's new hybrid rows, in [memory evaluation](memory-evaluation.md#word-ranking-results-4-december-2026). Checked with synthetic records on macOS only; see [validation](validation.md).
 - `garden explore --endpoint` now refuses with `STORE_UNAVAILABLE` when the owner behind the endpoint has stopped, instead of printing its old address as a live Garden.
 - Context pagination without `maxResponseBytes` can cross more than 32 records that share the newest `updatedAt`. It previously reported unchanged records in `pagination.changed`, then returned `CURSOR_STALE` on every attempt.
 - A service bridge now returns `CURSOR_STALE` and `READ_RESULT_TOO_LARGE` from the owner as themselves. They used to arrive as `STORE_UNAVAILABLE` with a message about reconciling a write.
