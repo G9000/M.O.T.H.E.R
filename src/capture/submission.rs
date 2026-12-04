@@ -317,8 +317,7 @@ where
             let [preview] = matches.as_slice() else {
                 return Ok(None);
             };
-            // Truncated result counts could hide another exact-title match.
-            if existing["omitted"].as_u64().unwrap_or(0) != 0 {
+            if exact_title_may_be_hidden(&existing) {
                 return Ok(None);
             }
             let current = (self.call)("mother_get_record", &json!({"id":preview["id"]}))?;
@@ -343,6 +342,17 @@ where
         request["record"] = draft;
         Ok(Some(request))
     }
+}
+
+/// True when a cut search page could hide another exact-title match. Phrase hits
+/// sort first, so only a page whose last record is a word hit is known to hold them
+/// all; any other ending, including an older service's reasons, fails closed.
+fn exact_title_may_be_hidden(existing: &Value) -> bool {
+    existing["omitted"].as_u64().unwrap_or(0) > 0
+        && existing["records"]
+            .as_array()
+            .and_then(|records| records.last())
+            .is_none_or(|last| last["recallReason"]["lexical"].get("queryWords").is_none())
 }
 
 fn candidate_fingerprint(candidate: &Candidate) -> String {
@@ -540,5 +550,41 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn a_cut_search_page_hides_exact_titles_unless_it_ends_on_a_word_hit() {
+        let page = |omitted: u64, last: Value| {
+            json!({"omitted":omitted,"records":[
+            {"title":"Blue cover","recallReason":{"lexical":"query phrase","semantic":false}},
+            {"title":"Cover notes","recallReason":{"lexical":last,"semantic":false}}]})
+        };
+        // Phrase hits sort first, so a page that ends on a word hit already holds every exact title.
+        assert!(!exact_title_may_be_hidden(&page(
+            40,
+            json!({"queryWords":["blue","cover"]})
+        )));
+        assert!(exact_title_may_be_hidden(&page(40, json!("query phrase"))));
+        // An older service may give other reasons; any page it cut could still hide a title.
+        assert!(exact_title_may_be_hidden(&page(
+            40,
+            json!({"projectName":"x"})
+        )));
+        assert!(exact_title_may_be_hidden(&page(40, Value::Null)));
+        assert!(exact_title_may_be_hidden(&json!({"omitted":40,"records":[
+            {"title":"Cover notes","recallReason":{"semantic":false}}]})));
+        assert!(exact_title_may_be_hidden(&json!({"omitted":40,"records":[
+            {"title":"Cover notes"}]})));
+        assert!(!exact_title_may_be_hidden(&page(0, json!("query phrase"))));
+        assert!(!exact_title_may_be_hidden(&page(
+            0,
+            json!({"projectName":"x"})
+        )));
+        assert!(!exact_title_may_be_hidden(
+            &json!({"omitted":0,"records":[]})
+        ));
+        assert!(exact_title_may_be_hidden(
+            &json!({"omitted":3,"records":[]})
+        ));
     }
 }

@@ -63,6 +63,60 @@ fn fixture_validation_rejects_contamination_contradictions_and_unknown_ids() {
     assert!(evaluation::dataset::validate(&corpus, &suite).is_err());
 }
 
+#[test]
+fn suite_v2_meets_its_composition_floor() {
+    let (corpus, suite) = evaluation::dataset::load().unwrap();
+    assert_eq!((corpus.version, suite.version, suite.k), (2, 2, 5));
+    let v1: Vec<_> = suite.cases.iter().filter(|c| !c.graph()).collect();
+    assert!(v1.len() >= 70, "{}", v1.len());
+    assert_eq!(suite.cases.iter().filter(|c| c.graph()).count(), 10);
+    let count =
+        |f: &dyn Fn(&&evaluation::dataset::Case) -> bool| v1.iter().copied().filter(f).count();
+    for (language, minimum) in [
+        ("en", 16),
+        ("zh", 12),
+        ("ja", 12),
+        ("es", 6),
+        ("ko", 6),
+        ("mixed", 8),
+    ] {
+        assert!(count(&|c| c.language == language) >= minimum, "{language}");
+    }
+    for (category, minimum) in [
+        ("literal", 8),
+        ("paraphrase", 12),
+        ("cross_language", 10),
+        ("mixed_language", 8),
+        ("multi_evidence", 6),
+        ("distractor", 6),
+        ("no_evidence", 5),
+        ("no_evidence_shared_name", 5),
+        ("long_record", 4),
+        ("correction", 2),
+    ] {
+        assert!(count(&|c| c.category == category) >= minimum, "{category}");
+    }
+    let scenarios: std::collections::BTreeMap<_, _> = suite
+        .cases
+        .iter()
+        .map(|c| (c.scenario.as_str(), c.split.as_str()))
+        .collect();
+    let holdout = scenarios.values().filter(|s| **s == "holdout").count();
+    assert!(
+        holdout * 10 >= scenarios.len() * 4,
+        "{holdout}/{}",
+        scenarios.len()
+    );
+    for seed in corpus
+        .records
+        .iter()
+        .filter(|s| s.scenario.starts_with("long_"))
+    {
+        let content = seed.revisions.last().unwrap()["content"].as_str().unwrap();
+        assert!(content.chars().count() >= 3000, "{}", seed.key);
+    }
+}
+
 fn remove_timings(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
@@ -165,4 +219,34 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     );
     first["gates"]["hardGatesPass"] = serde_json::json!(false);
     assert_eq!(evaluation::exit_code(&first, false), 2);
+}
+
+#[test]
+fn a_named_model_directory_that_cannot_load_is_an_error_not_a_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let error = evaluation::run_with(Some(&dir.path().join("absent"))).unwrap_err();
+    assert!(error.to_string().contains("model"), "{error}");
+}
+
+#[test]
+fn scale_lane_measures_a_small_synthetic_garden() {
+    let rows = evaluation::scale::measure(40).unwrap();
+    let report = rows.iter().find(|row| row["mode"] == "literal").unwrap();
+    assert_eq!(report["records"], 40);
+    assert!(report["queries"].as_u64().unwrap() >= 10);
+    assert!(report["p95Ms"].as_f64().unwrap() >= report["p50Ms"].as_f64().unwrap());
+    assert!(report["firstMs"].as_f64().is_some());
+    // Each mode is timed on short records and on records of about 2,000 characters.
+    let chars = |row: &serde_json::Value| row["recordChars"].as_u64().unwrap();
+    for mode in ["literal", "hybrid"] {
+        let rows: Vec<_> = rows.iter().filter(|row| row["mode"] == mode).collect();
+        assert_eq!(rows.len(), 2, "{mode}");
+        assert!(rows.iter().any(|row| chars(row) < 200), "{mode}");
+        assert!(
+            rows.iter().any(|row| (1_900..2_200).contains(&chars(row))),
+            "{mode}"
+        );
+        // With no model, hybrid falls back to literal.
+        assert!(rows.iter().all(|row| row["effectiveMode"] == "literal"));
+    }
 }

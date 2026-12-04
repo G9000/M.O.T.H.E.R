@@ -397,3 +397,268 @@ fn native_cached_vectors_cannot_cross_visibility_shrink_or_profile_identity() {
     assert_eq!(result["search"]["newlyIndexedRecords"], 1);
     assert_eq!(result["search"]["profile"], "test:independent-v2");
 }
+
+fn write(store: &GardenStore, auth: &Auth, template: &Value, title: &str, content: &str) -> String {
+    let mut request = template.clone();
+    request["operationId"] = json!(Uuid::new_v4().to_string());
+    request["record"]["title"] = json!(title);
+    request["record"]["content"] = json!(content);
+    store.v1_call(auth, "mother_write_record", request).unwrap()["record"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+fn found(
+    search: &NativeSearch,
+    store: &GardenStore,
+    auth: &Auth,
+    query: &str,
+    mode: &str,
+) -> Value {
+    search
+        .search(store, auth, json!({"query":query,"mode":mode}))
+        .unwrap()
+}
+fn ids(reply: &Value) -> Vec<String> {
+    reply["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let trip = write(
+        &store,
+        &auth,
+        &template,
+        "Trip plans",
+        "Kai moved to Lisbon in March and adopted a grey cat.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Kai's bike",
+        "Kai repaired the bike chain.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Lisbon weather",
+        "Lisbon is mild in March.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Photo task",
+        "Resize the cat photo.",
+    );
+    let literal = |query: &str| found(&search, &store, &auth, query, "literal");
+
+    assert_eq!(
+        ids(&literal("moved to Lisbon")),
+        std::slice::from_ref(&trip)
+    );
+    assert_eq!(
+        ids(&literal("Where did Kai move in Lisbon?")),
+        std::slice::from_ref(&trip)
+    );
+    assert_eq!(ids(&literal("Kai Lisbon March"))[0], trip);
+    assert_eq!(
+        literal("Kai Lisbon March")["pagination"]["matchingRecords"],
+        2
+    );
+    assert!(ids(&literal("Kai's passport number")).is_empty());
+    assert!(ids(&literal("what is it")).is_empty());
+    // A stop word still finds records that contain it as text, and only as a phrase.
+    let stop = literal("the");
+    assert_eq!(stop["pagination"]["matchingRecords"], 3);
+    assert!(
+        stop["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["recallReason"]["lexical"] == "query phrase")
+    );
+
+    let words = literal("Kai Lisbon");
+    assert_eq!(
+        words["records"][0]["recallReason"],
+        json!({"lexical":{"queryWords":["kai","lisbon"]},"semantic":false})
+    );
+    assert_eq!(words["search"]["lexicalRanking"], "bm25-v1");
+    assert_eq!(words["search"]["minimumMatchedUnits"], 2);
+    assert_eq!(
+        literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],
+        "query phrase"
+    );
+    // With no model, hybrid falls back to the same word ranking.
+    let hybrid = found(&search, &store, &auth, "Kai Lisbon", "hybrid");
+    assert_eq!(hybrid["search"]["effectiveMode"], "literal");
+    assert_eq!(ids(&hybrid), [trip]);
+}
+
+#[test]
+fn an_identifier_ranks_first_even_when_other_records_share_its_words() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let code = write(
+        &store,
+        &auth,
+        &template,
+        "Note",
+        "The codeword is glass-orchid, kept in a long sentence about nothing else at all.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Glass orchid shelf",
+        "A glass orchid sits on the glass shelf beside another orchid.",
+    );
+    let setting = write(
+        &store,
+        &auth,
+        &template,
+        "Settings",
+        "Set noise_budget to 3 before the long evening rehearsal begins.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Budget noise",
+        "The budget meeting had a lot of noise about the budget.",
+    );
+    for (query, first) in [("glass-orchid", &code), ("noise_budget", &setting)] {
+        let reply = found(&search, &store, &auth, query, "literal");
+        assert_eq!(&ids(&reply)[0], first, "{query}");
+        assert_eq!(reply["pagination"]["matchingRecords"], 2, "{query}");
+        assert_eq!(
+            reply["records"][0]["recallReason"]["lexical"],
+            "query phrase"
+        );
+    }
+}
+
+#[test]
+fn records_a_client_cannot_read_never_change_its_ranking() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    // "amber" and "winter" are equally rare among these two; the title use of "amber" decides.
+    let lamp = write(
+        &store,
+        &auth,
+        &template,
+        "Amber lamp",
+        "The lamp stands beside the door.",
+    );
+    let garden = write(
+        &store,
+        &auth,
+        &template,
+        "Garden lamp",
+        "The door sticks every winter morning.",
+    );
+    let shared = store
+        .v1_grant(
+            "shared",
+            &["read".into()],
+            &ClientAccess {
+                mode: mother::access::AccessMode::Shared,
+                subject: Some("synthetic-shared".into()),
+                records: vec![lamp.clone(), garden.clone()],
+            },
+            None,
+        )
+        .unwrap();
+    let before = found(&search, &store, &shared, "amber door winter", "literal");
+    assert_eq!(ids(&before), [lamp.clone(), garden.clone()]);
+    // Counting these would make "amber" common and put the garden record first.
+    for n in 0..10 {
+        write(
+            &store,
+            &auth,
+            &template,
+            &format!("Amber bead {n}"),
+            "An amber bead sits on the shelf by the door.",
+        );
+    }
+    let after = found(&search, &store, &shared, "amber door winter", "literal");
+    assert_eq!(ids(&after), [lamp, garden]);
+    assert_eq!(after["pagination"]["matchingRecords"], 2);
+}
+
+#[test]
+fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let id = write(
+        &store,
+        &auth,
+        &template,
+        "Harbor notes",
+        "The lantern on the north pier is painted teal.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Garden notes",
+        "The gate by the shed is painted white.",
+    );
+    // Both searches read the record's terms, so a cache would now hold them.
+    for mode in ["literal", "hybrid"] {
+        assert_eq!(
+            ids(&found(&search, &store, &auth, "lantern teal", mode)),
+            std::slice::from_ref(&id)
+        );
+        assert!(ids(&found(&search, &store, &auth, "beacon crimson", mode)).is_empty());
+    }
+    let mut revise = template.clone();
+    revise["operationId"] = json!(Uuid::new_v4().to_string());
+    revise["id"] = json!(id);
+    revise["expectedRevision"] = json!(1);
+    revise["record"]["title"] = json!("Harbor notes");
+    revise["record"]["content"] = json!("The beacon on the north pier is painted crimson.");
+    store.v1_call(&auth, "mother_write_record", revise).unwrap();
+    for mode in ["literal", "hybrid"] {
+        assert!(
+            ids(&found(&search, &store, &auth, "lantern teal", mode)).is_empty(),
+            "{mode}"
+        );
+        assert_eq!(
+            ids(&found(&search, &store, &auth, "beacon crimson", mode)),
+            std::slice::from_ref(&id),
+            "{mode}"
+        );
+    }
+    // A title change alone also reaches search.
+    let mut retitle = template.clone();
+    retitle["operationId"] = json!(Uuid::new_v4().to_string());
+    retitle["id"] = json!(id);
+    retitle["expectedRevision"] = json!(2);
+    retitle["record"]["title"] = json!("Lighthouse log");
+    retitle["record"]["content"] = json!("The beacon on the north pier is painted crimson.");
+    store
+        .v1_call(&auth, "mother_write_record", retitle)
+        .unwrap();
+    assert!(ids(&found(&search, &store, &auth, "harbor beacon", "literal")).is_empty());
+    assert_eq!(
+        found(&search, &store, &auth, "lighthouse log", "literal")["records"][0]["recallReason"]["lexical"],
+        "query phrase"
+    );
+    assert_eq!(
+        found(&search, &store, &auth, "lighthouse crimson", "literal")["records"][0]["recallReason"]
+            ["lexical"],
+        json!({"queryWords":["lighthouse","crimson"]})
+    );
+    assert!(ids(&found(&search, &store, &auth, "harbor teal", "literal")).is_empty());
+}

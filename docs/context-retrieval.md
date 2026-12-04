@@ -54,6 +54,7 @@ How concurrent changes behave:
 - In `created` order, revisions don't move records and new records arrive at the end.
 - In `recent` order, a revised record moves ahead of the cursor. It's reported once in `pagination.changed`, so nothing is skipped silently.
 - If more than 10 records change between two pages, the next page returns `CURSOR_STALE`. Start again without a cursor.
+- When more than 32 matching records share the newest `updatedAt`, the cursor carries a digest of that group instead of its IDs. A change inside the group then returns `CURSOR_STALE` rather than appearing in `changed`.
 - A cursor is bound to its filters, client and workspace generation. Reusing it with other filters, from another credential or after a restore returns `INVALID_INPUT`.
 
 Search pages are offsets into one ranking. When matching records, the grant or semantic index coverage changes, the cursor returns `CURSOR_STALE`. For a stable full enumeration, use `mother_get_context` with `order: "created"`.
@@ -91,6 +92,8 @@ mother garden moment-date --db <database> --record <record-id> --date 2026-01-17
 Use `--remove` on the same alias pair, `--release` on a keepsake, or `--clear` in place of the date to undo the setting. A full Garden backup carries these settings across restore.
 
 Project briefs recognize all registered names and consult reading positions saved under each name. Searching for a whole registered name also finds records mentioning another name in that project. Co-occurrence alone never creates an alias. Each preview’s `recallReason` identifies the relevant selection rule, matching project name or semantic match.
+
+`query` on `mother_get_context` filters; it does not rank. A record is kept when it contains the whole query as a phrase (ignoring case), mentions another registered name of the queried project, or shares at least two words or pieces with the query (a one-piece query needs that piece), by the same rules as [word ranking](semantic-search.md#results-and-freshness). Kept records stay in the chosen `order`. Each card's `recallReason` is `"query phrase"`, `{"projectName": "<other name>"}` or `{"queryWords": [...]}`; a phrase match is reported as `"query phrase"` even when a project name also matches. Use `mother_search_context` to rank records against a question. `mother_search_context` cursors issued before this matching change return `CURSOR_STALE`; start the search again. `mother_get_context` cursors issued before it keep paging, under the new matching rules.
 
 Keepsakes stay available in the owner Garden, curated walks and authorized direct reads by ID. Ordinary context, pins, assignments, project briefs and search exclude them. Call `mother_find_moment` with a natural-language `clue` to find up to three accessible accounts by matching distinctive words. Set `includeKeepsakes` only for an explicit request. Each hit includes the matched words, record ID, revision, saved time and any owner-supplied event date. Follow linked record IDs with `mother_get_record`. Approved photos have digest handles when the client can see the graph relationship and has media metadata access. Image bytes require the usual additional permission. The response reports partial media coverage when it reaches the scan limit.
 

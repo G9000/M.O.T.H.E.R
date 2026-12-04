@@ -54,3 +54,55 @@ fn native_help_and_legacy_refusals_never_initialize_a_store() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     assert!(!db.exists());
 }
+
+#[test]
+fn every_cargo_shortcut_names_a_current_command() {
+    let aliases = include_str!("../.cargo/config.toml");
+    let mut checked = 0;
+    for line in aliases.lines() {
+        let Some((_, command)) = line.split_once(" -- ") else {
+            continue;
+        };
+        let output = Command::new(env!("CARGO_BIN_EXE_mother"))
+            .args(command.trim_end_matches('"').split_whitespace())
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{line}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+#[test]
+fn a_missing_persona_file_names_the_current_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("garden.redb");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mother"))
+            .args(args)
+            .env("MOTHER_HOME", dir.path())
+            .current_dir(dir.path())
+            .output()
+            .unwrap()
+    };
+    let db_arg = db.to_str().unwrap();
+    assert!(run(&["garden", "init", "--db", db_arg]).status.success());
+    let missing = dir.path().join("SOUL.md");
+    let output = run(&[
+        "garden",
+        "compat-init",
+        "--db",
+        db_arg,
+        "--soul",
+        missing.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("compat-init --soul"), "{stderr}");
+    assert!(!stderr.contains("soul update"), "{stderr}");
+}

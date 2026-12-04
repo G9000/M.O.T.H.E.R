@@ -440,6 +440,51 @@ fn v1_transport_reuses_native_contracts_and_preserves_independent_graph_authorit
 }
 
 #[test]
+fn a_stale_read_cursor_keeps_its_code_across_the_service() {
+    let mut fixture = Fixture::new();
+    let store = GardenStore::open(&fixture.db).unwrap();
+    store
+        .v1_initialize("Synthetic local service persona")
+        .unwrap();
+    let auth = store
+        .v1_grant(
+            "v1-client",
+            &["read".into(), "memory:write".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    fixture.config.client_id = auth.client_id.clone();
+    fixture.config.token = auth.token.clone();
+    drop(store);
+    let _owner = fixture.start();
+    let client = LocalClient::new(fixture.config.clone()).unwrap();
+    let write = |title: &str| {
+        client
+            .call(
+                "mother_write_record",
+                &json!({"workspaceId":fixture.config.workspace_id,"generation":fixture.config.generation,
+                    "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+                    "record":{"kind":"memory","title":title,"content":"Synthetic cursor context.",
+                        "status":"active","basis":"source"}}),
+            )
+            .unwrap();
+    };
+    write("Synthetic cursor one");
+    write("Synthetic cursor two");
+    let search = json!({"query":"synthetic cursor","mode":"literal","limit":1});
+    let first = client.call("mother_search_context", &search).unwrap();
+    let mut next = search;
+    next["cursor"] = first["pagination"]["nextCursor"].clone();
+    assert!(next["cursor"].is_string(), "{first}");
+    write("Synthetic cursor three");
+
+    // A read that must restart is not an uncertain write.
+    let error = client.call("mother_search_context", &next).unwrap_err();
+    assert_eq!(error.code(), "CURSOR_STALE");
+}
+
+#[test]
 fn strict_service_config_redacts_secrets_and_never_follows_unrelated_descriptors() {
     let fixture = Fixture::new();
     assert!(!format!("{:?}", fixture.config).contains(&fixture.config.token));

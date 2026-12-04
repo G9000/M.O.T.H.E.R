@@ -13,15 +13,16 @@ use mother::{
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
+    path::Path,
     sync::{Arc, Mutex},
 };
 
 pub type EvalResult<T> = Result<T, Box<dyn std::error::Error>>;
-const WORKSPACE: &str = "11111111-1111-4111-8111-111111111111";
-const GENERATION: &str = "22222222-2222-4222-8222-222222222222";
+pub(super) const WORKSPACE: &str = "11111111-1111-4111-8111-111111111111";
+pub(super) const GENERATION: &str = "22222222-2222-4222-8222-222222222222";
 
 #[derive(Debug)]
-struct FixedClock(Mutex<DateTime<Utc>>);
+pub(super) struct FixedClock(Mutex<DateTime<Utc>>);
 impl Clock for FixedClock {
     fn now(&self) -> DateTime<Utc> {
         *self.0.lock().expect("fixture clock")
@@ -31,15 +32,78 @@ impl FixedClock {
     fn set(&self, value: &str) {
         *self.0.lock().expect("fixture clock") = value.parse().expect("authored timestamp");
     }
-    fn tick(&self) {
+    pub(super) fn tick(&self) {
         *self.0.lock().expect("fixture clock") += Duration::seconds(1);
     }
+}
+
+fn companion() -> ClientAccess {
+    ClientAccess {
+        mode: AccessMode::Companion,
+        subject: Some("eval-owner".into()),
+        records: vec![],
+    }
+}
+
+/// A fresh store in an owned temporary directory with an owner grant, as every lane needs.
+pub(super) fn owner_store() -> EvalResult<(tempfile::TempDir, GardenStore, Arc<FixedClock>, Auth)> {
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir())?)?;
+    let clock = Arc::new(FixedClock(Mutex::new("2026-01-01T00:00:00Z".parse()?)));
+    let store = GardenStore::initialize_with_clock(
+        dir.path().join("synthetic.redb"),
+        WORKSPACE,
+        GENERATION,
+        clock.clone(),
+    )?;
+    store.v1_initialize("Synthetic evaluation persona. No owner data.")?;
+    let owner = store.v1_grant(
+        "eval-owner",
+        &[
+            "read".into(),
+            "memory:write".into(),
+            "checkpoint:write".into(),
+            "garden:read".into(),
+            "garden:write".into(),
+        ],
+        &companion(),
+        Some(&GardenAccess::All {}),
+    )?;
+    Ok((dir, store, clock, owner))
+}
+
+/// Index every record before the first query. `index_next` returns `None` only while the
+/// model is busy, so stop once a step does no work, as the owner index command does.
+fn index_everything(
+    search: &NativeSearch,
+    store: &GardenStore,
+    model_dir: &Path,
+) -> EvalResult<()> {
+    let mut failed = 0;
+    let pending = loop {
+        let Some(step) = search.index_next(store)? else {
+            continue;
+        };
+        failed += step.failed;
+        if step.indexed + step.failed + step.skipped_changed == 0 {
+            break step.pending;
+        }
+    };
+    if failed > 0 || pending > 0 {
+        return Err(format!(
+            "Model indexing in {} left records unindexed ({failed} failed, {pending} pending)",
+            model_dir.display()
+        )
+        .into());
+    }
+    Ok(())
 }
 
 pub struct Fixture {
     // Keep the owned directory alive until after the database handle is dropped.
     pub store: GardenStore,
     pub search: NativeSearch,
+    /// True when a real local model was requested for this fixture.
+    pub model: bool,
     pub ids: BTreeMap<String, String>,
     pub graph: BTreeMap<String, ExternalReference>,
     pub canonical: BTreeMap<String, Value>,
@@ -48,33 +112,18 @@ pub struct Fixture {
     _dir: tempfile::TempDir,
 }
 impl Fixture {
-    pub fn new(corpus: &Corpus) -> EvalResult<Self> {
-        let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir())?)?;
-        let clock = Arc::new(FixedClock(Mutex::new("2026-01-01T00:00:00Z".parse()?)));
-        let store = GardenStore::initialize_with_clock(
-            dir.path().join("synthetic.redb"),
-            WORKSPACE,
-            GENERATION,
-            clock.clone(),
-        )?;
-        store.v1_initialize("Synthetic evaluation persona. No owner data.")?;
-        let companion = ClientAccess {
-            mode: AccessMode::Companion,
-            subject: Some("eval-owner".into()),
-            records: vec![],
-        };
-        let owner = store.v1_grant(
-            "eval-owner",
-            &[
-                "read".into(),
-                "memory:write".into(),
-                "checkpoint:write".into(),
-                "garden:read".into(),
-                "garden:write".into(),
-            ],
-            &companion,
-            Some(&GardenAccess::All {}),
-        )?;
+    pub fn new(corpus: &Corpus, model_dir: Option<&Path>) -> EvalResult<Self> {
+        if let Some(model_dir) = model_dir
+            && mother::embedding::status(model_dir)?["ready"] != true
+        {
+            return Err(format!(
+                "Local embedding model assets are not ready in {}",
+                model_dir.display()
+            )
+            .into());
+        }
+        let (dir, store, clock, owner) = owner_store()?;
+        let companion = companion();
         let mut ids: BTreeMap<String, String> = BTreeMap::new();
         let mut canonical = BTreeMap::new();
         let mut historical = BTreeMap::new();
@@ -183,9 +232,17 @@ impl Fixture {
         let record = serde_json::to_value(store.get(&owner, &get)?.record)?;
         historical.insert(("person".into(), 2), record.clone());
         canonical.insert("person".into(), record);
+        let search = match model_dir {
+            Some(model_dir) => NativeSearch::new(model_dir.to_path_buf()),
+            None => NativeSearch::new(dir.path().join("deliberately-absent-model")),
+        };
+        if let Some(model_dir) = model_dir {
+            index_everything(&search, &store, model_dir)?;
+        }
         Ok(Self {
             store,
-            search: NativeSearch::new(dir.path().join("deliberately-absent-model")),
+            search,
+            model: model_dir.is_some(),
             ids,
             graph,
             canonical,

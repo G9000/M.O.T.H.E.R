@@ -988,3 +988,60 @@ fn reader_curation_is_atomic_recoverable_and_keeps_originals() {
         original
     );
 }
+
+#[test]
+fn a_context_query_filters_by_shared_words_without_ranking() {
+    let f = Fixture::new();
+    let moved = f.write(
+        &f.chatgpt,
+        "Kai moved to Lisbon in March",
+        "owner_statement",
+    );
+    let weather = f.write(&f.chatgpt, "Lisbon is mild in March", "owner_statement");
+    f.write(&f.chatgpt, "Kai repaired the bike chain", "owner_statement");
+    let reason = |page: &Value, record: &Value| {
+        page["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == record["id"])
+            .unwrap()["recallReason"]
+            .clone()
+    };
+
+    let page = f
+        .context(
+            &f.chatgpt,
+            json!({"query":"Kai Lisbon March","order":"recent"}),
+        )
+        .unwrap();
+    let mut got = ids(&page);
+    got.sort();
+    let mut want = vec![
+        moved["id"].as_str().unwrap().to_owned(),
+        weather["id"].as_str().unwrap().to_owned(),
+    ];
+    want.sort();
+    assert_eq!(got, want);
+    assert_eq!(page["pagination"]["order"], "recent");
+    assert_eq!(
+        reason(&page, &moved),
+        json!({"queryWords":["kai","lisbon","march"]})
+    );
+    assert_eq!(
+        reason(&page, &weather),
+        json!({"queryWords":["lisbon","march"]})
+    );
+
+    let phrase = f
+        .context(&f.chatgpt, json!({"query":"moved to Lisbon"}))
+        .unwrap();
+    assert_eq!(ids(&phrase), [moved["id"].as_str().unwrap()]);
+    assert_eq!(reason(&phrase, &moved), "query phrase");
+    assert!(
+        ids(&f
+            .context(&f.chatgpt, json!({"query":"Kai's passport number"}))
+            .unwrap())
+        .is_empty()
+    );
+}
