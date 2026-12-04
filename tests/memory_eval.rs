@@ -232,8 +232,21 @@ fn a_named_model_directory_that_cannot_load_is_an_error_not_a_fallback() {
 fn scale_lane_measures_a_small_synthetic_garden() {
     let rows = evaluation::scale::measure(40).unwrap();
     let report = rows.iter().find(|row| row["mode"] == "literal").unwrap();
-    assert!(rows.iter().any(|row| row["mode"] == "hybrid"));
     assert_eq!(report["records"], 40);
     assert!(report["queries"].as_u64().unwrap() >= 10);
     assert!(report["p95Ms"].as_f64().unwrap() >= report["p50Ms"].as_f64().unwrap());
+    assert!(report["firstMs"].as_f64().is_some());
+    // Each mode is timed on short records and on records of about 2,000 characters.
+    let chars = |row: &serde_json::Value| row["recordChars"].as_u64().unwrap();
+    for mode in ["literal", "hybrid"] {
+        let rows: Vec<_> = rows.iter().filter(|row| row["mode"] == mode).collect();
+        assert_eq!(rows.len(), 2, "{mode}");
+        assert!(rows.iter().any(|row| chars(row) < 200), "{mode}");
+        assert!(
+            rows.iter().any(|row| (1_900..2_200).contains(&chars(row))),
+            "{mode}"
+        );
+        // With no model, hybrid falls back to literal.
+        assert!(rows.iter().all(|row| row["effectiveMode"] == "literal"));
+    }
 }
