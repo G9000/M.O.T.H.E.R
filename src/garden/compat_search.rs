@@ -21,7 +21,7 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -98,6 +98,8 @@ pub struct NativeSearch {
     background: AtomicBool,
     /// Last model load failure, reported by index status without retrying the load.
     model_error: Mutex<Option<String>>,
+    /// Word terms of recently searched records, in memory only.
+    terms: Terms,
 }
 impl NativeSearch {
     /// Select explicit local assets without loading them.
@@ -108,6 +110,7 @@ impl NativeSearch {
             model: Mutex::new(None),
             background: AtomicBool::new(false),
             model_error: Mutex::new(None),
+            terms: Terms::default(),
         }
     }
     /// Resolve the configured local model directory without accessing a provider or network.
@@ -118,29 +121,32 @@ impl NativeSearch {
             model: Mutex::new(None),
             background: AtomicBool::new(false),
             model_error: Mutex::new(None),
+            terms: Terms::default(),
         }
     }
     /// Search with the pinned local model and a native derived cache.
     pub fn search(&self, store: &GardenStore, auth: &Auth, args: Value) -> Result<Value> {
         let query = Query::parse(args)?;
-        let snapshot = capture(store, auth, &query)?;
+        let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
             return snapshot.literal_response(&query, None);
         }
+        // Nothing slow has happened since the snapshot was read, so it answers the fallback.
         let Ok(_gate) = self.gate.try_lock() else {
-            return fallback(store, auth, &query, "model_busy");
+            return snapshot.literal_response(&query, Some("model_busy"));
         };
         // The background indexer releases the model between records, so wait briefly.
         let Some(mut model) = self.wait_model(MODEL_WAIT) else {
-            return fallback(store, auth, &query, "model_busy");
+            // The wait may have been long; read again.
+            return fallback(store, auth, &query, &self.terms, "model_busy");
         };
         if self.load(&mut model).is_err() {
-            return fallback(store, auth, &query, "model_unavailable");
+            return snapshot.literal_response(&query, Some("model_unavailable"));
         }
         let encoder = model
             .as_ref()
             .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local model unavailable"))?;
-        run(store, auth, &query, snapshot, encoder)
+        run(store, auth, &query, snapshot, encoder, &self.terms)
     }
     fn wait_model(&self, wait: Duration) -> Option<MutexGuard<'_, Option<LocalEmbedder>>> {
         let started = Instant::now();
@@ -241,14 +247,89 @@ impl NativeSearch {
         encoder: &dyn Encoder,
     ) -> Result<Value> {
         let query = Query::parse(args)?;
-        let snapshot = capture(store, auth, &query)?;
+        let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
             return snapshot.literal_response(&query, None);
         }
         let Ok(_gate) = self.gate.try_lock() else {
-            return fallback(store, auth, &query, "model_busy");
+            return snapshot.literal_response(&query, Some("model_busy"));
         };
-        run(store, auth, &query, snapshot, encoder)
+        run(store, auth, &query, snapshot, encoder, &self.terms)
+    }
+}
+
+/// Most records whose terms are kept; the cache is emptied rather than grow past this.
+const MAX_CACHED_TERMS: usize = 50_000;
+/// Word terms of records, keyed by record ID and reused only for the exact revision,
+/// text digest and title length they were built from. Derived, in memory, never
+/// persisted. It holds no statistics: those are counted per search from the records the
+/// caller can read, so records one client cannot read never shape its ranking.
+#[derive(Default)]
+struct Terms(Mutex<HashMap<String, CachedTerms>>);
+struct CachedTerms {
+    revision: u64,
+    digest: String,
+    title_len: usize,
+    document: Arc<lexical::Document>,
+}
+impl std::fmt::Debug for Terms {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let records = self.0.lock().map_or(0, |terms| terms.len());
+        f.debug_struct("Terms").field("records", &records).finish()
+    }
+}
+/// What `Terms::documents` needs to know about one record.
+struct TermKey<'a> {
+    id: &'a str,
+    revision: u64,
+    digest: &'a str,
+    title: &'a str,
+    content: &'a str,
+}
+impl Terms {
+    /// The terms of each record, reusing cached ones that still match and building the rest.
+    fn documents(&self, keys: &[TermKey<'_>]) -> Vec<Arc<lexical::Document>> {
+        let mut found: Vec<Option<Arc<lexical::Document>>> = {
+            let cache = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            keys.iter()
+                .map(|key| {
+                    cache
+                        .get(key.id)
+                        .filter(|cached| {
+                            cached.revision == key.revision
+                                && cached.digest == key.digest
+                                && cached.title_len == key.title.len()
+                        })
+                        .map(|cached| Arc::clone(&cached.document))
+                })
+                .collect()
+        };
+        let mut built = Vec::new();
+        for (slot, key) in found.iter_mut().zip(keys) {
+            if slot.is_none() {
+                let document = Arc::new(lexical::Document::new(key.title, key.content));
+                built.push((key, Arc::clone(&document)));
+                *slot = Some(document);
+            }
+        }
+        if !built.is_empty() {
+            let mut cache = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            for (key, document) in built {
+                if cache.len() >= MAX_CACHED_TERMS && !cache.contains_key(key.id) {
+                    cache.clear();
+                }
+                cache.insert(
+                    key.id.to_owned(),
+                    CachedTerms {
+                        revision: key.revision,
+                        digest: key.digest.to_owned(),
+                        title_len: key.title.len(),
+                        document,
+                    },
+                );
+            }
+        }
+        found.into_iter().flatten().collect()
     }
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -259,11 +340,17 @@ struct Cached {
     entry: Entry,
 }
 
-fn capture(store: &GardenStore, auth: &Auth, query: &Query) -> Result<Snapshot> {
+fn capture(store: &GardenStore, auth: &Auth, query: &Query, terms: &Terms) -> Result<Snapshot> {
     let tx = store.db.begin_read().map_err(unavailable)?;
-    capture_in(&tx, store, auth, query)
+    capture_in(&tx, store, auth, query, terms)
 }
-fn capture_in(tx: &impl View, store: &GardenStore, auth: &Auth, query: &Query) -> Result<Snapshot> {
+fn capture_in(
+    tx: &impl View,
+    store: &GardenStore,
+    auth: &Auth,
+    query: &Query,
+    terms: &Terms,
+) -> Result<Snapshot> {
     let workspace = metadata(tx, "workspace")?;
     let access = principal(tx, auth, "read")?.access;
     let persona = if access.mode == crate::access::AccessMode::Shared {
@@ -287,33 +374,50 @@ fn capture_in(tx: &impl View, store: &GardenStore, auth: &Auth, query: &Query) -
         .into_iter()
         .filter(recallable)
         .collect::<Vec<_>>();
-    let documents = values
+    // Identity and text of each record; `title_len` splits the text back into its parts.
+    let mut texts = Vec::with_capacity(values.len());
+    for value in &values {
+        let title = contracts::string(value, "title")?;
+        let content = contracts::string(value, "content")?;
+        let text = format!("{title}\n{content}");
+        texts.push((
+            contracts::string(value, "id")?.to_owned(),
+            contracts::integer(value, "revision", 1, 9007199254740991)?,
+            contracts::hash(&text),
+            title.len(),
+            text,
+        ));
+    }
+    let keys = texts
         .iter()
-        .map(|value| {
-            Ok(lexical::Document::new(
-                contracts::string(value, "title")?,
-                contracts::string(value, "content")?,
-            ))
+        .map(|(id, revision, digest, title_len, text)| TermKey {
+            id,
+            revision: *revision,
+            digest,
+            title: &text[..*title_len],
+            content: &text[title_len + 1..],
         })
-        .collect::<Result<Vec<_>>>()?;
-    let statistics = lexical::Statistics::new(&documents);
+        .collect::<Vec<_>>();
+    let documents = terms.documents(&keys);
+    drop(keys);
+    let statistics = lexical::Statistics::new(documents.iter().map(Arc::as_ref));
     let words = lexical::Query::new(&query.text);
     let mut records = Vec::with_capacity(values.len());
-    for (value, document) in values.into_iter().zip(&documents) {
+    for ((value, document), (id, revision, digest, title_len, text)) in
+        values.into_iter().zip(&documents).zip(texts)
+    {
         fingerprint.push_str(&value.to_string());
-        let title = contracts::string(&value, "title")?;
-        let content = contracts::string(&value, "content")?;
-        let text = format!("{title}\n{content}");
-        let phrase = lexical::contains_phrase(title, content, &query.text);
+        let phrase =
+            lexical::contains_phrase(&text[..title_len], &text[title_len + 1..], &query.text);
         let lexical = statistics.score(document, &words);
         let alias = (!phrase && lexical.is_none() && names.len() > 1)
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
         records.push(Record {
-            id: contracts::string(&value, "id")?.into(),
-            revision: contracts::integer(&value, "revision", 1, 9007199254740991)?,
-            digest: contracts::hash(&text),
+            id,
+            revision,
+            digest,
             text,
             literal: phrase || lexical.is_some() || alias.is_some(),
             value,
@@ -348,8 +452,14 @@ fn capture_in(tx: &impl View, store: &GardenStore, auth: &Auth, query: &Query) -
         fingerprint: contracts::hash(&fingerprint),
     })
 }
-fn fallback(store: &GardenStore, auth: &Auth, query: &Query, reason: &str) -> Result<Value> {
-    capture(store, auth, query)?.literal_response(query, Some(reason))
+fn fallback(
+    store: &GardenStore,
+    auth: &Auth,
+    query: &Query,
+    terms: &Terms,
+    reason: &str,
+) -> Result<Value> {
+    capture(store, auth, query, terms)?.literal_response(query, Some(reason))
 }
 /// One derived index per embedding profile, shared by all clients. Vectors are a pure
 /// function of the canonical text and never select which records a caller may see.
@@ -431,22 +541,23 @@ fn run(
     query: &Query,
     initial: Snapshot,
     encoder: &dyn Encoder,
+    terms: &Terms,
 ) -> Result<Value> {
     let profile = encoder.profile();
     if validate_profile(&profile).is_err() {
-        return fallback(store, auth, query, "embedding_failed");
+        return fallback(store, auth, query, terms, "embedding_failed");
     }
     let scope = scope(&profile);
     let mut cached = match load_cached(store, &scope, &initial, &profile) {
         Ok(cached) => cached,
-        Err(_) => return fallback(store, auth, query, "cache_unavailable"),
+        Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
     let vector = match encoder.query(&query.text).and_then(|v| {
         validate_vector(&v, profile.dimensions)?;
         Ok(v)
     }) {
         Ok(v) => v,
-        Err(_) => return fallback(store, auth, query, "embedding_failed"),
+        Err(_) => return fallback(store, auth, query, terms, "embedding_failed"),
     };
     let mut staged = Vec::new();
     let mut progress = Progress::default();
@@ -459,10 +570,10 @@ fn run(
         }
         let plan = match encoder.passages(&r.text) {
             Ok(plan) => plan,
-            Err(_) => return fallback(store, auth, query, "embedding_failed"),
+            Err(_) => return fallback(store, auth, query, terms, "embedding_failed"),
         };
         if plan.passages.len() > 32 {
-            return fallback(store, auth, query, "embedding_failed");
+            return fallback(store, auth, query, terms, "embedding_failed");
         }
         if progress.new_passages + plan.passages.len() > MAX_PASSAGES {
             break;
@@ -480,7 +591,7 @@ fn run(
                 .collect(),
         };
         if validate_entry(&entry, &r.text, profile.dimensions).is_err() {
-            return fallback(store, auth, query, "embedding_failed");
+            return fallback(store, auth, query, terms, "embedding_failed");
         }
         progress.new_records += 1;
         progress.new_passages += entry.vectors.len();
@@ -499,7 +610,7 @@ fn run(
         let mut tx = store.db.begin_write().map_err(unavailable)?;
         tx.set_durability(Durability::Immediate)
             .map_err(unavailable)?;
-        let current = capture_in(&tx, store, auth, query)?;
+        let current = capture_in(&tx, store, auth, query, terms)?;
         if current.fingerprint != initial.fingerprint {
             return Ok((current, true));
         }
@@ -550,7 +661,7 @@ fn run(
         }
         Ok((snapshot, false)) => snapshot,
         Err(e) if matches!(e.code(), "UNAUTHORIZED" | "FORBIDDEN") => return Err(e),
-        Err(_) => return fallback(store, auth, query, "cache_unavailable"),
+        Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
     let mut response =
         search::semantic_response_validated(current, query, &cached, &vector, &progress)?;
@@ -945,4 +1056,48 @@ pub fn reset_index(store: &GardenStore) -> Result<Value> {
     tx.commit().map_err(unavailable)?;
     Ok(json!({"reset": true, "droppedDerivedTables": dropped,
         "note": "Derived semantic vectors were discarded. The owner service rebuilds them in the background from canonical records."}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_term_cache_reuses_only_exact_text_and_never_outgrows_its_cap() {
+        let terms = Terms::default();
+        let ids: Vec<String> = (0..=MAX_CACHED_TERMS).map(|n| n.to_string()).collect();
+        let keys: Vec<TermKey<'_>> = ids
+            .iter()
+            .map(|id| TermKey {
+                id,
+                revision: 1,
+                digest: "d",
+                title: "t",
+                content: "c",
+            })
+            .collect();
+        terms.documents(&keys[..2]);
+        let first = terms.documents(&keys[..1]);
+        assert!(Arc::ptr_eq(&first[0], &terms.documents(&keys[..1])[0]));
+        for changed in [
+            TermKey {
+                revision: 2,
+                ..keys[0]
+            },
+            TermKey {
+                digest: "e",
+                ..keys[0]
+            },
+            TermKey {
+                title: "tc",
+                content: "",
+                ..keys[0]
+            },
+        ] {
+            assert!(!Arc::ptr_eq(&first[0], &terms.documents(&[changed])[0]));
+        }
+        assert_eq!(terms.documents(&keys).len(), MAX_CACHED_TERMS + 1);
+        let held = terms.0.lock().unwrap().len();
+        assert!((1..=MAX_CACHED_TERMS).contains(&held), "{held}");
+    }
 }
