@@ -170,6 +170,7 @@ impl Snapshot {
         hits.sort_by(|a, b| {
             let ra = &self.records[a.ordinal];
             let rb = &self.records[b.ordinal];
+            // Capture's exact-title check (src/capture/submission.rs, exact_title_may_be_hidden) relies on phrase hits sorting first.
             let phrase = if words {
                 rb.phrase.cmp(&ra.phrase)
             } else {
