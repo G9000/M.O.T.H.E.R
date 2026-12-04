@@ -106,21 +106,19 @@ impl Query {
         for (kind, chars) in runs(text) {
             match kind {
                 Kind::Word => {
-                    if let Some(word) = word_term(&chars)
-                        && !pieces
-                            .iter()
-                            .any(|piece: &Piece| piece.grams == [word.as_str()])
-                    {
-                        pieces.push(Piece::word(word));
+                    if let Some(word) = word_term(&chars) {
+                        add_new(&mut pieces, Piece::word(word));
                     }
                 }
-                Kind::Cjk => pieces.extend(
-                    chars
+                Kind::Cjk => {
+                    let segments = chars
                         .split(|c| is_hiragana(*c) || WEAK_HAN.contains(*c))
-                        .filter(|segment| !segment.is_empty())
-                        .map(|segment| Piece::segment(segment, 2)),
-                ),
-                Kind::Spaceless => pieces.push(Piece::segment(&chars, 3)),
+                        .filter(|segment| !segment.is_empty());
+                    for segment in segments {
+                        add_new(&mut pieces, Piece::segment(segment, 2));
+                    }
+                }
+                Kind::Spaceless => add_new(&mut pieces, Piece::segment(&chars, 3)),
             }
         }
         let mut terms: Vec<String> = Vec::new();
@@ -135,6 +133,13 @@ impl Query {
     /// The most units any document could match.
     pub(crate) fn units(&self) -> usize {
         self.pieces.iter().map(|piece| piece.possible).sum()
+    }
+}
+
+/// Adds a piece unless the query already has the same one.
+fn add_new(pieces: &mut Vec<Piece>, piece: Piece) {
+    if !pieces.iter().any(|existing| existing.grams == piece.grams) {
+        pieces.push(piece);
     }
 }
 
@@ -203,21 +208,18 @@ impl Statistics {
 /// The floor alone, with no statistics: the matched query terms, or `None`.
 pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String>> {
     let possible = query.units();
-    let mut units = 0;
+    // Each matched gram is one unit, counted the first time it matches.
     let mut words: Vec<String> = Vec::new();
     for piece in &query.pieces {
         let mut next_free = 0;
         for (index, gram) in piece.grams.iter().enumerate() {
-            if index >= next_free && document.contains(gram) {
-                units += 1;
+            if index >= next_free && document.contains(gram) && !words.contains(gram) {
                 next_free = index + piece.size;
-                if !words.contains(gram) {
-                    words.push(gram.clone());
-                }
+                words.push(gram.clone());
             }
         }
     }
-    (possible > 0 && units >= MINIMUM_UNITS.min(possible)).then_some(words)
+    (possible > 0 && words.len() >= MINIMUM_UNITS.min(possible)).then_some(words)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -248,12 +250,36 @@ fn kind(c: char) -> Option<Kind> {
     }
 }
 
+/// Marks that are not alphanumeric but belong inside a word: Indic viramas,
+/// zero-width non-joiner and joiner, and combining diacritical marks.
+fn continues_word(c: char) -> bool {
+    matches!(
+        c,
+        '\u{094D}'
+            | '\u{09CD}'
+            | '\u{0A4D}'
+            | '\u{0ACD}'
+            | '\u{0B4D}'
+            | '\u{0BCD}'
+            | '\u{0C4D}'
+            | '\u{0CCD}'
+            | '\u{0D4D}'
+            | '\u{0DCA}'
+            | '\u{200C}'
+            | '\u{200D}'
+            | '\u{0300}'..='\u{036F}'
+    )
+}
+
 /// Lowercased runs of word, CJK and other spaceless characters.
 fn runs(text: &str) -> Vec<(Kind, Vec<char>)> {
     let mut runs: Vec<(Kind, Vec<char>)> = Vec::new();
     let mut previous = None;
     for c in text.to_lowercase().chars() {
-        let current = kind(c);
+        let current = match kind(c) {
+            None if previous == Some(Kind::Word) && continues_word(c) => Some(Kind::Word),
+            other => other,
+        };
         if let Some(kind) = current {
             match runs.last_mut() {
                 Some((_, chars)) if previous == current => chars.push(c),
@@ -395,5 +421,49 @@ mod tests {
         assert!(score(1, "tide table").unwrap() > score(0, "tide table").unwrap());
         assert_eq!(score(2, "tide table"), None);
         assert!(score(0, "door").unwrap() > 0.0 && score(0, "amber").unwrap().is_finite());
+    }
+
+    #[test]
+    fn a_repeated_name_is_one_piece_in_every_script() {
+        let food = (
+            "林岚的饮食偏好",
+            "林岚喜欢茉莉花茶，不喝咖啡。她的午餐偏好是素食面条。",
+        );
+        assert!(matched(food.0, food.1, "林岚是谁？林岚住在哪里？").is_none());
+        assert!(matched(food.0, food.1, "林岚护照，林岚号码").is_none());
+        assert_eq!(matched(food.0, food.1, "林岚 林岚").unwrap(), ["林岚"]);
+        let thai = ("บันทึก", "มาลีจะไปเชียงใหม่ในเดือนมีนาคม");
+        assert_eq!(Query::new("มาลี มาลี").units(), 1);
+        assert_eq!(matched(thai.0, thai.1, "มาลี มาลี").unwrap(), ["มาล"]);
+        assert!(matched(thai.0, thai.1, "มาลี ชอบ มาลี กิน").is_none());
+        assert_eq!(matched("Trip plans", KAI, "Kai Kai").unwrap(), ["kai"]);
+        assert_eq!(Query::new("Kai Kai").units(), 1);
+    }
+
+    #[test]
+    fn indic_words_stay_whole() {
+        assert_eq!(Query::new("कृष्ण").units(), 1);
+        let trip = ("यात्रा", "कृष्ण मार्च में दिल्ली गया।");
+        assert!(matched(trip.0, trip.1, "कृष्ण का पासपोर्ट नंबर").is_none());
+        assert_eq!(
+            matched(trip.0, trip.1, "कृष्ण दिल्ली").unwrap(),
+            ["कृष्ण", "दिल्ली"]
+        );
+        assert_eq!(Query::new("می\u{200C}خواهم").units(), 1);
+    }
+
+    #[test]
+    fn empty_statistics_and_documents_score_finitely() {
+        let statistics = Statistics::new(std::iter::empty::<&Document>());
+        let score = statistics.score(&Document::new("", "harbor"), &Query::new("harbor"));
+        assert!(score.is_some_and(|m| m.score.is_finite() && m.score > 0.0));
+        let empty = Document::new("", "");
+        for query in ["harbor", "Kai Lisbon", "林岚", "มาลี", "कृष्ण", ""] {
+            assert!(qualifies(&empty, &Query::new(query)).is_none(), "{query}");
+            assert!(
+                statistics.score(&empty, &Query::new(query)).is_none(),
+                "{query}"
+            );
+        }
     }
 }
