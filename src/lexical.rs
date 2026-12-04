@@ -41,7 +41,24 @@ impl Document {
         };
         document.add(title, TITLE_WEIGHT);
         document.add(content, 1);
+        document.counts.shrink_to_fit();
         document
+    }
+
+    /// Estimated heap bytes held: the term table's slots and control bytes (a power of
+    /// two at a 7/8 load) plus each term's own allocation (at least 16 bytes).
+    pub(crate) fn heap_bytes(&self) -> usize {
+        let slots = if self.counts.capacity() == 0 {
+            0
+        } else {
+            (self.counts.capacity() * 8 / 7).next_power_of_two()
+        };
+        slots * (std::mem::size_of::<(String, usize)>() + 1)
+            + self
+                .counts
+                .keys()
+                .map(|term| term.capacity().max(16))
+                .sum::<usize>()
     }
 
     fn add(&mut self, text: &str, weight: usize) {

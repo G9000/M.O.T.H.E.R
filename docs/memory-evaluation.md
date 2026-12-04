@@ -347,8 +347,8 @@ model is usable.
 
 The 250 ms target is met with short records (p95 69.3 ms literal, 70.0 ms hybrid at
 10,000) and missed with records of about 2,000 characters (252.1 ms and 251.9 ms).
-A second run of the same code gave 280.9 ms and 337.5 ms there, so the margin is
-noise-sized either way. The first search after the service starts reads every
+A second run of the same code gave 280.9 ms and 337.5 ms there, 12% and 35% over
+the target, so the long-record target is missed, not on the edge. The first search after the service starts reads every
 record's words and takes about one second at 10,000 long records. What remains on
 each long-record search is work the cache does not cover, measured at 10,000 records:
 reading the records (about 22 ms), hashing each record's text to check the cache

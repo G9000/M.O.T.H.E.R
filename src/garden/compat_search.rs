@@ -39,6 +39,9 @@ const INDEX_STATE: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v
 /// A failed record is retried after this long, or at once when its revision changes.
 const RETRY_FAILED_AFTER: chrono::Duration = chrono::Duration::hours(6);
 const MODEL_WAIT: Duration = Duration::from_secs(5);
+/// Longest a failed model wait and load may take before a literal fallback reads the
+/// records again instead of answering from the snapshot taken before them.
+const SNAPSHOT_STILL_FRESH: Duration = Duration::from_millis(50);
 const MAX_RECORDS: usize = 8;
 const MAX_PASSAGES: usize = 32;
 const MAX_CACHED_PASSAGES: usize = 32_000;
@@ -135,13 +138,20 @@ impl NativeSearch {
         let Ok(_gate) = self.gate.try_lock() else {
             return snapshot.literal_response(&query, Some("model_busy"));
         };
+        let since_snapshot = Instant::now();
         // The background indexer releases the model between records, so wait briefly.
         let Some(mut model) = self.wait_model(MODEL_WAIT) else {
-            // The wait may have been long; read again.
+            // The wait was long; read again.
             return fallback(store, auth, &query, &self.terms, "model_busy");
         };
         if self.load(&mut model).is_err() {
-            return snapshot.literal_response(&query, Some("model_unavailable"));
+            // Missing assets fail at once and the snapshot still answers. Waiting for the
+            // model or reading invalid weights can take seconds, and a revocation or
+            // revision may have landed meanwhile, so then read again.
+            if since_snapshot.elapsed() <= SNAPSHOT_STILL_FRESH {
+                return snapshot.literal_response(&query, Some("model_unavailable"));
+            }
+            return fallback(store, auth, &query, &self.terms, "model_unavailable");
         }
         let encoder = model
             .as_ref()
@@ -258,24 +268,47 @@ impl NativeSearch {
     }
 }
 
-/// Most records whose terms are kept; the cache is emptied rather than grow past this.
-const MAX_CACHED_TERMS: usize = 50_000;
+/// Estimated memory the word terms may hold, the same budget as the vector cache. The
+/// size of one record's terms varies about fifteenfold with its script (every character
+/// pair of Chinese or Japanese text is a term), so the bound counts bytes, not records.
+const MAX_TERM_BYTES: usize = MAX_CACHE_BYTES;
 /// Word terms of records, keyed by record ID and reused only for the exact revision,
 /// text digest and title length they were built from. Derived, in memory, never
-/// persisted. It holds no statistics: those are counted per search from the records the
-/// caller can read, so records one client cannot read never shape its ranking.
+/// persisted, and emptied rather than grow past its byte budget. It holds no statistics:
+/// those are counted per search from the records the caller can read, so records one
+/// client cannot read never shape its ranking.
+struct Terms {
+    budget: usize,
+    cache: Mutex<TermCache>,
+}
 #[derive(Default)]
-struct Terms(Mutex<HashMap<String, CachedTerms>>);
+struct TermCache {
+    entries: HashMap<String, CachedTerms>,
+    /// Estimated bytes of every entry, kept in step with `entries`.
+    bytes: usize,
+}
 struct CachedTerms {
     revision: u64,
     digest: String,
     title_len: usize,
+    bytes: usize,
     document: Arc<lexical::Document>,
+}
+impl Default for Terms {
+    fn default() -> Self {
+        Self::with_budget(MAX_TERM_BYTES)
+    }
 }
 impl std::fmt::Debug for Terms {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let records = self.0.lock().map_or(0, |terms| terms.len());
-        f.debug_struct("Terms").field("records", &records).finish()
+        let (records, bytes) = self
+            .cache
+            .lock()
+            .map_or((0, 0), |cache| (cache.entries.len(), cache.bytes));
+        f.debug_struct("Terms")
+            .field("records", &records)
+            .field("bytes", &bytes)
+            .finish()
     }
 }
 /// What `Terms::documents` needs to know about one record.
@@ -287,13 +320,20 @@ struct TermKey<'a> {
     content: &'a str,
 }
 impl Terms {
+    fn with_budget(budget: usize) -> Self {
+        Self {
+            budget,
+            cache: Mutex::new(TermCache::default()),
+        }
+    }
     /// The terms of each record, reusing cached ones that still match and building the rest.
     fn documents(&self, keys: &[TermKey<'_>]) -> Vec<Arc<lexical::Document>> {
         let mut found: Vec<Option<Arc<lexical::Document>>> = {
-            let cache = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             keys.iter()
                 .map(|key| {
                     cache
+                        .entries
                         .get(key.id)
                         .filter(|cached| {
                             cached.revision == key.revision
@@ -313,24 +353,58 @@ impl Terms {
             }
         }
         if !built.is_empty() {
-            let mut cache = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            for (key, document) in built {
-                if cache.len() >= MAX_CACHED_TERMS && !cache.contains_key(key.id) {
-                    cache.clear();
+            // Sized outside the lock; only the bookkeeping happens under it.
+            let sized: Vec<_> = built
+                .into_iter()
+                .map(|(key, document)| {
+                    let bytes = entry_bytes(key, &document);
+                    (key, document, bytes)
+                })
+                .collect();
+            // Entries dropped to stay in budget are freed after the lock is released.
+            let (mut replaced, mut cleared) = (Vec::new(), Vec::new());
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            for (key, document, bytes) in sized {
+                if let Some(old) = cache.entries.remove(key.id) {
+                    cache.bytes -= old.bytes;
+                    replaced.push(old);
                 }
-                cache.insert(
+                if bytes > self.budget {
+                    // Too large to keep at all; this search still uses it.
+                    continue;
+                }
+                if cache.bytes + bytes > self.budget {
+                    cleared.push(std::mem::take(&mut cache.entries));
+                    cache.bytes = 0;
+                }
+                cache.bytes += bytes;
+                cache.entries.insert(
                     key.id.to_owned(),
                     CachedTerms {
                         revision: key.revision,
                         digest: key.digest.to_owned(),
                         title_len: key.title.len(),
+                        bytes,
                         document,
                     },
                 );
             }
+            drop(cache);
+            drop((replaced, cleared));
         }
         found.into_iter().flatten().collect()
     }
+}
+/// Estimated bytes one cache entry holds: its terms, its key and digest strings, the
+/// entry itself in the table, and the shared allocation around the terms.
+fn entry_bytes(key: &TermKey<'_>, document: &lexical::Document) -> usize {
+    document.heap_bytes()
+        + key.id.len().max(16)
+        + key.digest.len().max(16)
+        + std::mem::size_of::<(String, CachedTerms)>()
+        + 1
+        + std::mem::size_of::<lexical::Document>()
+        + 2 * std::mem::size_of::<usize>()
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1063,9 +1137,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_term_cache_reuses_only_exact_text_and_never_outgrows_its_cap() {
+    fn the_term_cache_reuses_only_exact_text() {
         let terms = Terms::default();
-        let ids: Vec<String> = (0..=MAX_CACHED_TERMS).map(|n| n.to_string()).collect();
+        let ids = ["a", "b"];
         let keys: Vec<TermKey<'_>> = ids
             .iter()
             .map(|id| TermKey {
@@ -1076,7 +1150,7 @@ mod tests {
                 content: "c",
             })
             .collect();
-        terms.documents(&keys[..2]);
+        terms.documents(&keys);
         let first = terms.documents(&keys[..1]);
         assert!(Arc::ptr_eq(&first[0], &terms.documents(&keys[..1])[0]));
         for changed in [
@@ -1096,8 +1170,89 @@ mod tests {
         ] {
             assert!(!Arc::ptr_eq(&first[0], &terms.documents(&[changed])[0]));
         }
-        assert_eq!(terms.documents(&keys).len(), MAX_CACHED_TERMS + 1);
-        let held = terms.0.lock().unwrap().len();
-        assert!((1..=MAX_CACHED_TERMS).contains(&held), "{held}");
+    }
+
+    fn held(terms: &Terms) -> (usize, usize) {
+        let cache = terms.cache.lock().unwrap();
+        let sum = cache
+            .entries
+            .values()
+            .map(|entry| entry.bytes)
+            .sum::<usize>();
+        assert_eq!(cache.bytes, sum, "the running total matches the entries");
+        (cache.entries.len(), cache.bytes)
+    }
+
+    #[test]
+    fn the_term_cache_counts_bytes_and_never_outgrows_its_budget() {
+        // Chinese text yields far more terms per character than English, so the same
+        // number of records costs far more memory; the budget must see that.
+        let english = "the harbour ferry leaves early on sunday morning ".repeat(40);
+        let chinese: String = (0..2_000)
+            .map(|n| char::from_u32(0x4E00 + (n * 7919) % 20_000).unwrap())
+            .collect();
+        let sized = |title: &str, content: &str| {
+            let key = TermKey {
+                id: "x",
+                revision: 1,
+                digest: "d",
+                title,
+                content,
+            };
+            entry_bytes(&key, &lexical::Document::new(title, content))
+        };
+        let english_bytes = sized("ferry", &english);
+        let chinese_bytes = sized("渡轮", &chinese);
+        assert!(
+            chinese_bytes > 10 * english_bytes,
+            "{chinese_bytes} vs {english_bytes}"
+        );
+
+        // A budget that fits three Chinese records.
+        let budget = chinese_bytes * 3 + chinese_bytes / 2;
+        let terms = Terms::with_budget(budget);
+        let ids: Vec<String> = (0..10).map(|n| format!("r{n}")).collect();
+        let keys: Vec<TermKey<'_>> = ids
+            .iter()
+            .map(|id| TermKey {
+                id,
+                revision: 1,
+                digest: "d",
+                title: "渡轮",
+                content: &chinese,
+            })
+            .collect();
+        for key in &keys {
+            assert_eq!(terms.documents(std::slice::from_ref(key)).len(), 1);
+            let (records, bytes) = held(&terms);
+            assert!(bytes <= budget, "{bytes} > {budget}");
+            assert!((1..=3).contains(&records), "{records}");
+        }
+        // Many records in one search: every one is answered, the cache stays in budget.
+        let fresh = Terms::with_budget(budget);
+        assert_eq!(fresh.documents(&keys).len(), keys.len());
+        assert!(held(&fresh).1 <= budget);
+
+        // Revising a record replaces its entry rather than adding to the total.
+        let small = Terms::with_budget(budget);
+        small.documents(&keys[..1]);
+        let before = held(&small);
+        small.documents(&[TermKey {
+            revision: 2,
+            ..keys[0]
+        }]);
+        assert_eq!(held(&small), before);
+
+        // A record larger than the whole budget is answered but never kept.
+        let tiny = Terms::with_budget(english_bytes / 2);
+        let big = TermKey {
+            id: "big",
+            revision: 1,
+            digest: "d",
+            title: "ferry",
+            content: &english,
+        };
+        assert_eq!(tiny.documents(&[big]).len(), 1);
+        assert_eq!(held(&tiny), (0, 0));
     }
 }
