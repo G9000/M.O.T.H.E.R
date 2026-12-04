@@ -28,13 +28,23 @@ Literal search ranks by shared words. A question is split into pieces: words in 
 4. BM25 score (`bm25-v1`; title words count twice), computed only over records the caller can read.
 5. Similarity, then newest update, then record ID.
 
+Search keeps each record's words in memory for the life of the process, reused only while the record's revision and text are unchanged; nothing is written to disk. Word statistics are still counted on every search from the caller's records alone. The first search after a start reads every record's words: about one second at 10,000 records of 2,000 characters. See [scale](memory-evaluation.md#scale) for latency at that size.
+
 Hybrid then adds semantic candidates ordered by cosine similarity. A 0.35 cosine floor is a relevance heuristic, not a truth probability or quality guarantee. Semantic mode with a usable index orders by similarity alone. Literal mode never loads or invokes an encoder. Exact identifiers remain available through hybrid/literal search. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match; search metadata reports `lexicalRanking` and `minimumMatchedUnits`.
+
+Putting every word match ahead of every meaning-only match in hybrid is interim, until reciprocal-rank fusion combines the two lists. Until then, with a model loaded, a record sharing two incidental words with the question outranks a record that answers it in other words or another language, so the best meaning match can sit below weak word matches.
+
+Search metadata reports `lexicalRanking` in every mode, including semantic mode with a usable index, where word ranking does not apply and records are ordered by similarity alone. This too is interim, until fusion.
+
+A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 
 Limits of word matching:
 
-- Without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport.
+- In English, without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport. This holds less well in other languages.
+- Only English stop words are dropped. Function words in Spanish, French, German, Portuguese and other languages count as pieces, so two of them can pass the floor: "¿Cuál es la contraseña del wifi de Dorotea Ibáñez?" returns four unrelated Spanish records that share only `la` and `de`, or also `es` and `del`. Because matched pieces sort before BM25, such records can rank above the real answer.
+- A single long word in a spaceless script yields several pieces and passes alone: a Chinese or Japanese word of four or more Han or katakana characters, or a Thai word of six or more characters. "森下健太の血液型は何型ですか？" returns both violin records on the name 森下健太 alone.
 - There is no stemming: `move` does not match `moved`.
-- Korean words match only with the same particle or ending: `지우는` does not match `서지우는`.
+- Korean words match only with the same particle or ending: `지우는` does not match `지우가`.
 - In Japanese, a single shared kanji (for example `泊` in `泊まります`) counts as a matching piece.
 - Full-width Latin letters are not folded to ASCII.
 - Lowercasing is Unicode lowercasing, not full case folding. A Greek word with a final `Σ` inside a longer uppercase word, the dotted `İ`, and decomposed accents (NFD `é`) do not match their other forms.

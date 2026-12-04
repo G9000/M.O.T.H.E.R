@@ -216,7 +216,7 @@ By category:
 | multi_evidence | 7 | 0.143 | 0.143 | 0.143 | 0.714 | 0.619 | 0.653 |
 | paraphrase | 14 | 0.000 | 0.000 | 0.000 | 1.000 | 0.875 | 0.907 |
 
-Scale, no model (20 queries per row):
+Scale, no model, literal (20 queries per row, records of about 100 characters):
 
 | Records | p50 ms | p95 ms |
 | ---: | ---: | ---: |
@@ -250,6 +250,12 @@ raised dev Recall@5. The holdout split was then run once. Same machine and setti
 as the baselines: [no model, with scale](../evals/memory-v2/word-ranking-no-model.json)
 and [MiniLM](../evals/memory-v2/word-ranking-minilm.json). All figures are first-pass
 averages over answerable scored cases, taken from each report's `summaries`.
+
+Without a model, search now returns records for 6 of 12 no-answer questions (before:
+0 of 12). Three things pass the word floor on their own: a two-word name, function
+words in languages other than English (only English stop words are dropped), and a
+single Chinese or Japanese word of four or more characters. They are listed under
+[Targets](#targets).
 
 | Lane | Recall@5 before | after | dev before | dev after | holdout before | holdout after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -315,36 +321,59 @@ By category:
 
 ### Scale
 
-No model, 20 queries per row. The scale lane now times hybrid as well as literal on
-the same store; hybrid is the default mode and, with no model, falls back to literal
-after reading the records twice. The baseline timed literal only.
+No model, 20 queries per row, one run on the same machine. Each record count is now
+timed with short records (about 100 characters, as in the baseline) and with records
+of about 2,000 characters, which is what 10,000 records filling 32,000 indexed
+passages implies. Hybrid falls back to literal with no model (`effectiveMode` is
+`literal` in every hybrid row). Each row starts with a fresh search service: the
+first query reads every record's words (cold), and p50 and p95 are steady-state, with
+those words kept in memory.
 
-| Records | Mode | p50 ms before | p95 ms before | p50 ms after | p95 ms after |
-| ---: | --- | ---: | ---: | ---: | ---: |
-| 1,000 | literal | 5.3 | 5.8 | 10.6 | 16.0 |
-| 1,000 | hybrid | not measured | not measured | 21.3 | 21.5 |
-| 10,000 | literal | 58.6 | 70.0 | 121.7 | 130.8 |
-| 10,000 | hybrid | not measured | not measured | 241.9 | 246.2 |
+| Records | Characters per record | Mode | Baseline p50 / p95 ms | Word ranking, no cache p50 / p95 ms | Now p50 / p95 ms | Now, first query ms |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 1,000 | 102 | literal | 5.3 / 5.8 | 11.4 / 18.0 | 6.2 / 6.6 | 13.3 |
+| 1,000 | 102 | hybrid | not measured | 22.0 / 22.5 | 6.0 / 6.2 | 10.9 |
+| 1,000 | 2,029 | literal | not measured | 97.1 / 98.1 | 23.5 / 25.2 | 131.9 |
+| 1,000 | 2,029 | hybrid | not measured | 192.8 / 215.1 | 23.3 / 24.2 | 99.9 |
+| 10,000 | 105 | literal | 58.6 / 70.0 | 126.0 / 129.5 | 67.1 / 69.3 | 152.5 |
+| 10,000 | 105 | hybrid | not measured | 250.6 / 270.0 | 67.9 / 70.0 | 115.5 |
+| 10,000 | 2,032 | literal | not measured | 965.8 / 1,003.0 | 239.0 / 252.1 | 1,010.5 |
+| 10,000 | 2,032 | hybrid | not measured | 1,929.1 / 1,968.5 | 241.2 / 251.9 | 1,003.2 |
 
-Both modes are under the 250 ms target at 10,000 records, but hybrid has 3.8 ms of
-margin. This is a single run of 20 queries, and hybrid was timed after literal on the
-same store, so a cold or noisier run could exceed 250 ms. An in-memory term cache and removing the double read belong to the
-service-readiness plan.
+"Now" is the [committed report](../evals/memory-v2/word-ranking-no-model.json).
+"No cache" is the same lane run on the word-ranking code before search kept each
+record's words in memory and before hybrid stopped reading the records twice when no
+model is usable.
+
+The 250 ms target is met with short records (p95 69.3 ms literal, 70.0 ms hybrid at
+10,000) and missed with records of about 2,000 characters (252.1 ms and 251.9 ms).
+A second run of the same code gave 280.9 ms and 337.5 ms there, so the margin is
+noise-sized either way. The first search after the service starts reads every
+record's words and takes about one second at 10,000 long records. What remains on
+each long-record search is work the cache does not cover, measured at 10,000 records:
+reading the records (about 22 ms), hashing each record's text to check the cache
+(about 49 ms), counting word statistics over the caller's records (about 38 ms) and
+the per-record pass that builds the snapshot fingerprint, looks for the phrase and
+scores (about 74 ms).
 
 ### Targets
 
 | Target | Measured | Met |
 | --- | --- | --- |
-| No model: Recall@5 at least 0.85 on answerable same-language cases | 0.870 (40 of 46 cases; dev 0.875, holdout 0.864); 0.742 under the looser reading below | yes under the definition below, by one case; no under the looser reading |
+| No model: Recall@5 at least 0.85 on answerable same-language cases | 0.870 (40 of 46 cases; dev 0.875, holdout 0.864); 0.782 and 0.742 under the two looser readings below | yes under the definition below, by one case; no under either looser reading |
 | No model: every no-evidence case returns nothing | 6 of 12 return nothing (before: 12 of 12) | no |
-| No model: p95 search at 10,000 records at most 250 ms | literal 130.8 ms, hybrid 246.2 ms | yes |
+| No model: p95 search at 10,000 records at most 250 ms | short records (about 100 characters): literal 69.3 ms, hybrid 70.0 ms; records of about 2,000 characters: literal 252.1 ms, hybrid 251.9 ms | yes with short records; no with records of about 2,000 characters |
 
 "Same-language" means the question's language matches the language of every
-relevant record; mixed-language questions are excluded. This figure is computed from
-the per-case `results`, not from `summaries`. Under a looser reading that only drops
-the `cross_language` category (66 cases, including mixed-language questions and
-questions in other categories asked in another language), Recall@5 is 0.742 and the
-target is missed.
+relevant record; mixed-language questions are excluded. Record languages are assigned
+by script from each record's latest text (Hangul Korean, kana Japanese, other Han
+Chinese, Latin with Spanish accents or `ñ` Spanish, other Latin English), with
+`tour_diary` counted as English: 4 Spanish, 6 Chinese, 6 Japanese, 2 Korean and 25
+English records. This figure is computed from the per-case `results`, not from
+`summaries`. Two looser readings miss the target. Dropping the `cross_language` and
+`mixed_language` categories leaves 55 cases, including questions in other categories
+asked in another language: Recall@5 is 0.782. Dropping only `cross_language` leaves
+66 cases, which also keeps mixed-language questions: Recall@5 is 0.742.
 
 The six same-language misses are paraphrases with fewer than two shared words:
 `bakery-paraphrase`, `garden-paraphrase`, `bookclub-paraphrase` (dev) and
