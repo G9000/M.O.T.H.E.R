@@ -7,6 +7,7 @@ use crate::{
     embedding::{EmbeddingProfile, LocalEmbedder},
     error::{Error, Result, invalid},
     garden::store::GardenStore,
+    lexical,
     search::{
         self, Mode, Progress, Query, Record, Snapshot,
         cache::{Entry, Vector},
@@ -281,22 +282,31 @@ fn capture_in(tx: &impl View, store: &GardenStore, auth: &Auth, query: &Query) -
     let query_name = super::settings::words(&query.text);
     let names = settings.names(&query_name);
     fingerprint.push_str(&serde_json::to_string(&names)?);
-    let mut records = Vec::new();
-    for value in visible_records(tx, &access)?.into_iter().filter(recallable) {
+    // Word statistics come only from the records this caller can read and recall.
+    let values = visible_records(tx, &access)?
+        .into_iter()
+        .filter(recallable)
+        .collect::<Vec<_>>();
+    let documents = values
+        .iter()
+        .map(|value| {
+            Ok(lexical::Document::new(
+                contracts::string(value, "title")?,
+                contracts::string(value, "content")?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let statistics = lexical::Statistics::new(&documents);
+    let words = lexical::Query::new(&query.text);
+    let mut records = Vec::with_capacity(values.len());
+    for (value, document) in values.into_iter().zip(&documents) {
         fingerprint.push_str(&value.to_string());
-        let text = format!(
-            "{}\n{}",
-            contracts::string(&value, "title")?,
-            contracts::string(&value, "content")?
-        );
-        let literal = format!(
-            "{} {}",
-            contracts::string(&value, "title")?,
-            contracts::string(&value, "content")?
-        )
-        .to_ascii_lowercase()
-        .contains(&query.text.to_ascii_lowercase());
-        let alias = (!literal && names.len() > 1)
+        let title = contracts::string(&value, "title")?;
+        let content = contracts::string(&value, "content")?;
+        let text = format!("{title}\n{content}");
+        let phrase = lexical::contains_phrase(title, content, &query.text);
+        let lexical = statistics.score(document, &words);
+        let alias = (!phrase && lexical.is_none() && names.len() > 1)
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
@@ -305,8 +315,10 @@ fn capture_in(tx: &impl View, store: &GardenStore, auth: &Auth, query: &Query) -
             revision: contracts::integer(&value, "revision", 1, 9007199254740991)?,
             digest: contracts::hash(&text),
             text,
+            literal: phrase || lexical.is_some() || alias.is_some(),
             value,
-            literal: literal || alias.is_some(),
+            phrase,
+            lexical,
             alias,
         });
     }

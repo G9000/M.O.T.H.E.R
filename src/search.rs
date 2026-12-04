@@ -133,7 +133,11 @@ pub(crate) struct Record {
     pub(crate) digest: String,
     pub(crate) text: String,
     pub(crate) value: Value,
+    /// Qualifies by phrase, words or project alias.
     pub(crate) literal: bool,
+    /// Contains the whole query as text.
+    pub(crate) phrase: bool,
+    pub(crate) lexical: Option<crate::lexical::Match>,
     pub(crate) alias: Option<String>,
 }
 #[derive(Debug)]
@@ -157,19 +161,37 @@ impl Snapshot {
                 span: None,
             })
             .collect();
-        let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0});
+        let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
         self.response(query, hits, metadata)
     }
     fn response(mut self, query: &Query, mut hits: Vec<Hit>, metadata: Value) -> Result<Value> {
+        // Word ranking applies unless a usable index serves a semantic search.
+        let words = query.mode != Mode::Semantic || metadata["effectiveMode"] == "literal";
         hits.sort_by(|a, b| {
             let ra = &self.records[a.ordinal];
             let rb = &self.records[b.ordinal];
+            let phrase = if words {
+                rb.phrase.cmp(&ra.phrase)
+            } else {
+                std::cmp::Ordering::Equal
+            };
             let literal = if query.mode == Mode::Hybrid {
                 rb.literal.cmp(&ra.literal)
             } else {
                 std::cmp::Ordering::Equal
             };
-            literal
+            // Matched pieces come before score: a record answering more of the question ranks first.
+            let lexical = |r: &Record| {
+                r.lexical
+                    .as_ref()
+                    .filter(|_| words)
+                    .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
+            };
+            let (la, lb) = (lexical(ra), lexical(rb));
+            phrase
+                .then(literal)
+                .then(lb.0.cmp(&la.0))
+                .then_with(|| lb.1.total_cmp(&la.1))
                 .then_with(|| {
                     b.similarity
                         .unwrap_or(-1.)
@@ -195,11 +217,12 @@ impl Snapshot {
             query.mode.name()
         ]));
         let stamp = crate::contracts::hash(&format!(
-            "{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}",
             self.fingerprint,
             metadata["effectiveMode"],
             metadata["indexedRecords"],
-            metadata["partialRecords"]
+            metadata["partialRecords"],
+            crate::lexical::RANKING
         ))[..32]
             .to_owned();
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
@@ -208,7 +231,7 @@ impl Snapshot {
         let records=hits.into_iter().skip(start).take(query.limit).map(|h|{
             let r=&self.records[h.ordinal];let v=&r.value;let content=v["content"].as_str().unwrap_or_default();
             let mut p=json!({"id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],"revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],"excerpt":crate::pagination::excerpt(content,preview),"truncated":content.encode_utf16().count()>preview});
-            let lexical = if r.literal && (query.mode!=Mode::Semantic || metadata["effectiveMode"]=="literal") {Some(r.alias.as_ref().map_or_else(||json!("query phrase"),|name|json!({"projectName":name})))} else {None};
+            let lexical = if r.literal && words {Some(if r.phrase {json!("query phrase")} else if let Some(name)=&r.alias {json!({"projectName":name})} else {json!({"queryWords":r.lexical.as_ref().map(|m|&m.words)})})} else {None};
             p["recallReason"]=json!({"lexical":lexical,"semantic":h.span.is_some()});
             if let Some(basis)=v.get("basis") {p["basis"]=basis.clone();}
             if let Some((embedding_start,embedding_end))=h.span {
@@ -369,7 +392,7 @@ pub(crate) fn semantic_response_validated(
     } else {
         None
     };
-    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages});
+    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
     snapshot.response(query, hits, metadata)
 }
 #[cfg(test)]
