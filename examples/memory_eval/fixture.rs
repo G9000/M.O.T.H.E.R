@@ -71,6 +71,33 @@ pub(super) fn owner_store() -> EvalResult<(tempfile::TempDir, GardenStore, Arc<F
     Ok((dir, store, clock, owner))
 }
 
+/// Index every record before the first query. `index_next` returns `None` only while the
+/// model is busy, so stop once a step does no work, as the owner index command does.
+fn index_everything(
+    search: &NativeSearch,
+    store: &GardenStore,
+    model_dir: &Path,
+) -> EvalResult<()> {
+    let mut failed = 0;
+    let pending = loop {
+        let Some(step) = search.index_next(store)? else {
+            continue;
+        };
+        failed += step.failed;
+        if step.indexed + step.failed + step.skipped_changed == 0 {
+            break step.pending;
+        }
+    };
+    if failed > 0 || pending > 0 {
+        return Err(format!(
+            "Model indexing in {} left records unindexed ({failed} failed, {pending} pending)",
+            model_dir.display()
+        )
+        .into());
+    }
+    Ok(())
+}
+
 pub struct Fixture {
     // Keep the owned directory alive until after the database handle is dropped.
     pub store: GardenStore,
@@ -86,6 +113,15 @@ pub struct Fixture {
 }
 impl Fixture {
     pub fn new(corpus: &Corpus, model_dir: Option<&Path>) -> EvalResult<Self> {
+        if let Some(model_dir) = model_dir
+            && mother::embedding::status(model_dir)?["ready"] != true
+        {
+            return Err(format!(
+                "Local embedding model assets are not ready in {}",
+                model_dir.display()
+            )
+            .into());
+        }
         let (dir, store, clock, owner) = owner_store()?;
         let companion = companion();
         let mut ids: BTreeMap<String, String> = BTreeMap::new();
@@ -201,14 +237,7 @@ impl Fixture {
             None => NativeSearch::new(dir.path().join("deliberately-absent-model")),
         };
         if let Some(model_dir) = model_dir {
-            if mother::embedding::status(model_dir)?["ready"] != true {
-                return Err(format!(
-                    "Local embedding model assets are not ready in {}",
-                    model_dir.display()
-                )
-                .into());
-            }
-            while search.index_next(&store)?.is_some() {}
+            index_everything(&search, &store, model_dir)?;
         }
         Ok(Self {
             store,
