@@ -13,7 +13,7 @@ struct Options {
     /// Also fail on quality misses; hard/safety/evaluator failures always fail.
     #[arg(long)]
     require_quality: bool,
-    /// Also time literal search at these synthetic record counts, e.g. 1000,10000.
+    /// Also time literal and hybrid (no model) search at these record counts, e.g. 1000,10000.
     #[arg(long, value_delimiter = ',')]
     scale: Vec<usize>,
 }
@@ -32,6 +32,7 @@ fn main() -> ExitCode {
                 .iter()
                 .map(|records| evaluation::scale::measure(*records))
                 .collect::<Result<Vec<_>, _>>()?
+                .concat()
                 .into();
         }
         if let Some(path) = &options.output {
