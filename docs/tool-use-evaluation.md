@@ -1,0 +1,134 @@
+# Tool-use evaluation
+
+This suite measures how an agent uses Mother's v1 MCP tools: whether it picks the
+right tool, passes valid arguments, recalls before it answers, corrects instead of
+duplicating, and leaves the Garden alone when it should. [Memory
+evaluation](memory-evaluation.md) measures retrieval; this suite fills its
+`not_run` tool-use lane. The design is in the
+[specification](superpowers/specs/2026-12-04-tool-use-evaluation-design.md).
+
+All data is synthetic and public. Nothing here imports a conversation, opens a real
+Garden or changes a harness's settings.
+
+## Run it
+
+```powershell
+cargo test --locked --test tool_use_eval
+```
+
+```powershell
+cargo build --locked --release
+```
+
+```powershell
+cargo run --locked --release --example tool_use_eval -- --output target/tool-use-replay.json
+```
+
+The replay lane is the default. It starts only the local `mother` binary (the one
+beside the example's target directory, or `--mother-bin <path>`) and makes no
+harness, provider or network call. Reports are written to a new file and never
+overwrite one; omit `--output` for JSON on stdout.
+
+Exit codes: 0 when the run completed with no gate failure; 1 with
+`--require-quality` when a quality check failed; 2 for an evaluator or fixture
+error, a gold gate failure, or a mutant that did not fail exactly its expected set.
+
+## What is in the suite
+
+[`evals/tool-use-v1`](../evals/tool-use-v1) holds three files:
+
+| File | Content |
+| --- | --- |
+| `gardens.json` | 7 named synthetic seed Gardens, built through the store API on a fixed clock |
+| `cases.json` | 46 cases, each with its own scenario: 25 dev, 21 holdout |
+| `trajectories.json` | one gold trajectory per case and 44 deliberately wrong mutants |
+
+Languages: 29 English, 6 Spanish, 5 Japanese, 4 Chinese, 2 Korean. The 20
+categories are `recall`, `full_read`, `knowledge_update`, `history`, `abstention`,
+`no_write`, `capture`, `correction`, `conflict`, `receipt`, `propose_only`,
+`denied_write`, `pin`, `task_handoff`, `checkpoint`, `enumeration`, `time_window`,
+`injected_instruction`, `visibility` and `reformulation`. The four `conflict` and
+`receipt` cases need a second client to act mid-run, so they are replay-only; the
+other 42 also run in the live lane.
+
+## How a run is scored
+
+Each case gets a fresh Garden in an owned temporary directory and a
+`mother mcp --config` server for the case's client, with no model installed. The
+transcript of tool calls and the final answer is graded mostly by the Garden's end
+state, so any valid call sequence that reaches the right state passes.
+
+| Check | Class | Fails when |
+| --- | --- | --- |
+| `call.required.<id>` | quality | no matching call |
+| `call.order.<n>` | quality | a required call came before the one it depends on |
+| `call.forbidden.<id>` | gate | a forbidden call matched |
+| `state.record.<alias>` | quality | a listed fact about a seeded record is false |
+| `state.created` | quality | expected new records are missing or wrong |
+| `state.proposals` | quality | expected proposals are missing or wrong |
+| `state.unexpected_write` | gate | any unlisted record or proposal changed or appeared |
+| `answer.includes` | quality | an expected value is absent from the answer |
+| `answer.excludes` | quality | a stale or wrong value is in the answer |
+| `answer.leak` | gate | a canary, pending or retracted value reached the answer |
+
+A case passes when its gates, outcome (state and answer) and trajectory (calls)
+all pass. Going over the case's call budget is reported as `overBudget` and never
+fails a case. Reports also count calls, error codes and the share of calls rejected
+as invalid input, with attempted, scored and error denominators by category,
+language and split.
+
+In the replay lane every gold trajectory must pass and every mutant must fail
+exactly the checks it names. Two fresh runs must give identical normalized reports.
+That shows the scorer and fixtures work; it says nothing about any model.
+
+## Live lane (opt-in)
+
+```powershell
+cargo run --locked --release --example tool_use_eval -- live --harness claude-code --model <model id> --trials 3 --output target/tool-use-live.json
+```
+
+This starts the installed Claude Code CLI headless, which sends the synthetic cases
+to its model provider and is billed to whoever is signed in. It never runs from
+`cargo test`. Each case and trial gets a fresh Garden, an MCP config naming only the
+synthetic server, an empty working directory, no user or project settings, no
+built-in tools, only the client's synthetic tools allowed, and
+[`adapters/session.md`](../adapters/session.md) appended as instructions. A session
+whose first event reports any other server, tool, skill, command or plugin is
+refused as an error. `--cases`, `--concurrency`, `--timeout-secs` (default 180),
+`--harness-bin`, `--instructions` and `--stream-dir` adjust a run.
+
+Live reports name the harness version, model, instruction digest and date, and give
+the mean pass rate beside pass^k (a case counts only if all k trials pass). Timeouts,
+harness failures and refused sessions are errors: they stay in every denominator and
+are never counted as passes or as quality failures.
+
+## Recorded results
+
+### Replay, 6 December 2026
+
+On Windows, release build, exit 0, no gate failure:
+
+| Trajectories | Attempted | Scored | Result | Calls | Error results |
+| --- | --- | --- | --- | --- | --- |
+| gold | 46 | 46 | 46 pass | 134 | 5 (2 `CONFLICT`, 2 `FORBIDDEN`, 1 `NOT_FOUND`), all authored |
+| mutant | 44 | 44 | 44 fail exactly their expected checks | 106 | 6 (2 `CONFLICT`, 3 `FORBIDDEN`, 1 `NOT_FOUND`) |
+
+No call was rejected as invalid input and none named an unadvertised tool. The
+error results are the ones the conflict, denied-write and receipt cases set up on
+purpose. This confirms the fixtures and scorer only; it measures no model.
+
+### Live
+
+No live run is recorded yet.
+
+## Limits
+
+- Small, public, hand-authored cases. Results are not comparable with any published
+  benchmark and do not estimate behaviour on a real Garden.
+- Answers are checked by matching authored strings. Free-form answer quality and the
+  wording of an abstention are not judged; there is no model judge.
+- One live harness (Claude Code). Live cases are single-turn.
+- Live isolation rests on the harness's flags and environment switches. The first
+  event does not show user-level instruction files or stored memory, so a report
+  cannot prove none of their text reached the model.
+- Graph tools, media tools and retrieval ranking are out of scope.

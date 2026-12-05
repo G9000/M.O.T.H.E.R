@@ -1,5 +1,9 @@
 # Documentation changes
 
+## 6 December 2026
+
+- Added [tool-use evaluation](tool-use-evaluation.md): 46 synthetic cases that grade an agent's use of the v1 MCP tools by the Garden's end state, a replay lane that runs authored gold and mutant trajectories over the real `mother mcp` stdio server, and an opt-in live lane that drives Claude Code headless. No live run is recorded yet.
+
 ## 4 December 2026
 
 - Search keeps each record's words in memory, within an estimated 128 MiB, and hybrid or semantic search with no usable model no longer reads the records twice. In the scale lane, which now also times records of about 2,000 characters, p95 at 10,000 such records fell from about 1,000 ms (literal) and 1,970 ms (hybrid) to about 252 ms, which still misses the 250 ms target; short records stay well under it. The first search after a start takes about one second at that size. See [memory evaluation](memory-evaluation.md#scale) and [semantic search](semantic-search.md#results-and-freshness).
