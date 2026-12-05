@@ -79,7 +79,9 @@ table, synthetic encoder, hidden prewarming or retry-until-success is used here.
 AnimaOS answer/tool-use, capture quality and physical restart are separate `not_run`
 lanes. These API checks do not establish correct model tool selection, additive
 native-memory behavior, actual host recall, hallucination rate or explicit capture
-decisions. Do not revive the previously declined live provider conversation.
+decisions. Do not revive the previously declined live provider conversation. Agent
+tool use on synthetic Gardens now has its own suite, with an owner-approved opt-in
+live lane: see [tool-use evaluation](tool-use-evaluation.md).
 
 ## Reproduction and dataset discipline
 
