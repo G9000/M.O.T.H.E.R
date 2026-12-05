@@ -146,7 +146,7 @@ Run: `cargo test --locked --lib a_page_without && cargo test --locked --test mem
 
 - [ ] **Step 4: Fix.**
   - `exact_title_may_be_hidden`: `existing["omitted"].as_u64().is_none_or(|n| n > 0) && <the existing last-record test>`.
-  - Runner: for a graph case with `maximumHits` and `allowedResults` but no ranking qrels (only `graph-budget` today), grade as now. Then write `{"eligibleEdgeCount": n}` into `actual` and `revisions`, and the chosen alias under `observation.chosenEdge`. Delete the special case in `remove_timings`. Graph query code is not touched: changing graph ranking is a spec non-goal.
+  - Runner: for a graph case with `maximumHits` and `allowedResults` but no ranking qrels (only `graph-budget` today), grade as now. Then write `{"eligibleEdgeCount": n}` into `actual` and `revisions`, and the chosen alias under `observation.chosenEdge`. Replace the special case in `remove_timings` with one that removes `observation.chosenEdge` from `graph-budget` rows. Reports keep which edge was chosen, but `independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_misses` compares whole reports, and two fresh stores may choose different edges. Graph query code is not touched: changing graph ranking is a spec non-goal.
   - `contracts/mcp-tools.json`: replace the sentence "Hybrid puts exact substring matches first." with: "Records match on the whole query as a phrase, a registered project name, or at least two shared words or character groups; phrase matches rank first, then BM25 word ranking. Hybrid adds meaning-based matches from an installed local model."
   - `docs/validation.md:57`: keep the historical entry. Append "(Correction, 4 December 2026: `mother records` was later retired. Search memories through a connected harness with `mother_search_context`, or in the browser Garden from `mother garden explore`.)" Check both names against `cargo run --locked -- garden --help` first.
 
@@ -172,7 +172,8 @@ git commit -m "fix: fail safe on a missing omitted count, deterministic graph-bu
 **Interfaces:**
 - Produces:
   - `dataset::load()` returns version 3. `Corpus.version == 3`, `Suite.version == 3`. Valid splits are `dev`, `seen`, `holdout-words` and `holdout-final`. Scenario split leakage is still refused.
-  - `evaluation::run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value>`. It runs and writes only cases in `splits`; graph cases always run. `run_with` calls it with every split. An unknown split name is an error.
+  - `evaluation::run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value>`. It runs and writes only cases in `splits`; graph cases always run. `run_with` (and so `run()`) calls it with `dev` and `seen` only: a holdout runs only when a caller names it. An unknown split name is an error.
+  - Tests that call `evaluation::run()` or `run_with` today, including `independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_misses` and Task 1's `the_bounds_only_traversal_reports_the_same_value_in_every_run`, switch to `run_splits` with `&["dev", "seen"]` in Step 1 of this task, before any v3 test runs. A test or command never reads a holdout before its read-once task, and a hard-gate failure message never prints holdout rows.
   - CLI `--splits <a,b,...>` passes through. Every command in this plan passes `--splits` explicitly. Until its read-once task, a split is never run, so no committed report or scratch file holds its rows.
 
 Authoring rules:
