@@ -11,7 +11,7 @@ use crate::{
 use redb::ReadableDatabase;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const KEY: &str = "memoryPrivacy";
 const MAX_POLICY_BYTES: usize = 1_048_576;
@@ -133,6 +133,59 @@ fn destination(policy: &Policy, r: &Value) -> Destination {
         })
 }
 
+/// A derived record is safe only while everything it names stays inside the selection:
+/// each `references` ID, and each record ID that appears anywhere in its `sources`
+/// (such as a URI naming a hidden original). Exclusion is transitive. Dependencies are
+/// found once and exclusions spread through reverse edges, so this is linear in the
+/// archive's size rather than a rescan of every record on every pass.
+fn exclude_unsafe_derivations(records: &[Value], allowed: &mut BTreeSet<String>) {
+    let ids: HashSet<&str> = records.iter().filter_map(|r| r["id"].as_str()).collect();
+    let lengths: BTreeSet<usize> = ids.iter().map(|id| id.len()).filter(|&n| n > 0).collect();
+    // Every record ID occurring as a substring of `text`, by sliding each ID length.
+    let mentioned = |text: &str| -> Vec<&str> {
+        let mut found = Vec::new();
+        for &n in &lengths {
+            for (start, _) in text.char_indices() {
+                if let Some(window) = text.get(start..start + n)
+                    && let Some(&id) = ids.get(window)
+                {
+                    found.push(id);
+                }
+            }
+        }
+        found
+    };
+    let mut dependents: HashMap<String, Vec<String>> = HashMap::new();
+    let mut excluded = Vec::new();
+    for r in records {
+        let Some(id) = r["id"].as_str().filter(|id| allowed.contains(*id)) else {
+            continue;
+        };
+        let source_text = r.get("sources").map(Value::to_string).unwrap_or_default();
+        let dependencies = r["references"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .chain(mentioned(&source_text).into_iter().map(str::to_owned));
+        for dependency in dependencies {
+            if !allowed.contains(&dependency) {
+                excluded.push(id.to_owned());
+            }
+            dependents
+                .entry(dependency)
+                .or_default()
+                .push(id.to_owned());
+        }
+    }
+    while let Some(id) = excluded.pop() {
+        if allowed.remove(&id) {
+            excluded.extend(dependents.remove(&id).unwrap_or_default());
+        }
+    }
+}
+
 pub(super) fn narrow(tx: &impl View, auth: &Auth, principal: &mut Principal) -> Result<()> {
     let policy = load(tx)?;
     let Some((_, controls)) = selection(&policy, auth)? else {
@@ -149,34 +202,7 @@ pub(super) fn narrow(tx: &impl View, auth: &Auth, principal: &mut Principal) -> 
         })
         .filter_map(|r| r["id"].as_str().map(str::to_owned))
         .collect();
-    // A derived record is safe only while every explicit source remains inside the selection.
-    // Iteration closes indirect dependencies; source URIs naming a hidden original are excluded too.
-    loop {
-        let before = allowed.len();
-        for r in &records {
-            let id = r["id"].as_str().unwrap_or_default();
-            if !allowed.contains(id) {
-                continue;
-            }
-            let unsafe_ref = r["references"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .any(|id| !allowed.contains(id));
-            let source_text = r.get("sources").map(Value::to_string).unwrap_or_default();
-            let unsafe_source = records
-                .iter()
-                .filter_map(|r| r["id"].as_str())
-                .any(|id| !allowed.contains(id) && source_text.contains(id));
-            if unsafe_ref || unsafe_source {
-                allowed.remove(id);
-            }
-        }
-        if before == allowed.len() {
-            break;
-        }
-    }
+    exclude_unsafe_derivations(&records, &mut allowed);
     // Shared access provides filtering, source scrubbing and the no-history boundary.
     // All scoped conversations withhold the unclassified persona snapshot.
     principal.access.mode = AccessMode::Shared;

@@ -471,3 +471,45 @@ fn work_extracts_cannot_link_private_originals_and_preferences_survive_reopen() 
         .unwrap();
     assert_eq!(page["records"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn exclusion_follows_chains_of_references_and_source_links() {
+    let f = Fixture::new();
+    let hidden = f.write("Private original", "CHAIN_PRIVATE_ORIGINAL");
+    f.classify(&hidden["record"], json!({"area":"personal"}));
+    let id = |r: &Value| r["record"]["id"].as_str().unwrap().to_owned();
+    // hidden <- by source link <- by reference <- by source link: each step is
+    // derived from the previous one, so the whole chain stays out of work context.
+    let mut previous = hidden.clone();
+    let mut chain = Vec::new();
+    for (n, by_source) in [true, false, true].into_iter().enumerate() {
+        let mut request = f.request(&format!("Atlas chain {n}"), &format!("CHAIN_LINK_{n}"));
+        if by_source {
+            request["record"]["sources"] = json!([{"label":"Earlier note",
+                "uri":format!("https://example.test/records/{}", id(&previous))}]);
+        } else {
+            request["record"]["references"] = json!([id(&previous)]);
+        }
+        let link = f
+            .store
+            .v1_call(&f.writer, "mother_write_record", request)
+            .unwrap();
+        f.classify(&link["record"], work());
+        chain.push(link.clone());
+        previous = link;
+    }
+    let standalone = f.write("Atlas standalone", "CHAIN_STANDALONE");
+    f.classify(&standalone["record"], work());
+    f.choose("work", "off");
+    let page = f.read("mother_get_context", json!({})).unwrap();
+    let ids: Vec<&str> = page["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [id(&standalone)]);
+    for link in &chain {
+        assert!(f.read("mother_get_record", json!({"id":id(link)})).is_err());
+    }
+}
