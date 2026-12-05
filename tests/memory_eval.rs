@@ -43,7 +43,7 @@ fn no_answer_cases_have_no_ranking_score_and_wrong_retriever_cannot_pass() {
 #[test]
 fn fixture_validation_rejects_contamination_contradictions_and_unknown_ids() {
     let (corpus, mut suite) = evaluation::dataset::load().unwrap();
-    suite.cases[1].split = "holdout".into();
+    suite.cases[1].split = "holdout-final".into();
     assert!(
         evaluation::dataset::validate(&corpus, &suite)
             .unwrap_err()
@@ -64,57 +64,93 @@ fn fixture_validation_rejects_contamination_contradictions_and_unknown_ids() {
 }
 
 #[test]
-fn suite_v2_meets_its_composition_floor() {
+fn suite_v3_keeps_v2_and_adds_fresh_multilingual_splits() {
     let (corpus, suite) = evaluation::dataset::load().unwrap();
-    assert_eq!((corpus.version, suite.version, suite.k), (2, 2, 5));
-    let v1: Vec<_> = suite.cases.iter().filter(|c| !c.graph()).collect();
-    assert!(v1.len() >= 70, "{}", v1.len());
-    assert_eq!(suite.cases.iter().filter(|c| c.graph()).count(), 10);
+    assert_eq!((corpus.version, suite.version, suite.k), (3, 3, 5));
+    let v2: serde_json::Value =
+        serde_json::from_str(include_str!("../evals/memory-v2/cases.json")).unwrap();
+    let old: std::collections::BTreeSet<&str> = v2["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert!(old.iter().all(|id| suite.cases.iter().any(|c| c.id == *id)));
+    let new: Vec<_> = suite
+        .cases
+        .iter()
+        .filter(|c| !old.contains(c.id.as_str()) && !c.graph())
+        .collect();
     let count =
-        |f: &dyn Fn(&&evaluation::dataset::Case) -> bool| v1.iter().copied().filter(f).count();
+        |f: &dyn Fn(&&evaluation::dataset::Case) -> bool| new.iter().copied().filter(f).count();
     for (language, minimum) in [
-        ("en", 16),
-        ("zh", 12),
-        ("ja", 12),
-        ("es", 6),
-        ("ko", 6),
-        ("mixed", 8),
+        ("fr", 6),
+        ("de", 6),
+        ("pt", 6),
+        ("th", 4),
+        ("en", 6),
+        ("zh", 4),
+        ("ja", 4),
+        ("es", 4),
+        ("ko", 3),
+        ("mixed", 3),
     ] {
         assert!(count(&|c| c.language == language) >= minimum, "{language}");
     }
     for (category, minimum) in [
-        ("literal", 8),
-        ("paraphrase", 12),
-        ("cross_language", 10),
-        ("mixed_language", 8),
-        ("multi_evidence", 6),
+        ("no_evidence", 8),
+        ("no_evidence_shared_name", 10),
+        ("paraphrase", 8),
+        ("cross_language", 8),
+        ("literal", 4),
         ("distractor", 6),
-        ("no_evidence", 5),
-        ("no_evidence_shared_name", 5),
-        ("long_record", 4),
-        ("correction", 2),
+        ("long_record", 3),
+        ("multi_evidence", 3),
     ] {
         assert!(count(&|c| c.category == category) >= minimum, "{category}");
     }
-    let scenarios: std::collections::BTreeMap<_, _> = suite
-        .cases
+    for language in ["es", "fr", "de", "pt"] {
+        assert!(
+            count(&|c| c.category == "no_evidence" && c.language == language) >= 2,
+            "{language}"
+        );
+    }
+    let scenarios: std::collections::BTreeMap<_, _> = new
         .iter()
         .map(|c| (c.scenario.as_str(), c.split.as_str()))
         .collect();
-    let holdout = scenarios.values().filter(|s| **s == "holdout").count();
-    assert!(
-        holdout * 10 >= scenarios.len() * 4,
-        "{holdout}/{}",
-        scenarios.len()
-    );
-    for seed in corpus
-        .records
-        .iter()
-        .filter(|s| s.scenario.starts_with("long_"))
-    {
-        let content = seed.revisions.last().unwrap()["content"].as_str().unwrap();
-        assert!(content.chars().count() >= 3000, "{}", seed.key);
+    let share =
+        |split: &str| scenarios.values().filter(|s| **s == split).count() * 100 / scenarios.len();
+    assert!(share("dev") >= 30 && share("holdout-words") >= 25 && share("holdout-final") >= 35);
+    for split in ["dev", "holdout-words", "holdout-final"] {
+        for category in ["no_evidence", "no_evidence_shared_name"] {
+            assert!(
+                count(&|c| c.split == split && c.category == category) >= 2,
+                "{split} {category}"
+            );
+        }
     }
+    assert!(
+        suite
+            .cases
+            .iter()
+            .filter(|c| old.contains(c.id.as_str()))
+            .all(|c| c.split == "dev" || c.split == "seen")
+    );
+}
+
+#[test]
+fn a_split_filter_never_runs_or_writes_the_other_splits() {
+    let report = evaluation::run_splits(None, &["dev"]).unwrap();
+    let rows = report["results"].as_array().unwrap();
+    assert!(rows.iter().all(|r| {
+        r["split"] == "dev"
+            || r["request"]["operation"]
+                .as_str()
+                .is_some_and(|o| o.starts_with("graph"))
+    }));
+    assert!(!report.to_string().contains("holdout-final"));
+    assert!(evaluation::run_splits(None, &["holdout"]).is_err());
 }
 
 fn remove_timings(value: &mut serde_json::Value) {
@@ -185,8 +221,8 @@ fn first_difference(a: &serde_json::Value, b: &serde_json::Value, path: &str) ->
 
 #[test]
 fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_misses() {
-    let mut first = evaluation::run().unwrap();
-    let mut second = evaluation::run().unwrap();
+    let mut first = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
+    let mut second = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
     // Include the report in a failure message to diagnose real API behavior, not tune gold.
     assert_eq!(
         first["gates"]["hardGatesPass"],
@@ -217,7 +253,7 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
 
 #[test]
 fn the_bounds_only_traversal_reports_the_same_value_in_every_run() {
-    let report = evaluation::run().unwrap();
+    let report = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
     let rows: Vec<_> = report["results"]
         .as_array()
         .unwrap()
@@ -234,7 +270,8 @@ fn the_bounds_only_traversal_reports_the_same_value_in_every_run() {
 #[test]
 fn a_named_model_directory_that_cannot_load_is_an_error_not_a_fallback() {
     let dir = tempfile::tempdir().unwrap();
-    let error = evaluation::run_with(Some(&dir.path().join("absent"))).unwrap_err();
+    let error =
+        evaluation::run_splits(Some(&dir.path().join("absent")), &["dev", "seen"]).unwrap_err();
     assert!(error.to_string().contains("model"), "{error}");
 }
 
