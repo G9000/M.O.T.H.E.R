@@ -109,8 +109,10 @@ pub fn is_tool(name: &str) -> bool {
     TOOLS.contains(&name)
 }
 pub fn capabilities(store: &GardenStore, auth: &Auth) -> Value {
-    let available =
-        store.v1_authorize(auth, SCOPE).is_ok() && store.v1_authorize(auth, "read").is_ok();
+    let context_available = store.require_unscoped_memory_path(auth).is_ok();
+    let available = context_available
+        && store.v1_authorize(auth, SCOPE).is_ok()
+        && store.v1_authorize(auth, "read").is_ok();
     let host_file: &[&str] = if available {
         &[super::host_file::IMPORT]
     } else {
@@ -121,7 +123,7 @@ pub fn capabilities(store: &GardenStore, auth: &Auth) -> Value {
         .unwrap_or_default()
         .effective(available);
     json!({"available":available,"scope":SCOPE,"availableTools":if available {TOOLS.as_slice()} else {&[]},
-        "trust":trust,
+        "trust":trust,"reason":if !context_available {"selected_context"} else if available {"enabled"} else {"permission_denied"},
         "hostFileTools":host_file,
         "maxFileBytes":MAX_BYTES,"maxChunkBytes":CHUNK,"expiresAfterSeconds":LIFETIME,
         "requiresOriginalBytes":true,"ownerFileHandoff":true})
@@ -688,6 +690,7 @@ pub(super) fn dispatch(
     if !is_tool(name) {
         return Err(invalid("Unknown attachment tool"));
     }
+    store.require_unscoped_memory_path(auth)?;
     store.v1_authorize(auth, SCOPE)?;
     store.v1_authorize(auth, "read")?;
     let mut rate = lock()?;
@@ -901,6 +904,13 @@ pub fn owner_request(
 
 /// The single canonical commit used by owner approval and by owner-granted trust.
 fn commit(store: &GardenStore, dir: &Path, session: &mut Session, review: &str) -> Result<Value> {
+    // Existing attachment journals predate conversation bindings. They must not
+    // resume through owner or automatic review after this source becomes scoped.
+    store.require_unscoped_memory_path(&Auth {
+        client_id: session.client.clone(),
+        token: String::new(),
+        conversation_id: None,
+    })?;
     let plan = session
         .plan
         .clone()
@@ -1174,6 +1184,50 @@ mod tests {
         clip.extend_from_slice(b"free");
         clip.resize(total, 0);
         clip
+    }
+
+    #[test]
+    fn newly_scoped_source_cannot_resume_or_commit_a_legacy_attachment_draft() {
+        let f = Fixture::new();
+        let target = f.write(None);
+        let bytes = video();
+        let args = f.start(&target, &bytes);
+        let prepared = f.call(PREPARE, args.clone()).unwrap();
+        let staged = f
+            .send(&args["operationId"], &prepared["transferToken"], &bytes)
+            .unwrap();
+        let dir = f.root.join(args["operationId"].as_str().unwrap());
+        let pending = load(&dir).unwrap();
+        let plan = pending.plan.as_ref().unwrap().clone();
+        f.store.set_memory_controls(json!({"workspaceId":f.ws,"generation":f.generation,
+            "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,"action":"preferences",
+            "clientId":f.transfer.client_id,"preferences":{"personalSaving":"off","workSaving":"off",
+                "workspaces":[],"conversations":{"session:off":{"useContext":"none","saveMemories":"off"}}}})).unwrap();
+        assert!(f.call(PREPARE, f.start(&target, &bytes)).is_err());
+        assert!(
+            f.call(
+                SUBMIT,
+                json!({"operationId":args["operationId"],"transferToken":prepared["transferToken"]})
+            )
+            .is_err()
+        );
+        assert!(
+            f.owner(
+                "approve",
+                &json!({"operationId":args["operationId"],"reviewId":staged["reviewId"]})
+            )
+            .is_err()
+        );
+        // Even a direct retry at the canonical writer must reread policy under its transaction.
+        assert_eq!(
+            f.store
+                .apply_attachment(&dir, &plan, &plan.operation_id)
+                .unwrap_err()
+                .code,
+            crate::garden::contracts::GardenErrorCode::Forbidden
+        );
+        assert!(f.store.attachment_outcome(&plan).unwrap().is_none());
+        assert_eq!(fs::read_dir(&f.root).unwrap().count(), 1);
     }
 
     #[test]

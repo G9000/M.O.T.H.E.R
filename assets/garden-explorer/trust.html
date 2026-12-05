@@ -60,11 +60,58 @@
       <p class="muted">The build can include local changes beyond the source HEAD.</p>
       <p class="muted">App activity resets when the owner service restarts. Use Refresh to check for new requests.</p>
     </section>
+    <section id="memory-controls" aria-labelledby="memory-heading">
+      <h2 id="memory-heading">Memory context and privacy</h2>
+      <p>Choose what each conversation can use, whether it can save, and where approved memories belong. Personal memories do not need a project.</p>
+      <p class="muted">These settings control M.O.T.H.E.R memory, separately from the host chat app's conversation history. Changing them does not delete existing memories or expand the app's grant.</p>
+      <label>Connected app<select id="memory-app" disabled><option value="">Choose a connected app</option></select></label>
+      <p id="memory-setup-note" class="muted"></p>
+      <form id="memory-setup" class="recall-form">
+        <h3>Saving preferences</h3>
+        <label>Personal memory saving<select id="memory-personal"><option value="off">Off</option><option value="ask">Ask me</option><option value="automatic">Automatic</option></select></label>
+        <label><span><input id="memory-work-opt-in" type="checkbox"> Enable work context saving for this app</span></label>
+        <label>Work context saving<select id="memory-work-saving"><option value="ask">Ask me</option><option value="automatic">Automatic</option></select></label>
+        <label>Workspaces allowed to save (comma separated)<input id="memory-workspaces" type="text" maxlength="2048" autocomplete="off"></label>
+        <p class="muted">Ask me keeps a proposal outside accepted memories until you review it. Automatic applies only to this explicitly authorized app and selected workspaces. Conversation restrictions always take precedence.</p>
+        <div class="actions"><button id="memory-setup-save" type="submit">Save preferences</button><button id="memory-off" type="button">Continue without saving</button></div>
+      </form>
+      <form id="memory-conversation-form" class="recall-form">
+        <h3>Conversation controls</h3>
+        <label>Conversation identifier<input id="memory-conversation" type="text" list="memory-conversation-list" required maxlength="128" pattern="[A-Za-z0-9_.:-]+" autocomplete="off"></label>
+        <datalist id="memory-conversation-list"></datalist>
+        <p class="muted">Use the identifier bound in this connection's private configuration. Saving below selects the active conversation for this credential; another identifier cannot bypass its restrictions. Simultaneous independent conversations need separate owner-issued connections. M.O.T.H.E.R does not automatically detect the host's current chat.</p>
+        <label>Use saved context from<select id="memory-use"><option value="none">None</option><option value="personal">Personal</option><option value="work">Work</option><option value="both">Both</option></select></label>
+        <label>Recall workspace (optional)<input id="memory-workspace" type="text" maxlength="120" autocomplete="off"></label>
+        <label>Recall project (optional)<input id="memory-project" type="text" maxlength="120" autocomplete="off"></label>
+        <label>Save new memories<select id="memory-save"><option value="off">Off</option><option value="ask">Ask me</option><option value="automatic">Automatic</option></select></label>
+        <label>Save destination<select id="memory-destination"><option value="">Ask when saving</option><option value="personal">Personal</option><option value="work">Work</option></select></label>
+        <label>Destination workspace<input id="memory-destination-workspace" type="text" maxlength="120" autocomplete="off"></label>
+        <label>Destination project (optional)<input id="memory-destination-project" type="text" maxlength="120" autocomplete="off"></label>
+        <p class="muted">Both is a recall choice, not permission to save twice. Mixed or uncertain information needs your choice of destination. None excludes recalled memories, pins, and persona. Off prevents new memory content and capture drafts from being retained.</p>
+        <button id="memory-conversation-save" type="submit">Save and select this conversation</button>
+      </form>
+      <details>
+        <summary>Classify an existing record</summary>
+        <p>Read the original in the Garden first. Classification is separate from the author and record type. Original wording, history and IDs stay unchanged. Mixed and unclassified records stay out of work-only recall.</p>
+        <form id="memory-classify" class="recall-form">
+          <label>Record ID<input id="memory-record-id" type="text" required maxlength="36" autocomplete="off"></label>
+          <label>Current record revision<input id="memory-record-revision" type="number" required min="1" step="1"></label>
+          <label>Area<select id="memory-classify-area"><option value="personal">Personal</option><option value="work">Work</option><option value="mixed">Mixed</option><option value="unclassified">Unclassified</option></select></label>
+          <label>Work workspace<input id="memory-classify-workspace" type="text" maxlength="120" autocomplete="off"></label>
+          <label>Work project (optional)<input id="memory-classify-project" type="text" maxlength="120" autocomplete="off"></label>
+          <label><span><input id="memory-reviewed" type="checkbox" required> I reviewed the original wording and this classification.</span></label>
+          <button id="memory-classify-save" type="submit">Save classification</button>
+        </form>
+      </details>
+      <p id="memory-status" role="status"></p>
+      <button id="memory-check" type="button" disabled>Check save</button>
+    </section>
     <section aria-labelledby="recall-heading">
       <h2 id="recall-heading">Recall preview</h2>
       <p class="muted">Check what an app can retrieve with its current grant. This read-only preview does not count as app activity.</p>
       <form id="recall-form" class="recall-form">
         <label>App<select id="recall-app" required disabled><option value="">Choose an app</option></select></label>
+        <label>Conversation identifier (required when controls are configured)<input id="recall-conversation" type="text" maxlength="128" pattern="[A-Za-z0-9_.:-]+" autocomplete="off" disabled></label>
         <dl id="recall-details" hidden></dl>
         <label>Preview profile<select id="recall-profile" disabled><option value="">Use the app's last observed profile</option><option value="-">No profile</option></select></label>
         <label>Sample query (optional)<input id="recall-query" type="text" maxlength="200" autocomplete="off" disabled></label>

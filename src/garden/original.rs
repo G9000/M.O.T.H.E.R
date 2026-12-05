@@ -44,6 +44,8 @@ pub(super) fn read(
         workspace["id"],
         workspace["generation"],
         auth.client_id,
+        auth.conversation_id,
+        super::memory_controls::stamp(tx, auth)?,
         source,
         id,
         digest

@@ -293,6 +293,7 @@ fn live_explorer_observes_writes_through_the_same_running_owner() {
         generation: garden.generation,
         client_id: garden.auth.client_id,
         token: garden.auth.token,
+        conversation_id: None,
     };
     drop(garden.store);
 

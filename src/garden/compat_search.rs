@@ -128,7 +128,9 @@ impl NativeSearch {
         }
     }
     /// Search with the pinned local model and a native derived cache.
-    pub fn search(&self, store: &GardenStore, auth: &Auth, args: Value) -> Result<Value> {
+    pub fn search(&self, store: &GardenStore, auth: &Auth, mut args: Value) -> Result<Value> {
+        let auth = auth.with_conversation(&mut args)?;
+        let auth = &auth;
         let query = Query::parse(args)?;
         let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
@@ -253,9 +255,11 @@ impl NativeSearch {
         &self,
         store: &GardenStore,
         auth: &Auth,
-        args: Value,
+        mut args: Value,
         encoder: &dyn Encoder,
     ) -> Result<Value> {
+        let auth = auth.with_conversation(&mut args)?;
+        let auth = &auth;
         let query = Query::parse(args)?;
         let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
@@ -426,7 +430,9 @@ fn capture_in(
     terms: &Terms,
 ) -> Result<Snapshot> {
     let workspace = metadata(tx, "workspace")?;
-    let access = principal(tx, auth, "read")?.access;
+    let mut caller = principal(tx, auth, "read")?;
+    super::memory_controls::narrow(tx, auth, &mut caller)?;
+    let access = caller.access;
     let persona = if access.mode == crate::access::AccessMode::Shared {
         Value::Null
     } else {
@@ -434,11 +440,11 @@ fn capture_in(
     };
     let mut fingerprint =
         workspace.to_string() + &persona.to_string() + &serde_json::to_string(&access)?;
-    // Equal grants can see the same ranking. A budgeted continuation still
-    // belongs to the client whose previous page ended at that position.
-    if query.args.get("maxResponseBytes").is_some() {
-        fingerprint.push_str(&serde_json::to_string(&auth.client_id)?);
-    }
+    // Equal grants can see the same ranking, but a continuation belongs to the
+    // client whose previous page ended at that position, with any response budget.
+    fingerprint.push_str(&serde_json::to_string(&auth.client_id)?);
+    fingerprint.push_str(&serde_json::to_string(&auth.conversation_id)?);
+    fingerprint.push_str(&super::memory_controls::stamp(tx, auth)?.to_string());
     let settings = super::settings::Settings::load(tx)?;
     let query_name = super::settings::words(&query.text);
     let names = settings.names(&query_name);
@@ -1047,7 +1053,11 @@ pub fn index_status(
     let scope = scope(profile);
     let tx = store.db.begin_read().map_err(unavailable)?;
     let access = auth
-        .map(|auth| principal(&tx, auth, "read").map(|p| p.access))
+        .map(|auth| {
+            let mut caller = principal(&tx, auth, "read")?;
+            super::memory_controls::narrow(&tx, auth, &mut caller)?;
+            Ok::<_, Error>(caller.access)
+        })
         .transpose()?;
     let records = eligible(&tx, |id| access.as_ref().is_none_or(|a| a.allows(id)))?;
     let rows = cached_rows(&tx, &scope)?;

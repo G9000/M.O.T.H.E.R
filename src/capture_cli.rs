@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum CaptureCommand {
+    /// Create a new private policy from explicit choices on stdin; never replace existing preferences.
+    Init,
     /// Preview memories from one explicitly supplied conversation JSON on stdin.
     Suggest,
     /// Propose one explicitly selected conversation supplied as JSON on stdin.
@@ -47,6 +49,12 @@ pub(crate) fn run(policy: Option<PathBuf>, command: CaptureCommand) -> Result<()
         })
     };
     let request = match command {
+        CaptureCommand::Init => {
+            return print(mother::capture::initialize_policy(
+                policy()?,
+                io::stdin().lock(),
+            )?);
+        }
         CaptureCommand::Suggest => return print(mother::capture::suggest(io::stdin().lock())?),
         CaptureCommand::Select => CaptureRequest::Select,
         CaptureCommand::Status { operation } => {

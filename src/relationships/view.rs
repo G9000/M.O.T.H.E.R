@@ -642,6 +642,7 @@ mod tests {
             generation: generation.clone(),
             client_id: auth.client_id.clone(),
             token: auth.token.clone(),
+            conversation_id: None,
         };
         let stop = AtomicBool::new(false);
         std::thread::scope(|scope| {

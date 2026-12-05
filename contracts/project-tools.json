@@ -3,19 +3,84 @@
     "name": "mother_project_resume",
     "description": "Resume a named project across harnesses. Matches the project name and owner-registered aliases in visible titles or text. Returns the latest confirmed decision, active checkpoint, open task and up to three new-to-you or revised records, each with its source ID. Null means no matching evidence. Before contains an authorized earlier revision when available. After presenting changes, pass their seen values to mother_mark_project_seen. Repeat for remaining changes.",
     "inputSchema": {
-      "type": "object", "additionalProperties": false, "required": ["project"],
-      "properties": {"project": {"type":"string","minLength":1,"maxLength":120}}
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        }
+      }
     }
   },
   {
     "name": "mother_mark_project_seen",
     "description": "Save the listed revisions as seen for this credential and project after showing them. Copy workspaceId, generation, project and the seen pairs from the brief. Repeating an acknowledgement is safe. Updates only private reading positions.",
     "inputSchema": {
-      "type":"object","additionalProperties":false,"required":["project","workspaceId","generation","seen"],
-      "properties":{
-        "project":{"type":"string","minLength":1,"maxLength":120},
-        "workspaceId":{"type":"string","format":"uuid"},"generation":{"type":"string","format":"uuid"},
-        "seen":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"object","additionalProperties":false,"required":["id","revision"],"properties":{"id":{"type":"string","format":"uuid"},"revision":{"type":"integer","minimum":1,"maximum":9007199254740991}}}}
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "workspaceId",
+        "generation",
+        "seen"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "workspaceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "generation": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seen": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        }
       }
     }
   },
@@ -37,6 +102,13 @@
         "includeKeepsakes": {
           "type": "boolean",
           "default": false
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       }
     }

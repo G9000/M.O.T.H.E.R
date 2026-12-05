@@ -112,6 +112,13 @@
           "minimum": 4096,
           "maximum": 12288,
           "description": "Optional byte ceiling for the serialized MCP tool result (content and structuredContent together). Repeat the budget and original query with pagination.nextCursor to continue. Fetch originals by record ID. Budgeted reads default to recent. Use recent or created for pagination. Explicit balanced ordering is incompatible with a byte ceiling."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -234,6 +241,13 @@
           "minimum": 4096,
           "maximum": 12288,
           "description": "Optional byte ceiling for the serialized MCP tool result (content and structuredContent together). Repeat the budget and original query with pagination.nextCursor to continue. Fetch originals by record ID."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -262,6 +276,13 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -301,6 +322,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -329,6 +357,13 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -858,6 +893,40 @@
             "expectedRevision"
           ],
           "additionalProperties": false
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        },
+        "destination": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "area"
+          ],
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": [
+                "personal",
+                "work"
+              ]
+            },
+            "workspace": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "project": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "description": "Explicit destination, checked against the owner-selected destination. Work requires a workspace. Neither recall Both nor a contributor actor implies a saving destination."
         }
       },
       "required": [
@@ -1391,6 +1460,40 @@
             "expectedRevision"
           ],
           "additionalProperties": false
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        },
+        "destination": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "area"
+          ],
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": [
+                "personal",
+                "work"
+              ]
+            },
+            "workspace": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "project": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "description": "Explicit destination, checked against the owner-selected destination. Work requires a workspace. Neither recall Both nor a contributor actor implies a saving destination."
         }
       },
       "required": [
@@ -1426,6 +1529,13 @@
         },
         "pinned": {
           "type": "boolean"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -1462,6 +1572,13 @@
             "null"
           ],
           "maxLength": 80
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [
@@ -1745,6 +1862,40 @@
             "model_inference"
           ],
           "description": "Attribution basis; must agree with record.basis for a memory."
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        },
+        "destination": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "area"
+          ],
+          "properties": {
+            "area": {
+              "type": "string",
+              "enum": [
+                "personal",
+                "work"
+              ]
+            },
+            "workspace": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "project": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "description": "Explicit destination, checked against the owner-selected destination. Work requires a workspace. Neither recall Both nor a contributor actor implies a saving destination."
         }
       },
       "required": [
@@ -1779,6 +1930,13 @@
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
         }
       },
       "required": [

@@ -4,6 +4,26 @@ This adapter uses Claude Code’s local JSONL transcripts. It reads one owner-se
 
 ## Setup and pause
 
+For new setup, first choose the connected source's Personal and Work saving preferences in the owner's memory controls. Work saving is a separate opt-in with an explicitly selected workspace. Select a conversation's recall choice independently of its saving choice and destination. Personal saving needs no work project. These settings control M.O.T.H.E.R memories, separately from the host app's conversation history.
+
+Create a new adapter policy with `mother capture --policy /absolute/private/capture.json init`, supplying its JSON on stdin. Setup never replaces an existing policy. To continue without saving, supply `{"enabled":false,"save_memories":"off"}`. For enabled setup, supply the paths below and `conversation_id` matching an owner-configured conversation. Setup checks the current destination consent before creating the policy.
+
+```json
+{
+  "enabled": true,
+  "conversation_id": "host:chosen-conversation",
+  "save_memories": "ask",
+  "state_dir": "/absolute/private/capture-state",
+  "service_config": "/absolute/private/review-client.service.json"
+}
+```
+
+`save_memories` is an optional additional local restriction: `off` prevents capture even if the owner's default permits it. The server's conversation and area restrictions always apply. The adapter preserves its proposal-only grant and reports `reviewRequired: true`, including when a broader owner preference permits Automatic. It never grants itself permission to accept a memory automatically. Use the selected destination returned in the report; mixed or uncertain content needs an explicit owner destination before capture.
+
+The private client's `conversationId` is inherited when the adapter policy omits `conversation_id`; conflicting bindings fail. Capture reads current server controls before source text, before retaining a journal, and before sending or retrying. If the service cannot verify those controls, no new offline draft is queued, including for a previously unbound source. Changing saving to Off leaves previously retained memories and journals unchanged, but stops new source reads and sends. A queued request remains bound to its original conversation and destination.
+
+Existing explicit `enabled` policies continue to work without being rewritten or re-prompted. Once their connected source has owner conversation controls, they must name the active configured conversation; missing or unknown bindings cannot fall back to broader permission. Older retained journals remain available for status and recovery after reconnection. They are not replayed while current saving permission is unavailable.
+
 Build M.O.T.H.E.R and configure a [local owner service](garden-service.md) with the v1 compatibility view. Give the adapter a dedicated v1 client identity with only the read and context:propose scopes. Use its private service client configuration for both capture and backfill. The private state directory must already exist. Keep it, the capture policy and the service configuration outside source control in owner-private directories. On Unix these directories normally have mode 0700. On Windows they need the equivalent ACL.
 
 Write a JSON policy with absolute paths. Missing or false enabled keeps capture off. Set it to true only for the source you intend to authorize.
@@ -101,7 +121,7 @@ A standalone turn beginning “Do not remember:” excludes that passage while a
 
 ## Preview and resume a backfill
 
-Choose an inclusive start and exclusive end date in UTC. Preview works with the policy enabled and uses no service credentials or inbox writes.
+Choose an inclusive start and exclusive end date in UTC. Preview works with the policy enabled and verifies current saving choices with the configured service before reading source text. It makes no inbox writes.
 
 ```sh
 mother capture --policy /absolute/private/capture.json backfill --from 2026-09-01 --before 2026-09-07

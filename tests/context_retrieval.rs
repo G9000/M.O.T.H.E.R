@@ -862,6 +862,16 @@ fn search_pages_share_one_ranking_and_refuse_stale_cursors() {
     }
     let search = NativeSearch::new(f.dir.path().join("missing-local-model"));
     let args = json!({"query":"harbor","mode":"literal","limit":4,"actor":"synthetic-chatgpt","previewMaxChars":40});
+    let unbudgeted_first = search.search(&f.store, &f.chatgpt, args.clone()).unwrap();
+    let mut other_client = args.clone();
+    other_client["cursor"] = unbudgeted_first["pagination"]["nextCursor"].clone();
+    assert_eq!(
+        search
+            .search(&f.store, &f.codex, other_client)
+            .unwrap_err()
+            .code(),
+        "CURSOR_STALE"
+    );
     let mut budgeted = args.clone();
     budgeted["maxResponseBytes"] = json!(4096);
     let first = search

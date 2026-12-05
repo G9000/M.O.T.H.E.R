@@ -468,6 +468,7 @@ fn owner_service_requires_and_applies_revision_bound_review() {
             generation: f.generation.clone(),
             client_id: reviewer.client_id,
             token: reviewer.token,
+            conversation_id: None,
         })
         .unwrap(),
     )

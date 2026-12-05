@@ -499,6 +499,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ordinary_cursor_crosses_large_unchanged_timestamp_groups() {
+        let records = (0..80u128)
+            .map(|i| {
+                json!({
+                    "id": uuid::Uuid::from_u128(i + 1).to_string(),
+                    "createdAt":"2026-01-02T03:04:05.000Z",
+                    "updatedAt":"2026-01-02T03:04:05.000Z"
+                })
+            })
+            .collect::<Vec<_>>();
+        for order in [Order::Created, Order::Recent] {
+            let mut args = json!({});
+            let mut seen = Vec::new();
+            for _ in 0..records.len() {
+                let page = keyset(records.clone(), order, 7, &args, "same-query").unwrap();
+                assert_eq!(page.pagination["changed"], json!([]));
+                seen.extend(page.records);
+                if page.pagination["hasMore"] == false {
+                    break;
+                }
+                args["cursor"] = page.pagination["nextCursor"].clone();
+            }
+            assert_eq!(seen, records, "unchanged records are returned exactly once");
+        }
+    }
+
+    #[test]
     fn small_budget_cursor_can_cross_a_large_group_with_one_timestamp() {
         let records = (0..80u128)
             .map(|i| {

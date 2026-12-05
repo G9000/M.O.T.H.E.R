@@ -17,7 +17,7 @@ Both tools accept these optional fields. All filtering happens in the service, b
 | Field | Meaning |
 | --- | --- |
 | `kind` | One record kind: `memory`, `decision`, `task`, `checkpoint`, `artifact` or `action`. |
-| `actor` | Only records attributed to this client ID, for example `chatgpt`. |
+| `actor` | Exact, case-sensitive match on the stored contributor client ID, for example `chatgpt`. This selects attribution, not personal/work classification or access. |
 | `status` | One recallable status, such as `active`. Retracted, superseded and cancelled versions stay in `mother_get_record_history`. |
 | `basis` | Memories only: `owner_statement`, `source` or `model_inference`. This keeps the owner's own words, verified sources and assistant interpretations apart. |
 | `updatedSince`, `updatedBefore` | A window on the record's last update. |
@@ -54,10 +54,20 @@ How concurrent changes behave:
 - In `created` order, revisions don't move records and new records arrive at the end.
 - In `recent` order, a revised record moves ahead of the cursor. It's reported once in `pagination.changed`, so nothing is skipped silently.
 - If more than 10 records change between two pages, the next page returns `CURSOR_STALE`. Start again without a cursor.
-- When more than 32 matching records share the newest `updatedAt`, the cursor carries a digest of that group instead of its IDs. A change inside the group then returns `CURSOR_STALE` rather than appearing in `changed`.
+- When more than 32 matching records share the newest `updatedAt`, the cursor carries a digest of that group instead of its IDs. A change inside the group then returns `CURSOR_STALE` rather than appearing in `changed`. Unchanged groups paginate normally, including without an explicit byte budget.
 - A cursor is bound to its filters, client and workspace generation. Reusing it with other filters, from another credential or after a restore returns `INVALID_INPUT`.
 
 Search pages are offsets into one ranking. When matching records, the grant or semantic index coverage changes, the cursor returns `CURSOR_STALE`. For a stable full enumeration, use `mother_get_context` with `order: "created"`.
+
+Search continuations also belong to the authenticated client, even when two clients have identical grants and neither requests an explicit byte budget. Reusing a search cursor from another client returns `CURSOR_STALE`. Cursors only identify positions; every page still checks the current grant. Treat cursor strings as opaque and never construct or edit them.
+
+## Check the actual connected tool contract
+
+The current native source catalog advertises `actor`, `cursor`, `order` (context only), `includePersona`, `includePinned`, `previewMaxChars` and `maxResponseBytes`. Runtime discovery reads the checked-in contracts; the stdio bridge publishes the same supported fields. An older owner can omit explicit byte budgets without removing actor filtering or continuation inputs.
+
+A hosted app connector can retain a different catalog from the local `mother` connection. Fields appearing in a response are not proof that the host exposes their matching inputs. Inspect the intended connection's actual `tools/list`, following discovery pages, and check its input schema before reporting the client fixed. The synthetic bridge test validates schema-compatible actor-filtered calls through a real owner process, but does not prove a hosted app has refreshed its catalog.
+
+If a connected app does not expose these inputs, update its authorized server/bridge build and refresh or reconnect that same app so it discovers the current catalog. Then perform a read-only actor-filtered query and follow a returned cursor through that app. If catalog refresh is controlled by the host or connector publisher, report that exact missing step; do not switch credentials, broaden grants, or present checks through a different connection as acceptance.
 
 ## Response budget
 
@@ -107,4 +117,4 @@ For summaries saved through Memory Gardening, review compares the exact source r
 
 ## Harness compatibility
 
-Existing calls keep their meaning. `{}` still returns the balanced overview with the persona and pins, and every older field is unchanged. All new fields are additive: `pagination`, `contextSections`, `createdAt`, `basis` and `compact`. A harness that ignores them still works, but it should read `pagination.hasMore` before claiming it has seen every record.
+Unconfigured legacy calls keep their meaning: `{}` returns the balanced overview with authorized persona and pins. Once the owner configures conversation controls, every call must use its active binding and effective context selection; missing bindings fail closed. The fields `pagination`, `contextSections`, `createdAt`, `basis` and `compact` are additive. A harness should read `pagination.hasMore` before claiming it has seen every record. Scoped cursors are also bound to policy revision and effective record visibility, so a classification or policy change requires restarting pagination.
