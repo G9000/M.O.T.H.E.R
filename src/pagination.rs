@@ -365,15 +365,13 @@ pub(crate) fn keyset(
     let digest = |ids: &[&str]| contracts::hash(&ids.join(","));
     let mut watermark_hash = None;
     let mut at_watermark = Vec::new();
+    // A list cut short would make every unlisted tied record look revised on later pages,
+    // so a group too large to list is carried as a digest, as it is for small budgets.
     if tied.len() > MAX_WATERMARK_IDS || (args.get("maxResponseBytes").is_some() && tied.len() > 4)
     {
         watermark_hash = Some(digest(&tied));
     } else {
-        at_watermark.extend(
-            tied.iter()
-                .take(MAX_WATERMARK_IDS)
-                .map(|id| (*id).to_owned()),
-        );
+        at_watermark.extend(tied.iter().map(|id| (*id).to_owned()));
     }
     if let Some(c) = &cursor
         && let Some(previous) = &c.wh
@@ -559,5 +557,33 @@ mod tests {
                 .code(),
             "CURSOR_STALE"
         );
+    }
+
+    #[test]
+    fn unbudgeted_cursor_crosses_more_tied_records_than_it_can_list() {
+        let records = (0..80u128)
+            .map(|i| {
+                json!({
+                    "id": uuid::Uuid::from_u128(i+1).to_string(),
+                    "updatedAt":"2026-01-02T03:04:05.000Z"
+                })
+            })
+            .collect::<Vec<_>>();
+        for order in [Order::Recent, Order::Created] {
+            let mut args = json!({});
+            let mut seen = Vec::new();
+            for _ in 0..records.len() {
+                let page = keyset(records.clone(), order, 20, &args, "same-query").unwrap();
+                assert_eq!(page.pagination["changed"], json!([]));
+                seen.extend(page.records);
+                if page.pagination["hasMore"] == false {
+                    break;
+                }
+                let cursor = page.pagination["nextCursor"].as_str().unwrap();
+                assert!(cursor.len() <= MAX_CURSOR_CHARS);
+                args["cursor"] = json!(cursor);
+            }
+            assert_eq!(seen.len(), records.len());
+        }
     }
 }

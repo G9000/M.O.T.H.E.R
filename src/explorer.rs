@@ -935,9 +935,14 @@ fn live_address_path(endpoint: &Path, service_id: &str) -> Result<PathBuf> {
 }
 
 pub(crate) fn open_live(endpoint: &Path, open: bool) -> Result<()> {
-    mother::config::check_private_output(endpoint)?;
-    let info: mother::service::ServiceInfo =
-        serde_json::from_value(mother::config::read_json(endpoint, 16_384)?)?;
+    // A stopped owner leaves its descriptor and live address behind, so read them only
+    // from an owner that still answers.
+    let info = mother::service::LocalService::running_info(endpoint)?.ok_or_else(|| {
+        Error::domain(
+            "STORE_UNAVAILABLE",
+            "This owner is not running. Start it with --explore, then open the live Garden again.",
+        )
+    })?;
     live_address(endpoint, &info)?
         .ok_or_else(|| {
             Error::domain(

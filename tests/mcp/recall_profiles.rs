@@ -477,9 +477,25 @@ fn profiles_before_grant_change(fixture: &RecallFixture, client: &mut Client) {
     assert_profile(fixture, client, "all", &(0..12).collect::<Vec<_>>(), 1);
     assert_profile(fixture, client, "empty", &[], 1);
     let hidden = read_context(client, json!({"profile":"work","query":"hidden-proof-11"}));
-    assert_eq!(hidden["records"], json!([]));
-    assert_eq!(hidden["selection"]["matchingRecords"], 0);
-    assert_eq!(hidden["selection"]["omittedRecords"], 0);
+    // "hidden" and "proof" are shared words, so the work profile's records 00, 01 and the
+    // unpinned 12 match; pin 11 stays out of the records and the response.
+    let visible = [title(0), title(1), title(12)];
+    let returned = hidden["records"].as_array().unwrap();
+    assert!(
+        returned
+            .iter()
+            .all(|r| visible.iter().any(|t| r["title"] == t.as_str()))
+    );
+    let serialized = hidden.to_string();
+    // The query itself is echoed in the selection, so only the id and title are checked.
+    for forbidden in [fixture.ids[11].as_str(), &title(11)] {
+        assert!(!serialized.contains(forbidden), "{forbidden}");
+    }
+    assert_eq!(hidden["selection"]["matchingRecords"], 3);
+    assert_eq!(
+        hidden["selection"]["omittedRecords"].as_u64().unwrap() + returned.len() as u64,
+        3
+    );
     assert_eq!(hidden["pinnedSummary"]["shown"], 2);
     let unknown = client.result("mother_get_context", json!({"profile":"unknown-profile"}));
     assert_eq!(unknown["isError"], true);

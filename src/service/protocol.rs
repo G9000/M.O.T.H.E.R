@@ -99,7 +99,6 @@ impl Response {
                     "MEMORY_APPROVAL_REQUIRED" => "MEMORY_APPROVAL_REQUIRED",
                     "DESTINATION_REQUIRED" => "DESTINATION_REQUIRED",
                     "REVISION_CONFLICT" => "REVISION_CONFLICT",
-                    "CURSOR_STALE" => "CURSOR_STALE",
                     "INVALID_CURSOR" => "INVALID_CURSOR",
                     "STALE_GENERATION" => "STALE_GENERATION",
                     "RESOURCE_LIMIT" => "RESOURCE_LIMIT",
@@ -112,6 +111,10 @@ impl Response {
                     "MODEL_BUSY" => "MODEL_BUSY",
                     "SEARCH_CACHE" => "SEARCH_CACHE",
                     "FULL_BACKUP_REQUIRED" => "FULL_BACKUP_REQUIRED",
+                    // Read outcomes: the caller restarts or narrows the read, with no
+                    // write to reconcile.
+                    "CURSOR_STALE" => "CURSOR_STALE",
+                    "READ_RESULT_TOO_LARGE" => "READ_RESULT_TOO_LARGE",
                     _ => "STORE_UNAVAILABLE",
                 };
                 Err(Error::domain(code, message))
@@ -253,4 +256,30 @@ pub(super) fn read_acknowledgement(stream: &mut Stream) -> Result<()> {
         return Err(io_error());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Response;
+
+    #[test]
+    fn read_outcomes_cross_the_service_under_their_own_codes() {
+        for code in ["CURSOR_STALE", "READ_RESULT_TOO_LARGE"] {
+            let error = Response::Error {
+                code: code.into(),
+                message: "Synthetic read outcome.".into(),
+            }
+            .into_result()
+            .unwrap_err();
+            assert_eq!(error.code(), code);
+        }
+        let unknown = Response::Error {
+            code: "SYNTHETIC_UNKNOWN".into(),
+            message: "Synthetic.".into(),
+        };
+        assert_eq!(
+            unknown.into_result().unwrap_err().code(),
+            "STORE_UNAVAILABLE"
+        );
+    }
 }

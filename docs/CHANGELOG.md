@@ -1,5 +1,16 @@
 # Documentation changes
 
+## 4 December 2026
+
+- Search keeps each record's words in memory, within an estimated 128 MiB, and hybrid or semantic search with no usable model no longer reads the records twice. In the scale lane, which now also times records of about 2,000 characters, p95 at 10,000 such records fell from about 1,000 ms (literal) and 1,970 ms (hybrid) to about 252 ms, which still misses the 250 ms target; short records stay well under it. The first search after a start takes about one second at that size. See [memory evaluation](memory-evaluation.md#scale) and [semantic search](semantic-search.md#results-and-freshness).
+- Without a model, search now returns records for 6 of 12 no-answer questions in the evaluation (before: 0 of 12): a two-word name, function words in languages other than English, and a single Chinese or Japanese word of four or more characters each pass the word floor alone. [Semantic search](semantic-search.md#results-and-freshness) now says that one shared word returns nothing only in English, names both limits, notes that word matches lead hybrid only until rank fusion lands, and explains why search and context can give one record different reasons.
+- Conversation capture now treats a cut search page as possibly hiding an exact title unless the page ends on a shared-words match, so an older owner service's reasons no longer let a correction through unchecked.
+- Search now ranks by shared words, and `mother_get_context` `query` filters by the same rules. Described word ranking, its floor, phrase precedence and its limits in [semantic search](semantic-search.md), the new `query` filter and `recallReason` forms in [context retrieval](context-retrieval.md), and before-and-after results for both evaluation lanes, with the scale lane's new hybrid rows, in [memory evaluation](memory-evaluation.md#word-ranking-results-4-december-2026). Checked with synthetic records on macOS only; see [validation](validation.md).
+- `garden explore --endpoint` now refuses with `STORE_UNAVAILABLE` when the owner behind the endpoint has stopped, instead of printing its old address as a live Garden.
+- Context pagination without `maxResponseBytes` can cross more than 32 records that share the newest `updatedAt`. It previously reported unchanged records in `pagination.changed`, then returned `CURSOR_STALE` on every attempt.
+- A service bridge now returns `CURSOR_STALE` and `READ_RESULT_TOO_LARGE` from the owner as themselves. They used to arrive as `STORE_UNAVAILABLE` with a message about reconciling a write.
+- Removed the `cargo dev` shortcut, which ran the retired `mother tui` command. The missing-persona error now names `garden compat-init --soul`.
+
 ## 26 November 2026
 
 - Added the [context retrieval guide](context-retrieval.md): server-side `actor`, `status` and `basis` filters, `order`, cursor pagination with explicit consistency rules, `includePersona`, `includePinned` and `previewMaxChars`, the new response-budget order, and a read-only workflow for reviewing a harness's memories. Updated [bounded MCP reads](bounded-mcp-reads.md) to match.

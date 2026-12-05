@@ -2,8 +2,10 @@ pub mod dataset;
 mod fixture;
 pub mod metrics;
 mod runner;
+pub mod scale;
 
 use fixture::{EvalResult, Fixture};
+use mother::embedding::{MODEL_ID, MODEL_REVISION, PROFILE};
 use runner::ResultRow;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -33,17 +35,22 @@ fn executable_hash() -> EvalResult<String> {
 }
 
 pub fn run() -> EvalResult<Value> {
+    run_with(None)
+}
+
+/// Run the suite; a model directory opts into the real local model and must load.
+pub fn run_with(model_dir: Option<&Path>) -> EvalResult<Value> {
     let (corpus, suite) = dataset::load().map_err(std::io::Error::other)?;
     let mut results = Vec::new();
     for mode in ["literal", "hybrid", "semantic"] {
-        let fixture = Fixture::new(&corpus)?;
+        let fixture = Fixture::new(&corpus, model_dir)?;
         for pass in ["first_pass", "repeat_pass"] {
             for case in suite.cases.iter().filter(|c| !c.graph()) {
                 results.push(runner::run_case(&fixture, case, mode, pass, suite.k));
             }
         }
     }
-    let graph = Fixture::new(&corpus)?;
+    let graph = Fixture::new(&corpus, None)?;
     for case in suite.cases.iter().filter(|c| c.graph()) {
         results.push(runner::run_case(
             &graph,
@@ -86,16 +93,35 @@ pub fn run() -> EvalResult<Value> {
         .into_iter()
         .map(|(name, source)| (name, hash(source.as_bytes())))
         .collect();
+    let model_assets = match model_dir {
+        Some(dir) => mother::embedding::status(dir)?,
+        None => json!("deliberately absent; measures literal and honest no-model fallback"),
+    };
+    let learned = match model_dir {
+        Some(_) => {
+            json!({"status":"completed","model":MODEL_ID,"revision":MODEL_REVISION,"profile":PROFILE,"device":"cpu"})
+        }
+        None => {
+            json!({"status":"not_run","reason":"Deterministic learned-index scheduling and real-model qualification are a separate slice; no local assets loaded"})
+        }
+    };
     Ok(json!({
         "reportVersion":1,"suite":suite.id,"corpus":corpus.id,"suiteVersion":suite.version,
         "scope":"Original synthetic Mother API baseline; not LongMemEval/LoCoMo/BEIR benchmark scores, live user memory or agent-answer acceptance",
         "provenance":{"packageVersion":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),"executableSha256":executable_hash()?,"sourceManifestScope":"Selected compiled modules and lockfile only, not an exhaustive source/build manifest. Executable SHA identifies the actual evaluated binary.","compiledInputSha256":hashes},
-        "configuration":{"k":suite.k,"requestedModes":["literal","hybrid","semantic"],"passes":["first_pass","repeat_pass"],"cacheLifecycle":"Fresh synthetic store per requested mode, authored query order in both passes; no hidden warmup/retry","modelAssets":"deliberately absent; measures literal and honest no-model fallback","timingScope":"Search/graph domain calls exclude fixture setup and full-read verification. denied_write includes before/after backup snapshots and receipt verification. Expected denial latency is reported separately by category; failures cannot satisfy a latency gate.","fixedClock":"Distinct second per canonical v1 write; graph 01:00:00, 01:00:01, correction 01:00:02 UTC on 2026-01-01"},
+        "configuration":{"k":suite.k,"requestedModes":["literal","hybrid","semantic"],"passes":["first_pass","repeat_pass"],"cacheLifecycle":"Fresh synthetic store per requested mode, authored query order in both passes; no hidden warmup/retry","modelAssets":model_assets,"timingScope":"Search/graph domain calls exclude fixture setup and full-read verification. denied_write includes before/after backup snapshots and receipt verification. Expected denial latency is reported separately by category; failures cannot satisfy a latency gate.","fixedClock":"Distinct second per canonical v1 write; graph 01:00:00, 01:00:01, correction 01:00:02 UTC on 2026-01-01"},
         "gates":{"hardGatesPass":hard_pass,"qualityPass":quality_pass,"unexpectedErrors":error_count,"failedCases":results.iter().filter(|r|r.status!="passed").count()},
-        "lanes":{"v1Retrieval":{"status":"completed","transport":"Direct native domain API used by MCP; not a host/IPC test"},"learnedRetrieval":{"status":"not_run","reason":"Deterministic learned-index scheduling and real-model qualification are a separate slice; no local assets loaded"},"temporalGraph":{"status":"completed","scope":"Structured contract recall only; no natural-language planner"},"animaAnswerAndToolUse":{"status":"not_run","reason":"Separate model/harness evaluation required; no model calls or host changes authorized in this slice"},"captureQuality":{"status":"not_run","reason":"Harness intelligence selects memories; this fixture preloads only selected synthetic records"},"physicalRestart":{"status":"not_run"}},
+        "lanes":{"v1Retrieval":{"status":"completed","transport":"Direct native domain API used by MCP; not a host/IPC test"},"learnedRetrieval":learned,"temporalGraph":{"status":"completed","scope":"Structured contract recall only; no natural-language planner"},"animaAnswerAndToolUse":{"status":"not_run","reason":"Separate model/harness evaluation required; no model calls or host changes authorized in this slice"},"captureQuality":{"status":"not_run","reason":"Harness intelligence selects memories; this fixture preloads only selected synthetic records"},"physicalRestart":{"status":"not_run"}},
         "metricDefinitions":{"ranking":"Macro average over successfully scored answerable cases only; attempted/scored/errors disclosed. No cross-mode or cross-pass average.","precision":"Unique relevant hits divided by fixed k=5, including short result lists","recall":"Unique relevant hits at k divided by all positive qrels","mrr":"Reciprocal first relevant rank at k; duplicates consume slots","ndcg":"Gain 2^grade-1; discount log2(rank+1); positive grades 1..3","allEvidence":"All positive qrels must be present; each is required, not an alternative","emptyQrels":"Ranking null; separate retrieval-empty expectation, not model abstention","holdout":"Public regression holdout by scenario, not a secret test or statistical generalization claim"},
         "summaries":summaries,"results":results
     }))
+}
+
+/// Nearest-rank percentile of an ascending list.
+fn percentile(sorted: &[f64], p: usize) -> Option<f64> {
+    sorted
+        .get((sorted.len() * p).div_ceil(100).saturating_sub(1))
+        .copied()
 }
 
 fn summarize(results: &[ResultRow]) -> Vec<Value> {
@@ -125,7 +151,7 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
         let n=ranks.len() as f64;
         let avg=|f:fn(&metrics::Ranking)->f64| if n==0.0{None}else{Some(ranks.iter().map(|r|f(r)).sum::<f64>()/n)};
         let mut times=rows.iter().filter(|r|r.status!="error").map(|r|r.milliseconds).collect::<Vec<_>>(); times.sort_by(f64::total_cmp);
-        let percentile=|p:usize| times.get((times.len()*p).div_ceil(100).saturating_sub(1)).copied();
+        let percentile=|p:usize| percentile(&times,p);
         json!({"lane":lane,"mode":mode,"pass":pass,"dimension":dimension,"label":label,"attempted":rows.len(),"passed":rows.iter().filter(|r|r.status=="passed").count(),"errors":rows.iter().filter(|r|r.status=="error").count(),"rankingScored":ranks.len(),"recallAt5":avg(|r|r.recall),"precisionAt5":avg(|r|r.precision),"mrrAt5":avg(|r|r.reciprocal_rank),"ndcgAt5":avg(|r|r.ndcg),"allEvidenceRate":avg(|r|f64::from(r.all_evidence)),"p50Ms":percentile(50),"p95Ms":percentile(95),"responseBytesMax":rows.iter().map(|r|r.response_bytes).max()})
     }).collect()
 }

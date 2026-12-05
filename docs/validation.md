@@ -30,6 +30,21 @@ All entries below preserve the behavior, source identities and measurements of e
 
 ---
 
+# Word ranking for memory search — 4 December 2026
+
+On branch `feat/hybrid-recall-word-ranking`, not merged. No MCP tool schema, dependency or `README.md` change. Search ranks by shared words; `mother_get_context` `query` filters by the same rules. Results are in [memory evaluation](memory-evaluation.md#word-ranking-results-4-december-2026).
+
+Run on an Apple M3 Pro, macOS 26.6, Rust 1.94.0, CPU only:
+
+- `cargo fmt --all -- --check`, `cargo test --locked` (**386 passed**, seven existing ignores), `cargo clippy --locked --all-targets --all-features -- -D warnings` and `cargo build --release --locked`: all pass.
+- `cargo tree --locked -e normal,build | grep -c "rusqlite\|libsqlite3-sys"` prints `0`.
+- `cargo run --locked --release --example memory_eval -- --scale 1000,10000 --output evals/memory-v2/word-ranking-no-model.json`: exit 0, every hard gate passes.
+- `MOTHER_EVAL_MODEL_DIR=<model dir> cargo run --locked --release --example memory_eval -- --output evals/memory-v2/word-ranking-minilm.json` with verified pinned all-MiniLM-L6-v2 files: exit 2 with only the two known model-mode hard failures, as in the baseline.
+
+Not run: Linux and Windows (local or CI), any real host or harness, any real workspace, and GPU inference. The evaluation is synthetic and small; it does not measure the owner's own recall.
+
+---
+
 # Owner tending in the terminal — 12 November 2026
 
 Committed directly to main from `ef373a3`, at the owner's request. Still version 0.5.0. No MCP tool, schema, record-shape or grant change; README title, poem and artwork unchanged.

@@ -13,11 +13,28 @@ struct Options {
     /// Also fail on quality misses; hard/safety/evaluator failures always fail.
     #[arg(long)]
     require_quality: bool,
+    /// Also time literal and hybrid (no model) search at these record counts, e.g. 1000,10000.
+    #[arg(long, value_delimiter = ',')]
+    scale: Vec<usize>,
 }
 fn main() -> ExitCode {
     let options = Options::parse();
     let result = (|| -> Result<u8, Box<dyn std::error::Error>> {
-        let report = evaluation::run()?;
+        // Only the binary reads the environment, so `cargo test` never loads a model.
+        let model_dir = std::env::var_os("MOTHER_EVAL_MODEL_DIR").map(PathBuf::from);
+        let mut report = match model_dir.as_deref() {
+            Some(dir) => evaluation::run_with(Some(dir))?,
+            None => evaluation::run()?,
+        };
+        if !options.scale.is_empty() {
+            report["scale"] = options
+                .scale
+                .iter()
+                .map(|records| evaluation::scale::measure(*records))
+                .collect::<Result<Vec<_>, _>>()?
+                .concat()
+                .into();
+        }
         if let Some(path) = &options.output {
             evaluation::write_new(path, &report)?;
         } else {

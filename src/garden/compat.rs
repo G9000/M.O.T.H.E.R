@@ -1771,22 +1771,32 @@ fn context(
             .then(|| settings::project_match(r, &names))
             .flatten()
     };
+    let words_query = q.map(crate::lexical::Query::new);
+    // Why a record matches the query: the phrase, a project alias or shared words.
+    let query_reason = |r: &Value| -> Option<Value> {
+        let (q, words_query) = (q?, words_query.as_ref()?);
+        let title = r["title"].as_str().unwrap_or_default();
+        let content = r["content"].as_str().unwrap_or_default();
+        if crate::lexical::contains_phrase(title, content, q) {
+            return Some(json!("query phrase"));
+        }
+        let alias = alias_match(r);
+        if let Some(n) = alias.filter(|n| *n != query_name) {
+            return Some(json!({"projectName":n}));
+        }
+        let document = crate::lexical::Document::new(title, content);
+        match crate::lexical::qualifies(&document, words_query) {
+            Some(words) => Some(json!({"queryWords":words})),
+            None => alias.map(|_| json!("query phrase")),
+        }
+    };
     let mut matching = all
         .iter()
         .filter(|r| {
             recallable(r)
                 && filters.matches(r)
                 && kind.is_none_or(|k| r["kind"] == k)
-                && q.is_none_or(|q| {
-                    format!(
-                        "{} {}",
-                        r["title"].as_str().unwrap_or_default(),
-                        r["content"].as_str().unwrap_or_default()
-                    )
-                    .to_ascii_lowercase()
-                    .contains(&q.to_ascii_lowercase())
-                        || alias_match(r).is_some()
-                })
+                && (q.is_none() || query_reason(r).is_some())
                 && since
                     .as_deref()
                     .is_none_or(|s| r["updatedAt"].as_str().unwrap_or_default() >= s)
@@ -1870,14 +1880,7 @@ fn context(
         .iter()
         .map(|r| {
             let mut card = preview(r, view.preview_chars);
-            card["recallReason"] = if q.is_some() {
-                match alias_match(r) {
-                    Some(n) if n != query_name => json!({"projectName":n}),
-                    _ => json!("query phrase"),
-                }
-            } else {
-                json!(order.name())
-            };
+            card["recallReason"] = query_reason(r).unwrap_or_else(|| json!(order.name()));
             card
         })
         .collect::<Vec<_>>();

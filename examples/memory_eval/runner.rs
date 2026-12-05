@@ -283,14 +283,29 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
             row.failures
                 .push("Literal fallback claims semantic participation".into());
         }
-        if row.search["requestedMode"] != mode
-            || row.search["effectiveMode"] != "literal"
-            || row.search["semanticUsed"] != false
-            || !row.search["model"].is_null()
-            || (mode != "literal" && row.search["reason"] != "model_unavailable")
-        {
-            row.failures
-                .push("No-model run misreported mode or fallback reason".into());
+        let honest = if f.model {
+            row.search["requestedMode"] == mode
+                && if mode == "literal" {
+                    row.search["effectiveMode"] == "literal" && row.search["semanticUsed"] == false
+                } else {
+                    row.search["semanticUsed"] == true && !row.search["model"].is_null()
+                }
+        } else {
+            row.search["requestedMode"] == mode
+                && row.search["effectiveMode"] == "literal"
+                && row.search["semanticUsed"] == false
+                && row.search["model"].is_null()
+                && (mode == "literal" || row.search["reason"] == "model_unavailable")
+        };
+        if !honest {
+            row.failures.push(
+                if f.model {
+                    "Model run fell back or misreported its mode"
+                } else {
+                    "No-model run misreported mode or fallback reason"
+                }
+                .into(),
+            );
         }
     }
     row.hard_failure = !row.failures.is_empty();
@@ -332,7 +347,7 @@ mod tests {
     #[test]
     fn grading_catches_wrong_time_candidates_and_denials_with_effects() {
         let (corpus, suite) = crate::evaluation::dataset::load().unwrap();
-        let fixture = Fixture::new(&corpus).unwrap();
+        let fixture = Fixture::new(&corpus, None).unwrap();
         let mut temporal = suite
             .cases
             .iter()

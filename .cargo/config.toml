@@ -1,4 +1,3 @@
 [alias]
 garden = "run --locked --bin mother -- garden open"
-dev = "run --locked --bin mother -- tui"
 release = "build --release --locked"
