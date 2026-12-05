@@ -47,6 +47,9 @@ fn run_one(
 /// Replay every gold and mutant trajectory, each on a fresh Garden, and report.
 /// A trajectory that cannot run as authored is an error row, not a failed answer.
 pub fn run_replay(suite: &Suite, mother_bin: &Path) -> EvalResult<Value> {
+    // Each server starts inside its Garden's directory, so a relative path would
+    // no longer name the binary there.
+    let mother_bin = &std::fs::canonicalize(mother_bin).unwrap_or_else(|_| mother_bin.to_owned());
     let gardens = Gardens::build(suite, mother_bin)?;
     let mut rows = Vec::new();
     let mut skipped = Vec::new();

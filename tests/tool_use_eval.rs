@@ -466,6 +466,24 @@ fn summary<'a>(report: &'a Value, trajectory: &str, dimension: &str, label: &str
 }
 
 #[test]
+fn replay_accepts_a_binary_path_relative_to_the_working_directory() {
+    let cwd = std::env::current_dir().unwrap();
+    let (ups, rest) = cwd
+        .ancestors()
+        .enumerate()
+        .find_map(|(ups, base)| mother().strip_prefix(base).ok().map(|rest| (ups, rest)))
+        .expect("the binary and the working directory share a root");
+    let mut relative = std::path::PathBuf::new();
+    for _ in 0..ups {
+        relative.push("..");
+    }
+    relative.push(rest);
+    assert!(relative.is_relative());
+    let report = evaluation::run_replay(&mini_suite(), &relative).unwrap();
+    assert_eq!(problems(&report), Vec::<String>::new());
+}
+
+#[test]
 fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identically() {
     let suite = mini_suite();
     let first = evaluation::run_replay(&suite, mother()).unwrap();

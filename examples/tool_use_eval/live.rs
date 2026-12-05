@@ -13,7 +13,7 @@ use std::{
     ffi::OsString,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::{Mutex, mpsc},
     thread,
     time::{Duration, Instant},
@@ -368,6 +368,18 @@ struct Failure {
     session: Option<Box<Session>>,
 }
 
+/// Whether the process exits by the deadline. An error reading its state counts as
+/// exited, so the caller's `wait` reports it.
+fn exits_by(child: &mut Child, deadline: Instant) -> bool {
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => return true,
+            Ok(None) if Instant::now() >= deadline => return false,
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
 struct Trial<'a> {
     case: &'a Case,
     number: usize,
@@ -473,6 +485,12 @@ fn run_harness(
                 break;
             }
         }
+    }
+    // A harness can close its output and still not exit; the session limit covers that too.
+    if stopped.is_none() && !exits_by(&mut child, deadline) {
+        let limit = options.timeout.as_secs();
+        let message = format!("the harness closed its output but did not exit within {limit} s");
+        stopped = Some(("timeout", message));
     }
     if stopped.is_some() {
         let _ = child.kill();
