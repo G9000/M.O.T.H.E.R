@@ -756,6 +756,9 @@ impl GardenStore {
             .reviewed_items
             .clone()
             .unwrap_or_else(|| proposal.original.items.clone());
+        if request.action == ReviewAction::Approve {
+            super::compat::memory_controls::require_unscoped_write(&tx,&proposal.proposer).map_err(|_| failure(GardenErrorCode::Forbidden,"Queued relationship captures cannot be approved after conversation memory controls are enabled. Review a new explicitly selected memory instead."))?;
+        }
         validate_reviewed_items(&proposal.original, &owned)?;
         let mut pending = Vec::new();
         for (index, item) in owned.iter().enumerate() {
@@ -1010,6 +1013,7 @@ impl GardenStore {
             database_path: database_path.to_path_buf(),
             client_id: auth.client_id,
             token: auth.token,
+            conversation_id: None,
         };
         let mut tx = self.db.begin_write().map_err(storage_error)?;
         tx.set_durability(Durability::Immediate)

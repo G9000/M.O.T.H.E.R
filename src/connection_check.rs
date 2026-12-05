@@ -7,6 +7,8 @@ use std::path::Path;
 
 fn probe(client: &LocalClient, report: &mut Value) -> Result<()> {
     let caps = client.call("mother_get_capabilities", &json!({}))?;
+    report["relationships"] = mother::recall_status::graph_status(&caps, None, None);
+    report["indexing"] = mother::recall_status::index_status(&caps["semanticIndex"]);
     report["hostActivity"] = if caps["bridgeObservations"] == 1 {
         client.call("local_bridge_activity", &json!({}))?
     } else {
@@ -19,10 +21,24 @@ fn probe(client: &LocalClient, report: &mut Value) -> Result<()> {
         Err(Error::domain("FORBIDDEN", "No context grant"))
     };
     let records = match result {
-        Ok(value) => value["records"].as_array().map(Vec::len),
+        Ok(value) => {
+            report["memoryUpdates"] = mother::recall_status::context_status(&value);
+            value["records"].as_array().map(Vec::len)
+        },
         Err(e) if e.code() == "FORBIDDEN" && caps["garden"]["available"] == true => {
             let args = json!({"version":2,"workspaceId":client.info().workspace_id,"generation":client.info().generation,"requiredExtensions":{},"ids":[],"kinds":[],"limit":1});
-            client.call("mother_garden_query",&args)?["hits"].as_array().map(Vec::len)
+            let response = client.call("mother_garden_query", &args);
+            match response {
+                Ok(value) => {
+                    let matches = value["hits"].as_array().map(Vec::len);
+                    report["relationships"] = mother::recall_status::graph_status(&caps, None, matches);
+                    matches
+                },
+                Err(error) => {
+                    report["relationships"] = mother::recall_status::graph_status(&caps, Some(error.code()), None);
+                    return Err(error);
+                }
+            }
         },
         Err(e) => return Err(e),
     }.ok_or_else(|| Error::domain("INVALID_INPUT","Unexpected read response"))?;
@@ -44,7 +60,7 @@ fn probe(client: &LocalClient, report: &mut Value) -> Result<()> {
 }
 
 pub(crate) fn run(path: &Path) -> Result<()> {
-    let mut report = json!({"checkedAt":chrono::Utc::now(),"stage":"configuration","ownerAuthenticated":false,"probe":null,"hostActivity":null});
+    let mut report = json!({"checkedAt":chrono::Utc::now(),"stage":"configuration","ownerAuthenticated":false,"probe":null,"hostActivity":null,"relationships":mother::recall_status::graph_status(&Value::Null,None,None)});
     let result: Result<()> = (|| {
         let config = load_service_config(path)?;
         report["client"] = json!(config.client_id);
@@ -57,6 +73,10 @@ pub(crate) fn run(path: &Path) -> Result<()> {
         Ok(())
     })();
     if let Err(ref e) = result {
+        if report["stage"] == "owner_connection" {
+            report["relationships"] =
+                mother::recall_status::graph_status(&Value::Null, Some(e.code()), None);
+        }
         report["error"] = json!(e.code());
         report["nextStep"] = json!(match (report["stage"].as_str(), e.code()) {
             (Some("configuration"), _) =>

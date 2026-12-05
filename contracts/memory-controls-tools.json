@@ -1,0 +1,25 @@
+[
+  {
+    "name": "mother_get_memory_controls",
+    "description": "Read the effective owner-configured memory controls for this conversation. Using saved context and saving new memories are independent. Both never broadens an app grant; None suppresses recall and persona. These settings control M.O.T.H.E.R memory separately from host chat history. This tool cannot change consent, destination, classification or grants.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

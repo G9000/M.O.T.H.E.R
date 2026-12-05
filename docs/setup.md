@@ -46,6 +46,15 @@ mother garden service-config --config "C:\private-data\mother\codex.native.json"
 
 Configure the intended harness to launch the stable executable with arguments `mcp`, `--config`, and the absolute service-config path. Repeat provisioning with a distinct credential for each harness. Mother does not edit harness settings or adopt a persona on the harness's behalf. See [harness setup](harnesses.md), [access policies](client-access.md) and [native compatibility](garden-compatibility.md).
 
+Before enabling capture, open the live Garden's **Agent trust → Memory context and
+privacy**. Choose personal saving, independently opt in any work saving and its
+workspaces, or choose **Continue without saving**. Then configure and bind the
+intended conversation's context selection, saving mode and destination. Personal
+memory does not require a project. Existing explicit preferences survive upgrades;
+unconfigured existing apps retain their established grant behavior until you make
+these choices. See [memory controls](memory-controls.md) for host binding and the
+difference between M.O.T.H.E.R memory and host chat history.
+
 Graph-only workspaces may omit `compat-init` and use `garden grant` with explicit graph policies; [graph setup](garden-proposals.md) describes independent graph authority. The local service supports multiple authenticated harness bridges. A direct `garden_redb` config is an explicit single-process option and cannot share the file with a running owner service.
 
 ## Review, search and recovery

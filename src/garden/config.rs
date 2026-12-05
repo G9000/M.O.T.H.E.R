@@ -19,6 +19,8 @@ pub struct GardenClientConfig {
     pub database_path: PathBuf,
     pub client_id: String,
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
 }
 impl std::fmt::Debug for GardenClientConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -34,6 +36,7 @@ impl GardenClientConfig {
         Auth {
             client_id: self.client_id.clone(),
             token: self.token.clone(),
+            conversation_id: self.conversation_id.clone(),
         }
     }
     /// Validate explicit format and current independent graph or v1 read authority.

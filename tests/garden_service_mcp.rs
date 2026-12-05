@@ -16,6 +16,8 @@ use std::{
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+#[path = "garden_service_mcp/client_contract.rs"]
+mod client_contract;
 #[path = "support/mcp_discovery.rs"]
 mod discovery;
 
@@ -303,6 +305,10 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     };
     let initial = connection_check(&config);
     assert_eq!(initial["probe"], "empty");
+    assert_eq!(initial["relationships"]["state"], "enabled_not_queried");
+    assert_eq!(initial["memoryUpdates"]["state"], "no_matches");
+    assert_eq!(initial["memoryUpdates"]["capture"]["state"], "unknown");
+    assert!(initial["indexing"]["state"].is_string());
     assert_eq!(initial["hostActivity"], json!({}));
     assert_eq!(
         agent(&trust(), "synthetic-client")["lastHostRequestAt"],
@@ -311,7 +317,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
-    assert_eq!(tools.len(), 23);
+    assert_eq!(tools.len(), 24);
     assert!(connection_check(&config)["hostActivity"]["lastHostRequestAt"].is_string());
     let after_discovery = trust();
     let row = agent(&after_discovery, "synthetic-client");
@@ -407,7 +413,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 22);
+    assert_eq!(catalog.len(), 23);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());
@@ -559,6 +565,7 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
             generation,
             client_id: reader.client_id.clone(),
             token: reader.token,
+            conversation_id: None,
         },
     )
     .unwrap();

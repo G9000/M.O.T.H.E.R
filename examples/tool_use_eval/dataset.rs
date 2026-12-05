@@ -82,6 +82,7 @@ pub fn known_tools() -> &'static BTreeMap<String, bool> {
             include_str!("../../contracts/project-tools.json"),
             include_str!("../../contracts/read-original-tool.json"),
             include_str!("../../contracts/capabilities-tool.json"),
+            include_str!("../../contracts/memory-controls-tools.json"),
         ] {
             let parsed: Value = serde_json::from_str(source).expect("checked-in tool contract");
             let listed = match parsed {

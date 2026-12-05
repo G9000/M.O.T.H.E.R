@@ -28,6 +28,7 @@ pub(super) struct Inbox<'a, F> {
     workspace: Value,
     client_id: &'a str,
     state: &'a Path,
+    binding: Option<Value>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -35,6 +36,8 @@ struct Pending {
     client: String,
     fingerprint: String,
     request: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    binding: Option<Value>,
 }
 
 fn rejected_admission(error: &Error) -> bool {
@@ -68,14 +71,23 @@ where
             workspace: json!({"id":workspace_id,"generation":generation}),
             client_id,
             state,
+            binding: None,
         }
+    }
+
+    pub(super) fn with_binding(mut self, binding: Option<Value>) -> Self {
+        self.binding = binding;
+        self
     }
 
     pub(super) fn submit(
         &self,
         candidate: &Candidate,
-        still_enabled: impl FnOnce() -> Result<bool>,
+        still_enabled: impl Fn() -> Result<bool>,
     ) -> Result<Outcome> {
+        if !still_enabled()? {
+            return Ok(Outcome::Paused);
+        }
         let operation_id = json!(candidate.operation());
         let path = self.state.join(format!("{}.json", candidate.operation()));
         let fingerprint = candidate_fingerprint(candidate);
@@ -98,7 +110,13 @@ where
                 client: self.client_id.to_owned(),
                 fingerprint: fingerprint.clone(),
                 request,
+                binding: self.binding.clone(),
             };
+            // Preparing a correction can perform reads. Recheck after them and before
+            // retaining any selected text, even when the owner service is offline.
+            if !still_enabled()? {
+                return Ok(Outcome::Paused);
+            }
             persist(&path, &pending)?
         };
         self.validate_pending(&pending, &operation_id)?;
@@ -133,6 +151,11 @@ where
         operation_id: &Value,
         still_enabled: impl FnOnce() -> Result<bool>,
     ) -> Result<Outcome> {
+        if pending.binding != self.binding {
+            return Err(capture_error(
+                "The original capture belongs to a different conversation or destination. Restore its original binding before retrying.",
+            ));
+        }
         // Another invocation can finish while we resolve the target or persist the draft.
         if self.received(operation_id, Some(pending))? {
             return Ok(Outcome::AlreadyReceived);
@@ -221,6 +244,25 @@ where
             // The immutable admission receipt includes the normalized original proposal,
             // even after owner edits. Compare its request-defining fields before reusing it.
             let expected = crate::inbox::parse_proposal(pending.request.clone())?;
+            if receipt["privacyScoped"] == true {
+                let binding = pending
+                    .binding
+                    .as_ref()
+                    .or(self.binding.as_ref())
+                    .ok_or_else(|| {
+                        capture_error("The scoped receipt has no original conversation binding.")
+                    })?;
+                let hash = crate::contracts::hash(&crate::contracts::canonical(&expected));
+                if receipt["conversationId"] != binding["conversationId"]
+                    || receipt["requestHash"] != hash
+                {
+                    return Err(Error::domain(
+                        "OPERATION_REUSED",
+                        "The scoped receipt does not match this original capture request and conversation.",
+                    ));
+                }
+                return Ok(());
+            }
             let admitted = &receipt["proposal"];
             if ["record", "basis", "source", "expectedRevision"]
                 .into_iter()
@@ -411,6 +453,288 @@ mod tests {
     use crate::{access::ClientAccess, garden::store::GardenStore};
     use std::{cell::RefCell, fs};
     use uuid::Uuid;
+
+    #[test]
+    fn disabled_capture_never_contacts_service_or_journals_selected_text() {
+        let root = tempfile::tempdir().unwrap();
+        let operation = Uuid::new_v4();
+        let input = json!({"operationId":operation.to_string(),"title":"Selected",
+            "originals":[{"speaker":"user","text":"Do not retain this selection."}]})
+        .to_string();
+        let candidate =
+            Candidate::Selected(crate::capture::selected::read(input.as_bytes()).unwrap());
+        let call = |_: &str, _: &Value| -> Result<Value> {
+            panic!("Disabled capture must not contact the service")
+        };
+        let sink = Inbox::new(&call, root.path(), "synthetic", "workspace", "generation");
+        assert!(matches!(
+            sink.submit(&candidate, || Ok(false)).unwrap(),
+            Outcome::Paused
+        ));
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn saving_disabled_during_preparation_does_not_leave_an_offline_draft() {
+        let root = tempfile::tempdir().unwrap();
+        let operation = Uuid::new_v4();
+        let input = json!({"operationId":operation.to_string(),"title":"Selected",
+            "originals":[{"speaker":"user","text":"A selection made before saving was turned off."}]})
+        .to_string();
+        let candidate =
+            Candidate::Selected(crate::capture::selected::read(input.as_bytes()).unwrap());
+        let call = |_: &str, _: &Value| -> Result<Value> {
+            panic!("Capture stopped before durable queueing")
+        };
+        let checks = std::cell::Cell::new(0);
+        let sink = Inbox::new(&call, root.path(), "synthetic", "workspace", "generation");
+        let outcome = sink
+            .submit(&candidate, || {
+                checks.set(checks.get() + 1);
+                Ok(checks.get() == 1)
+            })
+            .unwrap();
+        assert!(matches!(outcome, Outcome::Paused));
+        assert_eq!(checks.get(), 2);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn retry_rechecks_policy_after_receipt_lookup_before_sending() {
+        let root = tempfile::tempdir().unwrap();
+        let operation = Uuid::new_v4();
+        let pending = Pending {
+            client: "synthetic".into(),
+            fingerprint: "synthetic".into(),
+            request: json!({"operationId":operation.to_string()}),
+            binding: None,
+        };
+        let enabled = std::cell::Cell::new(true);
+        let calls = RefCell::new(Vec::new());
+        let call = |method: &str, _: &Value| -> Result<Value> {
+            calls.borrow_mut().push(method.to_owned());
+            assert_eq!(method, "mother_get_receipt");
+            enabled.set(false);
+            Err(Error::domain("NOT_FOUND", "No original receipt"))
+        };
+        let sink = Inbox::new(&call, root.path(), "synthetic", "workspace", "generation");
+        let outcome = sink
+            .send_pending(
+                &pending,
+                &json!(operation.to_string()),
+                || Ok(enabled.get()),
+            )
+            .unwrap();
+        assert!(matches!(outcome, Outcome::Paused));
+        assert_eq!(*calls.borrow(), ["mother_get_receipt"]);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn scoped_uncertain_capture_reconciles_content_free_receipt_without_duplicate() {
+        let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let operation = Uuid::new_v4().to_string();
+        let ws = Uuid::new_v4().to_string();
+        let generation = Uuid::new_v4().to_string();
+        let input = json!({"operationId":operation,"title":"Synthetic memory",
+            "originals":[{"speaker":"user","text":"PRIVATE_CAPTURE_MARKER"}]})
+        .to_string();
+        let candidate =
+            Candidate::Selected(crate::capture::selected::read(input.as_bytes()).unwrap());
+        let binding = json!({"conversationId":"capture:one","destination":{"area":"personal"}});
+        let receipt = RefCell::new(None::<Value>);
+        let first = |method: &str, args: &Value| -> Result<Value> {
+            if method == "mother_propose_memory" {
+                let normalized = crate::inbox::parse_proposal(args.clone())?;
+                *receipt.borrow_mut() = Some(
+                    json!({"operationId":operation,"generation":generation,"privacyScoped":true,
+                    "conversationId":"capture:one","requestHash":crate::contracts::hash(&crate::contracts::canonical(&normalized)),
+                    "proposal":{"id":Uuid::new_v4().to_string(),"actor":"synthetic","workspaceId":ws,"generation":generation,"status":"pending","revision":1}}),
+                );
+            }
+            Err(if receipt.borrow().is_some() {
+                Error::domain("STORE_UNAVAILABLE", "Synthetic lost response")
+            } else {
+                Error::domain("NOT_FOUND", "No receipt")
+            })
+        };
+        let sink = Inbox::new(&first, root.path(), "synthetic", &ws, &generation)
+            .with_binding(Some(binding.clone()));
+        assert_eq!(
+            sink.submit(&candidate, || Ok(true)).err().unwrap().code(),
+            "CAPTURE_UNCONFIRMED"
+        );
+        let recorded = receipt.borrow().clone().unwrap();
+        assert!(!recorded.to_string().contains("PRIVATE_CAPTURE_MARKER"));
+        let second = |method: &str, _: &Value| -> Result<Value> {
+            assert_eq!(method, "mother_get_receipt");
+            Ok(recorded.clone())
+        };
+        let sink = Inbox::new(&second, root.path(), "synthetic", &ws, &generation)
+            .with_binding(Some(binding.clone()));
+        assert!(matches!(
+            sink.submit(&candidate, || Ok(true)).unwrap(),
+            Outcome::AlreadyReceived
+        ));
+        let changed=Inbox::new(&second,root.path(),"synthetic",&ws,&generation)
+            .with_binding(Some(json!({"conversationId":"capture:one","destination":{"area":"work","workspace":"Atlas"}})));
+        assert!(changed.submit(&candidate, || Ok(true)).is_err());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn scoped_local_service_capture_recovers_lost_reply_and_owner_review_status() {
+        use crate::service::{LocalClient, LocalService, ServiceClientConfig};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct Stop<'a>(&'a AtomicBool);
+        impl Drop for Stop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let ws = Uuid::new_v4().to_string();
+        let generation = Uuid::new_v4().to_string();
+        let db = root.path().join("garden.redb");
+        let endpoint = root.path().join("service.json");
+        let store = GardenStore::initialize(&db, &ws, &generation).unwrap();
+        store.v1_initialize("Synthetic persona").unwrap();
+        let auth = store
+            .v1_grant(
+                "capture-service",
+                &["read".into(), "context:propose".into()],
+                &ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        store.set_memory_controls(json!({"workspaceId":ws,"generation":generation,"operationId":Uuid::new_v4().to_string(),
+            "expectedRevision":0,"action":"preferences","clientId":auth.client_id,"preferences":{
+                "personalSaving":"ask","workSaving":"off","workspaces":[],"conversations":{
+                    "capture:one":{"useContext":"none","saveMemories":"ask","destination":{"area":"personal"}}
+                }}})).unwrap();
+        drop(store);
+        let service = LocalService::bind(&db, &endpoint).unwrap();
+        let stop = AtomicBool::new(false);
+        let config = ServiceClientConfig {
+            version: 3,
+            backend: "garden_service".into(),
+            endpoint_path: endpoint,
+            workspace_id: ws.clone(),
+            generation: generation.clone(),
+            client_id: auth.client_id.clone(),
+            token: auth.token,
+            conversation_id: Some("capture:one".into()),
+        };
+        let operation = Uuid::new_v4();
+        let input = json!({"operationId":operation.to_string(),"title":"Private selected moment",
+            "originals":[{"speaker":"user","text":"PRIVATE_LOCAL_SERVICE_MARKER"}]})
+        .to_string();
+        let candidate =
+            Candidate::Selected(crate::capture::selected::read(input.as_bytes()).unwrap());
+        std::thread::scope(|scope| {
+            scope.spawn(|| service.serve(&stop).unwrap());
+            let _stop = Stop(&stop);
+            let client = LocalClient::new(config).unwrap();
+            let raw = |name: &str, args: &Value| client.call(name, args);
+            let selected = crate::capture::controls::Selection::read(&raw, Some("capture:one"))
+                .unwrap()
+                .unwrap();
+            let binding = selected.binding();
+            let committed = std::cell::Cell::new(false);
+            let first = |name: &str, args: &Value| -> Result<Value> {
+                if committed.get() {
+                    return Err(Error::domain(
+                        "STORE_UNAVAILABLE",
+                        "Injected lost receipt reply",
+                    ));
+                }
+                let result = crate::capture::controls::call(
+                    &raw,
+                    Some("capture:one"),
+                    Some(&selected),
+                    name,
+                    args,
+                )?;
+                if name == "mother_propose_memory" {
+                    assert!(!result.to_string().contains("PRIVATE_LOCAL_SERVICE_MARKER"));
+                    committed.set(true);
+                    return Err(Error::domain(
+                        "STORE_UNAVAILABLE",
+                        "Injected lost commit reply",
+                    ));
+                }
+                Ok(result)
+            };
+            let sink = Inbox::new(&first, root.path(), &auth.client_id, &ws, &generation)
+                .with_binding(Some(binding.clone()));
+            assert_eq!(
+                sink.submit(&candidate, || Ok(true)).err().unwrap().code(),
+                "CAPTURE_UNCONFIRMED"
+            );
+            let second = |name: &str, args: &Value| {
+                crate::capture::controls::call(
+                    &raw,
+                    Some("capture:one"),
+                    Some(&selected),
+                    name,
+                    args,
+                )
+            };
+            let sink = Inbox::new(&second, root.path(), &auth.client_id, &ws, &generation)
+                .with_binding(Some(binding));
+            assert!(matches!(
+                sink.submit(&candidate, || Ok(true)).unwrap(),
+                Outcome::AlreadyReceived
+            ));
+            let pending = sink.recover(Some(operation), true, || Ok(true)).unwrap();
+            assert_eq!(pending["operations"][0]["status"], "awaiting_review");
+            assert!(!pending.to_string().contains("PRIVATE_LOCAL_SERVICE_MARKER"));
+            let proposal = &pending["operations"][0]["proposalId"];
+            assert_eq!(
+                service.store().v1_inbox_list().unwrap()["proposals"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1
+            );
+            service.store().v1_review_proposal(json!({"workspaceId":ws,"generation":generation,
+                "operationId":Uuid::new_v4().to_string(),"proposalId":proposal,"expectedRevision":1,"action":"save"})).unwrap();
+            let saved = sink.recover(Some(operation), true, || Ok(true)).unwrap();
+            assert_eq!(saved["operations"][0]["status"], "saved");
+            assert!(saved["operations"][0]["recordId"].is_string());
+            assert!(!saved.to_string().contains("PRIVATE_LOCAL_SERVICE_MARKER"));
+            let original_proposal = service
+                .store()
+                .v1_inbox_get(proposal.as_str().unwrap())
+                .unwrap();
+            assert_eq!(original_proposal["status"], "saved");
+            assert_eq!(
+                original_proposal["receipt"]["receipt"]["record"]["id"],
+                saved["operations"][0]["recordId"]
+            );
+            assert_eq!(
+                sink.recover(Some(operation), true, || Ok(true)).unwrap(),
+                saved
+            );
+            assert_eq!(
+                service.store().v1_inbox_list().unwrap()["proposals"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                0
+            );
+        });
+    }
 
     #[test]
     fn explicit_selection_queues_offline_and_resumes_only_the_same_passages() {

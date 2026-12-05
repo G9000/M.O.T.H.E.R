@@ -1,3 +1,5 @@
+import {mountMemoryControls, memoryStatusText} from './memory-controls.js';
+
 const agents = document.querySelector('#agents');
 const activity = document.querySelector('#activity');
 const notice = document.querySelector('#notice');
@@ -7,12 +9,14 @@ const recallForm = document.querySelector('#recall-form');
 const recallApp = document.querySelector('#recall-app');
 const recallProfile = document.querySelector('#recall-profile');
 const recallQuery = document.querySelector('#recall-query');
+const recallConversation = document.querySelector('#recall-conversation');
 const recallSubmit = document.querySelector('#recall-submit');
 const recallDetails = document.querySelector('#recall-details');
 const recallStatus = document.querySelector('#recall-status');
 const recallResults = document.querySelector('#recall-results');
 const session = sessionStorage.getItem('garden-session');
 const MiB = 1024 * 1024;
+const memoryControls = mountMemoryControls(document.querySelector('#memory-controls'), {request});
 const MODES = {
   manual_review: 'Manual review — every attachment waits for you',
   trusted_companion: 'Trusted companion — routine attachments you ask for commit automatically',
@@ -108,7 +112,8 @@ function selectRecallApp() {
   const app = recallAgents.get(recallApp.value);
   const recall = app?.recall;
   const enabled = recall?.scope === 'all' || recall?.scope === 'shared';
-  recallProfile.disabled = recallQuery.disabled = !enabled;
+  recallProfile.disabled = recallQuery.disabled = recallConversation.disabled = !enabled;
+  recallConversation.value = '';
   recallProfile.value = '';
   clearPreview();
   recallDetails.hidden = !app;
@@ -154,6 +159,7 @@ async function previewRecall(event) {
   event.preventDefault();
   if (recallSubmit.disabled) return;
   const payload = { action: 'previewRecall', clientId: recallApp.value };
+  if (recallConversation.value.trim()) payload.conversationId = recallConversation.value.trim();
   const query = recallQuery.value.trim();
   if (query) payload.query = query;
   if (recallProfile.value) payload.profile = recallProfile.value === '-' ? null : recallProfile.value;
@@ -174,6 +180,7 @@ async function previewRecall(event) {
       + (omitted ? ' ' + omitted + ' matching records were omitted.' : '');
     renderRecallList('Record previews', records, 'No records matched this preview.');
     renderRecallList('Pinned context', pinned, 'No pinned records were returned.');
+    recallResults.append(element('p', memoryStatusText(context.memoryStatus), 'muted'));
   } catch (error) {
     if (!preview.signal.aborted) recallStatus.textContent = error.message;
   } finally {
@@ -310,6 +317,7 @@ async function load() {
     agents.replaceChildren(...overview.agents.map(agent => renderAgent(agent, overview.limits, overview.observedSince)));
     if (!overview.agents.length) agents.append(element('p', 'No app grants.', 'muted'));
     renderActivity(overview.activity || []);
+    await memoryControls.load();
   } catch (error) {
     notice.textContent = error.message;
   } finally {
@@ -321,5 +329,6 @@ refresh.addEventListener('click', load);
 recallApp.addEventListener('change', selectRecallApp);
 recallProfile.addEventListener('change', clearPreview);
 recallQuery.addEventListener('input', clearPreview);
+recallConversation.addEventListener('input', clearPreview);
 recallForm.addEventListener('submit', previewRecall);
 load();

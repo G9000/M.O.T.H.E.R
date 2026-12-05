@@ -42,6 +42,16 @@ fn status(policy: &Path, action: &str, id: &str) -> Value {
     response["operations"][0].clone()
 }
 
+fn write_legacy_capture_journal(path: &Path, client: &str, request: Value) {
+    serde_json::to_writer(
+        create_private_file(path).unwrap(),
+        &json!({
+            "client":client,"fingerprint":"synthetic-existing-journal","request":request
+        }),
+    )
+    .unwrap();
+}
+
 struct StopOnDrop<'a>(&'a AtomicBool);
 impl Drop for StopOnDrop<'_> {
     fn drop(&mut self) {
@@ -83,6 +93,7 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
         generation: generation.clone(),
         client_id: auth.client_id,
         token: auth.token,
+        conversation_id: None,
     };
     let config_path = root.path().join("config.json");
     serde_json::to_writer(create_private_file(&config_path).unwrap(), &config).unwrap();
@@ -109,7 +120,14 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
         });
         let output = capture(&policy, &["select"], Some(&selection));
         assert!(!output.status.success());
-        assert!(state.join(format!("{id}.json")).is_file());
+        assert!(!state.join(format!("{id}.json")).exists());
+        // A disconnected source cannot establish current consent, so new captures
+        // retain nothing. Seed an already-retained legacy journal to exercise recovery
+        // of interruptions that occurred before the saving-policy check was introduced.
+        let request = json!({"workspaceId":workspace,"generation":generation,"operationId":id,
+            "expectedRevision":0,"basis":"source","source":"Synthetic owner selection",
+            "record":{"kind":"memory","status":"active","title":title,"content":"A synthetic selection.","basis":"source"}});
+        write_legacy_capture_journal(&state.join(format!("{id}.json")), &config.client_id, request);
         assert_eq!(status(&policy, "status", &id)["status"], "unconfirmed");
         id
     });

@@ -1,4 +1,5 @@
 //! Opt-in capture of explicitly selected passages and narrowly selected Claude Code turns.
+mod controls;
 mod selected;
 mod source;
 mod submission;
@@ -19,7 +20,7 @@ use std::{
 };
 use uuid::Uuid;
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Policy {
     #[serde(default)]
@@ -27,11 +28,85 @@ struct Policy {
     transcript_dir: Option<PathBuf>,
     state_dir: Option<PathBuf>,
     service_config: Option<PathBuf>,
+    /// Stable host conversation binding. Omission preserves a legacy opted-in adapter.
+    conversation_id: Option<String>,
+    /// An additional local restriction; it never broadens the owner's server policy.
+    save_memories: Option<controls::Saving>,
 }
 
 fn policy(path: &Path) -> Result<Policy> {
     check_private_output(path)?;
-    serde_json::from_value(read_json(path, 16_384)?).map_err(Into::into)
+    let policy: Policy = serde_json::from_value(read_json(path, 16_384)?)?;
+    if let Some(id) = policy.conversation_id.as_deref() {
+        controls::validate_id(id)?;
+    }
+    Ok(policy)
+}
+
+impl Policy {
+    fn permits_capture(&self) -> bool {
+        self.enabled && self.save_memories != Some(controls::Saving::Off)
+    }
+}
+
+fn conversation_id(policy: &Policy, config: &ServiceClientConfig) -> Result<Option<String>> {
+    if let (Some(local), Some(bound)) = (&policy.conversation_id, &config.conversation_id)
+        && local != bound
+    {
+        return Err(capture_error(
+            "Capture policy and private client configuration name different conversations.",
+        ));
+    }
+    Ok(policy
+        .conversation_id
+        .clone()
+        .or_else(|| config.conversation_id.clone()))
+}
+
+/// Create a private capture policy without replacing an existing owner's choices.
+/// Active capture requires an explicitly selected conversation whose destination and
+/// personal/work opt-ins are configured in the owner controls.
+pub fn initialize_policy(path: &Path, input: impl Read) -> Result<serde_json::Value> {
+    let candidate: Policy = selected::read_conversation(input)?;
+    if candidate.permits_capture() && candidate.conversation_id.is_none() {
+        return Err(capture_error(
+            "New capture setup requires an explicit conversation binding. Choose saving off to continue without saving.",
+        ));
+    }
+    if let Some(id) = candidate.conversation_id.as_deref() {
+        controls::validate_id(id)?;
+    }
+    if candidate.permits_capture() {
+        let state = candidate
+            .state_dir
+            .as_deref()
+            .filter(|p| p.is_absolute())
+            .ok_or_else(|| capture_error("Choose an absolute private capture state directory."))?;
+        owner_directory(state)?;
+        let config_path = candidate
+            .service_config
+            .as_deref()
+            .ok_or_else(|| capture_error("Choose a private service configuration."))?;
+        check_private_output(config_path)?;
+        let config = load_service_config(config_path)?;
+        let conversation = conversation_id(&candidate, &config)?;
+        let call = capture_transport(&config)?;
+        let selection = controls::Selection::read(&call, conversation.as_deref())?;
+        if selection.as_ref().is_none_or(|s| !s.permits_capture()) {
+            return Err(capture_error(
+                "Enable saving for the selected destination in owner controls first.",
+            ));
+        }
+    }
+    check_private_output(path)?;
+    let mut file = crate::config::create_private_file(path)?;
+    serde_json::to_writer(&mut file, &candidate)?;
+    file.sync_all()?;
+    Ok(
+        serde_json::json!({"created":true,"enabled":candidate.permits_capture(),
+        "conversationId":candidate.conversation_id,"reviewRequired":true,
+        "note":"M.O.T.H.E.R memory saving is separate from the host app's conversation history. Existing owner choices are never overwritten by setup."}),
+    )
 }
 
 /// An explicit Claude Code end-of-session invocation or bounded historical scan.
@@ -62,6 +137,10 @@ pub struct CaptureReport {
     operation_ids: Vec<String>,
     skipped_conflicts: usize,
     paused: bool,
+    /// This adapter submits proposals; accepted memories still require owner review.
+    review_required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destination: Option<serde_json::Value>,
 }
 
 enum Candidate {
@@ -91,7 +170,7 @@ pub fn suggest(input: impl Read) -> Result<serde_json::Value> {
 /// request. Only counts and operation/proposal/record identifiers leave this path.
 pub fn recovery(path: &Path, operation: Option<Uuid>, retry: bool) -> Result<serde_json::Value> {
     let initial = policy(path)?;
-    if retry && (!initial.enabled || operation.is_none()) {
+    if retry && (!initial.permits_capture() || operation.is_none()) {
         return Err(capture_error(
             "Retry requires an enabled capture policy and one original operation UUID.",
         ));
@@ -108,15 +187,39 @@ pub fn recovery(path: &Path, operation: Option<Uuid>, retry: bool) -> Result<ser
         .ok_or_else(|| capture_error("Select a private service configuration."))?;
     check_private_output(config_path)?;
     let config = load_service_config(config_path)?;
-    let call = capture_transport(&config)?;
+    let conversation = conversation_id(&initial, &config)?;
+    let raw_call = capture_transport(&config)?;
+    let controls = if retry {
+        controls::Selection::read(&raw_call, conversation.as_deref())?
+    } else {
+        None
+    };
+    if controls.as_ref().is_some_and(|c| !c.permits_capture()) {
+        return Err(capture_error(
+            "Saving is off for this conversation. Existing captures remain unchanged.",
+        ));
+    }
+    let call = |method: &str, args: &serde_json::Value| {
+        controls::call(
+            &raw_call,
+            conversation.as_deref(),
+            controls.as_ref(),
+            method,
+            args,
+        )
+    };
     let sink = submission::Inbox::new(
         &call,
         state,
         &config.client_id,
         &config.workspace_id,
         &config.generation,
-    );
-    sink.recover(operation, retry, || Ok(policy(path)? == initial))
+    )
+    .with_binding(controls.as_ref().map(controls::Selection::binding));
+    sink.recover(operation, retry, || {
+        Ok(policy(path)? == initial
+            && controls::unchanged(&raw_call, conversation.as_deref(), controls.as_ref())?)
+    })
 }
 
 fn capture_transport(
@@ -145,7 +248,8 @@ fn capture_transport(
 pub fn run(path: &Path, request: CaptureRequest, hook_input: impl Read) -> Result<CaptureReport> {
     let initial = policy(path)?;
     let mut report = CaptureReport {
-        enabled: initial.enabled,
+        enabled: initial.permits_capture(),
+        review_required: true,
         ..CaptureReport::default()
     };
     let mut window = None;
@@ -166,13 +270,33 @@ pub fn run(path: &Path, request: CaptureRequest, hook_input: impl Read) -> Resul
         report.before = Some(*before);
         report.preview = !submit;
     }
-    if !initial.enabled {
+    if !initial.permits_capture() {
         return Ok(report);
     }
     if policy(path)? != initial {
         return Err(capture_error(
             "The policy changed during startup; restart capture.",
         ));
+    }
+    // Consent can change while disconnected, including for a previously unbound
+    // source. Verify current policy before reading text or retaining an offline draft.
+    let config_path = initial.service_config.as_deref().ok_or_else(|| {
+        capture_error(
+            "Select a private service client configuration to verify current saving choices.",
+        )
+    })?;
+    check_private_output(config_path)?;
+    let config = load_service_config(config_path)?;
+    let conversation = conversation_id(&initial, &config)?;
+    let raw_call = capture_transport(&config)?;
+    let controls = controls::Selection::read(&raw_call, conversation.as_deref())?;
+    if let Some(selection) = &controls {
+        report.destination = selection.destination.clone();
+        if !selection.permits_capture() {
+            report.enabled = false;
+            report.paused = true;
+            return Ok(report);
+        }
     }
     let candidates = if matches!(request, CaptureRequest::Select) {
         report.coverage.selected_items = 1;
@@ -213,26 +337,32 @@ pub fn run(path: &Path, request: CaptureRequest, hook_input: impl Read) -> Resul
         ));
     }
     owner_directory(state)?;
-    let config = initial
-        .service_config
-        .as_deref()
-        .ok_or_else(|| capture_error("Select a private service client configuration."))?;
-    check_private_output(config)?;
-    let config = load_service_config(config)?;
-    let call = capture_transport(&config)?;
+    let call = |method: &str, args: &serde_json::Value| {
+        controls::call(
+            &raw_call,
+            conversation.as_deref(),
+            controls.as_ref(),
+            method,
+            args,
+        )
+    };
     let sink = submission::Inbox::new(
         &call,
         state,
         &config.client_id,
         &config.workspace_id,
         &config.generation,
-    );
+    )
+    .with_binding(controls.as_ref().map(controls::Selection::binding));
     for candidate in candidates {
         if policy(path)? != initial {
             report.paused = true;
             break;
         }
-        match sink.submit(&candidate, || Ok(policy(path)? == initial))? {
+        match sink.submit(&candidate, || {
+            Ok(policy(path)? == initial
+                && controls::unchanged(&raw_call, conversation.as_deref(), controls.as_ref())?)
+        })? {
             submission::Outcome::Submitted => {
                 report.submitted += 1;
                 report.operation_ids.push(candidate.operation());
