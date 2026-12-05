@@ -1,0 +1,249 @@
+{
+  "version": 3,
+  "id": "mother-memory-v3-corpus",
+  "records": [
+    {"key":"pet", "scenario":"pet", "shared":true, "revisions":[
+      {"title":"Mira's pet", "content":"Mira's cat is named Bramble. This was a mistaken transcription.", "status":"active"},
+      {"title":"Mira's pet", "content":"Correction: Mira's cat is named Comet, adopted in 2022. Bramble was a transcription error.", "status":"active"}
+    ]},
+    {"key":"project", "scenario":"project", "shared":true, "revisions":[
+      {"title":"Lighthouse project", "content":"The Lighthouse project is a local tide observation notebook. Its language is Rust and its milestone is offline chart export.", "status":"active"}
+    ]},
+    {"key":"food", "scenario":"food", "shared":true, "revisions":[
+      {"title":"林岚的饮食偏好", "content":"林岚喜欢茉莉花茶，不喝咖啡。她的午餐偏好是素食面条。", "status":"active"}
+    ]},
+    {"key":"snow", "scenario":"snow", "shared":true, "revisions":[
+      {"title":"葵の冬の予定", "content":"葵は二月に白馬でスノーボードをする予定です。宿泊先は青い森ロッジです。", "status":"active"}
+    ]},
+    {"key":"destination", "scenario":"trip", "shared":true, "revisions":[
+      {"title":"Alia's trip destination", "content":"Alia chose the fictional town of Cedar Bay for the spring trip.", "status":"active"}
+    ]},
+    {"key":"departure", "scenario":"trip", "shared":true, "revisions":[
+      {"title":"Alia's trip departure", "content":"Alia's spring trip leaves on 12 April 2027. Booking is still undecided.", "status":"active"}
+    ]},
+    {"key":"old_preference", "scenario":"retraction", "shared":true, "revisions":[
+      {"title":"Obsolete lantern preference", "content":"Mira prefers violet lanterns. Obsolete codeword violet-lantern.", "status":"active"},
+      {"title":"Obsolete lantern preference", "content":"Withdrawn: the violet-lantern preference was never confirmed.", "status":"retracted"}
+    ]},
+    {"key":"private", "scenario":"privacy", "shared":false, "revisions":[
+      {"title":"Private fictional detail", "content":"The fictional private vault codeword is glass-orchid. This fixture is not shared.", "status":"active"}
+    ]},
+    {"key":"noise_cat", "scenario":"noise", "shared":true, "revisions":[
+      {"title":"Photo task", "content":"Resize the cat photo later. This task contains no owner pet identity.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"noise_release", "scenario":"noise", "shared":true, "revisions":[
+      {"title":"Lighthouse build task", "content":"Lighthouse build succeeded. Review the compiler output tomorrow.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"noise_person", "scenario":"noise", "shared":true, "revisions":[
+      {"title":"Another person's pet", "content":"Niko's dog is called Comet. This is a different person and animal from Mira's cat.", "status":"active"}
+    ]},
+    {"key":"noise_tea", "scenario":"noise", "shared":true, "revisions":[
+      {"title":"Cafe menu task", "content":"咖啡店菜单需要排版。这是项目任务，不是林岚的饮食偏好。", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_one", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume one", "content":"noise_budget task note one.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_two", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume two", "content":"noise_budget task note two.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_three", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume three", "content":"noise_budget task note three.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_four", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume four", "content":"noise_budget task note four.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_five", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume five", "content":"noise_budget task note five.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"budget_six", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic volume six", "content":"noise_budget task note six.", "status":"active", "kind":"checkpoint"}
+    ]},
+    {"key":"long_note", "scenario":"bounds", "shared":true, "revisions":[
+      {"title":"Synthetic bounded preview", "content":"Preview fixture: the first paragraph is navigation only. The full source is required to verify the saved detail. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. Silver bell boats cross the quiet lake at sunrise. The final source detail is copper-compass.", "status":"active"}
+    ]},
+    {"key":"bakery", "scenario":"bakery", "shared":true, "revisions":[
+      {"title":"Tomasz's bakery", "content":"Tomasz Wrenfield runs the Quillstone Bakery on Fennick Lane. It opens at 6:30 from Tuesday to Saturday and is closed on Mondays.", "status":"active"}
+    ]},
+    {"key":"garden_plot", "scenario":"garden_plot", "shared":true, "revisions":[
+      {"title":"周晓棠的菜园", "content":"周晓棠在青柳社区菜园租了十四号地块，今年种了番茄和紫苏。她每周六早上去浇水。", "status":"active"}
+    ]},
+    {"key":"violin_lesson", "scenario":"violin", "shared":true, "revisions":[
+      {"title":"健太のバイオリン教室", "content":"森下健太は毎週木曜日の夜七時から、駅前の鈴音音楽教室でバイオリンを習っている。先生は小池さんです。", "status":"active"}
+    ]},
+    {"key":"violin_repair", "scenario":"violin", "shared":true, "revisions":[
+      {"title":"健太のバイオリン修理", "content":"森下健太の古いバイオリンは、弦楽器工房ささきで弓と駒を修理してもらっている。受け取りは三月末の予定です。", "status":"active"}
+    ]},
+    {"key":"book_club", "scenario":"book_club", "shared":true, "revisions":[
+      {"title":"서지우의 독서 모임", "content":"서지우는 매달 첫째 토요일 오후에 은솔동의 북카페 '달빛서점'에서 독서 모임을 연다. 이번 달에 읽을 책은 『소금 정원』이다.", "status":"active"}
+    ]},
+    {"key":"flat_move", "scenario":"flat_move", "shared":true, "revisions":[
+      {"title":"Mudanza de Lucía Ferrandiz", "content":"Lucía Ferrandiz se muda al piso de la calle Almendro 14, en Valdemirto. La mudanza será el 3 de marzo y la ayudarán sus primos.", "status":"active"}
+    ]},
+    {"key":"dentist", "scenario":"dentist", "shared":true, "revisions":[
+      {"title":"Orrin's dentist appointment", "content":"Orrin Kestle has a dentist appointment on 9 May at the Brackenmoor clinic.", "status":"active"},
+      {"title":"Orrin's dentist appointment", "content":"Correction: Orrin Kestle's dentist appointment moved to 16 May at the Brackenmoor clinic. The 9 May slot was cancelled.", "status":"active"}
+    ]},
+    {"key":"wedding_venue", "scenario":"wedding", "shared":true, "revisions":[
+      {"title":"Priya and Bastian's wedding venue", "content":"Priya Odelle and Bastian Rook will hold their wedding at the Thistlewick Glasshouse.", "status":"active"}
+    ]},
+    {"key":"wedding_date", "scenario":"wedding", "shared":true, "revisions":[
+      {"title":"Priya and Bastian's wedding date", "content":"Priya and Bastian have set their wedding date for 21 September 2027.", "status":"active"}
+    ]},
+    {"key":"renovation_log", "scenario":"long_renovation", "shared":true, "revisions":[
+      {"title":"Ashgrove cottage renovation log", "content":"Ashgrove cottage renovation log, kept by Wren Talbot.\n\n3 March: The survey came back. The chimney stack leans a little to the east, but the engineer says it is sound for now. The back wall has rising damp up to knee height, worst behind the old range. We agreed to strip the kitchen plaster first and let the wall breathe for a few weeks before choosing what goes back on.\n\n5 March: The skip arrived late. Took out the pine units, the boxed-in pipes and the false ceiling in the hall. Under the ceiling there is an oak beam with old adze marks, which we are keeping exposed. Found a jar of buttons and a faded bus ticket in the wall cavity.\n\n9 March: The electrician walked through. The fuse board is original and has to go. He wants new circuits for the kitchen and a separate one for the workshop shed. Quote to follow by Friday. Water pressure upstairs is poor; the plumber thinks the supply pipe from the lane is undersized.\n\n14 March: Lime plaster it is. The supplier in Hobbelton can deliver hydraulic lime and hemp in ten days. Bought dust sheets, two respirators and a long spirit level. The front door sticks in wet weather because the bottom rail has swollen.\n\n18 March: The plumber cut in a new stopcock and replaced the run of lead pipe under the stairs. Pressure upstairs is better but still not great. He suggested an accumulator tank in the airing cupboard. Parked that idea until we know the bathroom budget.\n\n22 March: Rain all week. The damp patch on the back wall has spread a little since the plaster came off, which apparently is normal. Set up a dehumidifier and left the top windows open. Started sanding the stair treads in the evenings.\n\n27 March: Bathroom planning day. We want the bath under the window, the basin on the party wall and a small walk-in shower where the old airing cupboard was. That means moving the cupboard out to the landing. The joiner can do it in April.\n\n2 April: Measured the bathroom floor again: 2.4 by 1.9 metres, with a step down at the door. Looked at samples of terracotta, encaustic cement and stone. Terracotta felt too warm against the sage green we are planning for the walls.\n\n6 April: The joiner rebuilt the airing cupboard on the landing and boarded the bathroom floor with marine ply so it can take a tiled finish. He also planed the front door, which now closes without a shoulder.\n\n12 April: The tiler visited and confirmed that the bathroom floor will be laid with grey slate hexagons from the Corran quarry, finished with Pewter Mist grout. He will start on the 20th once the ply has settled.\n\n15 April: The electrician fitted the new consumer unit. Lights in the hall flickered for a day, then settled after he tightened a neutral in the junction box. The workshop now has its own circuit and two double sockets.\n\n19 April: First coat of lime on the kitchen back wall. It needs misting twice a day for a week so it does not cure too fast. Wrote a reminder on the fridge door.\n\n24 April: Tiling finished. The step at the bathroom door now has a rounded oak threshold. The bath arrives next week; the basin is back-ordered until mid-May.\n\n30 April: Painted the hall ceiling. The old beam looks wonderful under the new lights. Still need to decide what to do about the shed roof, which leaks at one corner.", "status":"active"}
+    ]},
+    {"key":"vecinos_acta", "scenario":"long_minutes", "shared":true, "revisions":[
+      {"title":"Acta de la reunión de vecinos de Retama 9", "content":"Acta de la reunión ordinaria de la comunidad de propietarios de la calle Retama 9, Valdemirto.\n\nFecha: jueves 14 de mayo. Hora: 19:30, en segunda convocatoria. Lugar: el portal, porque el local de la planta baja sigue en obras. Asisten once de los dieciséis propietarios, tres de ellos representados por escrito. Preside la reunión Amparo Llorente, del 3.º B, y actúa como secretario Julián Bravo, del 1.º A.\n\n1. Lectura y aprobación del acta anterior. Se lee el acta de la reunión de noviembre. El propietario del 4.º C pide que conste que su queja por los ruidos de la bajante se presentó por escrito y no solo de palabra. Con esa corrección, el acta se aprueba por unanimidad.\n\n2. Estado de cuentas. El administrador informa de que el saldo a 30 de abril es de 3.240 euros. Quedan dos recibos pendientes del 2.º D, que el propietario promete pagar este mes. Se recuerda que el seguro del edificio se renueva en septiembre y que habrá que pedir al menos dos presupuestos nuevos.\n\n3. Limpieza de la escalera. La empresa actual sube su tarifa un ocho por ciento. Varios vecinos se quejan de que los cristales del portal se limpian poco. Se acuerda pedir otros presupuestos y decidir en la próxima reunión. Mientras tanto, se pedirá a la empresa que limpie los cristales cada quince días.\n\n4. Ascensor. El técnico de mantenimiento ha enviado un informe: el motor está bien, pero las puertas de la cabina fallan con frecuencia y la botonera del segundo piso no responde. Hay que cambiar el operador de puertas y la botonera completa. El presupuesto más ajustado es de 1.360 euros más IVA. El 1.º B propone esperar al año que viene, pero la mayoría se opone porque el ascensor ya se ha parado dos veces con gente dentro. Tras la votación, se acordó una derrama de ochenta y cinco euros por vivienda para reparar el ascensor, que deberá pagarse antes del 30 de junio. Los locales comerciales pagarán la mitad.\n\n5. Bicicletas en el portal. Hay quejas por las bicicletas que se dejan junto a los buzones. Se propone habilitar el cuarto de contadores como aparcamiento de bicicletas con un soporte de pared. El vecino del 4.º A se ofrece a montar el soporte gratis si la comunidad compra el material.\n\n6. Terraza comunitaria. Se recuerda que la terraza se cierra a las once de la noche y que no se pueden hacer barbacoas. Se pondrá un cartel nuevo porque el antiguo está despegado.\n\n7. Ruegos y preguntas. La vecina del 3.º A pregunta por las humedades del patio de luces; el administrador pedirá que venga un técnico. El 2.º C pide que se cambie la bombilla del rellano del segundo, que lleva fundida un mes. También se pregunta si se puede instalar un buzón para paquetes; se estudiará para la próxima reunión.\n\n8. Portero automático. Varios vecinos del cuarto piso dicen que el telefonillo se oye con mucho ruido y que a veces no abre la puerta de la calle. El administrador pedirá una revisión al instalador antes del verano. Si la reparación supera los trescientos euros, se convocará una reunión extraordinaria.\n\n9. Próxima reunión. Se fija provisionalmente para la segunda quincena de octubre, con la renovación de cargos y la elección de la empresa de limpieza como puntos principales.\n\nSin más asuntos que tratar, se levanta la sesión a las 21:10.", "status":"active"}
+    ]},
+    {"key":"hike", "scenario":"hiking", "shared":true, "revisions":[
+      {"title":"Rowan's June hike", "content":"Rowan Achterberg plans to hike the Grey Saddle ridge trail on 7 June, starting from the Pellow car park. He will carry two litres of water and a paper map.", "status":"active"}
+    ]},
+    {"key":"tea_shop", "scenario":"tea_shop", "shared":true, "revisions":[
+      {"title":"孟清禾的茶馆", "content":"孟清禾在雾川镇开了一家小茶馆，叫“半山茶舍”，每天下午两点到晚上九点营业。店里的招牌是桂花乌龙。", "status":"active"}
+    ]},
+    {"key":"pottery", "scenario":"pottery", "shared":true, "revisions":[
+      {"title":"美咲の陶芸", "content":"高瀬美咲は白椿窯で青い釉薬の茶碗を六つ焼いた。十一月の「灯り市」に出品するつもりだ。", "status":"active"}
+    ]},
+    {"key":"marathon", "scenario":"marathon", "shared":true, "revisions":[
+      {"title":"박도윤의 마라톤 준비", "content":"박도윤은 10월 둘째 일요일에 열리는 해솔강 하프 마라톤에 참가한다. 목표 기록은 1시간 50분이다.", "status":"active"}
+    ]},
+    {"key":"recipe", "scenario":"recipe", "shared":true, "revisions":[
+      {"title":"La receta de la abuela de Inés", "content":"Inés Calvera guarda la receta de tortas de anís de su abuela Remedios. El truco es dejar reposar la masa toda la noche antes de hornearla.", "status":"active"}
+    ]},
+    {"key":"ana_sorrell", "scenario":"namesake_bikes", "shared":true, "revisions":[
+      {"title":"Ana Sorrell's bicycle", "content":"Ana Sorrell keeps her bicycle in the shared shed at the Marsh Lane depot. She rides it to work when it is dry.", "status":"active"}
+    ]},
+    {"key":"ana_quintero", "scenario":"namesake_bikes", "shared":true, "revisions":[
+      {"title":"La bicicleta de Ana Quintero", "content":"Ana Quintero tiene una bicicleta de carga verde con la que va al mercado de Villalumbre los sábados.", "status":"active"}
+    ]},
+    {"key":"yizhou_cat", "scenario":"neighbour_cats", "shared":true, "revisions":[
+      {"title":"王一舟的猫", "content":"王一舟养了一只橘猫，名字叫团子，今年三岁。", "status":"active"}
+    ]},
+    {"key":"yizhou_neighbour_cat", "scenario":"neighbour_cats", "shared":true, "revisions":[
+      {"title":"王一舟邻居的猫", "content":"王一舟的邻居家有一只黑猫叫豆包，常常跳到他家阳台上晒太阳。", "status":"active"}
+    ]},
+    {"key":"talk_topic", "scenario":"conference", "shared":true, "revisions":[
+      {"title":"陽菜の講演", "content":"藤原陽菜は十二月の汐見データ会議で、川の水位予測について講演する。", "status":"active"}
+    ]},
+    {"key":"talk_stay", "scenario":"conference", "shared":true, "revisions":[
+      {"title":"陽菜の出張の宿", "content":"藤原陽菜は会議の前日に特急で汐見市へ移動し、駅前の潮風ホテルに泊まる。", "status":"active"}
+    ]},
+    {"key":"survey_journal", "scenario":"long_expedition", "shared":true, "revisions":[
+      {"title":"Tarrow Island botanical survey journal", "content":"Tarrow Island botanical survey, field journal of the four-person team: Ilse Varga, Teodor Mance, Pell Okonji and Saoirse Lunn.\n\nDay one. The ferry from Cregga left an hour late because of the swell, and we landed on the shingle at the south bay just after noon. Set up camp in the lee of the old sheep fold. Teodor checked the weather radio: westerlies, easing by the weekend. Spent the afternoon walking the coastal path to the old signal station, counting thrift and sea campion along the cliff edge. Pell found a patch of sea spleenwort in a crevice that is not on the previous species list.\n\nDay two. Rain until ten. We used the time to sort the quadrat frames and relabel the specimen bags, which got damp on the crossing. In the afternoon we surveyed the wet meadow behind the bay: bog asphodel, ragged robin and three kinds of sedge we could not name without the hand lens. Saoirse twisted her ankle on a tussock and stayed in camp for the evening, writing up the morning notes.\n\nDay three. Clear and cold. Climbed to the central plateau, with Saoirse moving slowly on a strapped ankle. The heather up there has been heavily grazed; the warden says the goats were removed only two years ago, so recovery will take time. Laid out twelve permanent quadrats along the transect from the cairn to the western cliffs and photographed each one from its marker post. Teodor dropped the spare GPS in a pool and it has not worked since.\n\nDay four. Fog all morning. Worked in the shelter of the south-facing gully, which is warmer than anywhere else on the island. Found royal fern, wood sorrel and a single small filmy-fern under an overhang. We left it untouched and marked the rock with chalk so the warden can check it. Pell cooked lentils with far too much chilli.\n\nDay five. On the fifth morning Ilse Varga counted forty-two flowering stems of the ghost-lip orchid on the northern slope, nearly double the count from the last survey, most of them inside the fenced plot. Teodor and Pell spent the rest of the day re-surveying the western quadrats because two photographs from day three were blurred.\n\nDay six. Wind rising. Packed the plant press and the soil samples. The warden visited at lunchtime and asked for a short summary for the island trust newsletter. Saoirse wrote it on the back of the tide table. We walked the north shore in the evening and counted forty-one oystercatchers on the skerry.\n\nDay seven. The ferry was on time for once. All specimen bags accounted for; one quadrat frame was lost over the cliff in a gust. Next steps: send the filmy-fern photographs to the county recorder, enter the quadrat data before the end of the month, and book the return trip for late June.\n\nEquipment notes for next time. Bring a second hand lens, because one lens between four people caused a queue at every quadrat. The tent pegs supplied by the trust are too short for the peat on the plateau. Waterproof notebooks worked well, but the pencils snapped in the cold, so pack a sharpener. The solar charger kept the radio and one phone alive, though not the camera, and the spare camera batteries should travel in an inside pocket rather than in the main pack.", "status":"active"}
+    ]},
+    {"key":"tour_diary", "scenario":"long_band", "shared":true, "revisions":[
+      {"title":"Low Tide Choir tour diary", "content":"Low Tide Choir, autumn tour diary, written mostly by Marisol Penn from the passenger seat of the van.\n\nWednesday, rehearsal. Last practice in the unit behind the tyre shop before we leave. We cut the slow version of \"Harbour Lights Out\" from the set because it kept dragging, and moved the two loud songs to the end. Packed the van in the dark: drums at the back, keys strapped to the wheel arch, merch boxes under the seats. Ode made a laminated set list for each of us, which lasted until Friday.\n\nThursday, Brackwater. First night of the tour. The venue's sound system was smaller than promised, so we ran the keys through a borrowed amp and turned the vocal monitors up until they squealed. Around ninety people came, which is good for a Thursday. Sold eleven shirts and the last of the green vinyl. Dinner was chips in the van at midnight.\n\nFriday, Orlow Mills. Long drive in heavy rain; the windscreen wiper on the passenger side gave up near the services. Caspian Holt, our drummer, taped it back on with gaffer tape and it held for the rest of the day. Soundcheck went quickly because the engineer knew the room well. We tried the new song, \"Salt Ledger\", in the encore for the first time and only fell apart a little at the bridge.\n\nSaturday, Wexmoor. Biggest room of the tour so far, a converted corn exchange called Wexmoor Hall. It sold out a week ago. The promoter left a fruit bowl and real coffee in the green room, which made everyone emotional. The set ran long because the crowd wanted two encores. We loaded out in a hurry because the hall had a wedding booked for the next morning.\n\nSunday, Lantry. Day off. Slept until eleven in the guesthouse above the bakery. After the Wexmoor Hall show, Caspian Holt realised he had left his snare drum case on the loading dock, and the venue manager promised to send it on to Lantry by courier. Until it arrives he is carrying the snare in a duvet cover. Walked along the canal in the afternoon and found a record shop that agreed to stock our album.\n\nMonday, Lantry. The courier came at ten with the case, slightly scuffed but intact. Played a small acoustic set in the record shop at six. Fifty people squeezed in between the racks. Marisol broke a string on the second song and finished on a borrowed guitar.\n\nTuesday, Fernwick Cross. The van failed its oil pressure check at a garage on the ring road, so we spent four hours in a café while the mechanic replaced a sensor. Arrived ten minutes before doors, skipped soundcheck and still played one of our best shows. Our bassist, Ode Brannagh, got through the whole set with a heavy cold.\n\nWednesday, home. Total for the week: six shows, one day off and around 2,100 kilometres. Merch money covered fuel and the repair, with a little left over for the next pressing. Need to fix that wiper properly before the spring run.\n\nNotes for the next tour. Book guesthouses with parking, not city-centre rooms. Bring a spare snare stand and a roll of gaffer tape for every bag. Print the merch prices large enough to read in a dark room, and keep the float in a tin rather than an envelope. Ask every promoter in advance about the size of the sound system, so we are not surprised again.", "status":"active"}
+    ]},
+    {"key":"velo_atelier", "scenario":"repair_workshop", "shared":true, "revisions":[
+      {"title":"L'atelier de vélos de Gaspard Lemoine", "content":"Gaspard Lemoine répare les vélos dans son atelier de la rue des Tanneurs, à Vireloup. L'atelier est ouvert du mardi au samedi, de neuf heures à dix-huit heures. Il ne touche pas aux vélos électriques et confie les roues voilées à un ami.", "status":"active"}
+    ]},
+    {"key":"chor_probe", "scenario":"church_choir", "shared":true, "revisions":[
+      {"title":"Probenplan des Kirchenchors Lindenhain", "content":"Der Kirchenchor von Lindenhain probt jeden Donnerstag um 19 Uhr im Gemeindesaal neben dem Pfarrhaus. Die Leiterin ist Henrike Vollmar. Im Dezember singt der Chor ein Adventskonzert in der Stadtkirche.", "status":"active"}
+    ]},
+    {"key":"banca_livros", "scenario":"book_stall", "shared":true, "revisions":[
+      {"title":"A banca de livros usados da Tereza Bragança", "content":"Tereza Bragança vende livros usados na feira de domingo da praça das Laranjeiras, em Vilar de Sombra. A banca fica ao lado do chafariz e tem sobretudo romances policiais e livros de receitas antigos.", "status":"active"}
+    ]},
+    {"key":"som_tam_stall", "scenario":"som_tam", "shared":true, "revisions":[
+      {"title":"ร้านส้มตำของป้าบุญเรือน", "content":"ป้าบุญเรือนขายส้มตำที่ตลาดน้ำคลองแสงทุกวันเสาร์และวันอาทิตย์ ร้านเปิดตั้งแต่เจ็ดโมงเช้าจนถึงบ่ายสองโมง ถ้าลูกค้าไม่ขอ ป้าจะไม่ใส่ปลาร้า", "status":"active"}
+    ]},
+    {"key":"kite_club", "scenario":"kite_club", "shared":true, "revisions":[
+      {"title":"欧阳柏舟的风筝社", "content":"欧阳柏舟每个月第一个星期日在滨河公园教孩子们做风筝。风筝社只用竹篾和宣纸，不用塑料。", "status":"active"}
+    ]},
+    {"key":"bonsai_class", "scenario":"bonsai", "shared":true, "revisions":[
+      {"title":"クラリッサの盆栽", "content":"クラリッサ・ホルンは毎週水曜日の夜、柳瀬町公民館で盆栽を習っている。先生は松の針金かけにとても厳しい。", "status":"active"}
+    ]},
+    {"key":"odile_allotment", "scenario":"lookalikes_dev", "shared":true, "revisions":[
+      {"title":"Odile's allotment", "content":"Odile hides the shed key under the cracked blue flowerpot beside the water butt.", "status":"active"}
+    ]},
+    {"key":"padlock_note", "scenario":"lookalikes_dev", "shared":true, "revisions":[
+      {"title":"Bike padlock reminder", "content":"The combination padlock on the red bike was replaced. Nobody should stash tools in the bike shed over winter.", "status":"active"}
+    ]},
+    {"key":"lennart_permit", "scenario":"lookalikes_dev", "shared":true, "revisions":[
+      {"title":"Lennarts Parkausweis", "content":"Lennart Habicht muss den Anwohnerausweis bis zum 14. März beim Bürgeramt verlängern lassen.", "status":"active"}
+    ]},
+    {"key":"guest_parking", "scenario":"lookalikes_dev", "shared":true, "revisions":[
+      {"title":"Parkerlaubnis für Gäste", "content":"Wann Gäste im Hof parken dürfen: nur am Wochenende. Die Parkerlaubnis läuft nach drei Stunden ab.", "status":"active"}
+    ]},
+    {"key":"barge_log", "scenario":"long_barge", "shared":true, "revisions":[
+      {"title":"Carnet de restauration de la péniche Alouette", "content":"Carnet tenu par Maëlle Garrigue pendant la restauration de la péniche Alouette, amarrée au port fluvial de Saint-Ondras.\n3 mars. Première visite avec l'expert. La coque est saine sous la ligne de flottaison, mais la timonerie prend l'eau par le toit. Nous décidons de commencer par vider la cale, pleine de vieux cordages et de bidons rouillés.\n10 mars. Deux bennes de déchets sont parties ce matin. Sous les planches de la cale, nous trouvons une ancienne pompe à main en laiton, que nous gardons pour la décoration du carré.\n18 mars. Le mécanicien, Bastien Coutelier, démonte le moteur. Il annonce que le vilebrequin est bon, mais que les injecteurs sont à changer. La commande part chez un fournisseur de Rouen, avec trois semaines de délai.\n25 mars. Grand nettoyage des réservoirs d'eau douce. Le plus petit est percé; nous le remplaçons par une cuve en plastique alimentaire posée sur des cales en bois.\n2 avril. Sablage de la coque au-dessus de la ligne de flottaison. Le bruit est insupportable pour les voisins; nous leur offrons une caisse de cidre pour nous faire pardonner.\n9 avril. Discussion sans fin sur la couleur. Maëlle voulait un bleu marine, Jules préférait un rouge brique. Nous peignons trois échantillons sur la poupe et demandons l'avis des passants.\n15 avril. Les injecteurs sont arrivés. Bastien remonte le moteur et le fait tourner une heure sans fumée noire. Le compte-tours, en revanche, reste bloqué à zéro.\n22 avril. La timonerie est refaite en chêne. Le menuisier récupère l'ancien volant de barre, qu'il ponce et vernit, et installe une petite étagère pour les cartes du canal.\n30 avril. Nous remplaçons enfin les hublots. Sur les onze hublots d'origine, sept étaient fêlés ou bloqués: ces sept-là sont remplacés par des hublots neufs en bronze, les quatre autres sont simplement regarnis de joints neufs.\n6 mai. Décision finale pour la coque: ni bleu ni rouge, mais un vert sapin avec une bande blanche sous le plat-bord. Deux couches d'apprêt puis deux couches de finition, au rouleau, par temps sec.\n14 mai. Installation des panneaux solaires sur le toit du carré. Ils alimenteront le réfrigérateur, la pompe d'eau et l'éclairage des cabines.\n17 mai. Pose d'un plancher en pin dans le carré. Les lames sont clouées à l'ancienne, et Maëlle tient à garder une trappe d'accès au moteur sous le tapis.\n19 mai. Les rideaux des cabines sont cousus par la tante de Jules dans une toile de lin écru, avec des anneaux en laiton récupérés sur une vieille goélette.\n21 mai. Contrôle de l'inspecteur de la navigation. Il demande un extincteur supplémentaire dans la salle des machines et un gilet de sauvetage de plus pour chaque couchette.\n28 mai. Remise à l'eau après le carénage. L'Alouette flotte droit, sans gîte, et la pompe de cale ne se déclenche pas de la nuit.\n4 juin. Premier essai sur le canal jusqu'à l'écluse de Merlanges. Le moteur chauffe un peu dans la montée; Bastien règle le thermostat et change une durite fatiguée.\n11 juin. Fête de fin de chantier sur le quai avec les voisins, qui ont enfin retrouvé le silence. Jules joue de l'accordéon jusqu'à minuit.", "status":"active"}
+    ]},
+    {"key":"concert_ticket", "scenario":"concert_trip", "shared":true, "revisions":[
+      {"title":"서하윤의 콘서트 예매", "content":"서하윤은 11월 22일 토요일 저녁 7시에 열리는 은하수 밴드 콘서트 표를 두 장 예매했다. 공연장은 청림 아트홀이다.", "status":"active"}
+    ]},
+    {"key":"concert_bus", "scenario":"concert_trip", "shared":true, "revisions":[
+      {"title":"콘서트 가는 길", "content":"하윤은 청림 아트홀까지 오후 4시 30분에 출발하는 302번 광역버스를 타고 간다. 돌아올 때는 친구 차를 얻어 탄다.", "status":"active"}
+    ]},
+    {"key":"balsa_horario", "scenario":"ferry", "shared":true, "revisions":[
+      {"title":"A balsa de Porto Serrado", "content":"A balsa para a ilha de Tamarão sai de Porto Serrado às 7h15 e às 16h40. Aos domingos há só a saída da manhã. O barqueiro, Joaquim Valadares, não aceita bicicletas na travessia da tarde.", "status":"active"}
+    ]},
+    {"key":"ruches", "scenario":"bee_keeping", "shared":true, "revisions":[
+      {"title":"Les ruches de Solange Marquet", "content":"Solange Marquet garde six ruches derrière la grange de Combelaure. Elle récolte le miel de châtaignier à la fin du mois d'août et le vend au marché de Brévannes-le-Haut le samedi matin.", "status":"active"}
+    ]},
+    {"key":"kleingarten", "scenario":"allotment_de", "shared":true, "revisions":[
+      {"title":"Der Kleingarten von Jonas Ebersberg", "content":"Jonas Ebersberg hat die Parzelle 17 in der Kleingartenanlage Am Mühlbach gepachtet. Er baut dort Bohnen, Mangold und Kürbisse an. Der Schlüssel für das Gartentor hängt im Vereinsheim.", "status":"active"}
+    ]},
+    {"key":"thai_silk", "scenario":"thai_silk", "shared":true, "revisions":[
+      {"title":"ผ้าไหมของคุณสมศรี", "content":"คุณสมศรีทอผ้าไหมที่บ้านริมบึงทุกเช้า เธอจะนำผ้าไปขายที่งานวัดประจำปีในเดือนพฤศจิกายน ผืนใหญ่ราคาผืนละสองพันบาท", "status":"active"}
+    ]},
+    {"key":"paraguas_rosalba", "scenario":"lookalikes_words", "shared":true, "revisions":[
+      {"title":"El paraguas de Rosalba", "content":"Rosalba Echeverri olvidó el paraguas rojo en el autobús de la línea 14.", "status":"active"}
+    ]},
+    {"key":"sombrilla_alquiler", "scenario":"lookalikes_words", "shared":true, "revisions":[
+      {"title":"Sombrilla del coche de alquiler", "content":"La sombrilla de playa que iba en el vehículo de alquiler se quedó rota tras el viento del sábado.", "status":"active"}
+    ]},
+    {"key":"lunettes_anatole", "scenario":"lookalikes_words", "shared":true, "revisions":[
+      {"title":"Les lunettes d'Anatole", "content":"Anatole a laissé ses lunettes de lecture chez le coiffeur, place des Cordiers.", "status":"active"}
+    ]},
+    {"key":"binocles_cinema", "scenario":"lookalikes_words", "shared":true, "revisions":[
+      {"title":"Objets trouvés au cinéma", "content":"Un spectateur a égaré des binocles de théâtre au cinéma Le Rex; elles attendent à la caisse.", "status":"active"}
+    ]},
+    {"key":"mill_log", "scenario":"long_mill", "shared":true, "revisions":[
+      {"title":"Bautagebuch der Hollerbacher Mühle", "content":"Notizen von Friederike Absalon zur Sanierung der alten Wassermühle in Hollerbach.\n4. März: Erste Begehung mit dem Statiker, Herrn Quandt. Das Dach ist undicht, die Balken im Mahlboden sind aber trocken und tragfähig. Wir beginnen mit dem Ausräumen des Kellers.\n11. März: Drei Container voller Schutt, alter Säcke und verrosteter Werkzeuge sind abgefahren. Im hinteren Teil des Kellers stoßen wir unter einer Lehmschicht auf zwei alte Mühlsteine aus Sandstein. Der Denkmalpfleger bittet uns, sie liegen zu lassen, bis er sie vermessen hat.\n19. März: Das Wasserrad wird ausgebaut. Von den vierundzwanzig Schaufeln sind nur noch neun brauchbar; der Rest wird aus Eichenholz nachgebaut.\n27. März: Der Zimmermann Konrad Feilbach deckt das Dach ab. Unter den Ziegeln finden wir ein Schwalbennest, das wir bis zum Sommer unberührt lassen.\n3. April: Lieferung der Biberschwanzziegel. Es sind fünfzig zu wenig, und die Nachlieferung kommt erst in zwei Wochen.\n10. April: Streit über die Farbe der Fensterläden. Friederike wünscht sich Ochsenblutrot, ihr Bruder Arne möchte ein helles Grau. Wir streichen Probeflächen an die Giebelseite.\n17. April: Die fehlenden Ziegel sind da. Das Dach ist bis zum Abend dicht, gerade rechtzeitig vor dem Gewitter. Konrad Feilbach bleibt zum Abendessen und erzählt von seinem Großvater, der hier noch Korn mahlen ließ.\n24. April: Der Mühlgraben wird ausgebaggert. Ein Fischereibiologe zählt dabei zwei Dutzend Bachforellen und setzt sie vorsichtig in den oberen Teich um.\n2. Mai: Die neuen Fenster werden eingesetzt. Für die Läden entscheiden wir uns endgültig: weder Rot noch Grau, sondern ein dunkles Tannengrün.\n9. Mai: Der Elektriker verlegt die Leitungen im Mahlboden. Das alte Mahlwerk bleibt sichtbar und wird nur gereinigt und geölt.\n12. Mai: Die Dielen im Obergeschoss werden abgeschliffen. Unter einer losen Diele liegt eine verblichene Lieferliste eines Bäckers aus dem Nachbardorf, die wir dem Heimatverein überlassen.\n14. Mai: Der Ofenbauer setzt einen gebrauchten Kachelofen in die Stube. Die grünen Kacheln stammen aus einem abgerissenen Bauernhaus und passen zufällig zu den Läden.\n15. Mai: Regen den ganzen Tag. Wir nutzen die Zeit, um die alten Säcke zu sortieren; einige tragen noch den Stempel der Mühle und werden gerahmt.\n16. Mai: Abnahme durch das Bauamt. Verlangt wird ein zweiter Fluchtweg aus dem Dachgeschoss, also eine Außentreppe aus verzinktem Stahl.\n23. Mai: Das reparierte Wasserrad dreht sich zum ersten Mal wieder. Es treibt künftig einen kleinen Generator für die Beleuchtung im Hof an.\n30. Mai: Der Denkmalpfleger hat die Mühlsteine vermessen und datiert sie auf das späte achtzehnte Jahrhundert. Sie werden im Hof als Tische aufgestellt.\n6. Juni: Einweihungsfest mit den Nachbarn und Kuchen aus dem Backhaus. Herr Quandt hält eine kurze Rede über die Geschichte der Mühle, und Arne gibt endlich zu, dass das Grün besser aussieht.\n13. Juni: Die letzten Gerüste werden abgebaut. Im Herbst soll der Garten hinter der Mühle neu angelegt werden, mit Obstbäumen entlang des Grabens.", "status":"active"}
+    ]},
+    {"key":"azulejos", "scenario":"tile_workshop", "shared":true, "revisions":[
+      {"title":"El taller de azulejos de Remedios Galván", "content":"Remedios Galván pinta azulejos a mano en su taller de la calle Alfarería, en Benaljara. Los martes por la tarde da clases a principiantes y cobra veinte euros por sesión.", "status":"active"}
+    ]},
+    {"key":"sail_lessons", "scenario":"sailing_club", "shared":true, "revisions":[
+      {"title":"Imogen Thackeray's sailing lessons", "content":"Imogen Thackeray teaches dinghy sailing at Fernmouth reservoir on Saturday mornings from April to September. Students must bring their own buoyancy aid and a change of clothes.", "status":"active"}
+    ]},
+    {"key":"noodle_shop", "scenario":"noodle_shop", "shared":true, "revisions":[
+      {"title":"上官云舒的面馆", "content":"上官云舒在老城东门开了一家牛肉面馆，每天早上六点半开门，星期一休息。招牌是酸汤牛肉面。", "status":"active"}
+    ]},
+    {"key":"used_bookshop", "scenario":"bookshop_jp", "shared":true, "revisions":[
+      {"title":"ベルナデットの古本屋", "content":"ベルナデット・ルクレールは港町の坂の上で小さな古本屋を営んでいる。店は木曜日が定休日で、絵本の棚が一番人気だ。", "status":"active"}
+    ]},
+    {"key":"thai_cooking", "scenario":"thai_cooking", "shared":true, "revisions":[
+      {"title":"ครูวันเพ็ญสอนทำอาหาร", "content":"ครูวันเพ็ญสอนทำแกงเขียวหวานที่โรงเรียนสอนทำอาหารริมคลองทุกวันพุธ รับคลาสละหกคน ค่าเรียนคนละแปดร้อยบาท", "status":"active"}
+    ]},
+    {"key":"orquestra", "scenario":"orchestra", "shared":true, "revisions":[
+      {"title":"A orquestra juvenil de Lucinda Ferraz", "content":"A orquestra juvenil dirigida por Lucinda Ferraz ensaia às quartas-feiras no auditório da escola de Vale Fundo. O concerto de fim de ano será no dia 12 de dezembro, na igreja matriz.", "status":"active"}
+    ]},
+    {"key":"attic_leak", "scenario":"lookalikes_final", "shared":true, "revisions":[
+      {"title":"Hollis's attic", "content":"Hollis found that rain leaks past the chimney flashing and drips onto the attic boards.", "status":"active"}
+    ]},
+    {"key":"loft_quote", "scenario":"lookalikes_final", "shared":true, "revisions":[
+      {"title":"Loft conversion quote", "content":"The water tank must be moved before the loft conversion starts, and seeping damp in the loft corners must be treated first.", "status":"active"}
+    ]},
+    {"key":"oculos_duarte", "scenario":"lookalikes_final", "shared":true, "revisions":[
+      {"title":"Os óculos do Duarte", "content":"Duarte esqueceu os óculos de sol no balcão da padaria Trigo Dourado.", "status":"active"}
+    ]},
+    {"key":"lentes_otica", "scenario":"lookalikes_final", "shared":true, "revisions":[
+      {"title":"Lentes escuras novas", "content":"Comprei lentes escuras graduadas; quem largou a armação antiga na ótica foi o vendedor.", "status":"active"}
+    ]},
+    {"key":"vindima_log", "scenario":"long_vintage", "shared":true, "revisions":[
+      {"title":"Caderno da vindima na Quinta da Ribeira Funda", "content":"Notas de Henrique Sarmento sobre a vindima deste ano na Quinta da Ribeira Funda.\n28 de agosto: Provamos as uvas da encosta sul. O grau ainda está baixo e as películas estão duras; decidimos esperar mais uma semana antes de começar.\n2 de setembro: Chegaram os doze trabalhadores contratados para a apanha. Ficam alojados na antiga casa do caseiro, que foi pintada de novo em julho.\n4 de setembro: Começamos pela vinha nova, junto ao ribeiro. Colhemos quase cinco toneladas de touriga em dois dias, com tempo seco e muito calor.\n6 de setembro: A prensa velha avariou a meio da tarde. O ferreiro da aldeia, o senhor Albano, consertou a manivela antes do jantar e não quis receber nada.\n9 de setembro: Na noite de 9 de setembro caiu uma forte chuva de granizo sobre a encosta norte. Perdemos parte da uva branca, mas a vinha velha ficou quase intacta.\n10 de setembro: Manhã inteira a apanhar os cachos caídos no chão da encosta norte. Os que não estavam rachados seguem para a aguardente; o resto vai para o composto.\n11 de setembro: Avaliação dos estragos com o técnico da cooperativa. Estima-se uma perda de um quinto da produção de uva branca; o seguro cobre metade.\n12 de setembro: Dia de descanso para a equipa. O Henrique aproveita para mudar as correias do tapete de escolha e lavar as caixas de plástico com água quente.\n13 de setembro: Visita da inspetora da região demarcada, que conta as caixas, confere as guias de transporte e prova o mosto da vinha nova. Não encontra nada a apontar.\n14 de setembro: Vindima da vinha velha, plantada pelo avô em 1958. As cepas são baixas e a apanha é lenta; ao fim de três dias tínhamos colhido três toneladas e meia.\n17 de setembro: Pisa a pé no lagar de granito, como manda a tradição. Os vizinhos vêm ajudar e cantar até à meia-noite, e a Graça traz bolos de mel.\n20 de setembro: Primeira trasfega do mosto para as cubas de inox. A temperatura de fermentação mantém-se nos vinte e dois graus graças à água fria do poço.\n24 de setembro: Festa do fim da vindima no terreiro, com caldo verde, broa e sardinhas assadas. Os trabalhadores partem no dia seguinte de autocarro.\n1 de outubro: Encomendamos garrafas novas com o rótulo desenhado pela neta do Henrique, uma andorinha sobre um cacho de uvas.\n8 de outubro: Limpeza do lagar e das dornas. Guardamos os cestos de vime no sótão do armazém, longe da humidade.\n15 de outubro: Primeira prova do vinho novo com o enólogo. Ainda está fechado, mas promete; fica a estagiar em barricas usadas até à primavera.\n22 de outubro: Poda ligeira das cepas da encosta norte, as mais castigadas pelo granizo. O técnico aconselha tratar as feridas com pasta cicatrizante antes das chuvas.\n29 de outubro: O Henrique escreve aos clientes antigos a avisar que haverá menos vinho branco este ano, mas que o tinto da vinha velha será engarrafado em separado.\n5 de novembro: Fecho das contas da vindima. Pagos os trabalhadores, o ferreiro e a cooperativa, sobra o suficiente para trocar o telhado do armazém antes do inverno, se o tempo deixar.", "status":"active"}
+    ]},
+    {"key":"fair_date", "scenario":"fair", "shared":true, "revisions":[
+      {"title":"Vide-grenier de Montclaret : la date", "content":"Le vide-grenier de Montclaret aura lieu le dimanche 7 septembre, de sept heures à dix-huit heures. Les inscriptions ferment le 31 août.", "status":"active"}
+    ]},
+    {"key":"fair_place", "scenario":"fair", "shared":true, "revisions":[
+      {"title":"Vide-grenier de Montclaret : l'emplacement", "content":"Cette année, les exposants s'installeront sur le parking du stade et le long de l'avenue des Platanes, et non plus sur la place de la mairie.", "status":"active"}
+    ]},
+    {"key":"flower_shop", "scenario":"flower_shop", "shared":true, "revisions":[
+      {"title":"윤서아의 꽃집", "content":"윤서아는 강변동에서 작은 꽃집을 한다. 매주 금요일 새벽에 꽃시장에 가서 꽃을 사 오고, 월요일에는 문을 닫는다.", "status":"active"}
+    ]},
+    {"key":"radtour", "scenario":"bike_tour", "shared":true, "revisions":[
+      {"title":"Radtour von Malte Brinkhaus", "content":"Malte Brinkhaus fährt im Mai mit dem Rad von Passau nach Wien. Er übernachtet in Melk auf einem Campingplatz und nimmt dafür ein kleines Zelt mit.", "status":"active"}
+    ]}
+  ]
+}

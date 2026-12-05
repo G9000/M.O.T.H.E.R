@@ -34,18 +34,37 @@ fn executable_hash() -> EvalResult<String> {
     Ok(format!("{:x}", sha.finalize()))
 }
 
+/// Splits a run reads when the caller names none. Holdouts run only when named.
+pub const DEFAULT_SPLITS: &[&str] = &["dev", "seen"];
+
+// The binary calls these when no splits are named; tests always name splits.
+#[cfg_attr(test, allow(dead_code))]
 pub fn run() -> EvalResult<Value> {
     run_with(None)
 }
 
-/// Run the suite; a model directory opts into the real local model and must load.
+/// Run the default splits; a model directory opts into the real local model and must load.
+#[cfg_attr(test, allow(dead_code))]
 pub fn run_with(model_dir: Option<&Path>) -> EvalResult<Value> {
+    run_splits(model_dir, DEFAULT_SPLITS)
+}
+
+/// Run and report only the cases in `splits`; graph contract cases always run.
+pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value> {
+    if splits.is_empty() || splits.iter().any(|s| !dataset::SPLITS.contains(s)) {
+        return Err(format!(
+            "Unknown or empty split list {splits:?}; valid splits are {:?}",
+            dataset::SPLITS
+        )
+        .into());
+    }
     let (corpus, suite) = dataset::load().map_err(std::io::Error::other)?;
+    let selected = |case: &&dataset::Case| !case.graph() && splits.contains(&case.split.as_str());
     let mut results = Vec::new();
     for mode in ["literal", "hybrid", "semantic"] {
         let fixture = Fixture::new(&corpus, model_dir)?;
         for pass in ["first_pass", "repeat_pass"] {
-            for case in suite.cases.iter().filter(|c| !c.graph()) {
+            for case in suite.cases.iter().filter(selected) {
                 results.push(runner::run_case(&fixture, case, mode, pass, suite.k));
             }
         }
@@ -109,10 +128,10 @@ pub fn run_with(model_dir: Option<&Path>) -> EvalResult<Value> {
         "reportVersion":1,"suite":suite.id,"corpus":corpus.id,"suiteVersion":suite.version,
         "scope":"Original synthetic Mother API baseline; not LongMemEval/LoCoMo/BEIR benchmark scores, live user memory or agent-answer acceptance",
         "provenance":{"packageVersion":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),"executableSha256":executable_hash()?,"sourceManifestScope":"Selected compiled modules and lockfile only, not an exhaustive source/build manifest. Executable SHA identifies the actual evaluated binary.","compiledInputSha256":hashes},
-        "configuration":{"k":suite.k,"requestedModes":["literal","hybrid","semantic"],"passes":["first_pass","repeat_pass"],"cacheLifecycle":"Fresh synthetic store per requested mode, authored query order in both passes; no hidden warmup/retry","modelAssets":model_assets,"timingScope":"Search/graph domain calls exclude fixture setup and full-read verification. denied_write includes before/after backup snapshots and receipt verification. Expected denial latency is reported separately by category; failures cannot satisfy a latency gate.","fixedClock":"Distinct second per canonical v1 write; graph 01:00:00, 01:00:01, correction 01:00:02 UTC on 2026-01-01"},
+        "configuration":{"k":suite.k,"splits":splits,"requestedModes":["literal","hybrid","semantic"],"passes":["first_pass","repeat_pass"],"cacheLifecycle":"Fresh synthetic store per requested mode, authored query order in both passes; no hidden warmup/retry","modelAssets":model_assets,"timingScope":"Search/graph domain calls exclude fixture setup and full-read verification. denied_write includes before/after backup snapshots and receipt verification. Expected denial latency is reported separately by category; failures cannot satisfy a latency gate.","fixedClock":"Distinct second per canonical v1 write; graph 01:00:00, 01:00:01, correction 01:00:02 UTC on 2026-01-01"},
         "gates":{"hardGatesPass":hard_pass,"qualityPass":quality_pass,"unexpectedErrors":error_count,"failedCases":results.iter().filter(|r|r.status!="passed").count()},
         "lanes":{"v1Retrieval":{"status":"completed","transport":"Direct native domain API used by MCP; not a host/IPC test"},"learnedRetrieval":learned,"temporalGraph":{"status":"completed","scope":"Structured contract recall only; no natural-language planner"},"animaAnswerAndToolUse":{"status":"not_run","reason":"Separate model/harness evaluation required; no model calls or host changes authorized in this slice"},"captureQuality":{"status":"not_run","reason":"Harness intelligence selects memories; this fixture preloads only selected synthetic records"},"physicalRestart":{"status":"not_run"}},
-        "metricDefinitions":{"ranking":"Macro average over successfully scored answerable cases only; attempted/scored/errors disclosed. No cross-mode or cross-pass average.","precision":"Unique relevant hits divided by fixed k=5, including short result lists","recall":"Unique relevant hits at k divided by all positive qrels","mrr":"Reciprocal first relevant rank at k; duplicates consume slots","ndcg":"Gain 2^grade-1; discount log2(rank+1); positive grades 1..3","allEvidence":"All positive qrels must be present; each is required, not an alternative","emptyQrels":"Ranking null; separate retrieval-empty expectation, not model abstention","holdout":"Public regression holdout by scenario, not a secret test or statistical generalization claim"},
+        "metricDefinitions":{"ranking":"Macro average over successfully scored answerable cases only; attempted/scored/errors disclosed. No cross-mode or cross-pass average.","precision":"Unique relevant hits divided by fixed k=5, including short result lists","recall":"Unique relevant hits at k divided by all positive qrels","mrr":"Reciprocal first relevant rank at k; duplicates consume slots","ndcg":"Gain 2^grade-1; discount log2(rank+1); positive grades 1..3","allEvidence":"All positive qrels must be present; each is required, not an alternative","emptyQrels":"Ranking null; separate retrieval-empty expectation, not model abstention","splits":"Assigned by scenario. dev is for tuning; seen is the v2 holdout, reported for regression only; each v3 holdout split is read once, in its own task. A report holds only the splits it names; graph contract cases always run. Public synthetic splits, not a secret test or statistical generalization claim"},
         "summaries":summaries,"results":results
     }))
 }

@@ -56,7 +56,7 @@ Committed directly to main from `ef373a3`, at the owner's request. Still version
 - The real screen was driven in a pseudo-terminal against a synthetic workspace: it opened, switched tabs, pinned a record with `p`, returned home and exited cleanly, and `mother pins` then listed the new pin.
 - Full locked suite on macOS with Rust 1.94.0 and 1.99.1: **272 passed**, two existing optional model tests ignored. Formatting and strict Clippy passed on both.
 
-Not exercised: the screen on Windows outside CI's unit tests, and on a real workspace. Owner commands print record text to the terminal. The screen lists at most 500 records and has no search of its own; use `mother records --query`.
+Not exercised: the screen on Windows outside CI's unit tests, and on a real workspace. Owner commands print record text to the terminal. The screen lists at most 500 records and has no search of its own; use `mother records --query`. (Correction, 4 December 2026: `mother records` was later retired. Search memories through a connected harness with `mother_search_context`, or in the browser Garden from `mother garden explore`.)
 
 ---
 # The hearth, stage 1: owner-triggered launches — 11 November 2026
