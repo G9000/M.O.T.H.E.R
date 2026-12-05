@@ -120,18 +120,12 @@ fn suite_v2_meets_its_composition_floor() {
 fn remove_timings(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
-            // This contract case permits either equally eligible edge. Membership
-            // and count are graded; an arbitrary UUID tie order is not a rank oracle.
-            if fields.get("id").is_some_and(|id| id == "graph-budget") {
-                let count = fields["actual"].as_array().unwrap().len();
-                fields.insert(
-                    "actual".into(),
-                    serde_json::json!({"eligibleEdgeCount":count}),
-                );
-                fields.insert(
-                    "revisions".into(),
-                    serde_json::json!({"eligibleEdgeCount":count}),
-                );
+            // This contract case permits either equally eligible edge. The report
+            // keeps which one a store chose, but two fresh stores may choose differently.
+            if fields.get("id").is_some_and(|id| id == "graph-budget")
+                && let Some(serde_json::Value::Object(observation)) = fields.get_mut("observation")
+            {
+                observation.remove("chosenEdge");
             }
             // Snapshot lease IDs are opaque random capabilities, not ranked results.
             for key in [
@@ -219,6 +213,22 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     );
     first["gates"]["hardGatesPass"] = serde_json::json!(false);
     assert_eq!(evaluation::exit_code(&first, false), 2);
+}
+
+#[test]
+fn the_bounds_only_traversal_reports_the_same_value_in_every_run() {
+    let report = evaluation::run().unwrap();
+    let rows: Vec<_> = report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["id"] == "graph-budget")
+        .collect();
+    assert!(!rows.is_empty());
+    for row in rows {
+        assert_eq!(row["actual"], serde_json::json!({"eligibleEdgeCount":1}));
+        assert!(row["observation"]["chosenEdge"].is_string());
+    }
 }
 
 #[test]

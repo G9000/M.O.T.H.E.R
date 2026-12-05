@@ -388,9 +388,10 @@ where
 
 /// True when a cut search page could hide another exact-title match. Phrase hits
 /// sort first, so only a page whose last record is a word hit is known to hold them
-/// all; any other ending, including an older service's reasons, fails closed.
+/// all; any other ending, including an older service's reasons, fails closed. A page
+/// without a valid omitted count is treated as cut.
 fn exact_title_may_be_hidden(existing: &Value) -> bool {
-    existing["omitted"].as_u64().unwrap_or(0) > 0
+    existing["omitted"].as_u64().is_none_or(|n| n > 0)
         && existing["records"]
             .as_array()
             .and_then(|records| records.last())
@@ -874,6 +875,21 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn a_page_without_a_valid_omitted_count_may_hide_an_exact_title() {
+        let records = json!([{"title":"Blue cover","recallReason":{"lexical":"query phrase","semantic":false}}]);
+        assert!(exact_title_may_be_hidden(&json!({"records":records})));
+        assert!(exact_title_may_be_hidden(
+            &json!({"omitted":"0","records":records})
+        ));
+        assert!(exact_title_may_be_hidden(
+            &json!({"omitted":-1,"records":records})
+        ));
+        assert!(!exact_title_may_be_hidden(
+            &json!({"omitted":0,"records":records})
+        ));
     }
 
     #[test]

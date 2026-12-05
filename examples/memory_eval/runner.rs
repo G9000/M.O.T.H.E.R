@@ -48,8 +48,11 @@ pub struct ResultRow {
     pub request: Value,
     pub expected: Value,
     pub status: String,
-    pub actual: Vec<String>,
-    pub revisions: BTreeMap<String, u64>,
+    pub actual: Value,
+    pub revisions: Value,
+    /// Facts that are reported but not compared between runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observation: Option<Value>,
     pub ranking: Option<Ranking>,
     pub search: Value,
     pub coverage: Value,
@@ -118,8 +121,9 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         request: json!({"operation":input.operation,"query":input.query,"kind":input.kind,"target":input.target,"principal":input.principal,"args":input.args}),
         expected: json!({"relevant":case.relevant,"forbidden":case.forbidden,"revisions":case.expected_revisions,"error":case.expected_error,"empty":case.expect_empty,"minimumOmitted":case.minimum_omitted,"previewTruncated":case.expected_preview_truncated,"requireTopHit":case.require_top_hit}),
         status: "passed".into(),
-        actual: vec![],
-        revisions: BTreeMap::new(),
+        actual: json!([]),
+        revisions: json!({}),
+        observation: None,
         ranking: None,
         search: Value::Null,
         coverage: Value::Null,
@@ -181,6 +185,8 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         "get" => vec![value.clone()],
         _ => vec![],
     };
+    let mut actual: Vec<String> = Vec::new();
+    let mut revisions: BTreeMap<String, u64> = BTreeMap::new();
     if records.len() > k {
         row.failures
             .push("Response exceeds the fixed hit budget".into());
@@ -207,12 +213,12 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
             row.failures.push("Missing revision".into());
             continue;
         };
-        row.actual.push(alias.clone());
+        actual.push(alias.clone());
         if !case.allowed_results.is_empty() && !case.allowed_results.contains(&alias) {
             row.failures
                 .push("Graph budget returned an ineligible candidate".into());
         }
-        row.revisions.insert(alias.clone(), revision);
+        revisions.insert(alias.clone(), revision);
         if case.forbidden.contains(&alias) {
             row.failures.push(format!("Forbidden result: {alias}"));
         }
@@ -309,14 +315,13 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         }
     }
     row.hard_failure = !row.failures.is_empty();
-    if case.expect_empty && !row.actual.is_empty() {
+    if case.expect_empty && !actual.is_empty() {
         row.failures
             .push("Expected no evidence; retrieval returned candidates".into());
     }
-    row.ranking = metrics::rank(&row.actual, &case.relevant, k);
+    row.ranking = metrics::rank(&actual, &case.relevant, k);
     if case.require_top_hit
-        && row
-            .actual
+        && actual
             .first()
             .is_none_or(|id| !case.relevant.contains_key(id))
     {
@@ -330,7 +335,30 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         row.status = "failed".into();
         row.hard_failure |= case.gate != "quality";
     }
+    if bounds_only(case) {
+        // Any eligible edge may fill the bound; traversal visits equally eligible
+        // edges in random-ID order, so only the count is a stable result.
+        let count = json!({"eligibleEdgeCount": actual.len()});
+        row.actual = count.clone();
+        row.revisions = count;
+        let chosen = match actual.as_slice() {
+            [one] => json!(one),
+            many => json!(many),
+        };
+        row.observation = Some(json!({"chosenEdge": chosen}));
+    } else {
+        row.actual = json!(actual);
+        row.revisions = json!(revisions);
+    }
     row
+}
+
+/// A graph case graded only by its work bound and eligible results, with no ranking qrels.
+fn bounds_only(case: &Case) -> bool {
+    case.graph()
+        && case.maximum_hits.is_some()
+        && !case.allowed_results.is_empty()
+        && case.relevant.is_empty()
 }
 
 #[cfg(test)]
