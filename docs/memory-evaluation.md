@@ -158,7 +158,7 @@ evaluation. Technical continuation checkpoints are the only shared context write
 
 ## Suite version 2, 4 December 2026
 
-Version 2 is the current suite. It lives in `evals/memory-v2/` and adds 43 synthetic
+Version 2 was the current suite until [version 3](#suite-version-3-6-december-2026). It lives in `evals/memory-v2/` and adds 43 synthetic
 records and 118 cases (108 search cases and 10 graph contract cases) in English,
 Spanish, Chinese, Japanese, Korean and mixed-language text. New categories cover
 cross-language and paraphrased questions, long records, several-evidence questions,
@@ -419,3 +419,160 @@ first-place hit: `project-literal` (query `Lighthouse`) now ranks the short buil
 `noise_release` above `project`, because both contain the word and BM25 prefers the
 shorter record that repeats it; similarity put `project` first before. That is the
 drop in the `literal` category's MRR@5 from 1.000 to 0.964.
+
+## Suite version 3, 6 December 2026
+
+Version 3 is the current suite. It lives in `evals/memory-v3/` and measures plan 2 of
+hybrid recall (multilingual floor, fusion, model profiles, reranker and devices). It
+copies every version 2 record and case unchanged, except that the version 2 `holdout`
+split is renamed `seen`. It adds 37 fictional records and 94 cases in 29 new
+scenarios, for 80 records and 212 cases (202 search cases and 10 graph contract
+cases). The gold was written from the corpus text alone, and committed before any
+plan 2 change under `src/`.
+
+What version 3 adds:
+
+- **Languages.** French, German, Portuguese and Thai, plus new English, Spanish,
+  Chinese, Japanese, Korean and mixed-language questions.
+- **No-evidence questions built on function words.** Three each in Spanish,
+  French, German and Portuguese, plus one in Thai and one in Japanese. Each asks
+  about someone who is not in the corpus, in words such as `la`, `de`, `est`,
+  `der`, `von`, `do` and `da` that also occur in unrelated records of that
+  language.
+- **Shared-name questions.** 17 ask for an absent fact about a person who is in the
+  corpus: two-word Latin names (for example Gaspard Lemoine, Henrike Vollmar,
+  Imogen Thackeray), Han names of four characters (欧阳柏舟, 上官云舒), katakana
+  names (クラリッサ・ホルン, ベルナデット・ルクレール), Thai names (สมศรี, วันเพ็ญ)
+  and one Korean name.
+- **Distractor pairs.** In six pairs, the answering record shares at most one word
+  with the question, and another record shares two or more incidental words
+  without answering it. Words are counted outside the English stop words and the
+  Spanish, French, German and Portuguese function-word lists in plan 2, Task 3.
+- **Long records and multi-evidence pairs.** Three records of more than 3,000
+  characters (a French barge restoration log, a German mill renovation log and a
+  Portuguese grape-harvest diary) with five questions about details in their
+  middle, and two pairs of records that together answer one question.
+
+Before the commit, one text-only check listed the words each no-evidence and
+distractor question shares with each record. Three things were reworded because of
+it: a Spanish person renamed to avoid a first name used in `tour_diary`, an
+answering record that shared two words with its question, and a Japanese question
+whose single Han characters `好` and `食` also occur in Chinese records. No search
+ran while authoring.
+
+### Splits and the read-once rule
+
+Splits are assigned by scenario, so all translations of one scenario stay together.
+
+| Split | Scenarios | Rule |
+| --- | --- | --- |
+| `dev` | version 2 `dev` and 10 new | Tune on it freely. |
+| `seen` | version 2 `holdout` | Already read in plan 1. Report it for regression only; never cite it as confirmation. |
+| `holdout-words` | 8 new | Read once, in plan 2 Task 5 (the no-model floor). |
+| `holdout-final` | 11 new | Read once, in plan 2 Task 16 (final calibration). |
+
+The evaluator's `--splits` flag selects the splits a run executes and writes. With
+no flag, it runs `dev` and `seen` only; a holdout runs only when it is named, and an
+unknown split name is an error. Graph contract cases always run. `cargo test`
+names `dev` and `seen` explicitly, and a hard-gate failure message prints only the
+rows that ran.
+
+```sh
+cargo run --locked --release --example memory_eval -- --splits dev,seen --output <new file>.json
+```
+
+No holdout baseline is recorded. When a holdout is read, the evaluator at this
+suite's commit runs in a temporary `git worktree` next to the changed code, so the
+before and after numbers are both read at that one moment. After that read, no code
+changes, and misses are reported as misses.
+
+### Baselines for `dev` and `seen`
+
+Recorded on 6 December 2026, before any plan 2 change to ranking, on an AMD Ryzen 9
+9900X under Windows 11 (x86_64, CPU only, Rust 1.93.0):
+[no model](../evals/memory-v3/baseline-no-model.json) and
+[MiniLM](../evals/memory-v3/baseline-minilm.json) (`all-MiniLM-L6-v2`, revision
+`1110a243`). With the owner's permission, the MiniLM files were copied read-only from
+the owner's existing local install into a new scratch folder outside the repository
+and every Mother data directory. Their SHA-256 digests matched the values pinned in
+`src/embedding.rs` before the run, and the report records that all three were
+verified. Nothing was downloaded.
+
+Figures are first-pass averages over answerable scored cases, computed from each
+report's per-case `results`. Without a model, hybrid and semantic fall back to
+literal and give the same numbers, so literal is shown. With MiniLM, hybrid is shown.
+
+| Split | Cases | Scored | No model R@5 | MRR@5 | MiniLM hybrid R@5 | MRR@5 | No-evidence returning nothing, no model | MiniLM hybrid |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `dev` | 88 | 68 | 0.574 | 0.549 | 0.688 | 0.626 | 2 of 14 | 0 of 14 |
+| `seen` | 51 | 44 | 0.568 | 0.568 | 0.705 | 0.682 | 4 of 7 | 0 of 7 |
+
+By language:
+
+| Language | Split | Scored | No model R@5 | MRR@5 | MiniLM hybrid R@5 | MRR@5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| en | dev | 23 | 0.652 | 0.609 | 0.730 | 0.674 |
+| en | seen | 12 | 0.500 | 0.500 | 0.667 | 0.625 |
+| es | dev | 6 | 0.833 | 0.722 | 0.833 | 0.722 |
+| es | seen | 4 | 0.750 | 0.750 | 0.750 | 0.750 |
+| fr | dev | 4 | 0.750 | 0.750 | 0.750 | 0.750 |
+| de | dev | 3 | 0.667 | 0.667 | 1.000 | 0.833 |
+| pt | dev | 1 | 1.000 | 1.000 | 1.000 | 1.000 |
+| zh | dev | 8 | 0.250 | 0.250 | 0.375 | 0.375 |
+| zh | seen | 8 | 0.500 | 0.500 | 0.625 | 0.625 |
+| ja | dev | 8 | 0.500 | 0.500 | 0.500 | 0.500 |
+| ja | seen | 10 | 0.700 | 0.700 | 0.700 | 0.700 |
+| ko | dev | 6 | 0.167 | 0.167 | 0.500 | 0.417 |
+| ko | seen | 4 | 0.250 | 0.250 | 0.500 | 0.375 |
+| th | dev | 2 | 1.000 | 1.000 | 1.000 | 1.000 |
+| mixed | dev | 7 | 0.571 | 0.571 | 0.857 | 0.679 |
+| mixed | seen | 6 | 0.667 | 0.667 | 1.000 | 1.000 |
+
+By category:
+
+| Category | Split | Scored | No model R@5 | MRR@5 | MiniLM hybrid R@5 | MRR@5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| bounded_read | dev | 2 | 1.000 | 1.000 | 0.900 | 1.000 |
+| correction | dev | 3 | 0.667 | 0.667 | 0.667 | 0.667 |
+| cross_language | dev | 18 | 0.167 | 0.167 | 0.167 | 0.167 |
+| cross_language | seen | 12 | 0.083 | 0.083 | 0.167 | 0.125 |
+| distractor | dev | 5 | 0.600 | 0.600 | 1.000 | 0.800 |
+| distractor | seen | 4 | 1.000 | 1.000 | 1.000 | 1.000 |
+| literal | dev | 10 | 1.000 | 0.950 | 1.000 | 0.950 |
+| literal | seen | 7 | 1.000 | 1.000 | 1.000 | 1.000 |
+| long_record | dev | 6 | 0.500 | 0.500 | 0.500 | 0.500 |
+| long_record | seen | 4 | 0.750 | 0.750 | 0.750 | 0.750 |
+| mixed_language | dev | 7 | 0.571 | 0.571 | 0.857 | 0.679 |
+| mixed_language | seen | 5 | 0.600 | 0.600 | 1.000 | 1.000 |
+| multi_evidence | dev | 4 | 0.500 | 0.333 | 0.750 | 0.458 |
+| multi_evidence | seen | 5 | 0.600 | 0.600 | 0.600 | 0.600 |
+| paraphrase | dev | 13 | 0.769 | 0.731 | 1.000 | 0.962 |
+| paraphrase | seen | 7 | 0.571 | 0.571 | 1.000 | 0.929 |
+
+**Hard gates.** The no-model run passes every hard gate. The MiniLM run exits 2 with
+exactly the eight known observations, `pending-not-recallable` and
+`bounded-hit-page` in hybrid and semantic and in both passes, and no others.
+
+**Version 2 cases on the larger corpus.** Without a model, every version 2 case keeps
+the status it had in the plan 1
+[word ranking report](../evals/memory-v2/word-ranking-no-model.json), in every mode
+and pass. In 55 of those 658 rows the returned list changed because new records now
+appear in it; no pass or fail changed. With MiniLM, compared with the plan 1
+[MiniLM report](../evals/memory-v2/word-ranking-minilm.json), new records push the
+answer out of the top 5 in six version 2 cases that passed before:
+`bakery-cross-es` and `garden-cross-ja` in hybrid and semantic, and `snow-question`
+and `wedding-multi-es` in semantic only, in both passes. The gold is unchanged; these
+count as misses.
+
+**New `dev` cases.** These show the problems plan 2 Tasks 3 and 4 address. All four
+function-word questions (`unknown-dev-es`, `-fr`, `-de`, `-pt`) return records of
+their language. All five new shared-name questions return their person's record:
+the two-word Latin names (`velo-shared-name`, `chor-shared-name`,
+`banca-shared-name`), the Han name (`kite-shared-name`) and the katakana name
+(`bonsai-shared-name`). Without a model, both new distractors put the incidental
+record first (`shedkey-distractor`, `parking-distractor`). With MiniLM the answer
+moves into the top 5, still second. The other new `dev` misses need a model and
+also miss with MiniLM: `chor-cross-ja`, `somtam-cross-en`, `kite-cross-ko`,
+`bonsai-cross-fr` and `barge-long-en`. `concert-multi-en` misses in both lanes;
+`concert-multi` misses without a model and passes with MiniLM. With MiniLM, hybrid
+search returns records for every no-evidence question in `dev` and `seen`.
