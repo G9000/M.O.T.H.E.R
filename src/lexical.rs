@@ -1,18 +1,55 @@
 //! Word-level matching for memory search: terms, a qualification floor and BM25 scores.
 
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 /// Name of the ranking that produced a search score.
-pub(crate) const RANKING: &str = "bm25-v1";
+pub(crate) const RANKING: &str = "bm25-v2";
 /// Units a query of two or more units must match for a record to qualify.
 pub(crate) const MINIMUM_UNITS: usize = 2;
 
-const STOP_WORDS: &[&str] = &[
+const ENGLISH: &[&str] = &[
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does", "for", "from",
     "how", "i", "in", "is", "it", "its", "me", "my", "of", "on", "or", "our", "so", "that", "the",
     "their", "them", "then", "there", "these", "they", "this", "to", "was", "we", "were", "what",
     "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ];
+// The four lists below leave out words that are also English words or common
+// lowercased abbreviations, such as `son`, `car`, `die`, `war`, `sin` and `no`.
+// `la`, `un`, `est`, `des` and `am` are kept although they collide.
+const SPANISH: &[&str] = &[
+    "al", "cual", "cuál", "cuando", "cuándo", "como", "cómo", "de", "del", "donde", "dónde", "el",
+    "ella", "ellas", "ellos", "en", "es", "esa", "ese", "esta", "está", "este", "fue", "la", "las",
+    "le", "les", "lo", "los", "mi", "mis", "más", "nos", "o", "para", "pero", "por", "que", "qué",
+    "quien", "quién", "se", "su", "sus", "tu", "un", "una", "unos", "unas", "y", "ya",
+];
+const FRENCH: &[&str] = &[
+    "au", "ces", "cet", "cette", "dans", "de", "des", "du", "elle", "elles", "en", "est", "et",
+    "il", "ils", "je", "la", "le", "les", "leur", "leurs", "mes", "nous", "où", "ou", "pourquoi",
+    "quand", "que", "quel", "quelle", "quels", "quelles", "qui", "quoi", "ses", "sont", "sur",
+    "tes", "tu", "un", "une", "vous",
+];
+const GERMAN: &[&str] = &[
+    "am", "auf", "aus", "bei", "das", "dass", "der", "des", "du", "ein", "eine", "einem", "einen",
+    "einer", "es", "für", "ich", "ihr", "im", "ist", "mein", "meine", "nach", "nicht", "oder",
+    "sie", "sind", "und", "von", "vor", "was", "wann", "warum", "welche", "welcher", "wer", "wie",
+    "wir", "wo", "zu", "zum", "zur", "über",
+];
+const PORTUGUESE: &[&str] = &[
+    "ao", "aos", "as", "da", "das", "de", "do", "é", "ela", "elas", "ele", "eles", "em", "foi",
+    "meu", "minha", "na", "nas", "não", "nos", "o", "para", "pela", "pelo", "por", "qual", "quais",
+    "quando", "que", "quem", "são", "se", "seu", "sua", "seus", "suas", "um", "uma", "umas", "uns",
+    "você",
+];
+/// Function words of every covered language; none of them is a piece.
+static STOP_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [ENGLISH, SPANISH, FRENCH, GERMAN, PORTUGUESE]
+        .concat()
+        .into_iter()
+        .collect()
+});
 /// Han characters that cut a query segment, like Hiragana does.
 const WEAK_HAN: &str = "的了是在和与也都就而及或吗呢吧啊我你他她它们这那个之什么怎哪";
 const TITLE_WEIGHT: usize = 2;
@@ -311,7 +348,7 @@ fn runs(text: &str) -> Vec<(Kind, Vec<char>)> {
 fn word_term(chars: &[char]) -> Option<String> {
     let word: String = chars.iter().collect();
     let single_letter = matches!(chars, [c] if c.is_ascii_alphabetic());
-    (!single_letter && !STOP_WORDS.contains(&word.as_str())).then_some(word)
+    (!single_letter && !STOP_WORDS.contains(word.as_str())).then_some(word)
 }
 
 /// Overlapping groups of `size` characters, or the whole run when it is shorter.
@@ -356,6 +393,45 @@ mod tests {
             assert_eq!(Query::new(query).units(), 0, "{query}");
             assert!(matched("Trip plans", KAI, query).is_none(), "{query}");
         }
+    }
+
+    #[test]
+    fn function_words_of_four_more_languages_are_not_pieces() {
+        for (query, units) in [
+            ("¿Cuál es la contraseña del wifi de Dorotea?", 3),
+            ("Quel est le mot de passe du wifi de Margaux ?", 4),
+            ("Wie lautet das Passwort für das WLAN von Greta?", 4),
+            ("Qual é a senha do wifi da Beatriz?", 3),
+        ] {
+            assert_eq!(Query::new(query).units(), units, "{query}");
+        }
+        assert!(
+            matched(
+                "Receta",
+                "La receta de la abuela es del pueblo.",
+                "¿Cuál es la contraseña del wifi de Dorotea?"
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn english_content_words_that_are_function_words_elsewhere_stay_searchable() {
+        for word in [
+            "die", "war", "man", "son", "car", "sin", "con", "era", "hat", "bin", "pour", "plus",
+            "par", "ton", "den", "no", "also", "comment", "os", "eu", "dos", "mit", "er", "aux",
+            "mon", "ta", "sa", "dem", "ce",
+        ] {
+            assert_eq!(Query::new(word).units(), 1, "{word}");
+        }
+        assert!(
+            matched(
+                "Film night",
+                "We watched Die Hard and an old war film.",
+                "Die Hard war film"
+            )
+            .is_some()
+        );
     }
 
     #[test]

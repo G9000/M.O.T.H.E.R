@@ -493,7 +493,7 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
         words["records"][0]["recallReason"],
         json!({"lexical":{"queryWords":["kai","lisbon"]},"semantic":false})
     );
-    assert_eq!(words["search"]["lexicalRanking"], "bm25-v1");
+    assert_eq!(words["search"]["lexicalRanking"], "bm25-v2");
     assert_eq!(words["search"]["minimumMatchedUnits"], 2);
     assert_eq!(
         literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],
