@@ -678,3 +678,145 @@ fn fake_owner_attempt(bad_proof: BadProof) {
     );
     assert_eq!(result.unwrap_err().code(), "UNAUTHORIZED");
 }
+
+/// A protocol frame: a big-endian u32 length, then JSON bytes.
+fn frame(value: &Value) -> Vec<u8> {
+    let body = serde_json::to_vec(value).unwrap();
+    let mut bytes = (body.len() as u32).to_be_bytes().to_vec();
+    bytes.extend(body);
+    bytes
+}
+
+/// A valid `Hello` for the running owner in `fixture`.
+fn hello_for(fixture: &Fixture) -> Value {
+    let info: Value = serde_json::from_slice(&std::fs::read(&fixture.endpoint).unwrap()).unwrap();
+    json!({"version":1,"clientId":fixture.config.client_id,"challenge":Uuid::new_v4().to_string(),
+        "serviceId":info["serviceId"],"workspaceId":info["workspaceId"],
+        "generation":info["generation"],"address":info["address"]})
+}
+
+fn read_frame_raw(peer: &mut interprocess::local_socket::Stream) -> Value {
+    use std::io::Read;
+    let mut length = [0; 4];
+    peer.read_exact(&mut length).unwrap();
+    let mut body = vec![0; u32::from_be_bytes(length) as usize];
+    peer.read_exact(&mut body).unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[test]
+fn an_authenticated_client_that_stalls_does_not_block_another_client() {
+    let fixture = Fixture::new();
+    let _owner = fixture.start();
+    // A raw peer completes Hello, reads the owner proof, then never sends its request.
+    let mut peer = raw_connect(&fixture.endpoint);
+    peer.write_all(&frame(&hello_for(&fixture))).unwrap();
+    let proof = read_frame_raw(&mut peer);
+    assert_eq!(proof["status"], "proof");
+    // The stalled peer holds its connection until the 500 ms I/O deadline. Connecting,
+    // checking the owner and making a call must all finish well inside that window.
+    let started = Instant::now();
+    let client = LocalClient::new(fixture.config.clone()).unwrap();
+    client.call("mother_get_capabilities", &json!({})).unwrap();
+    assert!(
+        started.elapsed() < Duration::from_millis(400),
+        "{:?}",
+        started.elapsed()
+    );
+    drop(peer);
+}
+
+#[test]
+fn an_owner_that_never_answers_the_proof_is_reported_busy_not_unauthorized() {
+    use interprocess::local_socket::{
+        ListenerNonblockingMode, ListenerOptions, traits::Listener as _,
+    };
+    let fixture = Fixture::new();
+    let service = LocalService::bind(&fixture.db, &fixture.endpoint).unwrap();
+    let info = service.info().clone();
+    drop(service);
+    #[cfg(windows)]
+    let name = {
+        use interprocess::local_socket::{GenericNamespaced, ToNsName};
+        info.address
+            .as_str()
+            .to_ns_name::<GenericNamespaced>()
+            .unwrap()
+    };
+    #[cfg(unix)]
+    let name = {
+        use interprocess::local_socket::{GenericFilePath, ToFsName};
+        info.address
+            .as_str()
+            .to_fs_name::<GenericFilePath>()
+            .unwrap()
+    };
+    let listener = ListenerOptions::new()
+        .name(name)
+        .nonblocking(ListenerNonblockingMode::Both)
+        .create_sync()
+        .unwrap();
+    std::fs::write(&fixture.endpoint, serde_json::to_vec(&info).unwrap()).unwrap();
+    // A silent owner: it accepts the connection and never answers.
+    let silent = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok(stream) => {
+                    thread::sleep(Duration::from_secs(3));
+                    drop(stream);
+                    return;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(2))
+                }
+                Err(error) => panic!("silent owner accept: {error}"),
+            }
+        }
+    });
+    let error = LocalClient::new(fixture.config.clone()).unwrap_err();
+    silent.join().unwrap();
+    assert_eq!(error.code(), "OWNER_BUSY", "{error}");
+}
+
+#[test]
+fn concurrent_writes_with_one_expected_revision_commit_exactly_once() {
+    let fixture = Fixture::new();
+    let _owner = fixture.start();
+    let setup = LocalClient::new(fixture.config.clone()).unwrap();
+    let created = setup.call("mother_garden_apply", &fixture.batch()).unwrap();
+    let reference = created["receipt"]["results"][0]["reference"].clone();
+    let updates: Vec<Value> = ["first", "second"]
+        .into_iter()
+        .map(|name| {
+            let mut batch = fixture.batch();
+            batch["items"][0]["mutation"] = json!("update");
+            batch["items"][0]["expectedRevision"] = json!(1);
+            batch["items"][0]["id"] = reference.clone();
+            batch["items"][0]["draft"]["displayName"] = json!(name);
+            batch
+        })
+        .collect();
+    let barrier = std::sync::Barrier::new(2);
+    let results: Vec<_> = thread::scope(|scope| {
+        let handles: Vec<_> = updates
+            .iter()
+            .map(|update| {
+                let client = LocalClient::new(fixture.config.clone()).unwrap();
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    client.call("mother_garden_apply", update)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert_eq!(
+        results.iter().filter(|r| r.is_ok()).count(),
+        1,
+        "{results:?}"
+    );
+    let failed = results.iter().find_map(|r| r.as_ref().err()).unwrap();
+    assert_eq!(failed.code(), "CONFLICT", "{failed}");
+}
