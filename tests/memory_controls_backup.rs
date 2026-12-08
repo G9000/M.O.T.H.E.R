@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 #[test]
 fn stale_work_extract_classification_does_not_block_backup_of_an_authorized_edit() {
-    let dir = tempfile::tempdir().unwrap();
+    // Backups refuse linked paths, and macOS links /var to /private/var.
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let workspace = Uuid::new_v4().to_string();
     let generation = Uuid::new_v4().to_string();
     let store =
@@ -100,7 +101,8 @@ fn stale_work_extract_classification_does_not_block_backup_of_an_authorized_edit
 
 #[test]
 fn consent_classification_and_capture_bindings_survive_native_backup_without_grants() {
-    let dir = tempfile::tempdir().unwrap();
+    // Backups refuse linked paths, and macOS links /var to /private/var.
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let workspace = Uuid::new_v4().to_string();
     let generation = Uuid::new_v4().to_string();
     let store =
