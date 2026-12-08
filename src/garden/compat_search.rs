@@ -11,17 +11,19 @@ use crate::{
     search::{
         self, Mode, Progress, Query, Record, Snapshot,
         cache::{Entry, Vector},
+        terms::{TermKey, Terms},
     },
 };
 use chrono::SecondsFormat;
 use redb::{Durability, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard,
+        Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -250,6 +252,23 @@ impl NativeSearch {
         }
         Ok(status)
     }
+    /// `mother_get_context` with this service's term cache. Same contract and result as
+    /// `GardenStore::v1_context`; a `query` reuses the cached terms of unchanged records.
+    /// # Errors
+    /// Authorization, validation and storage failures, as for `v1_context`.
+    pub fn context(
+        &self,
+        store: &GardenStore,
+        auth: &Auth,
+        args: Value,
+        profiles: &crate::recall_profiles::RecallProfiles,
+    ) -> Result<Value> {
+        store.v1_context_with_terms(auth, args, profiles, Some(&self.terms))
+    }
+    /// Records the term cache holds, and documents built since this service started.
+    pub fn term_cache_stats(&self) -> (usize, u64) {
+        self.terms.stats()
+    }
     /// Search through an explicitly installed trusted encoder, including synthetic qualification adapters.
     pub fn search_with(
         &self,
@@ -272,144 +291,6 @@ impl NativeSearch {
     }
 }
 
-/// Estimated memory the word terms may hold, the same budget as the vector cache. The
-/// size of one record's terms varies about fifteenfold with its script (every character
-/// pair of Chinese or Japanese text is a term), so the bound counts bytes, not records.
-const MAX_TERM_BYTES: usize = MAX_CACHE_BYTES;
-/// Word terms of records, keyed by record ID and reused only for the exact revision,
-/// text digest and title length they were built from. Derived, in memory, never
-/// persisted, and emptied rather than grow past its byte budget. It holds no statistics:
-/// those are counted per search from the records the caller can read, so records one
-/// client cannot read never shape its ranking.
-struct Terms {
-    budget: usize,
-    cache: Mutex<TermCache>,
-}
-#[derive(Default)]
-struct TermCache {
-    entries: HashMap<String, CachedTerms>,
-    /// Estimated bytes of every entry, kept in step with `entries`.
-    bytes: usize,
-}
-struct CachedTerms {
-    revision: u64,
-    digest: String,
-    title_len: usize,
-    bytes: usize,
-    document: Arc<lexical::Document>,
-}
-impl Default for Terms {
-    fn default() -> Self {
-        Self::with_budget(MAX_TERM_BYTES)
-    }
-}
-impl std::fmt::Debug for Terms {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (records, bytes) = self
-            .cache
-            .lock()
-            .map_or((0, 0), |cache| (cache.entries.len(), cache.bytes));
-        f.debug_struct("Terms")
-            .field("records", &records)
-            .field("bytes", &bytes)
-            .finish()
-    }
-}
-/// What `Terms::documents` needs to know about one record.
-struct TermKey<'a> {
-    id: &'a str,
-    revision: u64,
-    digest: &'a str,
-    title: &'a str,
-    content: &'a str,
-}
-impl Terms {
-    fn with_budget(budget: usize) -> Self {
-        Self {
-            budget,
-            cache: Mutex::new(TermCache::default()),
-        }
-    }
-    /// The terms of each record, reusing cached ones that still match and building the rest.
-    fn documents(&self, keys: &[TermKey<'_>]) -> Vec<Arc<lexical::Document>> {
-        let mut found: Vec<Option<Arc<lexical::Document>>> = {
-            let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            keys.iter()
-                .map(|key| {
-                    cache
-                        .entries
-                        .get(key.id)
-                        .filter(|cached| {
-                            cached.revision == key.revision
-                                && cached.digest == key.digest
-                                && cached.title_len == key.title.len()
-                        })
-                        .map(|cached| Arc::clone(&cached.document))
-                })
-                .collect()
-        };
-        let mut built = Vec::new();
-        for (slot, key) in found.iter_mut().zip(keys) {
-            if slot.is_none() {
-                let document = Arc::new(lexical::Document::new(key.title, key.content));
-                built.push((key, Arc::clone(&document)));
-                *slot = Some(document);
-            }
-        }
-        if !built.is_empty() {
-            // Sized outside the lock; only the bookkeeping happens under it.
-            let sized: Vec<_> = built
-                .into_iter()
-                .map(|(key, document)| {
-                    let bytes = entry_bytes(key, &document);
-                    (key, document, bytes)
-                })
-                .collect();
-            // Entries dropped to stay in budget are freed after the lock is released.
-            let (mut replaced, mut cleared) = (Vec::new(), Vec::new());
-            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
-            for (key, document, bytes) in sized {
-                if let Some(old) = cache.entries.remove(key.id) {
-                    cache.bytes -= old.bytes;
-                    replaced.push(old);
-                }
-                if bytes > self.budget {
-                    // Too large to keep at all; this search still uses it.
-                    continue;
-                }
-                if cache.bytes + bytes > self.budget {
-                    cleared.push(std::mem::take(&mut cache.entries));
-                    cache.bytes = 0;
-                }
-                cache.bytes += bytes;
-                cache.entries.insert(
-                    key.id.to_owned(),
-                    CachedTerms {
-                        revision: key.revision,
-                        digest: key.digest.to_owned(),
-                        title_len: key.title.len(),
-                        bytes,
-                        document,
-                    },
-                );
-            }
-            drop(cache);
-            drop((replaced, cleared));
-        }
-        found.into_iter().flatten().collect()
-    }
-}
-/// Estimated bytes one cache entry holds: its terms, its key and digest strings, the
-/// entry itself in the table, and the shared allocation around the terms.
-fn entry_bytes(key: &TermKey<'_>, document: &lexical::Document) -> usize {
-    document.heap_bytes()
-        + key.id.len().max(16)
-        + key.digest.len().max(16)
-        + std::mem::size_of::<(String, CachedTerms)>()
-        + 1
-        + std::mem::size_of::<lexical::Document>()
-        + 2 * std::mem::size_of::<usize>()
-}
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Cached {
@@ -438,17 +319,23 @@ fn capture_in(
     } else {
         metadata(tx, "persona")?
     };
-    let mut fingerprint =
-        workspace.to_string() + &persona.to_string() + &serde_json::to_string(&access)?;
-    // Equal grants can see the same ranking, but a continuation belongs to the
-    // client whose previous page ended at that position, with any response budget.
-    fingerprint.push_str(&serde_json::to_string(&auth.client_id)?);
-    fingerprint.push_str(&serde_json::to_string(&auth.conversation_id)?);
-    fingerprint.push_str(&super::memory_controls::stamp(tx, auth)?.to_string());
+    let mut fingerprint = Sha256::new();
+    for part in [
+        workspace.to_string(),
+        persona.to_string(),
+        serde_json::to_string(&access)?,
+        // Equal grants can see the same ranking, but a continuation belongs to the
+        // client whose previous page ended at that position, with any response budget.
+        serde_json::to_string(&auth.client_id)?,
+        serde_json::to_string(&auth.conversation_id)?,
+        super::memory_controls::stamp(tx, auth)?.to_string(),
+    ] {
+        fingerprint.update(part.as_bytes());
+    }
     let settings = super::settings::Settings::load(tx)?;
     let query_name = super::settings::words(&query.text);
     let names = settings.names(&query_name);
-    fingerprint.push_str(&serde_json::to_string(&names)?);
+    fingerprint.update(serde_json::to_string(&names)?.as_bytes());
     // Word statistics come only from the records this caller can read and recall.
     let values = visible_records(tx, &access)?
         .into_iter()
@@ -459,37 +346,32 @@ fn capture_in(
     for value in &values {
         let title = contracts::string(value, "title")?;
         let content = contracts::string(value, "content")?;
-        let text = format!("{title}\n{content}");
         texts.push((
             contracts::string(value, "id")?.to_owned(),
             contracts::integer(value, "revision", 1, 9007199254740991)?,
-            contracts::hash(&text),
             title.len(),
-            text,
+            format!("{title}\n{content}"),
         ));
     }
     let keys = texts
         .iter()
-        .map(|(id, revision, digest, title_len, text)| TermKey {
+        .map(|(id, revision, title_len, text)| TermKey {
             id,
             revision: *revision,
-            digest,
-            title: &text[..*title_len],
-            content: &text[title_len + 1..],
+            text,
+            title_len: *title_len,
         })
         .collect::<Vec<_>>();
-    let documents = terms.documents(&keys);
+    let prepared = terms.prepare(&keys);
     drop(keys);
-    let statistics = lexical::Statistics::new(documents.iter().map(Arc::as_ref));
     let words = lexical::Query::new(&query.text);
+    let statistics = lexical::Statistics::new(prepared.iter().map(|p| p.document.as_ref()), &words);
     let mut records = Vec::with_capacity(values.len());
-    for ((value, document), (id, revision, digest, title_len, text)) in
-        values.into_iter().zip(&documents).zip(texts)
+    for ((value, prepared), (id, revision, _, text)) in values.into_iter().zip(prepared).zip(texts)
     {
-        fingerprint.push_str(&value.to_string());
-        let phrase =
-            lexical::contains_phrase(&text[..title_len], &text[title_len + 1..], &query.text);
-        let lexical = statistics.score(document, &words);
+        serde_json::to_writer(HashWriter(&mut fingerprint), &value)?;
+        let phrase = lexical::contains_lowered(&prepared.lowered, &query.text);
+        let lexical = statistics.score(&prepared.document, &words);
         let alias = (!phrase && lexical.is_none() && names.len() > 1)
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
@@ -497,7 +379,7 @@ fn capture_in(
         records.push(Record {
             id,
             revision,
-            digest,
+            digest: prepared.digest,
             text,
             literal: phrase || lexical.is_some() || alias.is_some(),
             value,
@@ -529,8 +411,19 @@ fn capture_in(
         access,
         records,
         base,
-        fingerprint: contracts::hash(&fingerprint),
+        fingerprint: format!("{:x}", fingerprint.finalize()),
     })
+}
+/// Feeds serialized JSON straight into a digest instead of building one large string.
+struct HashWriter<'a>(&'a mut Sha256);
+impl std::io::Write for HashWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 fn fallback(
     store: &GardenStore,
@@ -607,7 +500,7 @@ fn load_cached(
     for r in &snapshot.records {
         if let Some(bytes) = table.get((scope, r.id.as_str())).map_err(unavailable)? {
             let row: Cached = serde_json::from_slice(bytes.value())?;
-            if row.revision == r.revision && row.digest == r.digest {
+            if row.revision == r.revision && *row.digest == *r.digest {
                 validate_entry(&row.entry, &r.text, profile.dimensions)?;
                 cached.insert(r.id.clone(), row.entry);
             }
@@ -679,7 +572,7 @@ fn run(
             r.id.clone(),
             Cached {
                 revision: r.revision,
-                digest: r.digest.clone(),
+                digest: r.digest.to_string(),
                 entry: entry.clone(),
             },
         ));
@@ -1140,129 +1033,4 @@ pub fn reset_index(store: &GardenStore) -> Result<Value> {
     tx.commit().map_err(unavailable)?;
     Ok(json!({"reset": true, "droppedDerivedTables": dropped,
         "note": "Derived semantic vectors were discarded. The owner service rebuilds them in the background from canonical records."}))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_term_cache_reuses_only_exact_text() {
-        let terms = Terms::default();
-        let ids = ["a", "b"];
-        let keys: Vec<TermKey<'_>> = ids
-            .iter()
-            .map(|id| TermKey {
-                id,
-                revision: 1,
-                digest: "d",
-                title: "t",
-                content: "c",
-            })
-            .collect();
-        terms.documents(&keys);
-        let first = terms.documents(&keys[..1]);
-        assert!(Arc::ptr_eq(&first[0], &terms.documents(&keys[..1])[0]));
-        for changed in [
-            TermKey {
-                revision: 2,
-                ..keys[0]
-            },
-            TermKey {
-                digest: "e",
-                ..keys[0]
-            },
-            TermKey {
-                title: "tc",
-                content: "",
-                ..keys[0]
-            },
-        ] {
-            assert!(!Arc::ptr_eq(&first[0], &terms.documents(&[changed])[0]));
-        }
-    }
-
-    fn held(terms: &Terms) -> (usize, usize) {
-        let cache = terms.cache.lock().unwrap();
-        let sum = cache
-            .entries
-            .values()
-            .map(|entry| entry.bytes)
-            .sum::<usize>();
-        assert_eq!(cache.bytes, sum, "the running total matches the entries");
-        (cache.entries.len(), cache.bytes)
-    }
-
-    #[test]
-    fn the_term_cache_counts_bytes_and_never_outgrows_its_budget() {
-        // Chinese text yields far more terms per character than English, so the same
-        // number of records costs far more memory; the budget must see that.
-        let english = "the harbour ferry leaves early on sunday morning ".repeat(40);
-        let chinese: String = (0..2_000)
-            .map(|n| char::from_u32(0x4E00 + (n * 7919) % 20_000).unwrap())
-            .collect();
-        let sized = |title: &str, content: &str| {
-            let key = TermKey {
-                id: "x",
-                revision: 1,
-                digest: "d",
-                title,
-                content,
-            };
-            entry_bytes(&key, &lexical::Document::new(title, content))
-        };
-        let english_bytes = sized("ferry", &english);
-        let chinese_bytes = sized("渡轮", &chinese);
-        assert!(
-            chinese_bytes > 10 * english_bytes,
-            "{chinese_bytes} vs {english_bytes}"
-        );
-
-        // A budget that fits three Chinese records.
-        let budget = chinese_bytes * 3 + chinese_bytes / 2;
-        let terms = Terms::with_budget(budget);
-        let ids: Vec<String> = (0..10).map(|n| format!("r{n}")).collect();
-        let keys: Vec<TermKey<'_>> = ids
-            .iter()
-            .map(|id| TermKey {
-                id,
-                revision: 1,
-                digest: "d",
-                title: "渡轮",
-                content: &chinese,
-            })
-            .collect();
-        for key in &keys {
-            assert_eq!(terms.documents(std::slice::from_ref(key)).len(), 1);
-            let (records, bytes) = held(&terms);
-            assert!(bytes <= budget, "{bytes} > {budget}");
-            assert!((1..=3).contains(&records), "{records}");
-        }
-        // Many records in one search: every one is answered, the cache stays in budget.
-        let fresh = Terms::with_budget(budget);
-        assert_eq!(fresh.documents(&keys).len(), keys.len());
-        assert!(held(&fresh).1 <= budget);
-
-        // Revising a record replaces its entry rather than adding to the total.
-        let small = Terms::with_budget(budget);
-        small.documents(&keys[..1]);
-        let before = held(&small);
-        small.documents(&[TermKey {
-            revision: 2,
-            ..keys[0]
-        }]);
-        assert_eq!(held(&small), before);
-
-        // A record larger than the whole budget is answered but never kept.
-        let tiny = Terms::with_budget(english_bytes / 2);
-        let big = TermKey {
-            id: "big",
-            revision: 1,
-            digest: "d",
-            title: "ferry",
-            content: &english,
-        };
-        assert_eq!(tiny.documents(&[big]).len(), 1);
-        assert_eq!(held(&tiny), (0, 0));
-    }
 }

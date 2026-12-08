@@ -283,6 +283,11 @@ fn scale_lane_measures_a_small_synthetic_garden() {
     assert!(report["queries"].as_u64().unwrap() >= 10);
     assert!(report["p95Ms"].as_f64().unwrap() >= report["p50Ms"].as_f64().unwrap());
     assert!(report["firstMs"].as_f64().is_some());
+    // Every query after the first reuses the cached terms of all 40 records.
+    for row in &rows {
+        assert_eq!(row["termCacheRecords"], 40, "{row}");
+        assert_eq!(row["termDocumentsBuilt"], 40, "{row}");
+    }
     // Each mode is timed on short records and on records of about 2,000 characters.
     let chars = |row: &serde_json::Value| row["recordChars"].as_u64().unwrap();
     for mode in ["literal", "hybrid"] {

@@ -63,9 +63,12 @@ const B: f32 = 0.75;
 
 /// True when lowercased `title + " " + content` contains the lowercased query.
 pub(crate) fn contains_phrase(title: &str, content: &str, query: &str) -> bool {
-    format!("{title} {content}")
-        .to_lowercase()
-        .contains(&query.to_lowercase())
+    contains_lowered(&format!("{title} {content}").to_lowercase(), query)
+}
+
+/// True when already lowercased `title + " " + content` contains the lowercased query.
+pub(crate) fn contains_lowered(lowered: &str, query: &str) -> bool {
+    lowered.contains(&query.to_lowercase())
 }
 
 /// The terms of one record, with title terms counted twice, and its pairs of
@@ -248,16 +251,22 @@ pub(crate) struct Statistics {
 }
 
 impl Statistics {
-    /// Figures for the given records.
-    pub(crate) fn new<'a>(documents: impl IntoIterator<Item = &'a Document>) -> Self {
+    /// Figures for the given records; document frequency only for the query's terms.
+    pub(crate) fn new<'a>(
+        documents: impl IntoIterator<Item = &'a Document>,
+        query: &Query,
+    ) -> Self {
         let mut count = 0;
         let mut length = 0;
-        let mut frequency: HashMap<String, usize> = HashMap::new();
+        let mut frequency: HashMap<String, usize> =
+            query.terms.iter().map(|term| (term.clone(), 0)).collect();
         for document in documents {
             count += 1;
             length += document.length;
-            for term in document.counts.keys() {
-                *frequency.entry(term.clone()).or_default() += 1;
+            for (term, df) in frequency.iter_mut() {
+                if document.contains(term) {
+                    *df += 1;
+                }
             }
         }
         let average_length = if count == 0 {
@@ -616,6 +625,7 @@ mod tests {
         );
         assert!(contains_phrase("Trip plans", KAI, "MOVED TO LISBON"));
         assert!(contains_phrase("École", "", "école"));
+        assert!(contains_lowered("trip plans kai moved", "KAI MOVED"));
         assert!(!contains_phrase("Trip plans", KAI, "Kai Lisbon"));
     }
 
@@ -671,10 +681,10 @@ mod tests {
             Document::new("Tide table", "A notes page about the harbor and the door."),
             Document::new("Garden notes", "The door to the garden sticks in winter."),
         ];
-        let statistics = Statistics::new(&documents);
         let score = |i: usize, q: &str| {
-            statistics
-                .score(&documents[i], &Query::new(q))
+            let query = Query::new(q);
+            Statistics::new(&documents, &query)
+                .score(&documents[i], &query)
                 .map(|m| m.score)
         };
         // "amber" is in one record and "door" in all three.
@@ -716,16 +726,16 @@ mod tests {
 
     #[test]
     fn empty_statistics_and_documents_score_finitely() {
-        let statistics = Statistics::new(std::iter::empty::<&Document>());
-        let score = statistics.score(&Document::new("", "harbor"), &Query::new("harbor"));
+        let harbor = Query::new("harbor");
+        let statistics = Statistics::new(std::iter::empty::<&Document>(), &harbor);
+        let score = statistics.score(&Document::new("", "harbor"), &harbor);
         assert!(score.is_some_and(|m| m.score.is_finite() && m.score > 0.0));
         let empty = Document::new("", "");
         for query in ["harbor", "Kai Lisbon", "林岚", "มาลี", "कृष्ण", ""] {
-            assert!(qualifies(&empty, &Query::new(query)).is_none(), "{query}");
-            assert!(
-                statistics.score(&empty, &Query::new(query)).is_none(),
-                "{query}"
-            );
+            let query = Query::new(query);
+            assert!(qualifies(&empty, &query).is_none());
+            let statistics = Statistics::new(std::iter::empty::<&Document>(), &query);
+            assert!(statistics.score(&empty, &query).is_none());
         }
     }
 }

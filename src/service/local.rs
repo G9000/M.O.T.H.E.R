@@ -964,9 +964,12 @@ impl LocalService {
                 return self.search.search(&self.store, auth, args);
             }
             if name == "mother_get_context" {
-                return self
-                    .store
-                    .v1_context(auth, args, &self.bridge_activity.recall_profiles);
+                return self.search.context(
+                    &self.store,
+                    auth,
+                    args,
+                    &self.bridge_activity.recall_profiles,
+                );
             }
             return self.store.v1_call(auth, name, args);
         }
