@@ -738,8 +738,19 @@ impl GardenStore {
     pub fn v1_context(
         &self,
         auth: &Auth,
+        args: Value,
+        profiles: &crate::recall_profiles::RecallProfiles,
+    ) -> Result<Value> {
+        self.v1_context_with_terms(auth, args, profiles, None)
+    }
+
+    /// `v1_context`, reusing a search service's term cache for a `query` when given.
+    pub(crate) fn v1_context_with_terms(
+        &self,
+        auth: &Auth,
         mut args: Value,
         profiles: &crate::recall_profiles::RecallProfiles,
+        terms: Option<&crate::search::terms::Terms>,
     ) -> Result<Value> {
         let bound = auth.with_conversation(&mut args)?;
         let auth = &bound;
@@ -757,6 +768,7 @@ impl GardenStore {
             workspace,
             profiles,
             self.clock.as_ref(),
+            terms,
         )
     }
 
@@ -804,6 +816,7 @@ impl GardenStore {
             workspace,
             profiles,
             self.clock.as_ref(),
+            None,
         )?;
         Ok(json!({
             "recall": crate::recall_profiles::recall_summary(
@@ -1632,6 +1645,7 @@ fn visible_records(tx: &impl View, access: &ClientAccess) -> Result<Vec<Value>> 
     let settings = settings::Settings::load(tx)?;
     summary_review::records(tx, |id| access.allows(id) && !settings.hidden(id))
 }
+#[allow(clippy::too_many_arguments)]
 fn context_for_principal(
     tx: &impl View,
     client: (&str, Value),
@@ -1640,6 +1654,7 @@ fn context_for_principal(
     workspace: Value,
     profiles: &crate::recall_profiles::RecallProfiles,
     clock: &dyn super::Clock,
+    terms: Option<&crate::search::terms::Terms>,
 ) -> Result<Value> {
     let mut result = context(
         tx,
@@ -1649,12 +1664,14 @@ fn context_for_principal(
         workspace,
         profiles,
         clock,
+        terms,
     )?;
     principal.access.scrub(&mut result);
     result["memoryStatus"] = crate::recall_status::context_status(&result);
     Ok(result)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn context(
     tx: &impl View,
     client: (&str, Value),
@@ -1663,6 +1680,7 @@ fn context(
     workspace: Value,
     profiles: &crate::recall_profiles::RecallProfiles,
     clock: &dyn super::Clock,
+    terms: Option<&crate::search::terms::Terms>,
 ) -> Result<Value> {
     let (client, policy_stamp) = client;
     contracts::strict(
@@ -1772,20 +1790,67 @@ fn context(
             .flatten()
     };
     let words_query = q.map(crate::lexical::Query::new);
+    // With a search service's term cache, prepare every recallable record's terms at
+    // once, reusing those of unchanged records.
+    let prepared: std::collections::HashMap<&str, crate::search::terms::Prepared> = match (terms, q)
+    {
+        (Some(terms), Some(_)) => {
+            let texts = all
+                .iter()
+                .filter(|r| recallable(r))
+                .map(|r| {
+                    let title = r["title"].as_str().unwrap_or_default();
+                    let content = r["content"].as_str().unwrap_or_default();
+                    (
+                        r["id"].as_str().unwrap_or_default(),
+                        r["revision"].as_u64().unwrap_or_default(),
+                        title.len(),
+                        format!("{title}\n{content}"),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let keys = texts
+                .iter()
+                .map(
+                    |(id, revision, title_len, text)| crate::search::terms::TermKey {
+                        id,
+                        revision: *revision,
+                        text,
+                        title_len: *title_len,
+                    },
+                )
+                .collect::<Vec<_>>();
+            let prepared = terms.prepare(&keys);
+            texts.iter().map(|(id, ..)| *id).zip(prepared).collect()
+        }
+        _ => std::collections::HashMap::new(),
+    };
     // Why a record matches the query: the phrase, a project alias or shared words.
     let query_reason = |r: &Value| -> Option<Value> {
         let (q, words_query) = (q?, words_query.as_ref()?);
         let title = r["title"].as_str().unwrap_or_default();
         let content = r["content"].as_str().unwrap_or_default();
-        if crate::lexical::contains_phrase(title, content, q) {
+        let cached = prepared.get(r["id"].as_str().unwrap_or_default());
+        let phrase = match cached {
+            Some(cached) => crate::lexical::contains_lowered(&cached.lowered, q),
+            None => crate::lexical::contains_phrase(title, content, q),
+        };
+        if phrase {
             return Some(json!("query phrase"));
         }
         let alias = alias_match(r);
         if let Some(n) = alias.filter(|n| *n != query_name) {
             return Some(json!({"projectName":n}));
         }
-        let document = crate::lexical::Document::new(title, content);
-        match crate::lexical::qualifies(&document, words_query) {
+        let built;
+        let document = match cached {
+            Some(cached) => cached.document.as_ref(),
+            None => {
+                built = crate::lexical::Document::new(title, content);
+                &built
+            }
+        };
+        match crate::lexical::qualifies(document, words_query) {
             Some(words) => Some(json!({"queryWords":words})),
             None => alias.map(|_| json!("query phrase")),
         }

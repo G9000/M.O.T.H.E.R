@@ -576,3 +576,102 @@ also miss with MiniLM: `chor-cross-ja`, `somtam-cross-en`, `kite-cross-ko`,
 `bonsai-cross-fr` and `barge-long-en`. `concert-multi-en` misses in both lanes;
 `concert-multi` misses without a model and passes with MiniLM. With MiniLM, hybrid
 search returns records for every no-evidence question in `dev` and `seen`.
+
+## Floor results, 9 December 2026
+
+Plan 2 Tasks 3 to 5 changed the no-model floor (see [semantic search](semantic-search.md#results-and-freshness)):
+
+- **Function words.** Spanish, French, German and Portuguese function words are now dropped like English stop words. Words that are also English words or common lowercased abbreviations stay searchable (for example `die`, `war`, `son`, `car`, `sin`, `no`). Five kept words collide with abbreviations: `LA`, `UN`, `EST`, `DES` and `AM` no longer count as pieces. The ranking is now `bm25-v2`.
+- **Spans.** Matched pieces that sit next to each other in the question and in the record count once. Two rules were fixed in advance and gated on `dev` against the function-word commit, with no model:
+  - **Variant A** joins capitalized neighbouring words and neighbouring characters of spaceless scripts. It raised `dev` no-evidence questions returning nothing from 7 to 14 of 14, but lost two answerable cases that passed before, `move-cross-en` and `velo-cross-en`. The gate allows one, so A was rejected.
+  - **Variant B** joins only neighbouring grams of spaceless scripts (Chinese, Japanese, Thai and others). It raised the count from 7 to 10 of 14 and lost no answerable case, so B was kept. Two-word Latin names still pass the floor on their own, a known miss.
+- **Tuning.** One round on `dev` (`TITLE_WEIGHT` 3, `K1` 1.5) left Recall@5 at 0.559, so tuning stopped and the constants are unchanged. Every remaining `dev` miss is a floor miss: the relevant record does not qualify, and ranking constants only reorder records that do.
+
+`holdout-words` was then read once, with these reports: [no model](../evals/memory-v3/floor-no-model.json) and [MiniLM](../evals/memory-v3/floor-minilm.json). Its before numbers come from the suite version 3 commit, run in a temporary worktree at the same moment. No code changed after that read. `holdout-final` was not run. Same machine as the version 3 baselines; the MiniLM files are the same verified scratch copy.
+
+| Split | Lane | Scored | R@5 before | after | MRR@5 before | after | No-evidence returning nothing, before | after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `dev` | No model | 68 | 0.574 | 0.559 | 0.549 | 0.544 | 2 of 14 | 10 of 14 |
+| `dev` | MiniLM hybrid | 68 | 0.688 | 0.688 | 0.626 | 0.629 | 0 of 14 | 0 of 14 |
+| `seen` | No model | 44 | 0.568 | 0.568 | 0.568 | 0.568 | 4 of 7 | 5 of 7 |
+| `seen` | MiniLM hybrid | 44 | 0.705 | 0.705 | 0.682 | 0.682 | 0 of 7 | 0 of 7 |
+| `holdout-words` | No model | 14 | 0.714 | 0.357 | 0.586 | 0.357 | 0 of 9 | 5 of 9 |
+| `holdout-words` | MiniLM hybrid | 14 | 0.857 | 0.857 | 0.693 | 0.714 | 0 of 9 | 0 of 9 |
+
+"Before" for `dev` and `seen` is the [version 3 baseline](#baselines-for-dev-and-seen). `seen` is reported for regression only.
+
+**Same-language Recall@5, no model** (target at least 0.85), defined as in plan 1: the question's language matches the language of every relevant record, and mixed-language questions are excluded. New records carry the language they were written in. The target is met only on `seen`:
+
+- `dev`: 0.838 before, 0.811 after (37 cases). Misses: `bakery-paraphrase`, `garden-paraphrase`, `bookclub-paraphrase`, `move-paraphrase`, `shedkey-distractor`, `parking-distractor`, `concert-multi`.
+- `seen`: 0.864 before and after (22 cases). Misses: `hike-paraphrase`, `tea-paraphrase`, `marathon-paraphrase`.
+- `holdout-words`: 0.800 before, 0.400 after (10 cases). Misses: `balsa-paraphrase`, `garten-paraphrase`, `paraguas-distractor`, `lunettes-distractor`, `mill-long`, `azulejos-paraphrase`.
+
+**What the read shows.** Dropping function words removes false matches, and it also removes the second shared piece that some real answers relied on. On `holdout-words`, four answerable cases that passed before now fail without a model:
+
+- `balsa-paraphrase` and `balsa-cross-fr` share only the place name `Tamarão` with their record.
+- `lunettes-distractor` shares only `Anatole`. Before, the French `ses` was its second piece.
+- `mill-long` shares only `Mühlsteine`, because the record says `Kellers` and there is no stemming.
+
+`move-paraphrase` on `dev` was lost the same way, by the function-word change. That one-word floor is the documented cost of keeping "one shared word returns nothing" in these languages.
+
+**Remaining no-model failures, by kind:**
+
+- **No-evidence questions that still return records.** `dev`: `bakery-shared-name`, `velo-shared-name`, `chor-shared-name`, `banca-shared-name`. `seen`: `hike-shared-name`, `recipe-shared-name`. `holdout-words`: `balsa-shared-name`, `ruches-shared-name`, `garten-shared-name`, `azulejos-shared-name`. Each is a two-word Latin name.
+- **Distractors.** The answering record shares only one word with the question: `shedkey-distractor`, `parking-distractor` (`dev`), `paraguas-distractor` and `lunettes-distractor` (`holdout-words`).
+- **Cross-language and mixed-language questions** need a model, as before. On `holdout-words` these are `silk-cross-en` and `azulejos-cross-zh`, and now also `balsa-cross-fr`.
+
+**With MiniLM**, hybrid search still returns records for every no-evidence question in every split; the model target of 9 in 10 empty is not met. `lunettes-distractor` passed before and now ranks the answer second. Its answer no longer shares two words with the question, so the incidental word match ranks ahead of it until fusion. The run exits 2 with exactly the eight known hard failures, `pending-not-recallable` and `bounded-hit-page` in hybrid and semantic and in both passes. The no-model runs pass every hard gate.
+
+## Term cache and long-record latency, 9 December 2026
+
+Plan 2 Task 6 reworked the term cache that search keeps in memory (see
+[semantic search](semantic-search.md#results-and-freshness)):
+
+- An entry is reused only when the record's revision and title length match and its
+  stored text is byte-equal to the current text. It also keeps the text's digest and
+  lowercased text, so a search no longer hashes and lowercases every record.
+- BM25 statistics count only the question's terms.
+- The snapshot fingerprint streams records into SHA-256 instead of building one
+  large string.
+- `mother_get_context` with a `query`, through the owner service, now uses the same
+  cache.
+
+Rankings did not change: every `dev`, `seen` and graph result row of a run after the
+rework has the same status, results and ranking as the
+[floor report](../evals/memory-v3/floor-no-model.json).
+
+No model, 20 queries per row, on the AMD Ryzen 9 9900X under Windows 11. Each row
+starts with a fresh search service, so its first query builds every record's terms
+(cold), and p50 and p95 are steady-state. The plan asks for the worst p95 of three
+runs. "Before" is the floor commit (`af1b296`) and "after" the term cache commit
+(`ea3b4d3`), each run three times on the same machine; each cell is the run with the
+worst p95. The [committed report](../evals/memory-v3/scale-no-model.json) is a fourth
+run of the after code.
+
+| Records | Characters per record | Mode | Before p50 / p95 ms | After p50 / p95 ms | After, first query ms |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1,000 | 102 | literal | 6.2 / 8.0 | 7.7 / 12.4 | 19.3 |
+| 1,000 | 102 | hybrid | 6.0 / 7.5 | 9.1 / 12.2 | 21.0 |
+| 1,000 | 2,029 | literal | 19.4 / 29.5 | 27.0 / 38.0 | 189.8 |
+| 1,000 | 2,029 | hybrid | 24.8 / 27.7 | 45.0 / 52.8 | 222.4 |
+| 10,000 | 105 | literal | 105.9 / 147.4 | 131.0 / 185.1 | 249.8 |
+| 10,000 | 105 | hybrid | 125.1 / 146.8 | 154.0 / 197.4 | 316.7 |
+| 10,000 | 2,032 | literal | 252.8 / 366.8 | 139.3 / 164.0 | 1,598.4 |
+| 10,000 | 2,032 | hybrid | 291.9 / 377.4 | 146.5 / 189.7 | 1,552.6 |
+
+The p95 target of 250 ms at 10,000 records of about 2,000 characters is now met in
+all three runs. The p95 values were 164.0, 130.0 and 160.2 ms for literal, and 189.7,
+133.4 and 145.9 ms for hybrid. Before the rework the same rows gave 288.0 to
+366.8 ms. At 10,000 short records the p95 stays under the target in every run.
+
+All the worst after-values in the short-record and 1,000-record rows come from the
+first after-run, which was slower in every row. In the other two runs, every one of those rows fell
+within the range of the three before-runs or below it: for example, p95 at 10,000 short records was 120.7 and
+111.0 ms after, against 118.6 to 147.4 ms before.
+
+`termDocumentsBuilt` equals the record count in every row of every run (1,000 or
+10,000), and `termCacheRecords` holds every record. Terms are built once by the first
+query and never rebuilt or evicted, so 10,000 long records fit the 256 MiB budget
+without churn. That first query still builds every record's terms: about 1.3 to
+1.6 seconds at 10,000 long records. No profiling was needed, because the target is
+met.

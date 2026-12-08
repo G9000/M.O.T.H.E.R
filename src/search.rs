@@ -1,5 +1,6 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
 pub(crate) mod cache;
+pub(crate) mod terms;
 use crate::{
     access::ClientAccess,
     contracts::{self, Kind},
@@ -130,7 +131,7 @@ impl Query {
 pub(crate) struct Record {
     pub(crate) id: String,
     pub(crate) revision: u64,
-    pub(crate) digest: String,
+    pub(crate) digest: std::sync::Arc<str>,
     pub(crate) text: String,
     pub(crate) value: Value,
     /// Qualifies by phrase, words or project alias.

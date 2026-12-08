@@ -1,18 +1,60 @@
 //! Word-level matching for memory search: terms, a qualification floor and BM25 scores.
 
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{DefaultHasher, Hasher},
+    sync::LazyLock,
+};
 
 /// Name of the ranking that produced a search score.
-pub(crate) const RANKING: &str = "bm25-v1";
+pub(crate) const RANKING: &str = "bm25-v2";
 /// Units a query of two or more units must match for a record to qualify.
 pub(crate) const MINIMUM_UNITS: usize = 2;
+/// Capitalized query words that sit next to each other in the record join one span.
+const SPAN_WORDS: bool = false;
+/// Neighbouring grams of one spaceless segment that run on in the record join one span.
+const SPAN_GRAMS: bool = true;
 
-const STOP_WORDS: &[&str] = &[
+const ENGLISH: &[&str] = &[
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "did", "do", "does", "for", "from",
     "how", "i", "in", "is", "it", "its", "me", "my", "of", "on", "or", "our", "so", "that", "the",
     "their", "them", "then", "there", "these", "they", "this", "to", "was", "we", "were", "what",
     "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ];
+// The four lists below leave out words that are also English words or common
+// lowercased abbreviations, such as `son`, `car`, `die`, `war`, `sin` and `no`.
+// `la`, `un`, `est`, `des` and `am` are kept although they collide.
+const SPANISH: &[&str] = &[
+    "al", "cual", "cuál", "cuando", "cuándo", "como", "cómo", "de", "del", "donde", "dónde", "el",
+    "ella", "ellas", "ellos", "en", "es", "esa", "ese", "esta", "está", "este", "fue", "la", "las",
+    "le", "les", "lo", "los", "mi", "mis", "más", "nos", "o", "para", "pero", "por", "que", "qué",
+    "quien", "quién", "se", "su", "sus", "tu", "un", "una", "unos", "unas", "y", "ya",
+];
+const FRENCH: &[&str] = &[
+    "au", "ces", "cet", "cette", "dans", "de", "des", "du", "elle", "elles", "en", "est", "et",
+    "il", "ils", "je", "la", "le", "les", "leur", "leurs", "mes", "nous", "où", "ou", "pourquoi",
+    "quand", "que", "quel", "quelle", "quels", "quelles", "qui", "quoi", "ses", "sont", "sur",
+    "tes", "tu", "un", "une", "vous",
+];
+const GERMAN: &[&str] = &[
+    "am", "auf", "aus", "bei", "das", "dass", "der", "des", "du", "ein", "eine", "einem", "einen",
+    "einer", "es", "für", "ich", "ihr", "im", "ist", "mein", "meine", "nach", "nicht", "oder",
+    "sie", "sind", "und", "von", "vor", "was", "wann", "warum", "welche", "welcher", "wer", "wie",
+    "wir", "wo", "zu", "zum", "zur", "über",
+];
+const PORTUGUESE: &[&str] = &[
+    "ao", "aos", "as", "da", "das", "de", "do", "é", "ela", "elas", "ele", "eles", "em", "foi",
+    "meu", "minha", "na", "nas", "não", "nos", "o", "para", "pela", "pelo", "por", "qual", "quais",
+    "quando", "que", "quem", "são", "se", "seu", "sua", "seus", "suas", "um", "uma", "umas", "uns",
+    "você",
+];
+/// Function words of every covered language; none of them is a piece.
+static STOP_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [ENGLISH, SPANISH, FRENCH, GERMAN, PORTUGUESE]
+        .concat()
+        .into_iter()
+        .collect()
+});
 /// Han characters that cut a query segment, like Hiragana does.
 const WEAK_HAN: &str = "的了是在和与也都就而及或吗呢吧啊我你他她它们这那个之什么怎哪";
 const TITLE_WEIGHT: usize = 2;
@@ -21,15 +63,20 @@ const B: f32 = 0.75;
 
 /// True when lowercased `title + " " + content` contains the lowercased query.
 pub(crate) fn contains_phrase(title: &str, content: &str, query: &str) -> bool {
-    format!("{title} {content}")
-        .to_lowercase()
-        .contains(&query.to_lowercase())
+    contains_lowered(&format!("{title} {content}").to_lowercase(), query)
 }
 
-/// The terms of one record, with title terms counted twice.
+/// True when already lowercased `title + " " + content` contains the lowercased query.
+pub(crate) fn contains_lowered(lowered: &str, query: &str) -> bool {
+    lowered.contains(&query.to_lowercase())
+}
+
+/// The terms of one record, with title terms counted twice, and its pairs of
+/// consecutive word terms.
 pub(crate) struct Document {
     counts: HashMap<String, usize>,
     length: usize,
+    pairs: HashSet<u64>,
 }
 
 impl Document {
@@ -38,22 +85,32 @@ impl Document {
         let mut document = Self {
             counts: HashMap::new(),
             length: 0,
+            pairs: HashSet::new(),
         };
         document.add(title, TITLE_WEIGHT);
         document.add(content, 1);
         document.counts.shrink_to_fit();
+        document.pairs.shrink_to_fit();
         document
+    }
+
+    /// True when the record holds `left` and then `right` as consecutive word runs.
+    pub(crate) fn adjacent(&self, left: &str, right: &str) -> bool {
+        self.pairs.contains(&pair(left, right))
     }
 
     /// Estimated heap bytes held: the term table's slots and control bytes (a power of
     /// two at a 7/8 load) plus each term's own allocation (at least 16 bytes).
     pub(crate) fn heap_bytes(&self) -> usize {
-        let slots = if self.counts.capacity() == 0 {
-            0
-        } else {
-            (self.counts.capacity() * 8 / 7).next_power_of_two()
+        let slots = |capacity: usize| {
+            if capacity == 0 {
+                0
+            } else {
+                (capacity * 8 / 7).next_power_of_two()
+            }
         };
-        slots * (std::mem::size_of::<(String, usize)>() + 1)
+        slots(self.counts.capacity()) * (std::mem::size_of::<(String, usize)>() + 1)
+            + slots(self.pairs.capacity()) * (std::mem::size_of::<u64>() + 1)
             + self
                 .counts
                 .keys()
@@ -62,9 +119,16 @@ impl Document {
     }
 
     fn add(&mut self, text: &str, weight: usize) {
-        for (kind, chars) in runs(text) {
+        // A stop word, a single letter or any other run breaks a pair.
+        let mut previous: Option<String> = None;
+        for Run { kind, chars, .. } in runs(text) {
+            let word = (kind == Kind::Word).then(|| word_term(&chars)).flatten();
+            if let (Some(left), Some(right)) = (&previous, &word) {
+                self.pairs.insert(pair(left, right));
+            }
+            previous.clone_from(&word);
             let terms = match kind {
-                Kind::Word => word_term(&chars).into_iter().collect(),
+                Kind::Word => word.into_iter().collect(),
                 Kind::Cjk => chars
                     .windows(2)
                     .map(|pair| pair.iter().collect())
@@ -95,14 +159,18 @@ struct Piece {
     grams: Vec<String>,
     size: usize,
     possible: usize,
+    /// For a word: its position among the query's runs, and whether it began
+    /// with an uppercase letter.
+    word: Option<(usize, bool)>,
 }
 
 impl Piece {
-    fn word(word: String) -> Self {
+    fn word(word: String, run: usize, capital: bool) -> Self {
         Self {
             grams: vec![word],
             size: 1,
             possible: 1,
+            word: Some((run, capital)),
         }
     }
 
@@ -111,6 +179,7 @@ impl Piece {
             grams: grams(chars, size),
             size,
             possible: (chars.len() / size).max(1),
+            word: None,
         }
     }
 }
@@ -119,11 +188,19 @@ impl Query {
     /// Words and segments of a query text.
     pub(crate) fn new(text: &str) -> Self {
         let mut pieces = Vec::new();
-        for (kind, chars) in runs(text) {
+        for (
+            run,
+            Run {
+                kind,
+                chars,
+                capital,
+            },
+        ) in runs(text).into_iter().enumerate()
+        {
             match kind {
                 Kind::Word => {
                     if let Some(word) = word_term(&chars) {
-                        add_new(&mut pieces, Piece::word(word));
+                        add_new(&mut pieces, Piece::word(word, run, capital));
                     }
                 }
                 Kind::Cjk => {
@@ -174,16 +251,22 @@ pub(crate) struct Statistics {
 }
 
 impl Statistics {
-    /// Figures for the given records.
-    pub(crate) fn new<'a>(documents: impl IntoIterator<Item = &'a Document>) -> Self {
+    /// Figures for the given records; document frequency only for the query's terms.
+    pub(crate) fn new<'a>(
+        documents: impl IntoIterator<Item = &'a Document>,
+        query: &Query,
+    ) -> Self {
         let mut count = 0;
         let mut length = 0;
-        let mut frequency: HashMap<String, usize> = HashMap::new();
+        let mut frequency: HashMap<String, usize> =
+            query.terms.iter().map(|term| (term.clone(), 0)).collect();
         for document in documents {
             count += 1;
             length += document.length;
-            for term in document.counts.keys() {
-                *frequency.entry(term.clone()).or_default() += 1;
+            for (term, df) in frequency.iter_mut() {
+                if document.contains(term) {
+                    *df += 1;
+                }
             }
         }
         let average_length = if count == 0 {
@@ -222,20 +305,89 @@ impl Statistics {
 }
 
 /// The floor alone, with no statistics: the matched query terms, or `None`.
+///
+/// Matched units that are adjacent in the query and contiguous in the record form
+/// one span, so a name counts once however many words or characters it has. A
+/// record qualifies when one span covers every unit of the query, or when it has
+/// at least two spans (one, for a one-unit query).
 pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String>> {
     let possible = query.units();
     // Each matched gram is one unit, counted the first time it matches.
     let mut words: Vec<String> = Vec::new();
-    for piece in &query.pieces {
+    // Piece and gram index of each matched unit, in the order of `words`.
+    let mut units: Vec<(usize, usize)> = Vec::new();
+    for (piece_index, piece) in query.pieces.iter().enumerate() {
         let mut next_free = 0;
         for (index, gram) in piece.grams.iter().enumerate() {
             if index >= next_free && document.contains(gram) && !words.contains(gram) {
                 next_free = index + piece.size;
                 words.push(gram.clone());
+                units.push((piece_index, index));
             }
         }
     }
-    (possible > 0 && words.len() >= MINIMUM_UNITS.min(possible)).then_some(words)
+    if possible == 0 {
+        return None;
+    }
+    // Union-find over matched units.
+    let mut parent: Vec<usize> = (0..units.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for a in 0..units.len() {
+        for b in a + 1..units.len() {
+            if joined(document, query, units[a], units[b]) {
+                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                parent[ra] = rb;
+            }
+        }
+    }
+    let spans = (0..units.len())
+        .filter(|&i| root(&mut parent, i) == i)
+        .count();
+    let whole = spans == 1 && units.len() == possible;
+    (whole || spans >= MINIMUM_UNITS.min(possible)).then_some(words)
+}
+
+/// True when two matched units sit next to each other in the query and in the record.
+fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usize)) -> bool {
+    let (first, second) = (&query.pieces[a.0], &query.pieces[b.0]);
+    match (first.word, second.word) {
+        (Some((run_a, capital_a)), Some((run_b, capital_b))) => {
+            if !SPAN_WORDS || !capital_a || !capital_b {
+                return false;
+            }
+            let (left, right) = if run_b == run_a + 1 {
+                (first, second)
+            } else if run_a == run_b + 1 {
+                (second, first)
+            } else {
+                return false;
+            };
+            document.adjacent(&left.grams[0], &right.grams[0])
+        }
+        (None, None) if SPAN_GRAMS && a.0 == b.0 => {
+            let (low, high) = (a.1.min(b.1), a.1.max(b.1));
+            high == low + first.size
+                && first.grams[low..=high]
+                    .iter()
+                    .all(|gram| document.contains(gram))
+        }
+        _ => false,
+    }
+}
+
+/// Hash of two consecutive word terms.
+fn pair(left: &str, right: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    hasher.write(left.as_bytes());
+    hasher.write(&[0x1F]);
+    hasher.write(right.as_bytes());
+    hasher.finish()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -287,31 +439,45 @@ fn continues_word(c: char) -> bool {
     )
 }
 
-/// Lowercased runs of word, CJK and other spaceless characters.
-fn runs(text: &str) -> Vec<(Kind, Vec<char>)> {
-    let mut runs: Vec<(Kind, Vec<char>)> = Vec::new();
+/// A lowercased run of word, CJK or other spaceless characters.
+struct Run {
+    kind: Kind,
+    chars: Vec<char>,
+    /// The run began with an uppercase letter in the original text.
+    capital: bool,
+}
+
+/// Runs of word, CJK and other spaceless characters, lowercased.
+fn runs(text: &str) -> Vec<Run> {
+    let mut runs: Vec<(Kind, String)> = Vec::new();
     let mut previous = None;
-    for c in text.to_lowercase().chars() {
+    for c in text.chars() {
         let current = match kind(c) {
             None if previous == Some(Kind::Word) && continues_word(c) => Some(Kind::Word),
             other => other,
         };
         if let Some(kind) = current {
             match runs.last_mut() {
-                Some((_, chars)) if previous == current => chars.push(c),
-                _ => runs.push((kind, vec![c])),
+                Some((_, run)) if previous == current => run.push(c),
+                _ => runs.push((kind, c.to_string())),
             }
         }
         previous = current;
     }
-    runs
+    runs.into_iter()
+        .map(|(kind, run)| Run {
+            kind,
+            capital: run.chars().next().is_some_and(char::is_uppercase),
+            chars: run.to_lowercase().chars().collect(),
+        })
+        .collect()
 }
 
 /// A word run as a term, unless it is a stop word or a single ASCII letter.
 fn word_term(chars: &[char]) -> Option<String> {
     let word: String = chars.iter().collect();
     let single_letter = matches!(chars, [c] if c.is_ascii_alphabetic());
-    (!single_letter && !STOP_WORDS.contains(&word.as_str())).then_some(word)
+    (!single_letter && !STOP_WORDS.contains(word.as_str())).then_some(word)
 }
 
 /// Overlapping groups of `size` characters, or the whole run when it is shorter.
@@ -359,6 +525,95 @@ mod tests {
     }
 
     #[test]
+    fn function_words_of_four_more_languages_are_not_pieces() {
+        for (query, units) in [
+            ("¿Cuál es la contraseña del wifi de Dorotea?", 3),
+            ("Quel est le mot de passe du wifi de Margaux ?", 4),
+            ("Wie lautet das Passwort für das WLAN von Greta?", 4),
+            ("Qual é a senha do wifi da Beatriz?", 3),
+        ] {
+            assert_eq!(Query::new(query).units(), units, "{query}");
+        }
+        assert!(
+            matched(
+                "Receta",
+                "La receta de la abuela es del pueblo.",
+                "¿Cuál es la contraseña del wifi de Dorotea?"
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn english_content_words_that_are_function_words_elsewhere_stay_searchable() {
+        for word in [
+            "die", "war", "man", "son", "car", "sin", "con", "era", "hat", "bin", "pour", "plus",
+            "par", "ton", "den", "no", "also", "comment", "os", "eu", "dos", "mit", "er", "aux",
+            "mon", "ta", "sa", "dem", "ce",
+        ] {
+            assert_eq!(Query::new(word).units(), 1, "{word}");
+        }
+        assert!(
+            matched(
+                "Film night",
+                "We watched Die Hard and an old war film.",
+                "Die Hard war film"
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn a_name_counts_once_however_many_words_or_characters_it_has() {
+        let bakery = ("Bakery", "Tomasz Wrenfield opened a bakery on Elm Street.");
+        // Word spans are off (variant B, chosen on dev): a two-word Latin name is
+        // still two pieces, a known miss.
+        assert_eq!(
+            matched(bakery.0, bakery.1, "Tomasz Wrenfield's passport number").is_none(),
+            SPAN_WORDS
+        );
+        assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield bakery").is_some());
+        assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield").is_some());
+        assert!(matched("Settings", "Set noise_budget to 3.", "noise budget").is_some());
+        let violin = (
+            "森下健太のバイオリン",
+            "森下健太は毎週土曜日にバイオリンを習っています。",
+        );
+        assert!(matched(violin.0, violin.1, "森下健太の血液型は何型ですか？").is_none());
+        assert!(matched(violin.0, violin.1, "森下健太はいつバイオリンを習いますか").is_some());
+        let thai = ("บันทึก", "มาลีจะไปเชียงใหม่ในเดือนมีนาคม");
+        assert!(matched(thai.0, thai.1, "เชียงใหม่อากาศเป็นอย่างไร").is_none());
+    }
+
+    #[test]
+    fn lowercase_compounds_and_the_specs_own_question_still_match() {
+        assert!(
+            matched(
+                "Bike",
+                "Kai repaired the bike chain.",
+                "How long is the bike chain?"
+            )
+            .is_some()
+        );
+        assert!(
+            matched(
+                "Pets",
+                "Mira adopted a cat named Pip.",
+                "What is Mira's cat called?"
+            )
+            .is_some()
+        );
+        assert!(
+            matched(
+                "Trip plans",
+                "Kai moved to Lisbon in March.",
+                "Lisbon March"
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
     fn case_folds_beyond_ascii_and_phrases_are_found() {
         assert!(
             matched(
@@ -370,6 +625,7 @@ mod tests {
         );
         assert!(contains_phrase("Trip plans", KAI, "MOVED TO LISBON"));
         assert!(contains_phrase("École", "", "école"));
+        assert!(contains_lowered("trip plans kai moved", "KAI MOVED"));
         assert!(!contains_phrase("Trip plans", KAI, "Kai Lisbon"));
     }
 
@@ -425,10 +681,10 @@ mod tests {
             Document::new("Tide table", "A notes page about the harbor and the door."),
             Document::new("Garden notes", "The door to the garden sticks in winter."),
         ];
-        let statistics = Statistics::new(&documents);
         let score = |i: usize, q: &str| {
-            statistics
-                .score(&documents[i], &Query::new(q))
+            let query = Query::new(q);
+            Statistics::new(&documents, &query)
+                .score(&documents[i], &query)
                 .map(|m| m.score)
         };
         // "amber" is in one record and "door" in all three.
@@ -470,16 +726,16 @@ mod tests {
 
     #[test]
     fn empty_statistics_and_documents_score_finitely() {
-        let statistics = Statistics::new(std::iter::empty::<&Document>());
-        let score = statistics.score(&Document::new("", "harbor"), &Query::new("harbor"));
+        let harbor = Query::new("harbor");
+        let statistics = Statistics::new(std::iter::empty::<&Document>(), &harbor);
+        let score = statistics.score(&Document::new("", "harbor"), &harbor);
         assert!(score.is_some_and(|m| m.score.is_finite() && m.score > 0.0));
         let empty = Document::new("", "");
         for query in ["harbor", "Kai Lisbon", "林岚", "มาลี", "कृष्ण", ""] {
-            assert!(qualifies(&empty, &Query::new(query)).is_none(), "{query}");
-            assert!(
-                statistics.score(&empty, &Query::new(query)).is_none(),
-                "{query}"
-            );
+            let query = Query::new(query);
+            assert!(qualifies(&empty, &query).is_none());
+            let statistics = Statistics::new(std::iter::empty::<&Document>(), &query);
+            assert!(statistics.score(&empty, &query).is_none());
         }
     }
 }

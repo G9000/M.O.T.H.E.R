@@ -130,7 +130,12 @@ pub fn measure(records: usize) -> EvalResult<Vec<Value>> {
             }
             let first = times.first().copied();
             times.sort_by(f64::total_cmp);
+            // Records the term cache holds, and documents it has built: at most one per
+            // record when nothing is evicted, however many queries ran.
+            let (term_records, term_built) = search.term_cache_stats();
             rows.push(json!({
+                "termCacheRecords":term_records,
+                "termDocumentsBuilt":term_built,
                 "records":records,
                 "mode":mode,
                 "effectiveMode":if effective.len() == 1 {effective[0].clone()} else {effective.into()},

@@ -1055,3 +1055,27 @@ fn a_context_query_filters_by_shared_words_without_ranking() {
         .is_empty()
     );
 }
+
+#[test]
+fn a_context_query_through_the_search_service_reuses_cached_terms() {
+    let f = Fixture::new();
+    for n in 0..5 {
+        f.write(
+            &f.chatgpt,
+            &format!("Kai moved to Lisbon {n}"),
+            "owner_statement",
+        );
+    }
+    let search = NativeSearch::new(f.dir.path().join("missing-local-model"));
+    let args = json!({"query":"Kai Lisbon","order":"recent"});
+    let first = search
+        .context(&f.store, &f.chatgpt, args.clone(), &Default::default())
+        .unwrap();
+    let built = search.term_cache_stats().1;
+    let second = search
+        .context(&f.store, &f.chatgpt, args, &Default::default())
+        .unwrap();
+    assert_eq!(search.term_cache_stats().1, built);
+    assert_eq!(ids(&first), ids(&second));
+    assert_eq!(first["pagination"]["matchingRecords"], 5);
+}
