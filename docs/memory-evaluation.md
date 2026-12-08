@@ -576,3 +576,48 @@ also miss with MiniLM: `chor-cross-ja`, `somtam-cross-en`, `kite-cross-ko`,
 `bonsai-cross-fr` and `barge-long-en`. `concert-multi-en` misses in both lanes;
 `concert-multi` misses without a model and passes with MiniLM. With MiniLM, hybrid
 search returns records for every no-evidence question in `dev` and `seen`.
+
+## Floor results, 9 December 2026
+
+Plan 2 Tasks 3 to 5 changed the no-model floor (see [semantic search](semantic-search.md#results-and-freshness)):
+
+- **Function words.** Spanish, French, German and Portuguese function words are now dropped like English stop words. Words that are also English words or common lowercased abbreviations stay searchable (for example `die`, `war`, `son`, `car`, `sin`, `no`). Five kept words collide with abbreviations: `LA`, `UN`, `EST`, `DES` and `AM` no longer count as pieces. The ranking is now `bm25-v2`.
+- **Spans.** Matched pieces that sit next to each other in the question and in the record count once. Two rules were fixed in advance and gated on `dev` against the function-word commit, with no model:
+  - **Variant A** joins capitalized neighbouring words and neighbouring characters of spaceless scripts. It raised `dev` no-evidence questions returning nothing from 7 to 14 of 14, but lost two answerable cases that passed before, `move-cross-en` and `velo-cross-en`. The gate allows one, so A was rejected.
+  - **Variant B** joins only neighbouring grams of spaceless scripts (Chinese, Japanese, Thai and others). It raised the count from 7 to 10 of 14 and lost no answerable case, so B was kept. Two-word Latin names still pass the floor on their own, a known miss.
+- **Tuning.** One round on `dev` (`TITLE_WEIGHT` 3, `K1` 1.5) left Recall@5 at 0.559, so tuning stopped and the constants are unchanged. Every remaining `dev` miss is a floor miss: the relevant record does not qualify, and ranking constants only reorder records that do.
+
+`holdout-words` was then read once, with these reports: [no model](../evals/memory-v3/floor-no-model.json) and [MiniLM](../evals/memory-v3/floor-minilm.json). Its before numbers come from the suite version 3 commit, run in a temporary worktree at the same moment. No code changed after that read. `holdout-final` was not run. Same machine as the version 3 baselines; the MiniLM files are the same verified scratch copy.
+
+| Split | Lane | Scored | R@5 before | after | MRR@5 before | after | No-evidence returning nothing, before | after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `dev` | No model | 68 | 0.574 | 0.559 | 0.549 | 0.544 | 2 of 14 | 10 of 14 |
+| `dev` | MiniLM hybrid | 68 | 0.688 | 0.688 | 0.626 | 0.629 | 0 of 14 | 0 of 14 |
+| `seen` | No model | 44 | 0.568 | 0.568 | 0.568 | 0.568 | 4 of 7 | 5 of 7 |
+| `seen` | MiniLM hybrid | 44 | 0.705 | 0.705 | 0.682 | 0.682 | 0 of 7 | 0 of 7 |
+| `holdout-words` | No model | 14 | 0.714 | 0.357 | 0.586 | 0.357 | 0 of 9 | 5 of 9 |
+| `holdout-words` | MiniLM hybrid | 14 | 0.857 | 0.857 | 0.693 | 0.714 | 0 of 9 | 0 of 9 |
+
+"Before" for `dev` and `seen` is the [version 3 baseline](#baselines-for-dev-and-seen). `seen` is reported for regression only.
+
+**Same-language Recall@5, no model** (target at least 0.85), defined as in plan 1: the question's language matches the language of every relevant record, and mixed-language questions are excluded. New records carry the language they were written in. The target is met only on `seen`:
+
+- `dev`: 0.838 before, 0.811 after (37 cases). Misses: `bakery-paraphrase`, `garden-paraphrase`, `bookclub-paraphrase`, `move-paraphrase`, `shedkey-distractor`, `parking-distractor`, `concert-multi`.
+- `seen`: 0.864 before and after (22 cases). Misses: `hike-paraphrase`, `tea-paraphrase`, `marathon-paraphrase`.
+- `holdout-words`: 0.800 before, 0.400 after (10 cases). Misses: `balsa-paraphrase`, `garten-paraphrase`, `paraguas-distractor`, `lunettes-distractor`, `mill-long`, `azulejos-paraphrase`.
+
+**What the read shows.** Dropping function words removes false matches, and it also removes the second shared piece that some real answers relied on. On `holdout-words`, four answerable cases that passed before now fail without a model:
+
+- `balsa-paraphrase` and `balsa-cross-fr` share only the place name `Tamarão` with their record.
+- `lunettes-distractor` shares only `Anatole`. Before, the French `ses` was its second piece.
+- `mill-long` shares only `Mühlsteine`, because the record says `Kellers` and there is no stemming.
+
+`move-paraphrase` on `dev` was lost the same way, by the function-word change. That one-word floor is the documented cost of keeping "one shared word returns nothing" in these languages.
+
+**Remaining no-model failures, by kind:**
+
+- **No-evidence questions that still return records.** `dev`: `bakery-shared-name`, `velo-shared-name`, `chor-shared-name`, `banca-shared-name`. `seen`: `hike-shared-name`, `recipe-shared-name`. `holdout-words`: `balsa-shared-name`, `ruches-shared-name`, `garten-shared-name`, `azulejos-shared-name`. Each is a two-word Latin name.
+- **Distractors.** The answering record shares only one word with the question: `shedkey-distractor`, `parking-distractor` (`dev`), `paraguas-distractor` and `lunettes-distractor` (`holdout-words`).
+- **Cross-language and mixed-language questions** need a model, as before. On `holdout-words` these are `silk-cross-en` and `azulejos-cross-zh`, and now also `balsa-cross-fr`.
+
+**With MiniLM**, hybrid search still returns records for every no-evidence question in every split; the model target of 9 in 10 empty is not met. `lunettes-distractor` passed before and now ranks the answer second. Its answer no longer shares two words with the question, so the incidental word match ranks ahead of it until fusion. The run exits 2 with exactly the eight known hard failures, `pending-not-recallable` and `bounded-hit-page` in hybrid and semantic and in both passes. The no-model runs pass every hard gate.

@@ -20,12 +20,12 @@ The objects file is a bounded JSON array of typed `{kind,id}` references. Stop t
 
 ## Results and freshness
 
-Literal search ranks by shared words. A question is split into pieces: words in scripts with spaces (common English stop words dropped, single ASCII letters ignored), two-character groups in Chinese and Japanese (cut at Hiragana and a few common function characters), and three-character groups in Thai, Lao, Myanmar and Khmer. A record qualifies when it contains the whole question as a phrase (ignoring case), matches a registered project name, or matches at least two pieces of the question. A one-piece question needs that piece. Records are then ordered:
+Literal search ranks by shared words. A question is split into pieces: words in scripts with spaces (common function words of English, Spanish, French, German and Portuguese dropped, single ASCII letters ignored), two-character groups in Chinese and Japanese (cut at Hiragana and a few common function characters), and three-character groups in Thai, Lao, Myanmar and Khmer. A record qualifies when it contains the whole question as a phrase (ignoring case), matches a registered project name, or matches at least two separate pieces of the question. Neighbouring character groups of one Chinese, Japanese or Thai word that also run on unbroken in the record count as one piece, so a long name alone does not qualify a record. A one-piece question needs that piece; a question that is entirely one such run qualifies a record holding all of it. Records are then ordered:
 
 1. Records containing the whole question as a phrase.
 2. In hybrid mode, every word or project-name match ahead of meaning-only matches.
 3. Records matching more of the question's pieces.
-4. BM25 score (`bm25-v1`; title words count twice), computed only over records the caller can read.
+4. BM25 score (`bm25-v2`; title words count twice), computed only over records the caller can read.
 5. Similarity, then newest update, then record ID.
 
 Search keeps each record's words in memory, reused only while the record's revision and text are unchanged; nothing is written to disk. The kept words are limited to an estimated 128 MiB, the same budget as the vector cache, and are dropped all at once when the next record would pass it. That holds roughly 12,000 English records of 2,000 characters, but far fewer Chinese or Japanese ones, because every pair of characters is a separate word: a 2,000-character record can take about 300 KiB. Records past the budget are still searched, just without the saved words. Word statistics are still counted on every search from the caller's records alone. The first search after a start reads every record's words: about one second at 10,000 records of 2,000 characters. See [scale](memory-evaluation.md#scale) for latency at that size.
@@ -40,18 +40,18 @@ A record found only through a former project name (`{"projectName": ...}`) count
 
 Limits of word matching:
 
-- In English, without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport. This holds less well in other languages.
-- Only English stop words are dropped. Function words in Spanish, French, German, Portuguese and other languages count as pieces, so two of them can pass the floor: "¿Cuál es la contraseña del wifi de Dorotea Ibáñez?" returns four unrelated Spanish records that share only `la` and `de`, or also `es` and `del`. Because matched pieces sort before BM25, such records can rank above the real answer.
-- A single long word in a spaceless script yields several pieces and passes alone: a Chinese or Japanese word of four or more Han or katakana characters, or a Thai word of six or more characters. "森下健太の血液型は何型ですか？" returns both violin records on the name 森下健太 alone.
+- Without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport. The same now holds in Spanish, French, German and Portuguese, whose function words are dropped. The cost: a question that shares only one content word with its answer, plus function words, no longer finds it. "A que horas parte o barco para Tamarão?" does not find the ferry note that names Tamarão.
+- Function words are dropped for English, Spanish, French, German and Portuguese only; in other languages they still count as pieces. Words that are also English words or common abbreviations stay searchable in every language (for example `die`, `war`, `son`, `car`, `sin`, `no`). `LA`, `UN`, `EST`, `DES` and `AM` are dropped as function words, so they no longer count as pieces.
+- A long word in a spaceless script counts once when the record holds it unbroken: "森下健太の血液型は何型ですか？" no longer returns the violin records on the name 森下健太 alone. A Chinese or Japanese compound of four or more characters also counts once, the same as a name. Spans follow the question's character order, so the same characters split differently in the record count as separate pieces.
 - There is no stemming: `move` does not match `moved`.
 - Korean words match only with the same particle or ending: `지우는` does not match `지우가`.
 - In Japanese, a single shared kanji (for example `泊` in `泊まります`) counts as a matching piece.
 - Full-width Latin letters are not folded to ASCII.
 - Lowercasing is Unicode lowercasing, not full case folding. A Greek word with a final `Σ` inside a longer uppercase word, the dotted `İ`, and decomposed accents (NFD `é`) do not match their other forms.
 - A question in a different language from the memory needs a model.
-- Two words of one name can pass the floor on their own: "Tomasz Wrenfield's passport number" finds Tomasz's bakery note.
+- Two words of one name in Latin script still pass the floor on their own: "Tomasz Wrenfield's passport number" finds Tomasz's bakery note. Counting capitalized neighbouring words once was measured and rejected, because it lost real answers that share only a name and one other word with the question (see [floor results](memory-evaluation.md#floor-results-9-december-2026)).
 
-`mother_search_context` cursors issued before this change return `CURSOR_STALE`; start the search again. `mother_get_context` cursors keep paging under the new matching rules.
+`mother_search_context` cursors issued before a ranking change (now `bm25-v2`) return `CURSOR_STALE`; start the search again. `mother_get_context` cursors keep paging under the new matching rules.
 
 With a model loaded, a question that has no answer in memory usually still returns its nearest records: in the [MiniLM evaluation](memory-evaluation.md#word-ranking-results-4-december-2026) hybrid search returned something for 12 of 12 no-evidence questions. Harnesses should read `recallReason` and never treat a returned record as evidence by itself.
 
