@@ -621,3 +621,57 @@ Plan 2 Tasks 3 to 5 changed the no-model floor (see [semantic search](semantic-s
 - **Cross-language and mixed-language questions** need a model, as before. On `holdout-words` these are `silk-cross-en` and `azulejos-cross-zh`, and now also `balsa-cross-fr`.
 
 **With MiniLM**, hybrid search still returns records for every no-evidence question in every split; the model target of 9 in 10 empty is not met. `lunettes-distractor` passed before and now ranks the answer second. Its answer no longer shares two words with the question, so the incidental word match ranks ahead of it until fusion. The run exits 2 with exactly the eight known hard failures, `pending-not-recallable` and `bounded-hit-page` in hybrid and semantic and in both passes. The no-model runs pass every hard gate.
+
+## Term cache and long-record latency, 9 December 2026
+
+Plan 2 Task 6 reworked the term cache that search keeps in memory (see
+[semantic search](semantic-search.md#results-and-freshness)):
+
+- An entry is reused only when the record's revision and title length match and its
+  stored text is byte-equal to the current text. It also keeps the text's digest and
+  lowercased text, so a search no longer hashes and lowercases every record.
+- BM25 statistics count only the question's terms.
+- The snapshot fingerprint streams records into SHA-256 instead of building one
+  large string.
+- `mother_get_context` with a `query`, through the owner service, now uses the same
+  cache.
+
+Rankings did not change: every `dev`, `seen` and graph result row of a run after the
+rework has the same status, results and ranking as the
+[floor report](../evals/memory-v3/floor-no-model.json).
+
+No model, 20 queries per row, on the AMD Ryzen 9 9900X under Windows 11. Each row
+starts with a fresh search service, so its first query builds every record's terms
+(cold), and p50 and p95 are steady-state. The plan asks for the worst p95 of three
+runs. "Before" is the floor commit (`af1b296`) and "after" the term cache commit
+(`ea3b4d3`), each run three times on the same machine; each cell is the run with the
+worst p95. The [committed report](../evals/memory-v3/scale-no-model.json) is a fourth
+run of the after code.
+
+| Records | Characters per record | Mode | Before p50 / p95 ms | After p50 / p95 ms | After, first query ms |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1,000 | 102 | literal | 6.2 / 8.0 | 7.7 / 12.4 | 19.3 |
+| 1,000 | 102 | hybrid | 6.0 / 7.5 | 9.1 / 12.2 | 21.0 |
+| 1,000 | 2,029 | literal | 19.4 / 29.5 | 27.0 / 38.0 | 189.8 |
+| 1,000 | 2,029 | hybrid | 24.8 / 27.7 | 45.0 / 52.8 | 222.4 |
+| 10,000 | 105 | literal | 105.9 / 147.4 | 131.0 / 185.1 | 249.8 |
+| 10,000 | 105 | hybrid | 125.1 / 146.8 | 154.0 / 197.4 | 316.7 |
+| 10,000 | 2,032 | literal | 252.8 / 366.8 | 139.3 / 164.0 | 1,598.4 |
+| 10,000 | 2,032 | hybrid | 291.9 / 377.4 | 146.5 / 189.7 | 1,552.6 |
+
+The p95 target of 250 ms at 10,000 records of about 2,000 characters is now met in
+all three runs. The p95 values were 164.0, 130.0 and 160.2 ms for literal, and 189.7,
+133.4 and 145.9 ms for hybrid. Before the rework the same rows gave 288.0 to
+366.8 ms. At 10,000 short records the p95 stays under the target in every run.
+
+All the worst after-values in the short-record and 1,000-record rows come from the
+first after-run, which was slower in every row. In the other two runs, every one of those rows fell
+within the range of the three before-runs or below it: for example, p95 at 10,000 short records was 120.7 and
+111.0 ms after, against 118.6 to 147.4 ms before.
+
+`termDocumentsBuilt` equals the record count in every row of every run (1,000 or
+10,000), and `termCacheRecords` holds every record. Terms are built once by the first
+query and never rebuilt or evicted, so 10,000 long records fit the 256 MiB budget
+without churn. That first query still builds every record's terms: about 1.3 to
+1.6 seconds at 10,000 long records. No profiling was needed, because the target is
+met.
