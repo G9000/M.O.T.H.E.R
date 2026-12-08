@@ -2,9 +2,11 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CORPUS: &str = include_str!("../../evals/memory-v2/corpus.json");
-pub const CASES: &str = include_str!("../../evals/memory-v2/cases.json");
+pub const CORPUS: &str = include_str!("../../evals/memory-v3/corpus.json");
+pub const CASES: &str = include_str!("../../evals/memory-v3/cases.json");
 pub const GRAPH_KEYS: &[&str] = &["person", "old_city", "new_city", "evidence"];
+/// Tuning, the already-read v2 holdout, and two holdouts each read once.
+pub const SPLITS: &[&str] = &["dev", "seen", "holdout-words", "holdout-final"];
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -115,7 +117,7 @@ pub fn load() -> Result<(Corpus, Suite), String> {
     Ok((corpus, suite))
 }
 pub fn validate(corpus: &Corpus, suite: &Suite) -> Result<(), String> {
-    if corpus.version != 2 || suite.version != 2 || suite.k != 5 || suite.cases.is_empty() {
+    if corpus.version != 3 || suite.version != 3 || suite.k != 5 || suite.cases.is_empty() {
         return Err("Unsupported or empty evaluation dataset".into());
     }
     let mut keys = BTreeSet::new();
@@ -139,7 +141,7 @@ pub fn validate(corpus: &Corpus, suite: &Suite) -> Result<(), String> {
         let req = case.input();
         if case.id.is_empty()
             || !ids.insert(&case.id)
-            || !["dev", "holdout"].contains(&case.split.as_str())
+            || !SPLITS.contains(&case.split.as_str())
             || case.scenario.is_empty()
             || case.category.is_empty()
             || case.language.is_empty()

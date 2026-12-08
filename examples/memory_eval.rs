@@ -16,15 +16,23 @@ struct Options {
     /// Also time literal and hybrid (no model) search at these record counts, e.g. 1000,10000.
     #[arg(long, value_delimiter = ',')]
     scale: Vec<usize>,
+    /// Run only these splits, e.g. dev,seen (the default). A holdout runs only when named.
+    #[arg(long, value_delimiter = ',')]
+    splits: Vec<String>,
 }
 fn main() -> ExitCode {
     let options = Options::parse();
     let result = (|| -> Result<u8, Box<dyn std::error::Error>> {
         // Only the binary reads the environment, so `cargo test` never loads a model.
         let model_dir = std::env::var_os("MOTHER_EVAL_MODEL_DIR").map(PathBuf::from);
-        let mut report = match model_dir.as_deref() {
-            Some(dir) => evaluation::run_with(Some(dir))?,
-            None => evaluation::run()?,
+        let mut report = if options.splits.is_empty() {
+            match model_dir.as_deref() {
+                Some(dir) => evaluation::run_with(Some(dir))?,
+                None => evaluation::run()?,
+            }
+        } else {
+            let splits: Vec<&str> = options.splits.iter().map(String::as_str).collect();
+            evaluation::run_splits(model_dir.as_deref(), &splits)?
         };
         if !options.scale.is_empty() {
             report["scale"] = options
