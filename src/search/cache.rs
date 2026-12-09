@@ -120,8 +120,10 @@ pub(crate) fn decode(
                 start: word(&passage[0..4]) as usize,
                 end: word(&passage[4..8]) as usize,
                 values: passage[8..]
-                    .chunks_exact(4)
-                    .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|v| f32::from_le_bytes(*v))
                     .collect(),
             })
             .collect()
