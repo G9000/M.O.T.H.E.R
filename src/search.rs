@@ -10,7 +10,10 @@ use crate::{
 use cache::Entry;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-const MIN_SIMILARITY: f32 = 0.35;
+/// Name of the method that merges word and meaning results in hybrid search.
+pub(crate) const FUSION: &str = "rrf-v1";
+/// Reciprocal-rank constant: a record's share from one list is `1 / (RRF_K + rank)`.
+pub(crate) const RRF_K: f32 = 60.0;
 
 /// Describe the optional local candidate space without changing v1 search defaults.
 pub fn embedding_profile() -> crate::embedding::EmbeddingProfile {
@@ -160,52 +163,82 @@ impl Snapshot {
                 ordinal,
                 similarity: None,
                 span: None,
+                fused: 0.0,
             })
             .collect();
-        let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+        let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"stages":["words"],"fusion":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
         self.response(query, hits, metadata)
     }
     fn response(mut self, query: &Query, mut hits: Vec<Hit>, metadata: Value) -> Result<Value> {
+        use std::cmp::Ordering;
         // Word ranking applies unless a usable index serves a semantic search.
         let words = query.mode != Mode::Semantic || metadata["effectiveMode"] == "literal";
-        hits.sort_by(|a, b| {
-            let ra = &self.records[a.ordinal];
-            let rb = &self.records[b.ordinal];
-            // Capture's exact-title check (src/capture/submission.rs, exact_title_may_be_hidden) relies on phrase hits sorting first.
-            let phrase = if words {
-                rb.phrase.cmp(&ra.phrase)
+        let records = &self.records;
+        let newer = |a: &Hit, b: &Hit| {
+            let (ra, rb) = (&records[a.ordinal], &records[b.ordinal]);
+            rb.value["updatedAt"]
+                .as_str()
+                .cmp(&ra.value["updatedAt"].as_str())
+                .then_with(|| ra.id.cmp(&rb.id))
+        };
+        // Capture's exact-title check (src/capture/submission.rs, exact_title_may_be_hidden) relies on phrase hits sorting first.
+        let phrase = |a: &Hit, b: &Hit| {
+            if words {
+                records[b.ordinal].phrase.cmp(&records[a.ordinal].phrase)
             } else {
-                std::cmp::Ordering::Equal
-            };
-            let literal = if query.mode == Mode::Hybrid {
-                rb.literal.cmp(&ra.literal)
-            } else {
-                std::cmp::Ordering::Equal
-            };
-            // Matched pieces come before score: a record answering more of the question ranks first.
-            let lexical = |r: &Record| {
-                r.lexical
-                    .as_ref()
-                    .filter(|_| words)
-                    .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
-            };
-            let (la, lb) = (lexical(ra), lexical(rb));
-            phrase
-                .then(literal)
+                Ordering::Equal
+            }
+        };
+        // Matched pieces come before score: a record answering more of the question ranks first.
+        let lexical = |h: &Hit| {
+            records[h.ordinal]
+                .lexical
+                .as_ref()
+                .filter(|_| words)
+                .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
+        };
+        let word_order = |a: &Hit, b: &Hit| {
+            let (la, lb) = (lexical(a), lexical(b));
+            phrase(a, b)
                 .then(lb.0.cmp(&la.0))
                 .then_with(|| lb.1.total_cmp(&la.1))
-                .then_with(|| {
-                    b.similarity
-                        .unwrap_or(-1.)
-                        .total_cmp(&a.similarity.unwrap_or(-1.))
-                })
-                .then_with(|| {
-                    rb.value["updatedAt"]
-                        .as_str()
-                        .cmp(&ra.value["updatedAt"].as_str())
-                })
-                .then_with(|| ra.id.cmp(&rb.id))
-        });
+        };
+        let meaning_order = |a: &Hit, b: &Hit| {
+            b.similarity
+                .unwrap_or(-1.)
+                .total_cmp(&a.similarity.unwrap_or(-1.))
+        };
+        if query.mode == Mode::Hybrid && metadata["semanticUsed"] == true {
+            // Reciprocal-rank fusion: each list adds 1 / (RRF_K + rank) to its records.
+            let mut word_list: Vec<usize> = (0..hits.len())
+                .filter(|i| records[hits[*i].ordinal].literal)
+                .collect();
+            word_list.sort_by(|a, b| {
+                word_order(&hits[*a], &hits[*b]).then_with(|| newer(&hits[*a], &hits[*b]))
+            });
+            let mut meaning_list: Vec<usize> = (0..hits.len())
+                .filter(|i| hits[*i].similarity.is_some())
+                .collect();
+            meaning_list.sort_by(|a, b| {
+                meaning_order(&hits[*a], &hits[*b]).then_with(|| newer(&hits[*a], &hits[*b]))
+            });
+            for list in [word_list, meaning_list] {
+                for (rank, i) in list.into_iter().enumerate() {
+                    hits[i].fused += 1.0 / (RRF_K + (rank + 1) as f32);
+                }
+            }
+            hits.sort_by(|a, b| {
+                phrase(a, b)
+                    .then_with(|| b.fused.total_cmp(&a.fused))
+                    .then_with(|| newer(a, b))
+            });
+        } else {
+            hits.sort_by(|a, b| {
+                word_order(a, b)
+                    .then_with(|| meaning_order(a, b))
+                    .then_with(|| newer(a, b))
+            });
+        }
         // Pages are offsets into one ranking; the stamp changes with records, grant,
         // index coverage and effective mode, and an outdated cursor is refused.
         let binding = crate::pagination::binding(&json!([
@@ -219,12 +252,13 @@ impl Snapshot {
             query.mode.name()
         ]));
         let stamp = crate::contracts::hash(&format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.fingerprint,
             metadata["effectiveMode"],
             metadata["indexedRecords"],
             metadata["partialRecords"],
-            crate::lexical::RANKING
+            crate::lexical::RANKING,
+            FUSION
         ))[..32]
             .to_owned();
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
@@ -320,6 +354,8 @@ struct Hit {
     ordinal: usize,
     similarity: Option<f32>,
     span: Option<(usize, usize)>,
+    /// Reciprocal-rank fusion score in hybrid search with semantics.
+    fused: f32,
 }
 #[derive(Debug, Default)]
 pub(crate) struct Progress {
@@ -333,6 +369,7 @@ pub(crate) fn semantic_response_validated(
     cached: &HashMap<String, std::sync::Arc<Entry>>,
     query_vector: &[f32],
     progress: &Progress,
+    floor: f32,
 ) -> Result<Value> {
     let mut hits = vec![];
     let mut eligible = 0;
@@ -363,12 +400,13 @@ pub(crate) fn semantic_response_validated(
                 }
             }
         }
-        let semantic = best.filter(|(score, _, _)| *score >= MIN_SIMILARITY);
+        let semantic = best.filter(|(score, _, _)| *score >= floor);
         if semantic.is_some() || (query.mode == Mode::Hybrid && r.literal) {
             hits.push(Hit {
                 ordinal,
                 similarity: semantic.map(|(s, _, _)| s),
                 span: semantic.map(|(_, start, end)| (start, end)),
+                fused: 0.0,
             });
         }
     }
@@ -394,7 +432,19 @@ pub(crate) fn semantic_response_validated(
     } else {
         None
     };
-    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+    // Semantic mode orders by similarity alone, so word ranking does not apply there.
+    let hybrid = query.mode == Mode::Hybrid;
+    let (stages, fusion) = if hybrid {
+        (
+            json!(["words", "meaning"]),
+            json!({"method":"rrf","k":RRF_K as u32}),
+        )
+    } else {
+        (json!(["meaning"]), Value::Null)
+    };
+    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"stages":stages,"fusion":fusion,"similarityFloor":floor,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,
+        "lexicalRanking":if hybrid {json!(crate::lexical::RANKING)} else {Value::Null},
+        "minimumMatchedUnits":if hybrid {json!(crate::lexical::MINIMUM_UNITS)} else {Value::Null}});
     snapshot.response(query, hits, metadata)
 }
 #[cfg(test)]

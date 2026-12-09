@@ -675,3 +675,16 @@ query and never rebuilt or evicted, so 10,000 long records fit the 256 MiB budge
 without churn. That first query still builds every record's terms: about 1.3 to
 1.6 seconds at 10,000 long records. No profiling was needed, because the target is
 met.
+
+## Reciprocal-rank fusion, 9 December 2026
+
+Plan 2 Task 9 replaced hybrid's interim rule (every word match ahead of every meaning-only match) with reciprocal-rank fusion, `k` = 60 (see [semantic search](semantic-search.md#results-and-freshness)). It was measured with MiniLM, hybrid, first pass, on `dev` and `seen` only, against the [floor report](../evals/memory-v3/floor-minilm.json). The MiniLM files are the same verified scratch copy, on the same machine. No report file is committed for this run.
+
+| Split | Scored | Recall@5 before | after | MRR@5 before | after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `dev` | 68 | 0.688 | 0.688 | 0.629 | 0.607 |
+| `seen` | 44 | 0.705 | 0.705 | 0.682 | 0.682 |
+
+Fusion found no new answers. Three `dev` answers dropped from first to second: `pet-distractor`, `velo-cross-en` and `somtam-paraphrase`. Each answer was the best word match but fell below the 0.35 similarity floor, so it was in only one list. A record that both shared words with the question and passed the floor scored higher (`noise_person`, `tour_diary` and `thai_cooking`). `pet-distractor` requires the answer at the top, so it now fails. No other case changed rank, and no case gained or lost recall.
+
+The run exits 2 with exactly the eight known hard failures, `pending-not-recallable` and `bounded-hit-page` in hybrid and semantic, in both passes. Every no-evidence question still returns records with MiniLM (0 of 14 on `dev`, 0 of 7 on `seen`). Calibrating `RRF_K` among 20, 60 and 100 on `dev` belongs to plan 2 Task 16.

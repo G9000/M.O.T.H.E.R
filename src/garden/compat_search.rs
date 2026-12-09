@@ -68,6 +68,11 @@ pub trait Encoder {
     fn profile(&self) -> EmbeddingProfile;
     fn query(&self, text: &str) -> Result<Vec<f32>>;
     fn passages(&self, text: &str) -> Result<EncodedPassages>;
+    /// Lowest cosine similarity a meaning match needs. A relevance heuristic, not a
+    /// truth probability.
+    fn similarity_floor(&self) -> f32 {
+        0.35
+    }
 }
 impl Encoder for LocalEmbedder {
     fn profile(&self) -> EmbeddingProfile {
@@ -819,8 +824,14 @@ fn run(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remember(&scope, limits.bytes, published);
-    let mut response =
-        search::semantic_response_validated(current, query, &cached, &vector, &progress)?;
+    let mut response = search::semantic_response_validated(
+        current,
+        query,
+        &cached,
+        &vector,
+        &progress,
+        encoder.similarity_floor(),
+    )?;
     if response["search"]["semanticUsed"] == true {
         response["search"]["model"] = json!(if profile == crate::embedding::profile() {
             crate::embedding::MODEL_ID.to_owned()

@@ -20,21 +20,34 @@ The objects file is a bounded JSON array of typed `{kind,id}` references. Stop t
 
 ## Results and freshness
 
-Literal search ranks by shared words. A question is split into pieces: words in scripts with spaces (common function words of English, Spanish, French, German and Portuguese dropped, single ASCII letters ignored), two-character groups in Chinese and Japanese (cut at Hiragana and a few common function characters), and three-character groups in Thai, Lao, Myanmar and Khmer. A record qualifies when it contains the whole question as a phrase (ignoring case), matches a registered project name, or matches at least two separate pieces of the question. Neighbouring character groups of one Chinese, Japanese or Thai word that also run on unbroken in the record count as one piece, so a long name alone does not qualify a record. A one-piece question needs that piece; a question that is entirely one such run qualifies a record holding all of it. Records are then ordered:
+Literal search ranks by shared words. A question is split into pieces: words in scripts with spaces (common function words of English, Spanish, French, German and Portuguese dropped, single ASCII letters ignored), two-character groups in Chinese and Japanese (cut at Hiragana and a few common function characters), and three-character groups in Thai, Lao, Myanmar and Khmer. A record qualifies when it contains the whole question as a phrase (ignoring case), matches a registered project name, or matches at least two separate pieces of the question. Neighbouring character groups of one Chinese, Japanese or Thai word that also run on unbroken in the record count as one piece, so a long name alone does not qualify a record. A one-piece question needs that piece; a question that is entirely one such run qualifies a record holding all of it. Literal results are ordered:
 
 1. Records containing the whole question as a phrase.
-2. In hybrid mode, every word or project-name match ahead of meaning-only matches.
-3. Records matching more of the question's pieces.
-4. BM25 score (`bm25-v2`; title words count twice), computed only over records the caller can read.
-5. Similarity, then newest update, then record ID.
+2. Records matching more of the question's pieces.
+3. BM25 score (`bm25-v2`; title words count twice), computed only over records the caller can read.
+4. Newest update, then record ID.
 
 Search keeps each record's words in memory, together with the record's text, its lowercased text for the phrase test and its digest; nothing is written to disk. An entry is reused only while the record's revision is unchanged and its stored text is byte-equal to the current text, so a stale entry cannot be used. `mother_get_context` with a `query` uses the same entries when it runs through the owner service. The cache is limited to an estimated 256 MiB, twice the vector cache's budget, because each entry holds two copies of the text. It is dropped all at once when the next record would pass the limit. Ten thousand English records of about 2,000 characters fit without eviction, but far fewer Chinese or Japanese ones, because every pair of characters is a separate word. Records past the budget are still searched, just without the saved words. Word statistics are counted on every search, only for the question's words, from the caller's records alone. The first search after a start reads every record's words: about 1.5 seconds at 10,000 records of 2,000 characters. Later searches at that size take under 250 ms at p95. See [term cache and long-record latency](memory-evaluation.md#term-cache-and-long-record-latency-9-december-2026).
 
-Hybrid then adds semantic candidates ordered by cosine similarity. A 0.35 cosine floor is a relevance heuristic, not a truth probability or quality guarantee. Semantic mode with a usable index orders by similarity alone. Literal mode never loads or invokes an encoder. Exact identifiers remain available through hybrid/literal search. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match; search metadata reports `lexicalRanking` and `minimumMatchedUnits`.
+With a usable local index, hybrid search fuses two lists by reciprocal rank (`rrf-v1`):
 
-Putting every word match ahead of every meaning-only match in hybrid is interim, until reciprocal-rank fusion combines the two lists. Until then, with a model loaded, a record sharing two incidental words with the question outranks a record that answers it in other words or another language, so the best meaning match can sit below weak word matches.
+- The **word list** holds every literal hit in the literal order above.
+- The **meaning list** holds every record whose best passage reaches the similarity floor, ordered by similarity, then newest update, then record ID.
 
-Search metadata reports `lexicalRanking` in every mode, including semantic mode with a usable index, where word ranking does not apply and records are ordered by similarity alone. This too is interim, until fusion.
+Each record scores `1 / (60 + rank)` from each list it is in, with ranks counted from 1, and the scores are added. Records containing the whole question as a phrase still come first; the rest follow by fused score, then newest update, then record ID. A record that both shares words with the question and matches its meaning outranks one found by only one of them, and a strong meaning match is no longer pushed below every weak word match.
+
+The similarity floor (0.35 cosine for the installed model) is a relevance heuristic, not a truth probability or quality guarantee. Semantic mode with a usable index orders by similarity alone; there `lexicalRanking` and `minimumMatchedUnits` are `null`. Literal mode never loads or invokes an encoder. Exact identifiers remain available through hybrid/literal search. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match.
+
+Search metadata reports:
+
+- `stages`: `["words"]` for literal results and every fallback, `["words","meaning"]` for hybrid with semantics, and `["meaning"]` for semantic mode.
+- `fusion`: `{"method":"rrf","k":60}` in hybrid with semantics, otherwise `null`.
+- `similarityFloor` whenever semantics took part.
+
+Cursors issued before fusion return `CURSOR_STALE`. Remaining limits:
+
+- Fusion only reorders records that one of the lists found. A question with no answer in memory still returns its nearest meaning matches above the floor.
+- Phrase matches always come first, even when they answer nothing.
 
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 

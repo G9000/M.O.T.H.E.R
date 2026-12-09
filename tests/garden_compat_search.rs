@@ -769,3 +769,95 @@ fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
     );
     assert!(ids(&found(&search, &store, &auth, "harbor teal", "literal")).is_empty());
 }
+
+/// Meaning by keyword: "rented" is the query's meaning, "apartment" is near it.
+struct Keyed;
+impl Encoder for Keyed {
+    fn profile(&self) -> EmbeddingProfile {
+        EmbeddingProfile {
+            version: 1,
+            model: "test:keyed-v1".into(),
+            profile: "test:keyed-v1".into(),
+            dimensions: 2,
+        }
+    }
+    fn query(&self, _: &str) -> Result<Vec<f32>> {
+        Ok(vec![1., 0.])
+    }
+    fn passages(&self, text: &str) -> Result<EncodedPassages> {
+        let values = if text.contains("rented") {
+            vec![1., 0.]
+        } else if text.contains("apartment") {
+            vec![0.8, 0.6]
+        } else {
+            vec![0., 1.]
+        };
+        Ok(EncodedPassages {
+            partial: false,
+            passages: vec![EncodedPassage {
+                start: 0,
+                end: text.len(),
+                values,
+            }],
+        })
+    }
+}
+
+#[test]
+fn hybrid_fuses_word_and_meaning_ranks_and_keeps_phrases_first() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let words_only = write(
+        &store,
+        &auth,
+        &template,
+        "Keys",
+        "Kai keys: the Lisbon flat has two.",
+    );
+    let both = write(
+        &store,
+        &auth,
+        &template,
+        "Move",
+        "Kai rented a place in Lisbon.",
+    );
+    let meaning_only = write(
+        &store,
+        &auth,
+        &template,
+        "Home",
+        "The new apartment by the river.",
+    );
+    let ask = |query: &str| {
+        search
+            .search_with(
+                &store,
+                &auth,
+                json!({"query":query,"mode":"hybrid"}),
+                &Keyed,
+            )
+            .unwrap()
+    };
+    let reply = ask("Kai Lisbon flat");
+    assert_eq!(ids(&reply), [both.clone(), words_only, meaning_only]);
+    assert_eq!(reply["search"]["fusion"], json!({"method":"rrf","k":60}));
+    assert_eq!(reply["search"]["stages"], json!(["words", "meaning"]));
+    let phrase = write(
+        &store,
+        &auth,
+        &template,
+        "Note",
+        "Kai Lisbon flat, unrelated.",
+    );
+    assert_eq!(ids(&ask("Kai Lisbon flat"))[0], phrase);
+    let semantic = search
+        .search_with(
+            &store,
+            &auth,
+            json!({"query":"Kai Lisbon flat","mode":"semantic"}),
+            &Keyed,
+        )
+        .unwrap();
+    assert_eq!(semantic["search"]["lexicalRanking"], Value::Null);
+    assert_eq!(ids(&semantic)[0], both);
+}
