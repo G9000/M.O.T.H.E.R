@@ -12,8 +12,46 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
 
+/// Reopen the database file directly and change derived vector rows.
+fn edit_vectors(dir: &tempfile::TempDir, edit: impl FnOnce(&mut redb::Table<(&str, &str), &[u8]>)) {
+    let path = dir.path().join("native.redb");
+    let db = redb::Database::open(&path).unwrap();
+    let tx = db.begin_write().unwrap();
+    {
+        let mut table = tx
+            .open_table(redb::TableDefinition::<(&str, &str), &[u8]>::new(
+                "garden_v1_vectors_v3",
+            ))
+            .unwrap();
+        edit(&mut table);
+    }
+    tx.commit().unwrap();
+}
+
+/// Overwrite every vector row with bytes that do not decode.
+fn corrupt_every_vector_row(dir: &tempfile::TempDir) {
+    edit_vectors(dir, |table| {
+        use redb::ReadableTable;
+        let keys: Vec<(String, String)> = table
+            .iter()
+            .unwrap()
+            .map(|row| {
+                let (key, _) = row.unwrap();
+                let (scope, id) = key.value();
+                (scope.to_owned(), id.to_owned())
+            })
+            .collect();
+        assert!(!keys.is_empty());
+        for (scope, id) in &keys {
+            table
+                .insert((scope.as_str(), id.as_str()), b"{}".as_slice())
+                .unwrap();
+        }
+    });
+}
+
 #[test]
-fn corrupt_unselected_derived_cache_row_falls_back_without_affecting_canonical_reads() {
+fn a_corrupt_vector_row_falls_back_only_when_a_search_reads_it() {
     let (dir, store, auth, req) = fixture();
     let saved = store.v1_call(&auth, "mother_write_record", req).unwrap();
     let search = NativeSearch::new(dir.path().join("missing-local-model"));
@@ -27,23 +65,29 @@ fn corrupt_unselected_derived_cache_row_falls_back_without_affecting_canonical_r
         )
         .unwrap();
     drop(store);
-    let path = dir.path().join("native.redb");
-    let db = redb::Database::open(&path).unwrap();
-    let tx = db.begin_write().unwrap();
-    {
-        let mut table = tx
-            .open_table(redb::TableDefinition::<(&str, &str), &[u8]>::new(
-                "garden_v1_vectors_v2",
-            ))
-            .unwrap();
+    // A corrupt row in another scope is never read by this search.
+    edit_vectors(&dir, |table| {
         table
             .insert(("unselected-scope", "unselected-record"), b"{}".as_slice())
             .unwrap();
-    }
-    tx.commit().unwrap();
-    drop(db);
-    let store = GardenStore::open(path).unwrap();
-    let result = search
+    });
+    let store = GardenStore::open(dir.path().join("native.redb")).unwrap();
+    let fresh = NativeSearch::new(dir.path().join("missing-local-model"));
+    let result = fresh
+        .search_with(
+            &store,
+            &auth,
+            json!({"query":"automobile","mode":"semantic"}),
+            &encoder,
+        )
+        .unwrap();
+    assert_eq!(result["search"]["semanticUsed"], true, "{result}");
+    drop(store);
+    // The searched record's own row is corrupt: a search that reads it falls back.
+    corrupt_every_vector_row(&dir);
+    let store = GardenStore::open(dir.path().join("native.redb")).unwrap();
+    let fresh = NativeSearch::new(dir.path().join("missing-local-model"));
+    let result = fresh
         .search_with(
             &store,
             &auth,
@@ -63,6 +107,69 @@ fn corrupt_unselected_derived_cache_row_falls_back_without_affecting_canonical_r
             )
             .unwrap(),
         saved["record"]
+    );
+}
+
+#[test]
+fn a_second_search_reads_no_vector_rows_from_disk() {
+    let (dir, store, auth, req) = fixture();
+    store.v1_call(&auth, "mother_write_record", req).unwrap();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let encoder = Synthetic::default();
+    let semantic = |search: &NativeSearch, store: &GardenStore| {
+        search
+            .search_with(
+                store,
+                &auth,
+                json!({"query":"automobile","mode":"semantic"}),
+                &encoder,
+            )
+            .unwrap()
+    };
+    for _ in 0..2 {
+        assert_eq!(semantic(&search, &store)["search"]["semanticUsed"], true);
+    }
+    drop(store);
+    corrupt_every_vector_row(&dir);
+    let store = GardenStore::open(dir.path().join("native.redb")).unwrap();
+    // Served from memory: no row is read, so the corrupt rows change nothing.
+    let third = semantic(&search, &store);
+    assert_eq!(third["search"]["semanticUsed"], true, "{third}");
+    // A fresh service must read the rows from disk, and they no longer decode.
+    let fresh = NativeSearch::new(dir.path().join("missing-local-model"));
+    let fallback = semantic(&fresh, &store);
+    assert_eq!(
+        fallback["search"]["reason"], "cache_unavailable",
+        "{fallback}"
+    );
+}
+
+#[test]
+fn a_search_with_nothing_to_index_takes_no_write_transaction() {
+    let (dir, store, auth, req) = fixture();
+    store.v1_call(&auth, "mother_write_record", req).unwrap();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let encoder = Synthetic::default();
+    let hybrid = || {
+        search
+            .search_with(
+                &store,
+                &auth,
+                json!({"query":"automobile","mode":"hybrid"}),
+                &encoder,
+            )
+            .unwrap()
+    };
+    assert_eq!(hybrid()["search"]["semanticUsed"], true);
+    let writes = search.write_transactions();
+    assert!(writes >= 1, "the first search indexed the record");
+    for _ in 0..2 {
+        assert_eq!(hybrid()["search"]["semanticUsed"], true);
+    }
+    assert_eq!(search.write_transactions(), writes);
+    assert_eq!(
+        search.index_status(&store, Some(&auth)).unwrap()["searchWriteTransactions"],
+        writes
     );
 }
 

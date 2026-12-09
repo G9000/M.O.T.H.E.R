@@ -330,7 +330,7 @@ pub(crate) struct Progress {
 pub(crate) fn semantic_response_validated(
     snapshot: Snapshot,
     query: &Query,
-    cached: &HashMap<String, Entry>,
+    cached: &HashMap<String, std::sync::Arc<Entry>>,
     query_vector: &[f32],
     progress: &Progress,
 ) -> Result<Value> {
