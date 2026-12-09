@@ -10,7 +10,7 @@ use crate::{
     lexical,
     search::{
         self, Mode, Progress, Query, Record, Snapshot,
-        cache::{Entry, Vector},
+        cache::{self, Entry, Vector},
         terms::{TermKey, Terms},
     },
 };
@@ -23,17 +23,20 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
 
 /// Derived vectors shared by every client: keyed by embedding profile and record ID and
 /// valid only for the exact canonical revision and text digest they were computed from.
-/// Visibility is enforced when a caller's authorized snapshot selects records, never by
-/// the cache. Earlier per-client caches lived in `garden_v1_vectors_v1`.
-const VECTORS: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("garden_v1_vectors_v2");
+/// Rows use the binary layout in `search::cache`. Visibility is enforced when a caller's
+/// authorized snapshot selects records, never by the cache. Earlier per-client caches
+/// lived in `garden_v1_vectors_v1`, and JSON rows in `garden_v1_vectors_v2`.
+const VECTORS: TableDefinition<(&str, &str), &[u8]> = TableDefinition::new("garden_v1_vectors_v3");
+const PREVIOUS_VECTORS: TableDefinition<(&str, &str), &[u8]> =
+    TableDefinition::new("garden_v1_vectors_v2");
 const LEGACY_VECTORS: TableDefinition<(&str, &str), &[u8]> =
     TableDefinition::new("garden_v1_vectors_v1");
 /// Durable indexing progress and per-record failures; derived and rebuildable.
@@ -46,8 +49,6 @@ const MODEL_WAIT: Duration = Duration::from_secs(5);
 const SNAPSHOT_STILL_FRESH: Duration = Duration::from_millis(50);
 const MAX_RECORDS: usize = 8;
 const MAX_PASSAGES: usize = 32;
-const MAX_CACHED_PASSAGES: usize = 32_000;
-const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
 
 /// One normalized vector with byte offsets into the canonical title-newline-content text.
 #[derive(Debug, Clone)]
@@ -105,6 +106,10 @@ pub struct NativeSearch {
     model_error: Mutex<Option<String>>,
     /// Word terms of recently searched records, in memory only.
     terms: Terms,
+    /// Vectors of recently searched records, in memory only.
+    vectors: Mutex<VectorCache>,
+    /// Write transactions the search path has opened.
+    search_writes: AtomicU64,
 }
 impl NativeSearch {
     /// Select explicit local assets without loading them.
@@ -116,6 +121,8 @@ impl NativeSearch {
             background: AtomicBool::new(false),
             model_error: Mutex::new(None),
             terms: Terms::default(),
+            vectors: Mutex::new(VectorCache::default()),
+            search_writes: AtomicU64::new(0),
         }
     }
     /// Resolve the configured local model directory without accessing a provider or network.
@@ -127,7 +134,14 @@ impl NativeSearch {
             background: AtomicBool::new(false),
             model_error: Mutex::new(None),
             terms: Terms::default(),
+            vectors: Mutex::new(VectorCache::default()),
+            search_writes: AtomicU64::new(0),
         }
+    }
+    /// Write transactions this service's search path has opened. A search with nothing
+    /// to publish opens none.
+    pub fn write_transactions(&self) -> u64 {
+        self.search_writes.load(Ordering::Relaxed)
     }
     /// Search with the pinned local model and a native derived cache.
     pub fn search(&self, store: &GardenStore, auth: &Auth, mut args: Value) -> Result<Value> {
@@ -160,7 +174,7 @@ impl NativeSearch {
         let encoder = model
             .as_ref()
             .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local model unavailable"))?;
-        run(store, auth, &query, snapshot, encoder, &self.terms)
+        run(self, store, auth, &query, snapshot, encoder)
     }
     fn wait_model(&self, wait: Duration) -> Option<MutexGuard<'_, Option<LocalEmbedder>>> {
         let started = Instant::now();
@@ -245,6 +259,7 @@ impl NativeSearch {
         });
         status["model"]["error"] = json!(error);
         status["backgroundIndexing"] = json!(self.background.load(Ordering::Acquire));
+        status["searchWriteTransactions"] = json!(self.write_transactions());
         if !loaded && (self.model_dir.is_none() || error.is_some()) {
             status["limitation"] = json!(
                 "No verified local embedding model is installed, so semantic ranking is unavailable. Literal search still covers every authorized record. Mother never downloads models or sends memory content anywhere."
@@ -287,16 +302,118 @@ impl NativeSearch {
         let Ok(_gate) = self.gate.try_lock() else {
             return snapshot.literal_response(&query, Some("model_busy"));
         };
-        run(store, auth, &query, snapshot, encoder, &self.terms)
+        run(self, store, auth, &query, snapshot, encoder)
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Cached {
+/// One decoded vector row.
+struct Row {
     revision: u64,
     digest: String,
     entry: Entry,
+}
+fn decode_row(bytes: &[u8], dimensions: usize) -> Result<Row> {
+    let (revision, digest, entry) = cache::decode(bytes, dimensions)?;
+    Ok(Row {
+        revision,
+        digest,
+        entry,
+    })
+}
+
+/// Vectors of recently searched records for one embedding profile, reused only for
+/// the exact revision and digest they were read or written for. Derived, in memory,
+/// bounded by the profile's byte limit and emptied when the profile changes.
+#[derive(Debug, Default)]
+struct VectorCache {
+    scope: String,
+    entries: HashMap<String, Held>,
+    bytes: usize,
+}
+#[derive(Debug)]
+struct Held {
+    revision: u64,
+    digest: Arc<str>,
+    entry: Arc<Entry>,
+    bytes: usize,
+}
+impl VectorCache {
+    /// Start over when the embedding profile changed.
+    fn for_scope(&mut self, scope: &str) {
+        if self.scope != scope {
+            *self = Self {
+                scope: scope.to_owned(),
+                ..Self::default()
+            };
+        }
+    }
+    /// Keep entries, emptying first when one would pass the byte limit.
+    fn remember(&mut self, scope: &str, limit: usize, rows: Vec<(String, Held)>) {
+        self.for_scope(scope);
+        for (id, held) in rows {
+            if let Some(old) = self.entries.remove(&id) {
+                self.bytes -= old.bytes;
+            }
+            if held.bytes > limit {
+                continue;
+            }
+            if self.bytes + held.bytes > limit {
+                self.entries.clear();
+                self.bytes = 0;
+            }
+            self.bytes += held.bytes;
+            self.entries.insert(id, held);
+        }
+    }
+}
+/// Estimated memory one held entry takes: its row bytes and its key.
+fn held_bytes(id: &str, row_bytes: usize) -> usize {
+    row_bytes + id.len() + 64
+}
+
+/// Running totals of one profile's vector rows, kept beside indexing state.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+struct Usage {
+    bytes: usize,
+    passages: usize,
+}
+fn usage_key(scope: &str) -> String {
+    format!("usage:{scope}")
+}
+/// The scope's totals, rebuilt by one scan of its rows when missing or unreadable.
+/// Opens and closes the vector table itself, so call it before holding that table.
+fn read_usage(tx: &redb::WriteTransaction, scope: &str) -> Result<Usage> {
+    {
+        let state = tx.open_table(INDEX_STATE).map_err(unavailable)?;
+        if let Some(row) = state.get(usage_key(scope).as_str()).map_err(unavailable)?
+            && let Ok(usage) = serde_json::from_slice::<Usage>(row.value())
+        {
+            return Ok(usage);
+        }
+    }
+    let table = tx.open_table(VECTORS).map_err(unavailable)?;
+    let mut usage = Usage::default();
+    for row in table.range((scope, "")..).map_err(unavailable)? {
+        let (key, value) = row.map_err(unavailable)?;
+        if key.value().0 != scope {
+            break;
+        }
+        usage.bytes = usage.bytes.saturating_add(value.value().len());
+        usage.passages = usage
+            .passages
+            .saturating_add(cache::passages_in(value.value()));
+    }
+    Ok(usage)
+}
+fn write_usage(tx: &redb::WriteTransaction, scope: &str, usage: Usage) -> Result<()> {
+    let mut state = tx.open_table(INDEX_STATE).map_err(unavailable)?;
+    state
+        .insert(
+            usage_key(scope).as_str(),
+            serde_json::to_vec(&usage)?.as_slice(),
+        )
+        .map_err(unavailable)?;
+    Ok(())
 }
 
 fn capture(store: &GardenStore, auth: &Auth, query: &Query, terms: &Terms) -> Result<Snapshot> {
@@ -484,44 +601,83 @@ fn validate_entry(entry: &Entry, text: &str, dimensions: usize) -> Result<()> {
     }
     Ok(())
 }
+/// Vectors for the snapshot's records: from memory when held for the same revision and
+/// digest, otherwise read from disk and then held. A damaged row that is read fails the
+/// load; rows that are not read are never examined.
 fn load_cached(
+    search: &NativeSearch,
     store: &GardenStore,
     scope: &str,
     snapshot: &Snapshot,
     profile: &EmbeddingProfile,
-) -> Result<HashMap<String, Entry>> {
-    let tx = store.db.begin_read().map_err(unavailable)?;
-    let table = match tx.open_table(VECTORS) {
-        Ok(t) => t,
-        Err(redb::TableError::TableDoesNotExist(_)) => return Ok(HashMap::new()),
-        Err(e) => return Err(unavailable(e)),
-    };
+) -> Result<HashMap<String, Arc<Entry>>> {
     let mut cached = HashMap::new();
-    for r in &snapshot.records {
-        if let Some(bytes) = table.get((scope, r.id.as_str())).map_err(unavailable)? {
-            let row: Cached = serde_json::from_slice(bytes.value())?;
-            if row.revision == r.revision && *row.digest == *r.digest {
-                validate_entry(&row.entry, &r.text, profile.dimensions)?;
-                cached.insert(r.id.clone(), row.entry);
+    let mut missing = Vec::new();
+    {
+        let mut memory = search.vectors.lock().unwrap_or_else(|e| e.into_inner());
+        memory.for_scope(scope);
+        for r in &snapshot.records {
+            match memory.entries.get(&r.id) {
+                Some(held) if held.revision == r.revision && *held.digest == *r.digest => {
+                    cached.insert(r.id.clone(), Arc::clone(&held.entry));
+                }
+                _ => missing.push(r),
             }
         }
     }
+    if missing.is_empty() {
+        return Ok(cached);
+    }
+    let tx = store.db.begin_read().map_err(unavailable)?;
+    let table = match tx.open_table(VECTORS) {
+        Ok(t) => t,
+        Err(redb::TableError::TableDoesNotExist(_)) => return Ok(cached),
+        Err(e) => return Err(unavailable(e)),
+    };
+    let mut loaded = Vec::new();
+    for r in missing {
+        if let Some(bytes) = table.get((scope, r.id.as_str())).map_err(unavailable)? {
+            let row = decode_row(bytes.value(), profile.dimensions)?;
+            if row.revision == r.revision && *row.digest == *r.digest {
+                validate_entry(&row.entry, &r.text, profile.dimensions)?;
+                let entry = Arc::new(row.entry);
+                cached.insert(r.id.clone(), Arc::clone(&entry));
+                loaded.push((
+                    r.id.clone(),
+                    Held {
+                        revision: r.revision,
+                        digest: Arc::clone(&r.digest),
+                        entry,
+                        bytes: held_bytes(&r.id, bytes.value().len()),
+                    },
+                ));
+            }
+        }
+    }
+    drop((table, tx));
+    search
+        .vectors
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remember(scope, cache::limits(profile.dimensions).bytes, loaded);
     Ok(cached)
 }
 fn run(
+    search: &NativeSearch,
     store: &GardenStore,
     auth: &Auth,
     query: &Query,
     initial: Snapshot,
     encoder: &dyn Encoder,
-    terms: &Terms,
 ) -> Result<Value> {
+    let terms = &search.terms;
     let profile = encoder.profile();
     if validate_profile(&profile).is_err() {
         return fallback(store, auth, query, terms, "embedding_failed");
     }
     let scope = scope(&profile);
-    let mut cached = match load_cached(store, &scope, &initial, &profile) {
+    let limits = cache::limits(profile.dimensions);
+    let mut cached = match load_cached(search, store, &scope, &initial, &profile) {
         Ok(cached) => cached,
         Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
@@ -566,20 +722,33 @@ fn run(
         if validate_entry(&entry, &r.text, profile.dimensions).is_err() {
             return fallback(store, auth, query, terms, "embedding_failed");
         }
+        let Ok(bytes) = cache::encode(r.revision, &r.digest, &entry) else {
+            return fallback(store, auth, query, terms, "embedding_failed");
+        };
         progress.new_records += 1;
         progress.new_passages += entry.vectors.len();
+        let entry = Arc::new(entry);
         staged.push((
             r.id.clone(),
-            Cached {
-                revision: r.revision,
-                digest: r.digest.to_string(),
-                entry: entry.clone(),
-            },
+            r.revision,
+            Arc::clone(&r.digest),
+            Arc::clone(&entry),
+            bytes,
         ));
         cached.insert(r.id.clone(), entry);
     }
-    // Recheck identity, grant, visibility and canonical revisions under the same writer as derived publication.
+    // Recheck identity, grant, visibility and canonical revisions: under the same writer
+    // as derived publication when there is something to publish, otherwise in a read
+    // transaction, so searches with nothing new never queue behind the single writer.
+    let mut published = Vec::new();
     let publication = (|| -> Result<(Snapshot, bool)> {
+        if staged.is_empty() {
+            let tx = store.db.begin_read().map_err(unavailable)?;
+            let current = capture_in(&tx, store, auth, query, terms)?;
+            let changed = current.fingerprint != initial.fingerprint;
+            return Ok((current, changed));
+        }
+        search.search_writes.fetch_add(1, Ordering::Relaxed);
         let mut tx = store.db.begin_write().map_err(unavailable)?;
         tx.set_durability(Durability::Immediate)
             .map_err(unavailable)?;
@@ -587,44 +756,52 @@ fn run(
         if current.fingerprint != initial.fingerprint {
             return Ok((current, true));
         }
-        let mut table = tx.open_table(VECTORS).map_err(unavailable)?;
-        let mut bytes_used = 0usize;
-        let mut passages_used = 0usize;
-        for row in table.iter().map_err(unavailable)? {
-            let (_, bytes) = row.map_err(unavailable)?;
-            bytes_used = bytes_used.saturating_add(bytes.value().len());
-            let row: Cached = serde_json::from_slice(bytes.value())?;
-            passages_used = passages_used.saturating_add(row.entry.vectors.len());
-        }
-        for (id, row) in staged {
-            let bytes = serde_json::to_vec(&row)?;
-            let old = table
-                .get((scope.as_str(), id.as_str()))
-                .map_err(unavailable)?
-                .map(|bytes| {
-                    let old: Cached = serde_json::from_slice(bytes.value())?;
-                    Ok::<_, Error>((bytes.value().len(), old.entry.vectors.len()))
-                })
-                .transpose()?
-                .unwrap_or_default();
-            let next_bytes = bytes_used.saturating_sub(old.0).saturating_add(bytes.len());
-            let next_passages = passages_used
-                .saturating_sub(old.1)
-                .saturating_add(row.entry.vectors.len());
-            if next_bytes > MAX_CACHE_BYTES || next_passages > MAX_CACHED_PASSAGES {
-                progress.capacity = true;
-                progress.new_records -= 1;
-                progress.new_passages -= row.entry.vectors.len();
-                cached.remove(&id);
-                continue;
+        let mut usage = read_usage(&tx, &scope)?;
+        {
+            let mut table = tx.open_table(VECTORS).map_err(unavailable)?;
+            for (id, revision, digest, entry, bytes) in staged.drain(..) {
+                let old = table
+                    .get((scope.as_str(), id.as_str()))
+                    .map_err(unavailable)?
+                    .map(|old| (old.value().len(), cache::passages_in(old.value())))
+                    .unwrap_or_default();
+                let next = Usage {
+                    bytes: usage
+                        .bytes
+                        .saturating_sub(old.0)
+                        .saturating_add(bytes.len()),
+                    passages: usage
+                        .passages
+                        .saturating_sub(old.1)
+                        .saturating_add(entry.vectors.len()),
+                };
+                if bytes.len() > limits.bytes / 64
+                    || next.bytes > limits.bytes
+                    || next.passages > limits.passages
+                {
+                    progress.capacity = true;
+                    progress.new_records -= 1;
+                    progress.new_passages -= entry.vectors.len();
+                    cached.remove(&id);
+                    continue;
+                }
+                table
+                    .insert((scope.as_str(), id.as_str()), bytes.as_slice())
+                    .map_err(unavailable)?;
+                usage = next;
+                let held = held_bytes(&id, bytes.len());
+                published.push((
+                    id,
+                    Held {
+                        revision,
+                        digest,
+                        entry,
+                        bytes: held,
+                    },
+                ));
             }
-            table
-                .insert((scope.as_str(), id.as_str()), bytes.as_slice())
-                .map_err(unavailable)?;
-            bytes_used = next_bytes;
-            passages_used = next_passages;
         }
-        drop(table);
+        write_usage(&tx, &scope, usage)?;
         tx.commit().map_err(unavailable)?;
         Ok((current, false))
     })();
@@ -636,6 +813,12 @@ fn run(
         Err(e) if matches!(e.code(), "UNAUTHORIZED" | "FORBIDDEN") => return Err(e),
         Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
+    // Only rows that committed are held in memory.
+    search
+        .vectors
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remember(&scope, limits.bytes, published);
     let mut response =
         search::semantic_response_validated(current, query, &cached, &vector, &progress)?;
     if response["search"]["semanticUsed"] == true {
@@ -734,7 +917,13 @@ fn write_state(tx: &redb::WriteTransaction, state: &IndexState) -> Result<()> {
     Ok(())
 }
 
-fn cached_rows(tx: &redb::ReadTransaction, scope: &str) -> Result<HashMap<String, Cached>> {
+/// The scope's rows by record ID; `None` for a row that does not decode, which the
+/// indexer treats as stale.
+fn cached_rows(
+    tx: &redb::ReadTransaction,
+    scope: &str,
+    dimensions: usize,
+) -> Result<HashMap<String, Option<Row>>> {
     let table = match tx.open_table(VECTORS) {
         Ok(t) => t,
         Err(redb::TableError::TableDoesNotExist(_)) => return Ok(HashMap::new()),
@@ -747,9 +936,13 @@ fn cached_rows(tx: &redb::ReadTransaction, scope: &str) -> Result<HashMap<String
         if row_scope != scope {
             break;
         }
-        rows.insert(id.to_owned(), serde_json::from_slice(value.value())?);
+        rows.insert(id.to_owned(), decode_row(value.value(), dimensions).ok());
     }
     Ok(rows)
+}
+/// True when a row exists, decodes and matches the record's revision and digest.
+fn row_matches(row: Option<&Option<Row>>, revision: u64, digest: &str) -> bool {
+    matches!(row, Some(Some(row)) if row.revision == revision && row.digest == digest)
 }
 
 fn retry_due(failure: &Failure, record: &Eligible, now: chrono::DateTime<chrono::Utc>) -> bool {
@@ -762,8 +955,15 @@ fn retry_due(failure: &Failure, record: &Eligible, now: chrono::DateTime<chrono:
 
 /// Remove vectors for retracted, superseded, deleted or revised records and for other
 /// embedding profiles. Derived data only; canonical records are never touched.
-fn prune(store: &GardenStore, scope: &str, keep: &HashMap<String, (u64, String)>) -> Result<usize> {
+fn prune(
+    store: &GardenStore,
+    scope: &str,
+    dimensions: usize,
+    keep: &HashMap<String, (u64, String)>,
+) -> Result<usize> {
     let tx = store.db.begin_write().map_err(unavailable)?;
+    let mut usage = read_usage(&tx, scope)?;
+    let mut other_scopes = std::collections::BTreeSet::new();
     let removed;
     {
         let mut table = tx.open_table(VECTORS).map_err(unavailable)?;
@@ -773,10 +973,18 @@ fn prune(store: &GardenStore, scope: &str, keep: &HashMap<String, (u64, String)>
             let (row_scope, id) = key.value();
             let current = row_scope == scope
                 && keep.get(id).is_some_and(|(revision, digest)| {
-                    serde_json::from_slice::<Cached>(value.value())
-                        .is_ok_and(|c| c.revision == *revision && c.digest == *digest)
+                    decode_row(value.value(), dimensions)
+                        .is_ok_and(|row| row.revision == *revision && row.digest == *digest)
                 });
             if !current {
+                if row_scope == scope {
+                    usage.bytes = usage.bytes.saturating_sub(value.value().len());
+                    usage.passages = usage
+                        .passages
+                        .saturating_sub(cache::passages_in(value.value()));
+                } else {
+                    other_scopes.insert(row_scope.to_owned());
+                }
                 stale.push((row_scope.to_owned(), id.to_owned()));
             }
         }
@@ -788,6 +996,15 @@ fn prune(store: &GardenStore, scope: &str, keep: &HashMap<String, (u64, String)>
         removed = stale.len();
     }
     if removed > 0 {
+        write_usage(&tx, scope, usage)?;
+        // Every row of another profile is gone, and so are its totals.
+        let mut state = tx.open_table(INDEX_STATE).map_err(unavailable)?;
+        for other in &other_scopes {
+            state
+                .remove(usage_key(other).as_str())
+                .map_err(unavailable)?;
+        }
+        drop(state);
         tx.commit().map_err(unavailable)?;
     } else {
         tx.abort().map_err(unavailable)?;
@@ -813,7 +1030,7 @@ pub fn index_with(
         let tx = store.db.begin_read().map_err(unavailable)?;
         (
             eligible(&tx, |_| true)?,
-            cached_rows(&tx, &scope)?,
+            cached_rows(&tx, &scope, profile.dimensions)?,
             read_state(&tx)?,
         )
     };
@@ -822,11 +1039,12 @@ pub fn index_with(
         .iter()
         .map(|r| (r.id.clone(), (r.revision, r.digest.clone())))
         .collect();
-    let stale_rows = rows
-        .iter()
-        .any(|(id, row)| keep.get(id) != Some(&(row.revision, row.digest.clone())));
+    let stale_rows = rows.iter().any(|(id, row)| {
+        keep.get(id)
+            .is_none_or(|(revision, digest)| !row_matches(Some(row), *revision, digest))
+    });
     if stale_rows || rows.len() > keep.len() {
-        report.pruned = prune(store, &scope, &keep)?;
+        report.pruned = prune(store, &scope, profile.dimensions, &keep)?;
     }
     state.failures.retain(|id, f| {
         keep.get(id)
@@ -834,10 +1052,7 @@ pub fn index_with(
     });
     let mut pending: Vec<&Eligible> = records
         .iter()
-        .filter(|r| {
-            rows.get(&r.id)
-                .is_none_or(|row| row.revision != r.revision || row.digest != r.digest)
-        })
+        .filter(|r| !row_matches(rows.get(&r.id), r.revision, &r.digest))
         .filter(|r| {
             state
                 .failures
@@ -883,11 +1098,10 @@ pub fn index_with(
                 continue;
             }
         };
-        let row = Cached {
-            revision: record.revision,
-            digest: record.digest.clone(),
-            entry,
-        };
+        let bytes = cache::encode(record.revision, &record.digest, &entry)?;
+        if bytes.len() > cache::limits(profile.dimensions).bytes / 64 {
+            return Err(invalid("Native embedding entry is too large"));
+        }
         let mut tx = store.db.begin_write().map_err(unavailable)?;
         tx.set_durability(Durability::Immediate)
             .map_err(unavailable)?;
@@ -907,16 +1121,27 @@ pub fn index_with(
             tx.abort().map_err(unavailable)?;
             continue;
         }
+        let mut usage = read_usage(&tx, &scope)?;
         {
             let mut table = tx.open_table(VECTORS).map_err(unavailable)?;
-            let bytes = serde_json::to_vec(&row)?;
-            if bytes.len() > MAX_CACHE_BYTES / 64 {
-                return Err(invalid("Native embedding entry is too large"));
-            }
+            let old = table
+                .get((scope.as_str(), record.id.as_str()))
+                .map_err(unavailable)?
+                .map(|old| (old.value().len(), cache::passages_in(old.value())))
+                .unwrap_or_default();
+            usage.bytes = usage
+                .bytes
+                .saturating_sub(old.0)
+                .saturating_add(bytes.len());
+            usage.passages = usage
+                .passages
+                .saturating_sub(old.1)
+                .saturating_add(entry.vectors.len());
             table
                 .insert((scope.as_str(), record.id.as_str()), bytes.as_slice())
                 .map_err(unavailable)?;
         }
+        write_usage(&tx, &scope, usage)?;
         state.failures.remove(&record.id);
         tx.commit().map_err(unavailable)?;
         report.indexed += 1;
@@ -931,6 +1156,8 @@ pub fn index_with(
     }
     let tx = store.db.begin_write().map_err(unavailable)?;
     write_state(&tx, &state)?;
+    // JSON rows of the previous layout are derived; this pass replaces them.
+    tx.delete_table(PREVIOUS_VECTORS).map_err(unavailable)?;
     tx.commit().map_err(unavailable)?;
     Ok(report)
 }
@@ -953,13 +1180,13 @@ pub fn index_status(
         })
         .transpose()?;
     let records = eligible(&tx, |id| access.as_ref().is_none_or(|a| a.allows(id)))?;
-    let rows = cached_rows(&tx, &scope)?;
+    let rows = cached_rows(&tx, &scope, profile.dimensions)?;
     let state = read_state(&tx)?;
     let (mut indexed, mut partial, mut unembeddable, mut failed, mut pending) = (0, 0, 0, 0, 0);
     let mut failed_ids = Vec::new();
     for r in &records {
         match rows.get(&r.id) {
-            Some(row) if row.revision == r.revision && row.digest == r.digest => {
+            Some(Some(row)) if row.revision == r.revision && row.digest == r.digest => {
                 if row.entry.vectors.is_empty() {
                     unembeddable += 1;
                 } else if row.entry.partial {
@@ -988,7 +1215,7 @@ pub fn index_status(
         .filter(|(id, row)| {
             !records
                 .iter()
-                .any(|r| r.id == **id && r.revision == row.revision && r.digest == row.digest)
+                .any(|r| r.id == **id && row_matches(Some(row), r.revision, &r.digest))
         })
         .count();
     Ok(json!({
@@ -1020,7 +1247,8 @@ pub fn reset_index(store: &GardenStore) -> Result<Value> {
     let tx = store.db.begin_write().map_err(unavailable)?;
     let mut dropped = Vec::new();
     for (name, table) in [
-        ("garden_v1_vectors_v2", VECTORS),
+        ("garden_v1_vectors_v3", VECTORS),
+        ("garden_v1_vectors_v2", PREVIOUS_VECTORS),
         ("garden_v1_vectors_v1", LEGACY_VECTORS),
     ] {
         if tx.delete_table(table).map_err(unavailable)? {

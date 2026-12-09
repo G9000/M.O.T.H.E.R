@@ -15,6 +15,14 @@ use std::{
 pub(super) const MAX_FRAME: usize = 4 * 1024 * 1024;
 pub(super) const IO_TIMEOUT: Duration = Duration::from_millis(500);
 pub(super) const POLL_INTERVAL: Duration = Duration::from_millis(2);
+/// Start of the message a read gives when its deadline passes.
+const DEADLINE_EXPIRED: &str = "Local read deadline expired";
+
+/// True when a frame read failed because its deadline passed, not because the peer
+/// sent something wrong.
+pub(super) fn is_deadline(error: &Error) -> bool {
+    error.to_string().contains(DEADLINE_EXPIRED)
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -109,6 +117,7 @@ impl Response {
                     "MIGRATION_FENCED" => "MIGRATION_FENCED",
                     "MODEL_UNAVAILABLE" => "MODEL_UNAVAILABLE",
                     "MODEL_BUSY" => "MODEL_BUSY",
+                    "OWNER_BUSY" => "OWNER_BUSY",
                     "SEARCH_CACHE" => "SEARCH_CACHE",
                     "FULL_BACKUP_REQUIRED" => "FULL_BACKUP_REQUIRED",
                     // Read outcomes: the caller restarts or narrows the read, with no
@@ -149,10 +158,7 @@ fn read_exact_until(stream: &mut Stream, mut bytes: &mut [u8], deadline: Instant
         if Instant::now() >= deadline {
             return Err(Error::domain(
                 "STORE_UNAVAILABLE",
-                format!(
-                    "Local read deadline expired with {} bytes remaining.",
-                    bytes.len()
-                ),
+                format!("{DEADLINE_EXPIRED} with {} bytes remaining.", bytes.len()),
             ));
         }
         match stream.read(bytes) {

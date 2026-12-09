@@ -28,6 +28,7 @@ use std::{
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     thread,
 };
@@ -114,6 +115,14 @@ pub struct ServiceInfo {
     pub workspace_id: String,
     pub generation: String,
     pub v1_available: bool,
+}
+
+/// Workers that read, dispatch and answer authenticated requests. Their queue holds
+/// twice as many connections; past that, a client is told the owner is busy.
+const READ_WORKERS: usize = 4;
+
+fn busy() -> Error {
+    Error::domain("OWNER_BUSY", "The owner service is busy; retry shortly.")
 }
 
 fn invalid() -> Error {
@@ -341,10 +350,15 @@ impl LocalClient {
         let owner_proof: OwnerProof =
             protocol::read_frame_with_timeout(&mut stream.0, std::time::Duration::from_secs(2))
                 .map_err(|error| {
-                    Error::domain(
-                        "UNAUTHORIZED",
-                        format!("Local service owner proof read failed: {error}"),
-                    )
+                    // A silent owner is busy; anything it does send must still prove it.
+                    if protocol::is_deadline(&error) {
+                        busy()
+                    } else {
+                        Error::domain(
+                            "UNAUTHORIZED",
+                            format!("Local service owner proof read failed: {error}"),
+                        )
+                    }
                 })?;
         let expected = crate::garden::store::service_auth::proof_mac(
             &crate::contracts::hash(&self.config.token),
@@ -715,44 +729,91 @@ impl LocalService {
         }
         self.search.set_background(false);
     }
+    /// Accept connections and prove the owner on this thread, which is cheap, then hand
+    /// each authenticated connection to a fixed pool of workers. Stopping drops the
+    /// queue's sender, and the workers exit when it closes.
     fn accept_until(&self, stopped: &AtomicBool, root: &Path) -> Result<()> {
-        let mut last_sweep = std::time::Instant::now();
-        while !stopped.load(Ordering::Acquire) {
-            if last_sweep.elapsed() >= std::time::Duration::from_secs(60) {
-                if let Err(error) = super::attachment::sweep(&self.store, root) {
-                    eprintln!("Attachment staging cleanup failed ({})", error.code());
-                }
-                last_sweep = std::time::Instant::now();
+        let (sender, receiver) = mpsc::sync_channel::<(Connection, Hello)>(READ_WORKERS * 2);
+        let receiver = Mutex::new(receiver);
+        thread::scope(|scope| {
+            for _ in 0..READ_WORKERS {
+                scope.spawn(|| {
+                    loop {
+                        // The lock is released as soon as one connection is taken.
+                        let next = receiver.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                        match next {
+                            Ok((stream, hello)) => self.answer(stream, hello),
+                            Err(_) => break,
+                        }
+                    }
+                });
             }
-            match self.listener.accept() {
-                Ok(stream) => self.handle(Connection(stream)),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(protocol::POLL_INTERVAL)
+            let served = (|| {
+                let mut last_sweep = std::time::Instant::now();
+                while !stopped.load(Ordering::Acquire) {
+                    if last_sweep.elapsed() >= std::time::Duration::from_secs(60) {
+                        if let Err(error) = super::attachment::sweep(&self.store, root) {
+                            eprintln!("Attachment staging cleanup failed ({})", error.code());
+                        }
+                        last_sweep = std::time::Instant::now();
+                    }
+                    match self.listener.accept() {
+                        Ok(stream) => {
+                            let Some(greeted) = self.greet(Connection(stream)) else {
+                                continue;
+                            };
+                            match sender.try_send(greeted) {
+                                Ok(()) => {}
+                                Err(mpsc::TrySendError::Full((stream, _))) => {
+                                    Self::refuse_busy(stream)
+                                }
+                                Err(mpsc::TrySendError::Disconnected(_)) => {
+                                    return Err(unavailable());
+                                }
+                            }
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                            thread::sleep(protocol::POLL_INTERVAL)
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                        Err(_) => return Err(unavailable()),
+                    }
                 }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => return Err(unavailable()),
-            }
-        }
-        Ok(())
+                Ok(())
+            })();
+            drop(sender);
+            served
+        })
     }
-    fn handle(&self, mut stream: Connection) {
-        let hello = match protocol::read_frame::<Hello>(&mut stream.0) {
-            Ok(hello) => hello,
-            Err(_) => return,
-        };
+    /// Read `Hello` and answer with the owner proof. Returns the connection only when
+    /// the owner proved itself, ready for the client's request.
+    fn greet(&self, mut stream: Connection) -> Option<(Connection, Hello)> {
+        let hello = protocol::read_frame::<Hello>(&mut stream.0).ok()?;
         let proof = match self.owner_proof(&hello) {
             Ok(mac) => OwnerProof::Proof { version: 1, mac },
             Err(_) => OwnerProof::Unauthorized,
         };
         let authenticated_owner = matches!(proof, OwnerProof::Proof { .. });
-        if protocol::write_frame(&mut stream.0, &proof).is_err() {
-            return;
-        }
+        protocol::write_frame(&mut stream.0, &proof).ok()?;
         if !authenticated_owner {
             // Keep an explicit denial available long enough for the client to consume it.
             let _ = protocol::read_acknowledgement(&mut stream.0);
+            return None;
+        }
+        Some((stream, hello))
+    }
+    /// Every worker is busy and the queue is full: take the request and answer at once.
+    fn refuse_busy(mut stream: Connection) {
+        if protocol::read_frame::<Request>(&mut stream.0).is_err() {
             return;
         }
+        let response = Response::from_result(Err(busy()));
+        if protocol::write_frame(&mut stream.0, &response).is_ok() {
+            let _ = protocol::read_acknowledgement(&mut stream.0);
+        }
+    }
+    /// Read one authenticated request, dispatch it and write the response.
+    fn answer(&self, mut stream: Connection, hello: Hello) {
         let request = match protocol::read_frame::<Request>(&mut stream.0) {
             Ok(request) => request,
             Err(_) => return,
