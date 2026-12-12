@@ -149,6 +149,31 @@ fn e5_does_not_substitute_a_shared_object_for_a_requested_action() {
 }
 
 #[test]
+fn e5_allows_an_establishment_to_repeat_its_name_before_a_copula() {
+    let ask = |body| {
+        screen(
+            "Nadia Voss — studio",
+            body,
+            "Which days is Nadia Voss's workshop open?",
+            &crate::embedding::e5_profile(),
+        )
+    };
+    let ok = "Nadia Voss travaille au studio. Le studio est ouvert lundi.";
+    assert_eq!(ask(ok)["search"]["answerEvidence"]["ids"], json!(["ref"]));
+    for wrong in [
+        "Nadia Voss travaille au studio. Le musée est ouvert lundi.",
+        "Nadia Voss is travelling. The studio is open Monday.",
+        "Nadia Voss travaille au studio. Le studio de Jules est ouvert lundi.",
+    ] {
+        assert_eq!(
+            ask(wrong)["search"]["answerEvidence"]["ids"],
+            json!([]),
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
 fn e5_does_not_borrow_the_event_or_attribute_from_another_subject() {
     let ask = |body, q| screen("Nora Vale", body, q, &crate::embedding::e5_profile());
     for (q, note) in [

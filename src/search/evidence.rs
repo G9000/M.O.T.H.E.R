@@ -165,7 +165,13 @@ fn named(question: &str, title: &str, body: &str) -> bool {
 
 /// A name and a date alone cannot establish which event the question means.
 /// Require the same kind of event and a compatible expression in its sentence.
-fn event(question: &str, sentence: &str, direct: bool, multilingual: bool) -> Option<&'static str> {
+fn event(
+    question: &str,
+    sentence: &str,
+    direct: bool,
+    multilingual: bool,
+    repeated: bool,
+) -> Option<&'static str> {
     const HOURS: &str = "open opens opening ouvert ouverte ouvre abre abierto öffnet geöffnet";
     const EVENTS: [(&str, &str); 4] = [
         (
@@ -217,7 +223,13 @@ fn event(question: &str, sentence: &str, direct: bool, multilingual: bool) -> Op
     } else if multilingual {
         // A definite article does not carry the previous subject past a
         // new noun. Require the event itself immediately after it.
-        words(&text).nth(1)?
+        let mut terms = words(&text).skip(1);
+        let head = terms.next()?;
+        if repeated && matches!(terms.next(), Some("is" | "est" | "está" | "ist")) {
+            terms.next()?
+        } else {
+            head
+        }
     } else {
         text.as_str()
     };
@@ -469,7 +481,7 @@ pub(super) fn corroboration(
         return None;
     }
     let mut start = offset;
-    let mut prior_subject = false;
+    let mut prior: Option<&str> = None;
     let mut clue = None;
     for sentence in body.split_inclusive(BREAKS) {
         let end = start + sentence.len();
@@ -479,18 +491,28 @@ pub(super) fn corroboration(
         // A late window can omit the original subject. Require an explicit
         // subject there instead of assigning a neighbour's event to it.
         let continuation = late.is_none()
-            && prior_subject
+            && prior.is_some()
             && matches!(
                 words(sentence).next(),
                 Some("It" | "The" | "La" | "Le" | "El" | "L")
             );
-        prior_subject = owns;
+        // A noun after an article can resume the same establishment only
+        // when it is in both the heading and the adjacent named statement.
+        let repeated = multilingual
+            && continuation
+            && !owns
+            && words(sentence).nth(1).is_some_and(|noun| {
+                words(title).any(|w| w.eq_ignore_ascii_case(noun))
+                    && prior.is_some_and(|text| words(text).any(|w| w.eq_ignore_ascii_case(noun)))
+            });
+        prior = owns.then_some(sentence);
         let kind = if owns || continuation {
             event(
                 question,
                 sentence,
                 late.is_some() || (multilingual && owns),
                 multilingual,
+                repeated,
             )
         } else {
             han_detail(question, title, sentence.trim()).then_some("subject_and_detail")
