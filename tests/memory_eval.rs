@@ -140,7 +140,7 @@ fn suite_v3_keeps_v2_and_adds_fresh_multilingual_splits() {
 }
 
 #[test]
-fn a_split_filter_never_runs_or_writes_the_other_splits() {
+fn dev_report_is_isolated_and_scores_only_eligible_cases() {
     let report = evaluation::run_splits(None, &["dev"]).unwrap();
     let rows = report["results"].as_array().unwrap();
     assert!(rows.iter().all(|r| {
@@ -151,6 +151,7 @@ fn a_split_filter_never_runs_or_writes_the_other_splits() {
     }));
     assert!(!report.to_string().contains("holdout-final"));
     assert!(evaluation::run_splits(None, &["holdout"]).is_err());
+    check_quality(&report);
 }
 
 fn remove_timings(value: &mut serde_json::Value) {
@@ -219,6 +220,122 @@ fn first_difference(a: &serde_json::Value, b: &serde_json::Value, path: &str) ->
     Some(format!("Different structures at {path}"))
 }
 
+fn check_quality(report: &serde_json::Value) {
+    let dev = report["summaries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| {
+            row["mode"] == "literal" && row["pass"] == "first_pass" && row["dimension"] == "split"
+        })
+        .unwrap();
+    assert_eq!(dev["noEvidenceScored"], 14);
+    let empty = dev["noEvidenceEmpty"].as_u64().unwrap();
+    assert!(empty >= 10);
+    assert_eq!(dev["noEvidenceEmptyRate"], empty as f64 / 14.0);
+    assert_eq!(dev["rankingScored"], 68);
+    for row in report["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["request"]["operation"] == "search" && row["error"].is_null())
+    {
+        let hits = row["observation"].as_array().unwrap();
+        assert_eq!(hits.len(), row["actual"].as_array().unwrap().len());
+        assert!(
+            hits.iter()
+                .all(|hit| hit["word"] == true && hit["score"].is_null())
+        );
+    }
+    for id in ["bookclub-paraphrase", "concert-multi"] {
+        let rows: Vec<_> = report["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["id"] == id)
+            .collect();
+        assert_eq!(rows.len(), 6);
+        assert!(
+            rows.iter().all(|row| row["ranking"]["allEvidence"] == true),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn comparisons_flag_individual_losses_even_when_the_average_is_identical() {
+    use evaluation::compare::against;
+    use serde_json::json;
+    let mut baseline: serde_json::Value =
+        serde_json::from_str(include_str!("../evals/memory-v3/baseline-no-model.json")).unwrap();
+    let rows = baseline["results"].as_array_mut().unwrap();
+    rows.retain(|row| {
+        row["mode"] == "literal"
+            && row["pass"] == "first_pass"
+            && matches!(
+                row["id"].as_str(),
+                Some("pet-literal" | "pet-paraphrase" | "unknown-fact")
+            )
+    });
+    assert_eq!(rows.len(), 3);
+    let mut candidate = baseline.clone();
+    candidate["results"].as_array_mut().unwrap().reverse();
+    // Compare an LF report with the same dataset checked out with CRLF.
+    use sha2::{Digest, Sha256};
+    for (field, source) in [
+        ("cases", evaluation::dataset::CASES),
+        ("corpus", evaluation::dataset::CORPUS),
+    ] {
+        let crlf = source.replace("\r\n", "\n").replace('\n', "\r\n");
+        candidate["provenance"]["compiledInputSha256"][field] =
+            json!(format!("{:x}", Sha256::digest(crlf.as_bytes())));
+    }
+    against(&mut candidate, &baseline).unwrap();
+    assert_eq!(candidate["comparison"]["changes"], json!([]));
+    assert_eq!(evaluation::exit_code(&candidate, false), 0);
+    let rows = candidate["results"].as_array_mut().unwrap();
+    for row in rows {
+        if row["id"] == "unknown-fact" {
+            row["status"] = json!("failed");
+            row["actual"] = json!(["pet"]);
+        } else {
+            let rank = if row["id"] == "pet-literal" { 0.5 } else { 1.0 };
+            row["ranking"]["reciprocalRank"] = json!(rank);
+        }
+    }
+    against(&mut candidate, &baseline).unwrap();
+    assert_eq!(candidate["comparison"]["regressions"], 2);
+    assert_eq!(
+        candidate["comparison"]["changes"].as_array().unwrap().len(),
+        3
+    );
+    assert_eq!(evaluation::exit_code(&candidate, false), 1);
+    candidate["gates"]["hardGatesPass"] = json!(false);
+    assert_eq!(evaluation::exit_code(&candidate, false), 2);
+
+    for path in [
+        "/configuration/k",
+        "/configuration/splits",
+        "/lanes/learnedRetrieval",
+        "/provenance/compiledInputSha256/cases",
+        "/results/0/expected",
+        "/results/0/ranking",
+    ] {
+        let mut invalid = baseline.clone();
+        *invalid.pointer_mut(path).unwrap() = json!(null);
+        assert!(against(&mut candidate, &invalid).is_err(), "{path}");
+    }
+    let duplicate = baseline["results"][0].clone();
+    let mut incomplete = baseline.clone();
+    incomplete["results"].as_array_mut().unwrap().pop();
+    assert!(against(&mut candidate, &incomplete).is_err());
+    incomplete["results"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    assert!(against(&mut candidate, &incomplete).is_err());
+}
+
 #[test]
 fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_misses() {
     let mut first = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
@@ -231,6 +348,13 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
         serde_json::to_string_pretty(&first["results"]).unwrap()
     );
     assert_eq!(first["gates"]["qualityPass"], false);
+    let capture = &first["lanes"]["captureQuality"];
+    assert_eq!(capture["status"], "completed");
+    assert_eq!(capture["cases"], 31);
+    assert_eq!(capture["failedCases"], 0, "{capture}");
+    assert_eq!(capture["precision"], 1.0);
+    assert_eq!(capture["recall"], 1.0);
+    assert_eq!(capture["exclusionFailures"], 0);
     assert_eq!(first["lanes"]["animaAnswerAndToolUse"]["status"], "not_run");
     assert_eq!(evaluation::exit_code(&first, false), 0);
     assert_eq!(evaluation::exit_code(&first, true), 1);
@@ -240,6 +364,14 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     let original = std::fs::read(&path).unwrap();
     assert!(evaluation::write_new(&path, &second).is_err());
     assert_eq!(original, std::fs::read(&path).unwrap());
+    for report in [&first, &second] {
+        let rows = report["results"].as_array().unwrap();
+        assert!(rows.iter().any(|r| r["id"] == "graph-budget"));
+        for row in rows.iter().filter(|r| r["id"] == "graph-budget") {
+            assert_eq!(row["actual"], serde_json::json!({"eligibleEdgeCount":1}));
+            assert!(row["observation"]["chosenEdge"].is_string());
+        }
+    }
     remove_timings(&mut first);
     remove_timings(&mut second);
     assert!(
@@ -247,24 +379,18 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
         "{}",
         first_difference(&first, &second, "report").unwrap()
     );
+    let capture = &mut second["lanes"]["captureQuality"]["results"][0];
+    capture["status"] = serde_json::json!("failed");
+    capture["hardFailure"] = serde_json::json!(true);
+    evaluation::compare::against(&mut second, &first).unwrap();
+    assert_eq!(second["comparison"]["captureCompared"], true);
+    assert_eq!(second["comparison"]["regressions"], 1);
+    assert_eq!(second["comparison"]["changes"][0]["lane"], "capture");
+    assert_eq!(evaluation::exit_code(&second, false), 1);
+    second["provenance"]["compiledInputSha256"]["capture_cases"] = serde_json::Value::Null;
+    assert!(evaluation::compare::against(&mut second, &first).is_err());
     first["gates"]["hardGatesPass"] = serde_json::json!(false);
     assert_eq!(evaluation::exit_code(&first, false), 2);
-}
-
-#[test]
-fn the_bounds_only_traversal_reports_the_same_value_in_every_run() {
-    let report = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
-    let rows: Vec<_> = report["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["id"] == "graph-budget")
-        .collect();
-    assert!(!rows.is_empty());
-    for row in rows {
-        assert_eq!(row["actual"], serde_json::json!({"eligibleEdgeCount":1}));
-        assert!(row["observation"]["chosenEdge"].is_string());
-    }
 }
 
 #[test]

@@ -335,6 +335,9 @@ fn is_read(name: &str) -> bool {
     matches!(
         name,
         "mother_find_moment"
+            | "mother_recall_memories"
+            | "mother_extract_memories"
+            | "mother_prepare_relationship"
             | "mother_project_resume"
             | "mother_get_context"
             | "mother_search_context"

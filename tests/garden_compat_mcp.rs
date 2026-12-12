@@ -117,7 +117,11 @@ fn configured(
         store.v1_initialize("Synthetic owner persona").unwrap();
         let mut scopes = vec!["read".into(), "memory:write".into()];
         if graph {
-            scopes.extend(["garden:read".into(), "garden:write".into()]);
+            scopes.extend([
+                "garden:read".into(),
+                "garden:write".into(),
+                "garden:propose".into(),
+            ]);
         }
         store
             .v1_grant(
@@ -147,7 +151,12 @@ fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 24);
+    assert_eq!(tools.len(), 27);
+    assert!(
+        tools
+            .iter()
+            .any(|t| t["name"] == "mother_prepare_relationship")
+    );
     let names: std::collections::BTreeSet<_> = tools
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
@@ -166,7 +175,12 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let mut client = Client::connect(&config);
     let reply = client.rpc("tools/list", json!({}));
     let tools = reply["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 19);
+    assert!(
+        !tools
+            .iter()
+            .any(|t| t["name"] == "mother_prepare_relationship")
+    );
     assert!(
         tools
             .iter()
@@ -177,6 +191,16 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     assert_eq!(capabilities["garden"]["available"], false);
     assert_eq!(capabilities["garden"]["availableTools"], json!([]));
     assert_eq!(capabilities["v1"]["available"], true);
+    assert_eq!(capabilities["v1"]["memorySpaces"], 1);
+    let drafts = client.call(
+        "mother_extract_memories",
+        json!({"originals":[{"speaker":"user","text":"My sister is Nora Chen."}]}),
+    );
+    assert_eq!(drafts["suggestions"][0]["person"]["name"], "Nora Chen");
+    assert_eq!(
+        client.call("mother_recall_memories", json!({"space":"person"}))["records"],
+        json!([])
+    );
 }
 
 #[test]
@@ -207,7 +231,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let (config, workspace, generation) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 17);
+    assert_eq!(tools.len(), 19);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {
@@ -253,6 +277,39 @@ fn native_v1_and_graph_authority_remain_separate_views() {
         0
     );
 }
+#[test]
+fn selected_passages_reach_graph_review_through_stdio() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, true);
+    let mut client = Client::connect(&config);
+    let preview = client.call(
+        "mother_extract_memories",
+        json!({"originals":[{
+            "speaker":"user","text":"Nora Chen works at Maple Studio."
+        }]}),
+    );
+    let receipt = client.call(
+        "mother_write_record",
+        json!({"workspaceId":workspace,
+        "generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),
+        "expectedRevision":0,"record":preview["suggestions"][0]["proposal"]["record"]}),
+    );
+    let recall = client.call("mother_recall_memories", json!({"person":"Nora Chen"}));
+    let memory = &recall["records"][0];
+    assert_eq!(memory["id"], receipt["record"]["id"]);
+    let batch = client.call(
+        "mother_prepare_relationship",
+        json!({"memoryId":memory["id"],
+        "expectedRevision":memory["revision"],"createPerson":true,"createTarget":true}),
+    );
+    assert_eq!(
+        batch["proposal"]["items"][3]["draft"]["predicate"],
+        "mother:works_at"
+    );
+    let admission = client.call("mother_garden_propose", batch["proposal"].clone());
+    assert_eq!(admission["status"], "pending");
+}
+
 #[test]
 fn explicit_graph_store_without_v1_retains_eight_tools_on_ordinary_entrypoint() {
     let dir = tempfile::tempdir().unwrap();

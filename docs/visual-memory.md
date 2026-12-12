@@ -1,6 +1,7 @@
 # Visual memory
 
 [Attach an exported photo or recording to an existing v1 memory](memory-attachments.md).
+Use [memory spaces](memory-spaces.md#photos-video-and-audio) to find visible photos, videos and audio by person or related memory through MCP.
 
 Mother keeps images, audio and video as evidence alongside graph memories. The original bytes are stored unchanged and verified by SHA-256. Captions, descriptions, OCR and transcripts are separate, attributed claims about the media. They never replace it. The design and its decisions are in [the visual memory spec](superpowers/specs/2026-11-22-visual-memory-design.md).
 

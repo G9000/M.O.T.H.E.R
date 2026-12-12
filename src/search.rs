@@ -11,6 +11,8 @@ use cache::Entry;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 const MIN_SIMILARITY: f32 = 0.35;
+const RRF_K: usize = 60;
+const WORD_WEIGHT: usize = 2;
 
 /// Describe the optional local candidate space without changing v1 search defaults.
 pub fn embedding_profile() -> crate::embedding::EmbeddingProfile {
@@ -165,47 +167,112 @@ impl Snapshot {
         let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
         self.response(query, hits, metadata)
     }
-    fn response(mut self, query: &Query, mut hits: Vec<Hit>, metadata: Value) -> Result<Value> {
-        // Word ranking applies unless a usable index serves a semantic search.
-        let words = query.mode != Mode::Semantic || metadata["effectiveMode"] == "literal";
-        hits.sort_by(|a, b| {
+    fn rank(&self, hits: &mut [Hit], mode: Mode) {
+        let recent = |a: &Hit, b: &Hit| {
             let ra = &self.records[a.ordinal];
             let rb = &self.records[b.ordinal];
-            // Capture's exact-title check (src/capture/submission.rs, exact_title_may_be_hidden) relies on phrase hits sorting first.
-            let phrase = if words {
-                rb.phrase.cmp(&ra.phrase)
-            } else {
-                std::cmp::Ordering::Equal
-            };
-            let literal = if query.mode == Mode::Hybrid {
-                rb.literal.cmp(&ra.literal)
-            } else {
-                std::cmp::Ordering::Equal
-            };
-            // Matched pieces come before score: a record answering more of the question ranks first.
+            rb.value["updatedAt"]
+                .as_str()
+                .cmp(&ra.value["updatedAt"].as_str())
+                .then_with(|| ra.id.cmp(&rb.id))
+        };
+        let meaning = |a: &Hit, b: &Hit| {
+            b.similarity
+                .unwrap_or(f32::NEG_INFINITY)
+                .total_cmp(&a.similarity.unwrap_or(f32::NEG_INFINITY))
+                .then_with(|| recent(a, b))
+        };
+        if mode == Mode::Semantic {
+            hits.sort_unstable_by(meaning);
+            return;
+        }
+        let words = |a: &Hit, b: &Hit| {
+            let ra = &self.records[a.ordinal];
+            let rb = &self.records[b.ordinal];
             let lexical = |r: &Record| {
                 r.lexical
                     .as_ref()
-                    .filter(|_| words)
                     .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
             };
             let (la, lb) = (lexical(ra), lexical(rb));
-            phrase
-                .then(literal)
-                .then(lb.0.cmp(&la.0))
+            rb.phrase
+                .cmp(&ra.phrase)
+                .then_with(|| rb.literal.cmp(&ra.literal))
+                .then_with(|| lb.0.cmp(&la.0))
                 .then_with(|| lb.1.total_cmp(&la.1))
-                .then_with(|| {
-                    b.similarity
-                        .unwrap_or(-1.)
-                        .total_cmp(&a.similarity.unwrap_or(-1.))
-                })
-                .then_with(|| {
-                    rb.value["updatedAt"]
-                        .as_str()
-                        .cmp(&ra.value["updatedAt"].as_str())
-                })
-                .then_with(|| ra.id.cmp(&rb.id))
+                .then_with(|| recent(a, b))
+        };
+        hits.sort_unstable_by(words);
+        if mode == Mode::Literal {
+            return;
+        }
+        // Rank the complete eligible lists before pagination. A one-sided hit
+        // contributes only to the list it actually qualified for.
+        let mut scores = vec![0.0_f64; self.records.len()];
+        let mut accumulate = |hit: &Hit, rank: usize, weight: usize| {
+            scores[hit.ordinal] += weight as f64 / (RRF_K + rank + 1) as f64;
+        };
+        for (rank, hit) in hits
+            .iter()
+            .filter(|h| self.records[h.ordinal].literal)
+            .enumerate()
+        {
+            accumulate(hit, rank, WORD_WEIGHT);
+        }
+        hits.sort_unstable_by(meaning);
+        // The encoder can produce identical scores for different inputs,
+        // especially outside its vocabulary. Give ties the same contribution.
+        let mut previous = None;
+        let mut rank = 0;
+        for (index, hit) in hits.iter().filter(|h| h.similarity.is_some()).enumerate() {
+            if hit.similarity != previous {
+                rank = index;
+                previous = hit.similarity;
+            }
+            accumulate(hit, rank, 1);
+        }
+        hits.sort_unstable_by(|a, b| {
+            // Exact lookups keep the literal order even on a partially indexed
+            // store. Capture relies on a contiguous prefix of phrase hits.
+            if self.records[a.ordinal].phrase || self.records[b.ordinal].phrase {
+                return words(a, b);
+            }
+            scores[b.ordinal]
+                .total_cmp(&scores[a.ordinal])
+                .then_with(|| words(a, b))
         });
+    }
+    fn response(mut self, query: &Query, mut hits: Vec<Hit>, mut metadata: Value) -> Result<Value> {
+        let mode = if metadata["effectiveMode"] == "literal" {
+            Mode::Literal
+        } else {
+            query.mode
+        };
+        let words = mode != Mode::Semantic;
+        metadata["stages"] = match mode {
+            Mode::Literal => json!(["words"]),
+            Mode::Semantic => {
+                metadata["lexicalRanking"] = Value::Null;
+                metadata["minimumMatchedUnits"] = Value::Null;
+                json!(["meaning"])
+            }
+            Mode::Hybrid => {
+                metadata["fusion"] =
+                    json!({"method":"rrf","k":RRF_K,"wordWeight":WORD_WEIGHT,"meaningWeight":1});
+                // For a single code-like lookup, require at least the usual
+                // word match. Explicit semantic mode still permits paraphrases.
+                if query.text.contains(['-', '_'])
+                    && query.text.split(['-', '_']).all(|part| {
+                        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                    })
+                {
+                    hits.retain(|hit| self.records[hit.ordinal].literal);
+                    metadata["identifierRequiresText"] = json!(true);
+                }
+                json!(["words", "meaning"])
+            }
+        };
+        self.rank(&mut hits, mode);
         // Pages are offsets into one ranking; the stamp changes with records, grant,
         // index coverage and effective mode, and an outdated cursor is refused.
         let binding = crate::pagination::binding(&json!([
@@ -219,12 +286,13 @@ impl Snapshot {
             query.mode.name()
         ]));
         let stamp = crate::contracts::hash(&format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.fingerprint,
             metadata["effectiveMode"],
             metadata["indexedRecords"],
             metadata["partialRecords"],
-            crate::lexical::RANKING
+            crate::lexical::RANKING,
+            metadata["fusion"]
         ))[..32]
             .to_owned();
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
@@ -235,6 +303,9 @@ impl Snapshot {
             let mut p=json!({"id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],"revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],"excerpt":crate::pagination::excerpt(content,preview),"truncated":content.encode_utf16().count()>preview});
             let lexical = if r.literal && words {Some(if r.phrase {json!("query phrase")} else if let Some(name)=&r.alias {json!({"projectName":name})} else {json!({"queryWords":r.lexical.as_ref().map(|m|&m.words)})})} else {None};
             p["recallReason"]=json!({"lexical":lexical,"semantic":h.span.is_some()});
+            if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
+                p["recallReason"]["possibleNameOnly"] = json!(true);
+            }
             if let Some(basis)=v.get("basis") {p["basis"]=basis.clone();}
             if let Some((embedding_start,embedding_end))=h.span {
                 let (start,end)=context_span(&r.text,embedding_start,embedding_end);

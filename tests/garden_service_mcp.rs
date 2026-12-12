@@ -317,7 +317,19 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
-    assert_eq!(tools.len(), 24);
+    assert_eq!(tools.len(), 26);
+    assert!(
+        !tools
+            .iter()
+            .any(|t| t["name"] == "mother_prepare_relationship")
+    );
+    for name in ["mother_extract_memories", "mother_recall_memories"] {
+        assert!(
+            tools
+                .iter()
+                .any(|t| t["name"] == name && t["annotations"]["readOnlyHint"] == true)
+        );
+    }
     assert!(connection_check(&config)["hostActivity"]["lastHostRequestAt"].is_string());
     let after_discovery = trust();
     let row = agent(&after_discovery, "synthetic-client");
@@ -413,7 +425,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 23);
+    assert_eq!(catalog.len(), 25);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());
@@ -894,6 +906,19 @@ fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart(
     let mut second = Harness::new(&configs[1]);
     let mut restricted = Harness::new(&configs[2]);
     let mut writer = Harness::new(&writer_config);
+    let preview = first.call(
+        "mother_extract_memories",
+        json!({"originals":[{"speaker":"user","text":"I prefer jasmine tea."}]}),
+    );
+    assert_eq!(preview["suggestions"][0]["memorySpace"], "preference");
+    let media = first.call(
+        "mother_recall_memories",
+        json!({"space":"media","mediaType":"image"}),
+    );
+    assert_eq!(media["records"][0]["photos"][0]["sha256"], plan.sha256);
+    let denied_media = second.call("mother_recall_memories", json!({"space":"media"}));
+    assert_eq!(denied_media["mediaCoverage"], "unavailable");
+    assert_eq!(denied_media["records"], json!([]));
     let resume = |h: &mut Harness, project: &str| {
         h.call("mother_project_resume", json!({"project":project}))
     };

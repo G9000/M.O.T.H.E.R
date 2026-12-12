@@ -319,6 +319,26 @@ pub(super) fn excludes(text: &str) -> bool {
         "don't store",
         "not for memory",
         "forget this",
+        "never save",
+        "never remember",
+        "do not memorize",
+        "don't memorize",
+        "no guardes",
+        "no recuerdes",
+        "no memorices",
+        "jangan simpan",
+        "jangan ingat",
+        "jangan rekod",
+        "不要记住",
+        "不要记录",
+        "不要保存",
+        "别记住",
+        "不要記住",
+        "不要記錄",
+        "覚えないで",
+        "保存しないで",
+        "기억하지 마",
+        "저장하지 마",
     ]
     .iter()
     .any(|phrase| normalized.contains(phrase))
@@ -401,7 +421,10 @@ pub(super) fn selection(role: &str, text: &str) -> Option<(Kind, String, String)
     };
     let (title, summary) = draft.split_once("]:")?;
     let (title, summary) = (title.trim(), summary.trim());
-    if !safe_summary(title, 100) || !safe_summary(summary, 360) {
+    if !safe_summary(title, 100)
+        || !safe_summary(summary, 360)
+        || (kind != Kind::Observation && uncertain(summary))
+    {
         return None;
     }
     Some((kind, title.into(), summary.into()))
@@ -447,22 +470,10 @@ fn ordinary_statement(text: &str) -> Option<(Kind, String, String)> {
             .then(|| (kind, &text[prefix.len()..], attribution))
     })?;
     let phrase = phrase.trim_end_matches('.').trim();
-    let lower = phrase.to_lowercase();
     if phrase.contains('.')
         || phrase.split_whitespace().count() < 2
-        || [
-            " if ",
-            " unless ",
-            " but ",
-            " or ",
-            " for now",
-            " might ",
-            " could ",
-            " changed my mind",
-            " instead",
-        ]
-        .iter()
-        .any(|marker| lower.contains(marker))
+        || uncertain(phrase)
+        || phrase.to_lowercase().contains(" instead")
         || !safe_summary(phrase, 100)
     {
         return None;
@@ -472,19 +483,43 @@ fn ordinary_statement(text: &str) -> Option<(Kind, String, String)> {
     Some((kind, title, format!("{attribution} {phrase}.")))
 }
 
-pub(super) fn safe_summary(text: &str, max: usize) -> bool {
-    if text.is_empty() || text.chars().count() > max {
-        return false;
-    }
-    // Permit short prose only. Reject URL, code and credential syntax before any proposal or log.
-    if !text
-        .chars()
-        .all(|c| c.is_alphanumeric() || " .,'’-".contains(c))
-    {
-        return false;
-    }
-    let normalized = text.to_lowercase();
-    if [
+/// Match whole words, including at the start and across punctuation.
+pub(super) fn uncertain(text: &str) -> bool {
+    let normalized = format!(" {} ", words(text).join(" "));
+    [
+        " if ",
+        " unless ",
+        " but ",
+        " or ",
+        " for now ",
+        " might ",
+        " could ",
+        " maybe ",
+        " possibly ",
+        " pending approval ",
+        " subject to ",
+        " temporarily ",
+        " changed my mind ",
+        " not yet ",
+        " not sure ",
+        " haven t decided ",
+        " undecided ",
+        " just today ",
+        " only today ",
+        " por ahora ",
+        " buat masa ini ",
+    ]
+    .iter()
+    .any(|phrase| normalized.contains(phrase))
+        || ["暂时", "也许", "可能", "如果"]
+            .iter()
+            .any(|phrase| text.contains(phrase))
+}
+
+pub(super) fn sensitive(text: &str) -> bool {
+    let normalized = text.to_lowercase().replace(['-', '_'], " ");
+    let normalized = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
+    [
         "password",
         "passphrase",
         "secret",
@@ -496,6 +531,31 @@ pub(super) fn safe_summary(text: &str, max: usize) -> bool {
         "seed phrase",
         "recovery code",
         "github pat",
+        "one time code",
+        "auth token",
+        "contraseña",
+        "kata laluan",
+        "密码",
+        "密碼",
+        "密钥",
+    ]
+    .iter()
+    .any(|phrase| normalized.contains(phrase))
+}
+
+pub(super) fn safe_summary(text: &str, max: usize) -> bool {
+    if text.is_empty() || text.chars().count() > max || sensitive(text) {
+        return false;
+    }
+    // Permit short prose only. Reject URL, code and credential syntax before any proposal or log.
+    if !text
+        .chars()
+        .all(|c| c.is_alphanumeric() || " .,'’-".contains(c))
+    {
+        return false;
+    }
+    let normalized = text.to_lowercase();
+    if [
         "sk-",
         "ghp-",
         "ghp_",

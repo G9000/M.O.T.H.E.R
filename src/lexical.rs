@@ -7,11 +7,9 @@ use std::{
 };
 
 /// Name of the ranking that produced a search score.
-pub(crate) const RANKING: &str = "bm25-v2";
+pub(crate) const RANKING: &str = "bm25-v4";
 /// Units a query of two or more units must match for a record to qualify.
 pub(crate) const MINIMUM_UNITS: usize = 2;
-/// Capitalized query words that sit next to each other in the record join one span.
-const SPAN_WORDS: bool = false;
 /// Neighbouring grams of one spaceless segment that run on in the record join one span.
 const SPAN_GRAMS: bool = true;
 
@@ -123,6 +121,15 @@ impl Document {
         let mut previous: Option<String> = None;
         for Run { kind, chars, .. } in runs(text) {
             let word = (kind == Kind::Word).then(|| word_term(&chars)).flatten();
+            // Keep literal words for standalone searches. Extra keys are alternatives
+            // for multi-piece questions, not extra occurrences in the document length.
+            if let Some(base) = word.as_deref().and_then(korean_base) {
+                *self.counts.entry(korean_key(base)).or_default() += weight;
+                if base.len() > HANGUL_PAIR_BYTES {
+                    let ending = &base[base.len() - HANGUL_PAIR_BYTES..];
+                    *self.counts.entry(korean_key(ending)).or_default() += weight;
+                }
+            }
             if let (Some(left), Some(right)) = (&previous, &word) {
                 self.pairs.insert(pair(left, right));
             }
@@ -157,6 +164,8 @@ pub(crate) struct Query {
 /// A distinct word, or a segment of spaceless text with its overlapping grams.
 struct Piece {
     grams: Vec<String>,
+    /// Preserve the user's wording when matching on a derived key.
+    surface: Option<String>,
     size: usize,
     possible: usize,
     /// For a word: its position among the query's runs, and whether it began
@@ -168,6 +177,7 @@ impl Piece {
     fn word(word: String, run: usize, capital: bool) -> Self {
         Self {
             grams: vec![word],
+            surface: None,
             size: 1,
             possible: 1,
             word: Some((run, capital)),
@@ -177,6 +187,7 @@ impl Piece {
     fn segment(chars: &[char], size: usize) -> Self {
         Self {
             grams: grams(chars, size),
+            surface: None,
             size,
             possible: (chars.len() / size).max(1),
             word: None,
@@ -214,6 +225,16 @@ impl Query {
                 Kind::Spaceless => add_new(&mut pieces, Piece::segment(&chars, 3)),
             }
         }
+        if pieces.len() > 1 {
+            for piece in &mut pieces {
+                if piece.word.is_some()
+                    && let Some(base) = korean_base(&piece.grams[0])
+                {
+                    let key = korean_key(base);
+                    piece.surface = Some(std::mem::replace(&mut piece.grams[0], key));
+                }
+            }
+        }
         let mut terms: Vec<String> = Vec::new();
         for gram in pieces.iter().flat_map(|piece| &piece.grams) {
             if !terms.contains(gram) {
@@ -227,6 +248,45 @@ impl Query {
     pub(crate) fn units(&self) -> usize {
         self.pieces.iter().map(|piece| piece.possible).sum()
     }
+
+    /// A shorter given name and the full name can hit the same word.
+    /// Credit only the longer match for both qualification and ranking.
+    fn redundant_ending(&self, document: &Document, term: &str) -> bool {
+        term.strip_prefix('\0').is_some_and(|base| {
+            base.len() == HANGUL_PAIR_BYTES
+                && self.terms.iter().any(|other| {
+                    other.starts_with('\0')
+                        && other.len() > term.len()
+                        && other.ends_with(base)
+                        && document.contains(other)
+                })
+        })
+    }
+}
+
+// Only precomposed Hangul syllables, each three bytes in UTF-8.
+const HANGUL_PAIR_BYTES: usize = "한글".len();
+
+// NUL cannot occur in a token. Keep derived and literal keys disjoint so a
+// standalone word search never matches just the end of a compound.
+fn korean_key(base: &str) -> String {
+    format!("\0{base}")
+}
+
+/// Strip one common particle only when at least two syllables remain.
+fn korean_base(word: &str) -> Option<&str> {
+    if word.len() < HANGUL_PAIR_BYTES || !word.chars().all(|c| matches!(c, '가'..='힣')) {
+        return None;
+    }
+    let base = [
+        "에서", "으로", "은", "는", "이", "가", "을", "를", "의", "에",
+    ]
+    .iter()
+    .find_map(|suffix| {
+        word.strip_suffix(suffix)
+            .filter(|s| s.len() >= HANGUL_PAIR_BYTES)
+    });
+    Some(base.unwrap_or(word))
 }
 
 /// Adds a piece unless the query already has the same one.
@@ -241,6 +301,7 @@ fn add_new(pieces: &mut Vec<Piece>, piece: Piece) {
 pub(crate) struct Match {
     pub score: f32,
     pub words: Vec<String>,
+    pub possible_name_only: bool,
 }
 
 /// Collection figures that BM25 needs, taken from the records being ranked.
@@ -283,7 +344,7 @@ impl Statistics {
 
     /// `None` when the document does not reach the floor.
     pub(crate) fn score(&self, document: &Document, query: &Query) -> Option<Match> {
-        let words = qualifies(document, query)?;
+        let (words, possible_name_only) = matched_terms(document, query)?;
         let relative_length = if self.average_length > 0.0 {
             document.length as f32 / self.average_length
         } else {
@@ -295,22 +356,32 @@ impl Statistics {
             .iter()
             .filter_map(|term| {
                 let tf = *document.counts.get(term)? as f32;
+                if query.redundant_ending(document, term) {
+                    return None;
+                }
                 let df = self.frequency.get(term).copied().unwrap_or(0) as f32;
                 let idf = ((documents - df + 0.5) / (df + 0.5)).ln_1p();
                 Some(idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * relative_length)))
             })
             .sum();
-        Some(Match { score, words })
+        Some(Match {
+            score,
+            words,
+            possible_name_only,
+        })
     }
 }
 
 /// The floor alone, with no statistics: the matched query terms, or `None`.
 ///
-/// Matched units that are adjacent in the query and contiguous in the record form
-/// one span, so a name counts once however many words or characters it has. A
+/// Adjacent character groups that are contiguous in the record form one span. A
 /// record qualifies when one span covers every unit of the query, or when it has
 /// at least two spans (one, for a one-unit query).
 pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String>> {
+    matched_terms(document, query).map(|(words, _)| words)
+}
+
+fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, bool)> {
     let possible = query.units();
     // Each matched gram is one unit, counted the first time it matches.
     let mut words: Vec<String> = Vec::new();
@@ -319,7 +390,11 @@ pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String
     for (piece_index, piece) in query.pieces.iter().enumerate() {
         let mut next_free = 0;
         for (index, gram) in piece.grams.iter().enumerate() {
-            if index >= next_free && document.contains(gram) && !words.contains(gram) {
+            if index >= next_free
+                && document.contains(gram)
+                && !words.contains(gram)
+                && !query.redundant_ending(document, gram)
+            {
                 next_free = index + piece.size;
                 words.push(gram.clone());
                 units.push((piece_index, index));
@@ -340,7 +415,9 @@ pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String
     }
     for a in 0..units.len() {
         for b in a + 1..units.len() {
-            if joined(document, query, units[a], units[b]) {
+            if query.pieces[units[a].0].word.is_none()
+                && joined(document, query, units[a], units[b])
+            {
                 let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
                 parent[ra] = rb;
             }
@@ -350,7 +427,23 @@ pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String
         .filter(|&i| root(&mut parent, i) == i)
         .count();
     let whole = spans == 1 && units.len() == possible;
-    (whole || spans >= MINIMUM_UNITS.min(possible)).then_some(words)
+    if !whole && spans < MINIMUM_UNITS.min(possible) {
+        return None;
+    }
+    // A name can be the only shared vocabulary in a cross-language answer.
+    // Preserve the candidate but tell the reader which matches need checking.
+    let possible_name_only = units.len() >= 2
+        && units.len() < possible
+        && query.pieces[units[0].0].word.is_some()
+        && units
+            .windows(2)
+            .all(|pair| joined(document, query, pair[0], pair[1]));
+    for (word, (index, _)) in words.iter_mut().zip(units) {
+        if let Some(surface) = &query.pieces[index].surface {
+            word.clone_from(surface);
+        }
+    }
+    Some((words, possible_name_only))
 }
 
 /// True when two matched units sit next to each other in the query and in the record.
@@ -358,7 +451,7 @@ fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usiz
     let (first, second) = (&query.pieces[a.0], &query.pieces[b.0]);
     match (first.word, second.word) {
         (Some((run_a, capital_a)), Some((run_b, capital_b))) => {
-            if !SPAN_WORDS || !capital_a || !capital_b {
+            if !capital_a || !capital_b {
                 return false;
             }
             let (left, right) = if run_b == run_a + 1 {
@@ -395,6 +488,11 @@ enum Kind {
     Word,
     Cjk,
     Spaceless,
+}
+
+/// A clue may start inside a run of text in a script without word separators.
+pub(crate) fn spaceless(c: char) -> bool {
+    matches!(kind(c), Some(Kind::Cjk | Kind::Spaceless))
 }
 
 fn is_han(c: char) -> bool {
@@ -564,14 +662,11 @@ mod tests {
     }
 
     #[test]
-    fn a_name_counts_once_however_many_words_or_characters_it_has() {
+    fn a_contiguous_name_counts_once_in_spaceless_scripts() {
         let bakery = ("Bakery", "Tomasz Wrenfield opened a bakery on Elm Street.");
         // Word spans are off (variant B, chosen on dev): a two-word Latin name is
         // still two pieces, a known miss.
-        assert_eq!(
-            matched(bakery.0, bakery.1, "Tomasz Wrenfield's passport number").is_none(),
-            SPAN_WORDS
-        );
+        assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield's passport number").is_some());
         assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield bakery").is_some());
         assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield").is_some());
         assert!(matched("Settings", "Set noise_budget to 3.", "noise budget").is_some());
@@ -672,6 +767,20 @@ mod tests {
             ["지호는", "부산으로"]
         );
         assert!(matched(korean.0, korean.1, "지호는 여권 번호").is_none());
+    }
+
+    #[test]
+    fn korean_particles_and_compound_endings_match_without_repeating_evidence() {
+        let note = "박수진은 매일 통근버스를 이용한다.";
+        assert_eq!(
+            matched("교통", note, "수진이 버스는 언제 타나요").unwrap(),
+            ["수진이", "버스는"]
+        );
+        assert!(matched("교통", note, "박수진은 수진이 여권 번호").is_none());
+        assert!(matched("교통", note, "수진이 수진은 여권 번호").is_none());
+        assert!(matched("교통", note, "버스는 여권 번호").is_none());
+        assert!(matched("교통", note, "수진").is_none());
+        assert!(matched("교통", note, "박수진 버스").is_some());
     }
 
     #[test]

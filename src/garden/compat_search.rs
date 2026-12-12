@@ -454,7 +454,7 @@ fn capture_in(
     let names = settings.names(&query_name);
     fingerprint.update(serde_json::to_string(&names)?.as_bytes());
     // Word statistics come only from the records this caller can read and recall.
-    let values = visible_records(tx, &access)?
+    let values = visible_records(tx, &access, &settings)?
         .into_iter()
         .filter(recallable)
         .collect::<Vec<_>>();
@@ -484,9 +484,13 @@ fn capture_in(
     let words = lexical::Query::new(&query.text);
     let statistics = lexical::Statistics::new(prepared.iter().map(|p| p.document.as_ref()), &words);
     let mut records = Vec::with_capacity(values.len());
+    // Hash the same JSON bytes in one pass per record, reusing the buffer.
+    let mut buffer = Vec::new();
     for ((value, prepared), (id, revision, _, text)) in values.into_iter().zip(prepared).zip(texts)
     {
-        serde_json::to_writer(HashWriter(&mut fingerprint), &value)?;
+        buffer.clear();
+        serde_json::to_writer(&mut buffer, &value)?;
+        fingerprint.update(&buffer);
         let phrase = lexical::contains_lowered(&prepared.lowered, &query.text);
         let lexical = statistics.score(&prepared.document, &words);
         let alias = (!phrase && lexical.is_none() && names.len() > 1)
@@ -508,9 +512,9 @@ fn capture_in(
     let mut work = records
         .iter()
         .filter(|r| unsettled(&r.value))
-        .map(|r| r.value.clone())
+        .map(|r| &r.value)
         .collect::<Vec<_>>();
-    work.sort_by(recent);
+    work.sort_unstable_by(|a, b| recent(a, b));
     let truncated = work.len() > 20;
     work.truncate(20);
     let work = work
@@ -530,17 +534,6 @@ fn capture_in(
         base,
         fingerprint: format!("{:x}", fingerprint.finalize()),
     })
-}
-/// Feeds serialized JSON straight into a digest instead of building one large string.
-struct HashWriter<'a>(&'a mut Sha256);
-impl std::io::Write for HashWriter<'_> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.update(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 fn fallback(
     store: &GardenStore,

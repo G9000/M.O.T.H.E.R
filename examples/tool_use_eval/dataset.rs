@@ -80,6 +80,7 @@ pub fn known_tools() -> &'static BTreeMap<String, bool> {
         for source in [
             include_str!("../../contracts/mcp-tools.json"),
             include_str!("../../contracts/project-tools.json"),
+            include_str!("../../contracts/memory-space-tools.json"),
             include_str!("../../contracts/read-original-tool.json"),
             include_str!("../../contracts/capabilities-tool.json"),
             include_str!("../../contracts/memory-controls-tools.json"),
@@ -273,6 +274,8 @@ pub struct Required {
     pub any_of: Vec<CallPattern>,
     #[serde(default)]
     pub succeeds: bool,
+    /// A successful read must return this seeded record, not just name it in the request.
+    pub returns_record: Option<String>,
 }
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -834,7 +837,31 @@ fn check_expect(at: &str, case: &Case, index: &GardenIndex, problems: &mut Vec<S
         if entry.any_of.is_empty() {
             problems.push(format!("{at}: anyOf needs at least one alternative"));
         }
+        if let Some(alias) = &entry.returns_record
+            && !index.records.contains(alias)
+        {
+            problems.push(format!(
+                "{at}: returnsRecord names unknown record {alias:?}"
+            ));
+        }
         for pattern in &entry.any_of {
+            if entry.returns_record.is_some()
+                && !matches!(
+                    pattern.tool.as_str(),
+                    "mother_get_record"
+                        | "mother_get_record_history"
+                        | "mother_read_original"
+                        | "mother_get_context"
+                        | "mother_search_context"
+                        | "mother_find_moment"
+                        | "mother_recall_memories"
+                )
+            {
+                problems.push(format!(
+                    "{at}: returnsRecord does not support {:?}",
+                    pattern.tool
+                ));
+            }
             if !known_tools().contains_key(&pattern.tool) {
                 problems.push(format!("{at}: unknown tool {:?}", pattern.tool));
             }

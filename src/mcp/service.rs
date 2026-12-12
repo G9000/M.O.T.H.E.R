@@ -31,6 +31,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
         "mother_get_record" => value["id"].is_string(),
         "mother_read_original" if value["source"] == "record" => value["id"].is_string(),
         "mother_garden_get" => value["record"].is_object(),
+        "mother_prepare_relationship" => value["memoryId"].is_string(),
         "mother_project_resume" => {
             ["confirmedDecision", "checkpoint", "openTask"]
                 .iter()
@@ -38,6 +39,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
                 || value["changes"].as_array().is_some_and(|v| !v.is_empty())
         }
         "mother_find_moment"
+        | "mother_recall_memories"
         | "mother_get_context"
         | "mother_search_context"
         | "mother_garden_query" => ["records", "pinned", "hits"]
@@ -214,6 +216,17 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
         }
         if available["v1"]["momentLookup"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_find_moment");
+        }
+        if available["v1"]["memorySpaces"] != 1 {
+            tools.retain(|t| {
+                !matches!(
+                    t.name.as_ref(),
+                    "mother_recall_memories" | "mother_extract_memories"
+                )
+            });
+        }
+        if enabled && graph_available && available["v1"]["relationshipPreview"] == true {
+            garden::add_relationship_preview(&mut tools)?;
         }
         let accepts_read_budget = available["v1"]["explicitReadBudget"] == 1;
         if !accepts_read_budget {

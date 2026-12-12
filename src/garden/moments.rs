@@ -6,6 +6,11 @@ use serde_json::json;
 use std::collections::BTreeSet;
 
 const STOP: &str = "a an and are at by can day did do find for from i in it me moment my of on please recall remember show that the this to was we when where with you";
+pub(super) fn clue_terms(normalized: &str) -> impl Iterator<Item = &str> {
+    normalized
+        .split_whitespace()
+        .filter(|t| !STOP.split_whitespace().any(|s| s == *t))
+}
 fn references(r: &Value, id: &str) -> bool {
     r["references"]
         .as_array()
@@ -31,10 +36,7 @@ pub(super) fn find(
         .transpose()?
         .unwrap_or(false);
     let normalized = settings::words(clue);
-    let terms: BTreeSet<_> = normalized
-        .split_whitespace()
-        .filter(|t| !STOP.split_whitespace().any(|s| s == *t))
-        .collect();
+    let terms: BTreeSet<_> = clue_terms(&normalized).collect();
     if terms.is_empty() {
         return Err(invalid("Include a distinctive word from the moment."));
     }
@@ -49,7 +51,9 @@ pub(super) fn find(
     let mut hits = Vec::new();
     for r in &records {
         let title = settings::words(r["title"].as_str().unwrap_or_default());
-        let body = settings::words(r["content"].as_str().unwrap_or_default());
+        let body = settings::words(&crate::capture::search_content(
+            r["content"].as_str().unwrap_or_default(),
+        ));
         let title: BTreeSet<_> = title.split_whitespace().collect();
         let body: BTreeSet<_> = body.split_whitespace().collect();
         let matched: Vec<_> = terms
@@ -83,7 +87,8 @@ pub(super) fn find(
             })
             .collect();
         links.sort_by(|a, b| recent(a, b));
-        shown.push(json!({"id":id,"revision":r["revision"],"title":excerpt(r["title"].as_str().unwrap_or_default(),120),"excerpt":excerpt(r["content"].as_str().unwrap_or_default(),180),
+        let content = crate::capture::search_content(r["content"].as_str().unwrap_or_default());
+        shown.push(json!({"id":id,"revision":r["revision"],"title":excerpt(r["title"].as_str().unwrap_or_default(),120),"excerpt":excerpt(&content,180),
             "kind":r["kind"],"basis":r["basis"],"recordedAt":r["createdAt"],"eventDate":settings.date(id),"recallReason":{"matchedWords":terms},
             "linkedRecords":links.iter().take(4).map(|v|json!({"id":v["id"],"kind":v["kind"],"title":excerpt(v["title"].as_str().unwrap_or_default(),72)})).collect::<Vec<_>>(),"linkedRecordsOmitted":links.len().saturating_sub(4)}));
     }

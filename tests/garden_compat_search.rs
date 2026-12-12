@@ -536,6 +536,207 @@ fn ids(reply: &Value) -> Vec<String> {
 }
 
 #[test]
+fn selected_conversation_search_matches_evidence_without_matching_envelope_keys() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let preview = mother::capture::suggest(
+        json!({"originals":[{"speaker":"user","author":"Nora","text":"Thanks! I prefer handwritten postcards."}]})
+        .to_string().as_bytes()
+    ).unwrap();
+    let selection = &preview["suggestions"][0]["selection"];
+    let content = json!({
+        "format":"mother.selected-conversation.v1","capturedAt":"2026-01-03T00:00:00Z",
+        "originals":selection["originals"],"whyItMattered":selection["whyItMattered"],
+        "summary":{"author":"Editor","text":"Correspondence on paper."}
+    })
+    .to_string();
+    let id = write(&store, &auth, &template, "Letters", &content);
+    for (query, expected) in [
+        ("handwritten postcards", vec![id.clone()]),
+        ("Nora postcards", vec![id.clone()]),
+        ("correspondence paper", vec![id.clone()]),
+        ("selected conversation", vec![]),
+        ("capturedAt speaker", vec![]),
+        ("future help", vec![]),
+    ] {
+        let args = json!({"query":query});
+        assert_eq!(
+            ids(&found(&search, &store, &auth, query, "literal")),
+            expected,
+            "{query}"
+        );
+        assert_eq!(
+            ids(&store
+                .v1_context(&auth, args.clone(), &Default::default())
+                .unwrap()),
+            expected,
+            "{query}"
+        );
+        assert_eq!(
+            ids(&search
+                .context(&store, &auth, args, &Default::default())
+                .unwrap()),
+            expected,
+            "{query}"
+        );
+        let garden = store
+            .v1_garden_search(
+                json!({"clue":query,"area":"all","includeKeepsakes":false,"offset":0}),
+            )
+            .unwrap();
+        assert_eq!(ids(&garden), expected, "{query}");
+        let moments = store
+            .v1_call(&auth, "mother_find_moment", json!({"clue":query}))
+            .unwrap();
+        assert_eq!(ids(&moments), expected, "{query}");
+        if !expected.is_empty() {
+            for excerpt in [
+                &garden["records"][0]["matchExcerpt"],
+                &moments["records"][0]["excerpt"],
+            ] {
+                let text = excerpt.as_str().unwrap();
+                assert!(text.contains("handwritten postcards") && !text.contains("capturedAt"));
+            }
+        }
+    }
+    let original = store
+        .v1_call(&auth, "mother_get_record", json!({"id":id}))
+        .unwrap();
+    assert_eq!(original["content"], content);
+    let ordinary = write(
+        &store,
+        &auth,
+        &template,
+        "Example",
+        r#"{"speaker":"capturedAt"}"#,
+    );
+    assert_eq!(
+        ids(&found(
+            &search,
+            &store,
+            &auth,
+            "capturedAt speaker",
+            "literal"
+        )),
+        [ordinary]
+    );
+}
+
+#[test]
+fn hybrid_combines_both_rankings_without_moving_exact_phrases_or_breaking_paging() {
+    struct Rankings;
+    impl Encoder for Rankings {
+        fn profile(&self) -> EmbeddingProfile {
+            EmbeddingProfile {
+                version: 1,
+                model: "test:fusion".into(),
+                profile: "test:fusion".into(),
+                dimensions: 2,
+            }
+        }
+        fn query(&self, _: &str) -> Result<Vec<f32>> {
+            Ok(vec![1., 0.])
+        }
+        fn passages(&self, text: &str) -> Result<EncodedPassages> {
+            let values = if text.contains("relocated") {
+                vec![1., 0.]
+            } else if text.contains("apartment") {
+                vec![0.8, 0.6]
+            } else {
+                vec![0., 1.]
+            };
+            Ok(EncodedPassages {
+                partial: false,
+                passages: vec![EncodedPassage {
+                    start: 0,
+                    end: text.len(),
+                    values,
+                }],
+            })
+        }
+    }
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("no-model"));
+    let both = write(&store, &auth, &template, "Move", "Kai relocated to Lisbon.");
+    let words = write(
+        &store,
+        &auth,
+        &template,
+        "Keys",
+        "Kai packed the flat keys for Lisbon.",
+    );
+    let meaning = write(
+        &store,
+        &auth,
+        &template,
+        "Home",
+        "The new apartment overlooks the river.",
+    );
+    let ask = |args| search.search_with(&store, &auth, args, &Rankings).unwrap();
+    let query = "Kai Lisbon flat";
+    let first = ask(json!({"query":query,"limit":1}));
+    assert_eq!(ids(&first), [both]);
+    assert_eq!(
+        first["search"]["fusion"],
+        json!({"method":"rrf","k":60,"wordWeight":2,"meaningWeight":1})
+    );
+    let next = ask(json!({"query":query,"cursor":first["pagination"]["nextCursor"]}));
+    assert_eq!(ids(&next), [words, meaning]);
+    let phrase = write(&store, &auth, &template, "Exact lookup", "Kai Lisbon flat");
+    assert_eq!(ids(&ask(json!({"query":query})))[0], phrase);
+    assert_eq!(
+        ask(json!({"query":query,"mode":"semantic"}))["search"]["stages"],
+        json!(["meaning"])
+    );
+    assert_eq!(
+        ask(json!({"query":query,"mode":"literal"}))["search"]["stages"],
+        json!(["words"])
+    );
+    for code in ["cedar-ticket", "cedar_ticket", "Cedar-47"] {
+        let missing = ask(json!({"query":code}));
+        assert_eq!(missing["search"]["identifierRequiresText"], true);
+        assert!(ids(&missing).is_empty());
+        assert!(!ids(&ask(json!({"query":code,"mode":"semantic"}))).is_empty());
+    }
+    let code = write(
+        &store,
+        &auth,
+        &template,
+        "Packing",
+        "Cedar-47 goes to Lisbon.",
+    );
+    assert_eq!(ids(&ask(json!({"query":"Cedar-47"}))), [code]);
+    assert!(!ids(&ask(json!({"query":"Which long-term rental?"}))).is_empty());
+}
+
+#[test]
+fn name_alone_remains_discoverable_but_is_flagged_for_verification() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("no-model"));
+    write(
+        &store,
+        &auth,
+        &template,
+        "Dinner",
+        "Emilia Raine hosted the potluck.",
+    );
+    for (query, flagged) in [
+        ("Where is Emilia Raine's office?", true),
+        ("Emilia Raine", false),
+        ("When was Emilia Raine's potluck?", false),
+        ("Emilia Raine hosted the potluck.", false),
+    ] {
+        let reply = found(&search, &store, &auth, query, "hybrid");
+        assert_eq!(ids(&reply).len(), 1);
+        assert_eq!(
+            reply["records"][0]["recallReason"]["possibleNameOnly"] == true,
+            flagged,
+            "{query}"
+        );
+    }
+}
+
+#[test]
 fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("missing-local-model"));
@@ -600,7 +801,7 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
         words["records"][0]["recallReason"],
         json!({"lexical":{"queryWords":["kai","lisbon"]},"semantic":false})
     );
-    assert_eq!(words["search"]["lexicalRanking"], "bm25-v2");
+    assert_eq!(words["search"]["lexicalRanking"], "bm25-v4");
     assert_eq!(words["search"]["minimumMatchedUnits"], 2);
     assert_eq!(
         literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],

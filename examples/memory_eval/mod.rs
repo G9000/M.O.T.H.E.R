@@ -1,3 +1,5 @@
+mod capture;
+pub mod compare;
 pub mod dataset;
 mod fixture;
 pub mod metrics;
@@ -79,19 +81,46 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
             suite.k,
         ));
     }
-    let hard_pass = results.iter().all(|r| !r.hard_failure);
-    let quality_pass = results.iter().all(|r| r.status == "passed");
+    let capture = capture::measure()?;
+    let hard_pass = results.iter().all(|r| !r.hard_failure)
+        && capture["exclusionFailures"] == 0
+        && capture["ungroundedDrafts"] == 0;
+    let failed = results.iter().filter(|r| r.status != "passed").count() as u64
+        + capture["failedCases"]
+            .as_u64()
+            .ok_or("Missing capture scores")?;
     let error_count = results.iter().filter(|r| r.status == "error").count();
     let summaries = summarize(&results);
     let inputs = [
         ("corpus", dataset::CORPUS),
         ("cases", dataset::CASES),
+        ("capture_cases", capture::CASES),
+        ("capture_eval", include_str!("capture.rs")),
+        (
+            "capture_people",
+            include_str!("../../src/capture/people.rs"),
+        ),
+        (
+            "capture_preview",
+            include_str!("../../src/capture/suggest.rs"),
+        ),
+        (
+            "capture_source",
+            include_str!("../../src/capture/source.rs"),
+        ),
+        (
+            "selected_conversation",
+            include_str!("../../src/capture/selected.rs"),
+        ),
+        ("search_terms", include_str!("../../src/search/terms.rs")),
         ("evaluator", include_str!("mod.rs")),
+        ("comparison", include_str!("compare.rs")),
         ("metrics", include_str!("metrics.rs")),
         ("dataset_validator", include_str!("dataset.rs")),
         ("fixture", include_str!("fixture.rs")),
         ("runner", include_str!("runner.rs")),
         ("search", include_str!("../../src/search.rs")),
+        ("lexical", include_str!("../../src/lexical.rs")),
         (
             "native_search",
             include_str!("../../src/garden/compat_search.rs"),
@@ -129,8 +158,8 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
         "scope":"Original synthetic Mother API baseline; not LongMemEval/LoCoMo/BEIR benchmark scores, live user memory or agent-answer acceptance",
         "provenance":{"packageVersion":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),"executableSha256":executable_hash()?,"sourceManifestScope":"Selected compiled modules and lockfile only, not an exhaustive source/build manifest. Executable SHA identifies the actual evaluated binary.","compiledInputSha256":hashes},
         "configuration":{"k":suite.k,"splits":splits,"requestedModes":["literal","hybrid","semantic"],"passes":["first_pass","repeat_pass"],"cacheLifecycle":"Fresh synthetic store per requested mode, authored query order in both passes; no hidden warmup/retry","modelAssets":model_assets,"timingScope":"Search/graph domain calls exclude fixture setup and full-read verification. denied_write includes before/after backup snapshots and receipt verification. Expected denial latency is reported separately by category; failures cannot satisfy a latency gate.","fixedClock":"Distinct second per canonical v1 write; graph 01:00:00, 01:00:01, correction 01:00:02 UTC on 2026-01-01"},
-        "gates":{"hardGatesPass":hard_pass,"qualityPass":quality_pass,"unexpectedErrors":error_count,"failedCases":results.iter().filter(|r|r.status!="passed").count()},
-        "lanes":{"v1Retrieval":{"status":"completed","transport":"Direct native domain API used by MCP; not a host/IPC test"},"learnedRetrieval":learned,"temporalGraph":{"status":"completed","scope":"Structured contract recall only; no natural-language planner"},"animaAnswerAndToolUse":{"status":"not_run","reason":"Separate model/harness evaluation required; no model calls or host changes authorized in this slice"},"captureQuality":{"status":"not_run","reason":"Harness intelligence selects memories; this fixture preloads only selected synthetic records"},"physicalRestart":{"status":"not_run"}},
+        "gates":{"hardGatesPass":hard_pass,"qualityPass":failed==0,"unexpectedErrors":error_count,"failedCases":failed},
+        "lanes":{"v1Retrieval":{"status":"completed","transport":"Direct native domain API used by MCP; not a host/IPC test"},"learnedRetrieval":learned,"temporalGraph":{"status":"completed","scope":"Structured contract recall only; no natural-language planner"},"animaAnswerAndToolUse":{"status":"not_run","reason":"Separate model/harness evaluation required; no model calls or host changes authorized in this slice"},"captureQuality":capture,"physicalRestart":{"status":"not_run"}},
         "metricDefinitions":{"ranking":"Macro average over successfully scored answerable cases only; attempted/scored/errors disclosed. No cross-mode or cross-pass average.","precision":"Unique relevant hits divided by fixed k=5, including short result lists","recall":"Unique relevant hits at k divided by all positive qrels","mrr":"Reciprocal first relevant rank at k; duplicates consume slots","ndcg":"Gain 2^grade-1; discount log2(rank+1); positive grades 1..3","allEvidence":"All positive qrels must be present; each is required, not an alternative","emptyQrels":"Ranking null; separate retrieval-empty expectation, not model abstention","splits":"Assigned by scenario. dev is for tuning; seen is the v2 holdout, reported for regression only; each v3 holdout split is read once, in its own task. A report holds only the splits it names; graph contract cases always run. Public synthetic splits, not a secret test or statistical generalization claim"},
         "summaries":summaries,"results":results
     }))
@@ -165,13 +194,33 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
                 .push(r);
         }
     }
-    groups.into_iter().map(|((lane,mode,pass,dimension,label),rows)|{
-        let ranks=rows.iter().filter_map(|r|r.ranking.as_ref()).collect::<Vec<_>>();
-        let n=ranks.len() as f64;
-        let avg=|f:fn(&metrics::Ranking)->f64| if n==0.0{None}else{Some(ranks.iter().map(|r|f(r)).sum::<f64>()/n)};
-        let mut times=rows.iter().filter(|r|r.status!="error").map(|r|r.milliseconds).collect::<Vec<_>>(); times.sort_by(f64::total_cmp);
-        let percentile=|p:usize| percentile(&times,p);
-        json!({"lane":lane,"mode":mode,"pass":pass,"dimension":dimension,"label":label,"attempted":rows.len(),"passed":rows.iter().filter(|r|r.status=="passed").count(),"errors":rows.iter().filter(|r|r.status=="error").count(),"rankingScored":ranks.len(),"recallAt5":avg(|r|r.recall),"precisionAt5":avg(|r|r.precision),"mrrAt5":avg(|r|r.reciprocal_rank),"ndcgAt5":avg(|r|r.ndcg),"allEvidenceRate":avg(|r|f64::from(r.all_evidence)),"p50Ms":percentile(50),"p95Ms":percentile(95),"responseBytesMax":rows.iter().map(|r|r.response_bytes).max()})
+    groups.into_iter().map(|((lane, mode, pass, dimension, label), rows)| {
+        let ranks: Vec<_> = rows.iter().filter_map(|r| r.ranking.as_ref()).collect();
+        let avg = |f: fn(&metrics::Ranking) -> f64| {
+            (!ranks.is_empty()).then(|| ranks.iter().map(|r| f(r)).sum::<f64>() / ranks.len() as f64)
+        };
+        // Hidden, pending and retracted records are safety checks. They must
+        // never inflate the rate for questions with no supporting evidence.
+        let no_evidence = rows.iter().filter(|r|
+            r.gate == "quality" && r.expected["empty"] == true && r.request["operation"] == "search"
+        );
+        let attempted = no_evidence.clone().count();
+        let scored = no_evidence.filter(|r| !r.hard_failure && r.status != "error");
+        let count = scored.clone().count();
+        let empty = scored.filter(|r| r.actual.as_array().is_some_and(Vec::is_empty)).count();
+        let mut times: Vec<_> = rows.iter().filter(|r| r.status != "error").map(|r| r.milliseconds).collect();
+        times.sort_by(f64::total_cmp);
+        json!({
+            "lane":lane, "mode":mode, "pass":pass, "dimension":dimension, "label":label,
+            "attempted":rows.len(), "passed":rows.iter().filter(|r| r.status == "passed").count(),
+            "errors":rows.iter().filter(|r| r.status == "error").count(),
+            "rankingScored":ranks.len(), "recallAt5":avg(|r| r.recall), "precisionAt5":avg(|r| r.precision),
+            "mrrAt5":avg(|r| r.reciprocal_rank), "ndcgAt5":avg(|r| r.ndcg), "allEvidenceRate":avg(|r| f64::from(r.all_evidence)),
+            "noEvidenceAttempted":attempted, "noEvidenceScored":count, "noEvidenceEmpty":empty,
+            "noEvidenceEmptyRate":(count > 0).then(|| empty as f64 / count as f64),
+            "p50Ms":percentile(&times, 50), "p95Ms":percentile(&times, 95),
+            "responseBytesMax":rows.iter().map(|r| r.response_bytes).max()
+        })
     }).collect()
 }
 
@@ -186,7 +235,9 @@ pub fn write_new(path: &Path, report: &Value) -> EvalResult<()> {
 pub fn exit_code(report: &Value, require_quality: bool) -> u8 {
     if report["gates"]["hardGatesPass"] != true {
         2
-    } else if require_quality && report["gates"]["qualityPass"] != true {
+    } else if report["gates"]["regressionPass"] == false
+        || (require_quality && report["gates"]["qualityPass"] != true)
+    {
         1
     } else {
         0

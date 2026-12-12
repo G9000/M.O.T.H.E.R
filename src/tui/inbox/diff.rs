@@ -43,6 +43,7 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
                         ("original passages", a.originals != b.originals),
                         ("source reference", a.source_ref != b.source_ref),
                         ("event date", a.event_date != b.event_date),
+                        ("memory space", a.memory_space != b.memory_space),
                         ("capture time", a.captured_at != b.captured_at),
                         ("summary", a.summary != b.summary),
                         ("why it mattered", a.why_it_mattered != b.why_it_mattered),
@@ -132,6 +133,7 @@ struct Selected {
     originals: Vec<Passage>,
     captured_at: String,
     event_date: Option<String>,
+    memory_space: Option<String>,
     source_ref: Option<String>,
     summary: Option<Note>,
     why_it_mattered: Option<Note>,
@@ -174,6 +176,9 @@ pub(super) fn append_content(lines: &mut Vec<String>, content: &str) {
     }
     if let Some(date) = source.event_date {
         lines.push(format!("Event date: {date}"));
+    }
+    if let Some(space) = source.memory_space {
+        lines.push(format!("Memory space · {space}"));
     }
     lines.push(format!("Captured at: {}", source.captured_at));
     lines.push("Original passages".into());
@@ -306,6 +311,11 @@ mod tests {
             &json!({"content":selection.to_string()}),
         );
         assert!(lines.contains(&"Changed in selected conversation: event date, summary".into()));
+
+        selection["memorySpace"] = json!("episode");
+        lines.clear();
+        append_content(&mut lines, &selection.to_string());
+        assert!(lines.contains(&"Memory space · episode".to_string()));
 
         selection["originals"][0]["unknownField"] = json!("unrecognized provenance");
         lines.clear();

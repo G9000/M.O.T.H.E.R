@@ -85,3 +85,96 @@ fn conversation_preview_preserves_selected_source_and_leaves_home_empty() {
     assert!(!excluded.to_string().contains("Blue Lantern"));
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
 }
+
+fn preview(originals: Value) -> Value {
+    let request = json!({"sourceRef":"Synthetic workshop","originals":originals});
+    mother::capture::suggest(request.to_string().as_bytes()).unwrap()
+}
+
+#[test]
+fn preview_links_only_an_unambiguous_earlier_choice_from_the_same_speaker() {
+    let result = preview(json!([
+        {"speaker":"user","author":"Alex","text":"Confirmed decision [Venue]: Use the hall."},
+        {"speaker":"user","author":"Sam","text":"Confirmed decision [Venue]: Use the library."},
+        {"speaker":"user","author":"Alex","text":"Decision correction [Venue]: Use the courtyard instead."},
+        {"speaker":"user","author":"Jo","text":"Decision correction [Venue]: Use the park instead."}
+    ]));
+    let drafts = result["suggestions"].as_array().unwrap();
+    assert_eq!(drafts.len(), 4);
+    assert_eq!(drafts[2]["possibleCorrectionOf"], drafts[0]["evidence"]);
+    assert_eq!(drafts[0]["possibleCorrection"], drafts[2]["evidence"]);
+    assert!(drafts[1].get("possibleCorrection").is_none());
+    assert!(drafts[3].get("possibleCorrectionOf").is_none());
+    let ambiguous = preview(json!([
+        {"speaker":"user","text":"Confirmed decision [Venue]: Use the hall."},
+        {"speaker":"user","text":"Confirmed decision [Venue]: Use the library."},
+        {"speaker":"user","text":"Decision correction [Venue]: Use the park instead."}
+    ]));
+    assert!(
+        ambiguous["suggestions"][2]
+            .get("possibleCorrectionOf")
+            .is_none()
+    );
+}
+
+#[test]
+fn preview_does_not_promote_examples_or_fragments_of_a_qualified_claim() {
+    for text in [
+        "Example:\nI prefer afternoon meetings.",
+        "She wrote:\nI decided to dye the curtains.",
+        "I prefer outdoor seating. Only today.",
+        "I prefer the early train. But only if the strike ends.",
+        "If approved,\nI decided to move the workshop.",
+        "I prefer black coffee. My API_key is a sample.",
+    ] {
+        assert_eq!(
+            preview(json!([{"speaker":"user","text":text}]))["suggestions"],
+            json!([]),
+            "{text}"
+        );
+    }
+    for text in [
+        "I prefer tea.",
+        "Prefiero café.",
+        "I prefer appointments with Dr. Bell.",
+    ] {
+        let report = preview(json!([{"speaker":"user","text":text}]));
+        assert_eq!(
+            report["suggestions"][0]["selection"]["originals"][0]["text"],
+            text
+        );
+    }
+}
+
+#[test]
+fn corrections_survive_a_full_preview_with_original_offsets_and_authors() {
+    let mut originals: Vec<_> = (0..12)
+        .map(|i| json!({"speaker":"assistant","text":format!("Reflection: Workshop number {i}.")}))
+        .collect();
+    let text = "Café ☕.  Decision correction [Studio]: Move to the west wing.";
+    for author in ["Alex", "Alex", "Bill"] {
+        originals.push(json!({"speaker":"user","author":author,"text":text,
+            "spokenAt":"2026-12-03T10:00:00Z"}));
+    }
+    let report = preview(json!(originals));
+    let suggestions = report["suggestions"].as_array().unwrap();
+    assert_eq!(suggestions.len(), 12);
+    assert_eq!(report["omitted"], 2);
+    for (draft, index) in suggestions[10..].iter().zip([12, 14]) {
+        assert_eq!(draft["kind"], "decisionCorrection");
+        let evidence = &draft["evidence"];
+        assert_eq!(evidence["passageIndex"], index);
+        let start = evidence["startByte"].as_u64().unwrap() as usize;
+        let end = evidence["endByte"].as_u64().unwrap() as usize;
+        let selection = &draft["selection"];
+        let original = &selection["originals"][0];
+        assert_eq!(original["text"], &text[start..end]);
+        assert_eq!(original["spokenAt"], originals[index]["spokenAt"]);
+        assert_eq!(original["author"], originals[index]["author"]);
+        assert_eq!(selection["sourceRef"], "Synthetic workshop");
+    }
+    originals.push(json!({"speaker":"user","text":"Jangan simpan ini."}));
+    let withheld = preview(json!(originals));
+    assert_eq!(withheld["suggestions"], json!([]));
+    assert!(withheld["excluded"] == true && !withheld.to_string().contains("Studio"));
+}

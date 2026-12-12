@@ -1,6 +1,9 @@
 //! Project the freshness of derived accounts from their explicit record references.
 //! Canonical records, history and proposal receipts are never changed by a read.
-use super::{ClientAccess, PROPOSALS, RECORDS, Result, Value, View, inbox, record, settings};
+use super::{
+    ClientAccess, PROPOSALS, RECORDS, Result, Value, View, inbox, record, settings, unavailable,
+};
+use redb::ReadableTable;
 use serde_json::json;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -163,8 +166,19 @@ pub(super) fn inspect(tx: &impl View, access: &ClientAccess, id: &str) -> Result
 
 pub(super) fn records(tx: &impl View, visible: impl Fn(&str) -> bool) -> Result<Vec<Value>> {
     let mut review = Review::default();
-    let mut records = tx.values(RECORDS)?;
-    records.retain(|r| r["id"].as_str().is_some_and(&visible));
+    // Skip inaccessible payloads before decoding. Release the table before
+    // following references, since a write transaction may reopen it below.
+    let mut records = Vec::new();
+    for entry in tx.table(RECORDS)?.iter().map_err(unavailable)? {
+        let (key, bytes) = entry.map_err(unavailable)?;
+        if visible(key.value()) {
+            let record: Value = serde_json::from_slice(bytes.value())?;
+            if record["id"] != key.value() {
+                return Err(unavailable("Record ID does not match its table key"));
+            }
+            records.push(record);
+        }
+    }
     for r in &mut records {
         review.annotate(tx, r, &visible)?;
     }

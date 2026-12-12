@@ -256,6 +256,23 @@ pub fn fold(text: &str) -> String {
 pub fn contains_text(haystack: &str, needle: &str) -> bool {
     fold(haystack).contains(&fold(needle))
 }
+
+/// Positive numeric facts need a complete number. Keep ordinary substring
+/// matching for language fragments, state matchers, exclusions and leak checks.
+pub fn contains_answer(answer: &str, text: &str) -> bool {
+    let answer = fold(answer);
+    let text = fold(text);
+    let continues_number = |first: Option<char>, second: Option<char>| {
+        first.is_some_and(char::is_numeric)
+            || (matches!(first, Some('.' | ',')) && second.is_some_and(char::is_numeric))
+    };
+    answer.match_indices(&text).any(|(index, _)| {
+        let mut left = answer[..index].chars().rev();
+        let mut right = answer[index + text.len()..].chars();
+        !(text.starts_with(char::is_numeric) && continues_number(left.next(), left.next())
+            || text.ends_with(char::is_numeric) && continues_number(right.next(), right.next()))
+    })
+}
 fn text_of(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),

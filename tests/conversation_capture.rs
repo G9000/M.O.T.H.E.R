@@ -124,6 +124,9 @@ fn real_local_inbox_receives_only_selected_claude_turns_and_resumes_backfill() {
             user("I've decided to use the blue cover."),
             user("We decided to move the rehearsal."),
             user("Maybe we should use the purple cover."),
+            user("Confirmed decision [Room]: If approved we will book the studio."),
+            user("I decided to buy new lamps unless the price increases."),
+            user("I prefer handwritten postcards."),
             user("I decided to use the red cover but changed my mind."),
             user("She said I decided to use the cream cover."),
             user("Do not remember: The codename is Blue Lantern."),
@@ -410,6 +413,21 @@ fn real_local_inbox_receives_only_selected_claude_turns_and_resumes_backfill() {
                 .contains("Use the yellow cover instead.")
         );
         assert_eq!(revised["record"]["sources"], detail["record"]["sources"]);
+        // A pending correction must not outrank or replace reviewed evidence.
+        assert_eq!(recall("yellow cover")["records"], json!([]));
+        assert_eq!(recall("blue cover")["records"][0]["revision"], 1);
+        let updated = review(&revised, "save");
+        let id = &saved["receipt"]["record"]["id"];
+        assert_eq!(&updated["receipt"]["record"]["id"], id);
+        let current = recall("yellow cover");
+        assert_eq!(&current["records"][0]["id"], id);
+        assert_eq!(current["records"][0]["revision"], 2);
+        assert_eq!(recall("capturedAt speaker")["records"], json!([]));
+        let original = client
+            .call("mother_get_record_history", &json!({"id":id,"revision":1}))
+            .unwrap();
+        assert_eq!(original["current"], false);
+        assert_eq!(original["record"]["content"], detail["record"]["content"]);
 
         let staged = fs::read_dir(&state)
             .unwrap()

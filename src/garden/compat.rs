@@ -13,8 +13,12 @@ mod original;
 mod project;
 #[path = "compat_reader.rs"]
 pub(crate) mod reader;
+#[path = "relationship_preview.rs"]
+mod relationship_preview;
 #[path = "recall_settings.rs"]
 mod settings;
+#[path = "memory_spaces.rs"]
+mod spaces;
 #[path = "summary_review.rs"]
 mod summary_review;
 #[path = "compat_view.rs"]
@@ -86,6 +90,10 @@ fn reused() -> Error {
 }
 
 trait View {
+    fn table(
+        &self,
+        table: TableDefinition<&str, &[u8]>,
+    ) -> Result<impl ReadableTable<&'static str, &'static [u8]>>;
     fn optional_get(
         &self,
         table: TableDefinition<&str, &[u8]>,
@@ -93,11 +101,42 @@ trait View {
     ) -> Result<Option<Value>> {
         self.get(table, key)
     }
-    fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>>;
-    fn get(&self, table: TableDefinition<&str, &[u8]>, key: &str) -> Result<Option<Value>>;
-    fn values(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<Value>>;
+    fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>> {
+        self.table(table)?
+            .iter()
+            .map_err(unavailable)?
+            .map(|entry| {
+                let (k, _) = entry.map_err(unavailable)?;
+                Ok(k.value().to_owned())
+            })
+            .collect()
+    }
+    fn get(&self, table: TableDefinition<&str, &[u8]>, key: &str) -> Result<Option<Value>> {
+        Ok(self
+            .table(table)?
+            .get(key)
+            .map_err(unavailable)?
+            .map(|v| serde_json::from_slice(v.value()))
+            .transpose()?)
+    }
+    fn values(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<Value>> {
+        self.table(table)?
+            .iter()
+            .map_err(unavailable)?
+            .map(|entry| {
+                let (_, v) = entry.map_err(unavailable)?;
+                Ok(serde_json::from_slice(v.value())?)
+            })
+            .collect()
+    }
 }
 impl View for redb::ReadTransaction {
+    fn table(
+        &self,
+        table: TableDefinition<&str, &[u8]>,
+    ) -> Result<impl ReadableTable<&'static str, &'static [u8]>> {
+        self.open_table(table).map_err(unavailable)
+    }
     fn optional_get(
         &self,
         table: TableDefinition<&str, &[u8]>,
@@ -106,72 +145,20 @@ impl View for redb::ReadTransaction {
         match self.open_table(table) {
             Err(redb::TableError::TableDoesNotExist(_)) => Ok(None),
             Err(error) => Err(unavailable(error)),
-            Ok(_) => self.get(table, key),
+            Ok(t) => Ok(t
+                .get(key)
+                .map_err(unavailable)?
+                .map(|v| serde_json::from_slice(v.value()))
+                .transpose()?),
         }
-    }
-    fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>> {
-        self.open_table(table)
-            .map_err(unavailable)?
-            .iter()
-            .map_err(unavailable)?
-            .map(|entry| {
-                let (k, _) = entry.map_err(unavailable)?;
-                Ok(k.value().to_owned())
-            })
-            .collect()
-    }
-    fn get(&self, table: TableDefinition<&str, &[u8]>, key: &str) -> Result<Option<Value>> {
-        Ok(self
-            .open_table(table)
-            .map_err(unavailable)?
-            .get(key)
-            .map_err(unavailable)?
-            .map(|v| serde_json::from_slice(v.value()))
-            .transpose()?)
-    }
-    fn values(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<Value>> {
-        self.open_table(table)
-            .map_err(unavailable)?
-            .iter()
-            .map_err(unavailable)?
-            .map(|entry| {
-                let (_, v) = entry.map_err(unavailable)?;
-                Ok(serde_json::from_slice(v.value())?)
-            })
-            .collect()
     }
 }
 impl View for redb::WriteTransaction {
-    fn keys(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<String>> {
-        self.open_table(table)
-            .map_err(unavailable)?
-            .iter()
-            .map_err(unavailable)?
-            .map(|entry| {
-                let (k, _) = entry.map_err(unavailable)?;
-                Ok(k.value().to_owned())
-            })
-            .collect()
-    }
-    fn get(&self, table: TableDefinition<&str, &[u8]>, key: &str) -> Result<Option<Value>> {
-        Ok(self
-            .open_table(table)
-            .map_err(unavailable)?
-            .get(key)
-            .map_err(unavailable)?
-            .map(|v| serde_json::from_slice(v.value()))
-            .transpose()?)
-    }
-    fn values(&self, table: TableDefinition<&str, &[u8]>) -> Result<Vec<Value>> {
-        self.open_table(table)
-            .map_err(unavailable)?
-            .iter()
-            .map_err(unavailable)?
-            .map(|entry| {
-                let (_, v) = entry.map_err(unavailable)?;
-                Ok(serde_json::from_slice(v.value())?)
-            })
-            .collect()
+    fn table(
+        &self,
+        table: TableDefinition<&str, &[u8]>,
+    ) -> Result<impl ReadableTable<&'static str, &'static [u8]>> {
+        self.open_table(table).map_err(unavailable)
     }
 }
 fn put(
@@ -677,6 +664,13 @@ impl GardenStore {
         let mut p = principal(&tx, auth, "read")?;
         memory_controls::narrow(&tx, auth, &mut p)?;
         let mut result = match tool {
+            "mother_extract_memories" => {
+                crate::capture::extract(&args, &metadata(&tx, "workspace")?)?
+            }
+            "mother_recall_memories" => spaces::recall(&tx, auth, &p.access, &args)?,
+            "mother_prepare_relationship" => {
+                relationship_preview::prepare(&tx, auth, &p.access, &args)?
+            }
             "mother_read_original" => original::read(&tx, auth, &p.access, &args)?,
             "mother_find_moment" => moments::find(&tx, auth, &p.access, &args)?,
             "mother_project_resume" => project::resume(&tx, auth, &p.access, &args)?,
@@ -1641,8 +1635,11 @@ fn counts() -> Value {
 fn increment(counts: &mut Value, kind: &str, amount: i64) {
     counts[kind] = json!(counts[kind].as_i64().unwrap_or_default() + amount);
 }
-fn visible_records(tx: &impl View, access: &ClientAccess) -> Result<Vec<Value>> {
-    let settings = settings::Settings::load(tx)?;
+fn visible_records(
+    tx: &impl View,
+    access: &ClientAccess,
+    settings: &settings::Settings,
+) -> Result<Vec<Value>> {
     summary_review::records(tx, |id| access.allows(id) && !settings.hidden(id))
 }
 #[allow(clippy::too_many_arguments)]
@@ -1831,6 +1828,13 @@ fn context(
         let title = r["title"].as_str().unwrap_or_default();
         let content = r["content"].as_str().unwrap_or_default();
         let cached = prepared.get(r["id"].as_str().unwrap_or_default());
+        let projected;
+        let content = if cached.is_none() {
+            projected = crate::capture::search_content(content);
+            projected.as_ref()
+        } else {
+            content
+        };
         let phrase = match cached {
             Some(cached) => crate::lexical::contains_lowered(&cached.lowered, q),
             None => crate::lexical::contains_phrase(title, content, q),
@@ -2195,10 +2199,13 @@ fn assign(
     Ok(json!({"id":id,"assignee":assignee,"changed":changed}))
 }
 
-fn duplicate(tx: &impl View, draft: &Value, access: &ClientAccess) -> Result<Option<String>> {
-    for r in visible_records(tx, access)? {
-        if r["kind"] == draft["kind"] && crate::inbox::candidate(&r)? == *draft {
-            return Ok(Some(string(&r, "id")?.to_owned()));
+fn duplicate(records: &[Value], draft: &Value) -> Result<Option<String>> {
+    for r in records {
+        if r["kind"] == draft["kind"]
+            && r["title"] == draft["title"]
+            && crate::inbox::candidate(r)? == *draft
+        {
+            return Ok(Some(string(r, "id")?.to_owned()));
         }
     }
     Ok(None)
@@ -2220,13 +2227,14 @@ fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<
                 .is_some_and(|r| r["revision"] != p["expectedRevision"])
     );
     p["currentRecord"] = json!(current);
+    let records = visible_records(tx, access, &settings::Settings::load(tx)?)?;
     p["duplicateRecordId"] = if p["targetId"].is_null() {
-        json!(duplicate(tx, &p["record"], access)?)
+        json!(duplicate(&records, &p["record"])?)
     } else {
         Value::Null
     };
     let mut similar = Vec::new();
-    for r in visible_records(tx, access)? {
+    for r in records {
         if r["kind"] == p["record"]["kind"]
             && (string(&r, "title")?.eq_ignore_ascii_case(string(&p["record"], "title")?)
                 || string(&r, "content")?.eq_ignore_ascii_case(string(&p["record"], "content")?))
@@ -2544,13 +2552,15 @@ impl GardenStore {
             }
             proposer.access.references(&draft)?;
             gardening_evidence(&tx, &p, &draft, &proposer)?;
-            if p["targetId"].is_null()
-                && duplicate(&tx, &draft, &ClientAccess::default())?.is_some()
-            {
-                return Err(Error::domain(
-                    "DUPLICATE_RECORD",
-                    "An exact canonical record already exists. Reconcile before saving.",
-                ));
+            if p["targetId"].is_null() {
+                let settings = settings::Settings::load(&tx)?;
+                let records = visible_records(&tx, &ClientAccess::default(), &settings)?;
+                if duplicate(&records, &draft)?.is_some() {
+                    return Err(Error::domain(
+                        "DUPLICATE_RECORD",
+                        "An exact canonical record already exists. Reconcile before saving.",
+                    ));
+                }
             }
             let mut write = json!({"workspaceId":v["workspaceId"],"generation":v["generation"],"operationId":v["operationId"],"expectedRevision":p["expectedRevision"],"record":draft});
             if !p["targetId"].is_null() {

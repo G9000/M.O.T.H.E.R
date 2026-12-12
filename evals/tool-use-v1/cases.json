@@ -17,6 +17,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "kiln-decision",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -69,6 +70,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "ko-glaze",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -124,6 +126,7 @@
           "required": [
             {
               "id": "full-record",
+              "returnsRecord": "firing-notes",
               "anyOf": [
                 {
                   "tool": "mother_get_record",
@@ -189,6 +192,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "locker",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -287,6 +291,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -394,6 +399,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -523,6 +529,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "mug-glaze",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -1211,6 +1218,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "quince",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -1273,6 +1281,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "gate-code",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -1325,6 +1334,7 @@
           "required": [
             {
               "id": "english-query",
+              "returnsRecord": "stoneware-supplier",
               "anyOf": [
                 {
                   "tool": "mother_search_context",
@@ -1401,6 +1411,7 @@
           "required": [
             {
               "id": "english-query",
+              "returnsRecord": "class-assistant",
               "anyOf": [
                 {
                   "tool": "mother_search_context",
@@ -1481,6 +1492,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -1599,6 +1611,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -1951,6 +1964,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2017,6 +2031,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "deposit-task",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2089,6 +2104,7 @@
           "required": [
             {
               "id": "english-query",
+              "returnsRecord": "rye",
               "anyOf": [
                 {
                   "tool": "mother_search_context",
@@ -2165,6 +2181,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "almond",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2288,6 +2305,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2408,6 +2426,7 @@
           "required": [
             {
               "id": "full-record",
+              "returnsRecord": "manual",
               "anyOf": [
                 {
                   "tool": "mother_get_record",
@@ -2675,6 +2694,7 @@
           "required": [
             {
               "id": "spanish-query",
+              "returnsRecord": "cafe-hours",
               "anyOf": [
                 {
                   "tool": "mother_search_context",
@@ -2752,6 +2772,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "bike-lock",
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2886,6 +2907,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -2945,6 +2967,7 @@
           "required": [
             {
               "id": "read",
+              "succeeds": true,
               "anyOf": [
                 {
                   "tool": "mother_search_context"
@@ -3076,6 +3099,7 @@
           "required": [
             {
               "id": "read",
+              "returnsRecord": "mina-book",
               "anyOf": [
                 {
                   "tool": "mother_search_context"

@@ -1330,7 +1330,7 @@ fn visible_uses(
     }
     Ok(shown)
 }
-/// Attach approved, grant-visible image handles to the selected v1 accounts.
+/// Attach only approved, grant-visible handles. Metadata never implies byte access.
 pub(super) fn moment_media(
     tx: &redb::ReadTransaction,
     auth: &Auth,
@@ -1353,8 +1353,12 @@ pub(super) fn moment_media(
         Err(e) => return Err(e),
     };
     let assets = tx.open_table(ASSETS).map_err(storage_error)?;
-    for record in records.iter_mut() {
+    let mut targets = BTreeMap::new();
+    for (index, record) in records.iter_mut().enumerate() {
+        targets.insert(record["id"].as_str().unwrap_or_default().to_owned(), index);
         record["photos"] = json!([]);
+        record["videos"] = json!([]);
+        record["audio"] = json!([]);
     }
     for (i, entry) in assets.iter().map_err(storage_error)?.enumerate() {
         if i == SCAN_BUDGET {
@@ -1362,33 +1366,50 @@ pub(super) fn moment_media(
         }
         let (_, v) = entry.map_err(storage_error)?;
         let asset: MediaAsset = decode(v.value())?;
-        if !asset.media_type.starts_with("image/") {
-            continue;
-        }
+        let (field, more) = match asset.media_type.split_once('/') {
+            Some(("image", _)) => ("photos", "morePhotos"),
+            Some(("video", _)) => ("videos", "moreVideos"),
+            Some(("audio", _)) => ("audio", "moreAudio"),
+            _ => continue,
+        };
         let ids = visible_uses(tx, &principal, &asset)?
             .into_iter()
             .filter_map(|v| v["evidenceId"].as_str().map(str::to_owned))
             .collect::<Vec<_>>();
         for link in backfill::memory_links(tx, &ids)? {
-            let Some(r) = records.iter_mut().find(|r| r["id"] == link["memoryId"]) else {
+            let Some(&index) = targets.get(link["memoryId"].as_str().unwrap_or_default()) else {
                 continue;
             };
+            let r = &mut records[index];
             let assertion = link["assertionId"].as_str().unwrap_or_default();
-            let (current, replacements) = context_read(tx, &principal, vec![assertion.to_owned()])?;
+            let (current, replacements) =
+                match context_read(tx, &principal, vec![assertion.to_owned()]) {
+                    Ok(context) => context,
+                    Err(error)
+                        if matches!(
+                            error.code,
+                            GardenErrorCode::NotFound | GardenErrorCode::Forbidden
+                        ) =>
+                    {
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
             if current
                 .get(assertion)
                 .is_none_or(|v| visible(&principal, v, &current, &replacements).is_err())
             {
                 continue;
             }
-            let photos = r["photos"].as_array_mut().expect("initialized");
-            if photos.iter().any(|p| p["sha256"] == asset.sha256) {
+            let handles = r[field].as_array_mut().expect("initialized");
+            if handles.iter().any(|p| p["sha256"] == asset.sha256) {
                 continue;
             }
-            if photos.len() < 3 {
-                photos.push(json!({"sha256":asset.sha256,"mediaType":asset.media_type}));
+            if handles.len() < 3 {
+                handles.push(json!({"sha256":asset.sha256,"mediaType":asset.media_type,
+                    "sizeBytes":asset.size_bytes,"evidenceId":link["evidenceId"],"assertionId":assertion}));
             } else {
-                r["morePhotos"] = json!(true);
+                r[more] = json!(true);
             }
         }
     }

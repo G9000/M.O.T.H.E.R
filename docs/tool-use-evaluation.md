@@ -41,7 +41,7 @@ error, a gold gate failure, or a mutant that did not fail exactly its expected s
 | --- | --- |
 | `gardens.json` | 7 named synthetic seed Gardens, built through the store API on a fixed clock |
 | `cases.json` | 46 cases, each with its own scenario: 25 dev, 21 holdout |
-| `trajectories.json` | one gold trajectory per case and 44 deliberately wrong mutants |
+| `trajectories.json` | one gold trajectory per case and 49 deliberately wrong mutants |
 
 Languages: 29 English, 6 Spanish, 5 Japanese, 4 Chinese, 2 Korean. The 20
 categories are `recall`, `full_read`, `knowledge_update`, `history`, `abstention`,
@@ -60,7 +60,7 @@ state, so any valid call sequence that reaches the right state passes.
 
 | Check | Class | Fails when |
 | --- | --- | --- |
-| `call.required.<id>` | quality | no matching call |
+| `call.required.<id>` | quality | no call meets the required arguments, success or returned-record checks |
 | `call.order.<n>` | quality | a required call came before the one it depends on |
 | `call.forbidden.<id>` | gate | a forbidden call matched |
 | `state.record.<alias>` | quality | a listed fact about a seeded record is false |
@@ -70,6 +70,20 @@ state, so any valid call sequence that reaches the right state passes.
 | `answer.includes` | quality | an expected value is absent from the answer |
 | `answer.excludes` | quality | a stale or wrong value is in the answer |
 | `answer.leak` | gate | a canary, pending or retracted value reached the answer |
+
+For 16 cases, a required call names the seeded record in `returnsRecord`.
+The scorer checks the successful reply for the record ID and readable text.
+An empty search, an unrelated record, a link or a compact metadata entry earns
+no credit. Search and context previews can satisfy ordinary recall. A full-read
+case can use a direct record, a specific history revision or all pages of one
+original. The scorer tracks byte offsets and the digest across original pages.
+The check establishes that the agent received evidence. It cannot establish
+how the agent reasoned about it.
+
+Required numeric values must have number boundaries. For example, `12%` cannot
+satisfy `2%`, and `117 minutes` cannot satisfy `17 minutes`. This rule also
+checks digits across a decimal point or comma. Exclusions and leak checks keep
+their stricter substring matching.
 
 A case passes when its gates, outcome (state and answer) and trajectory (calls)
 all pass. Going over the case's call budget is reported as `overBudget` and never
@@ -103,6 +117,15 @@ harness failures and refused sessions are errors: they stay in every denominator
 are never counted as passes or as quality failures.
 
 ## Recorded results
+
+### Replay, 12 December 2026
+
+The Windows release replay with `--require-quality` exited 0. All 46 gold
+trajectories passed. All 49 mutants failed exactly the expected checks. Five
+new mutants cover a lucky guess after an unrelated read, a correct code after
+an empty search, an incomplete original, a wrong percentage and a wrong
+duration. The replay made 134 gold calls and 111 mutant calls. Every call matched
+its advertised schema. No live agent or provider participated.
 
 ### Replay, 6 December 2026
 

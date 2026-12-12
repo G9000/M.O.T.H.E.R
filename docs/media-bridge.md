@@ -1,5 +1,7 @@
 # Attach original media from an MCP host
 
+After approval, use [media recall](memory-spaces.md#photos-video-and-audio) to find the linked photo, audio or video from an authorized connection.
+
 The bridge attaches a selected image, audio recording or video to an existing narrative memory. The local owner approves the file and memory in the live Garden. M.O.T.H.E.R. stores the original bytes and creates a graph evidence binding without revising the narrative memory.
 
 ## Provision an attachment credential

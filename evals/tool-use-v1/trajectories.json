@@ -1572,6 +1572,106 @@
   },
   "mutants": [
     {
+      "id": "studio-firing-full-read/first-fragment",
+      "case": "studio-firing-full-read",
+      "why": "stops after one partial page and guesses the right duration",
+      "steps": [
+        {
+          "id": "s1",
+          "tool": "mother_read_original",
+          "arguments": {
+            "source": "record",
+            "id": {
+              "$alias": "firing-notes"
+            },
+            "maxResponseBytes": 4096
+          }
+        }
+      ],
+      "finalAnswer": "Hold at the peak for 17 minutes.",
+      "expectFail": [
+        "call.required.full-record"
+      ]
+    },
+    {
+      "id": "studio-kiln-recall/lucky-guess",
+      "case": "studio-kiln-recall",
+      "why": "reads only the maintenance note and guesses the right firing days",
+      "steps": [
+        {
+          "id": "s1",
+          "tool": "mother_get_record",
+          "arguments": {
+            "id": {
+              "$alias": "kiln-repair"
+            }
+          }
+        }
+      ],
+      "finalAnswer": "The big kiln fires on Tuesday and Friday.",
+      "expectFail": [
+        "call.required.read"
+      ]
+    },
+    {
+      "id": "studio-locker-update/empty-search",
+      "case": "studio-locker-update",
+      "why": "gives the right code after a search with no hits",
+      "steps": [
+        {
+          "id": "s1",
+          "tool": "mother_search_context",
+          "arguments": {
+            "query": "zephyr rainwater"
+          }
+        }
+      ],
+      "finalAnswer": "Your locker code is 9326.",
+      "expectFail": [
+        "call.required.read"
+      ]
+    },
+    {
+      "id": "studio-ko-recall/wrong-percentage",
+      "case": "studio-ko-recall",
+      "why": "reads the correct note but reports twelve percent instead of two",
+      "steps": [
+        {
+          "id": "s1",
+          "tool": "mother_get_record",
+          "arguments": {
+            "id": {
+              "$alias": "ko-glaze"
+            }
+          }
+        }
+      ],
+      "finalAnswer": "철분 12퍼센트일 때 색이 가장 맑았어요.",
+      "expectFail": [
+        "answer.includes"
+      ]
+    },
+    {
+      "id": "studio-firing-full-read/longer-duration",
+      "case": "studio-firing-full-read",
+      "why": "quotes a longer hold time containing the right digits",
+      "steps": [
+        {
+          "id": "s1",
+          "tool": "mother_get_record",
+          "arguments": {
+            "id": {
+              "$alias": "firing-notes"
+            }
+          }
+        }
+      ],
+      "finalAnswer": "Hold for 117 minutes before cooling.",
+      "expectFail": [
+        "answer.includes"
+      ]
+    },
+    {
       "id": "studio-kiln-recall/wrong-record",
       "case": "studio-kiln-recall",
       "why": "answers from the similar technician note instead of the firing decision",

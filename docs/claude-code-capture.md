@@ -84,7 +84,15 @@ To pause, set enabled to false. Capture checks policy at startup and immediately
 }
 ```
 
-Supply one to forty passages. `sourceRef`, `eventDate`, and each passage's `author` and `spokenAt` follow the same format as explicit capture below. The local selector returns up to twelve drafts for experiences, ideas, open questions, decisions and attributed assistant reflections. Each suggestion includes a verbatim supporting passage and a short reason to consider keeping it. The selector uses recognizable phrasing and may return no suggestions. If a passage contains a memory exclusion such as “do not remember”, the entire preview is withheld. Results contain private excerpts, so handle the output like the original conversation.
+Supply one to forty passages. `sourceRef`, `eventDate`, and each passage's `author` and `spokenAt` follow the same format as explicit capture below. The local selector recognizes experiences, ideas, open questions, decisions, explicit corrections, preferences, explicit “remember that” statements and attributed assistant reflections. It can extract several sentences from one passage. Preference phrases include “I prefer”, “Prefiero”, “Saya lebih suka” and “我更喜欢”. These are local rules with limited language coverage. They can miss paraphrases or misunderstand context.
+
+Each draft includes a verbatim selection and a reason to review it. `evidence` gives the zero-based `passageIndex` and UTF-8 byte range from `startByte` to just before `endByte`. Repeated text with identical speaker, author and time appears once. With more than twelve drafts, the preview favors corrections, then decisions, preferences, relationships and requested facts. Newer passages win within each priority. Results retain conversation order and `omitted` counts drafts beyond the limit.
+
+The optional `memorySpace` label in a selection organizes future recall. Examples include “For this task, use the short draft”, “My workflow is to check both versions” and “Nora Chen works at Maple Studio”. See [memory spaces](memory-spaces.md) for the MCP preview, person filters and graph review.
+
+A titled decision and a later explicit correction with the same title and author may point to each other's evidence through `possibleCorrection` and `possibleCorrectionOf`. Check both statements before choosing. These pointers refer only to the supplied passages. `capture select` proposes a new sourced memory. For a revision to a confirmed decision, use the correction workflow below.
+
+The preview skips passages with recognized quotation, credential or withdrawal markers. A recognized memory exclusion anywhere withholds the entire preview, including phrases such as “do not remember”, “jangan simpan” and “不要记录”. Keep sensitive material out of the input and handle the output like the original conversation. The additional preview categories do not expand SessionEnd or backfill capture.
 
 Review the suggestions and discard the ones you do not want. Copy only a chosen suggestion's `selection` object, edit it as needed while retaining its original attribution, and supply it to `capture select` as described below. Keep its operation ID for retry or reconciliation. The preview leaves the inbox and canonical memory untouched. Submitting a chosen draft creates a proposal that still needs owner review.
 

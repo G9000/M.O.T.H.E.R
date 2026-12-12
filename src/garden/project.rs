@@ -75,7 +75,7 @@ pub(super) fn resume(
         Err(e) => return Err(unavailable(e)),
     };
     let seen = reading_position(&visits, &names);
-    let mut records = visible_records(tx, access)?;
+    let mut records = visible_records(tx, access, &settings)?;
     records.retain(|r| {
         r["sourceReview"]["state"] != "needs_review"
             && (project_match(r, &names).is_some()

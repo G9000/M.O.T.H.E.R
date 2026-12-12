@@ -1,0 +1,50 @@
+[
+  {
+    "name": "mother_extract_memories",
+    "description": "Preview selected passages locally. Returns attributed suggestions with memorySpace, evidence offsets and a proposal for mother_propose_memory. Saves nothing. Check consent, speaker, corrections and destination first.",
+    "annotations": {"readOnlyHint": true, "openWorldHint": false},
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["originals"],
+      "properties": {
+        "originals": {
+          "type": "array", "minItems": 1, "maxItems": 40,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["speaker", "text"],
+            "properties": {
+              "speaker": {"type": "string", "enum": ["user", "assistant", "other"]},
+              "text": {"type": "string", "minLength": 1},
+              "author": {"type": "string", "minLength": 1, "maxLength": 200},
+              "spokenAt": {"type": "string", "format": "date-time"}
+            }
+          }
+        },
+        "sourceRef": {"type": "string", "minLength": 1, "maxLength": 200},
+        "eventDate": {"type": "string", "format": "date"},
+        "conversationId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
+      }
+    }
+  },
+  {
+    "name": "mother_recall_memories",
+    "description": "Browse current visible memories by space, person name, linked record ID or media. Newest first. personMatch distinguishes statements and mentions. Verify identity. Check mediaCoverage and pagination.nextCursor.",
+    "annotations": {"readOnlyHint": true, "openWorldHint": false},
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "space": {"type": "string", "enum": ["working", "person", "preference", "episode", "knowledge", "procedure", "decision", "reflection", "general", "media"]},
+        "person": {"type": "string", "minLength": 1, "maxLength": 100},
+        "relatedTo": {"type": "string", "format": "uuid"},
+        "query": {"type": "string", "minLength": 1, "maxLength": 200},
+        "includeMedia": {"type": "boolean"},
+        "mediaType": {"type": "string", "enum": ["image", "audio", "video"]},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+        "cursor": {"type": "string"},
+        "conversationId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
+      }
+    }
+  }
+]

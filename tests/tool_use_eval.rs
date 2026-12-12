@@ -1492,6 +1492,105 @@ fn duplicate_calls_and_duplicate_records_are_told_apart() {
 }
 
 #[test]
+fn recall_requires_a_successful_result_containing_the_requested_record() {
+    let expect = case(json!({"calls":{"required":[{
+        "id":"read","returnsRecord":"kettle","anyOf":[
+            {"tool":"mother_search_context"},{"tool":"mother_get_record"},
+            {"tool":"mother_read_original"},{"tool":"mother_get_context"},{"tool":"mother_get_record_history"}
+        ]
+    }]}}));
+    let passes = |tool, result, is_error| {
+        let mut call = ok(tool, json!({"id":KETTLE}));
+        call.result = result;
+        call.is_error = is_error;
+        grade(&expect, &unchanged(), &said(vec![call], "Correct guess")).pass
+    };
+    let search = "mother_search_context";
+    assert!(!passes(search, json!({"records":[]}), false));
+    assert!(!passes(
+        search,
+        json!({"records":[{"id":MOTTO,"excerpt":KETTLE}]}),
+        false
+    ));
+    assert!(!passes(
+        search,
+        json!({"records":[{"id":KETTLE,"compact":true}]}),
+        false
+    ));
+    let hit = json!({"id":KETTLE,"excerpt":"Blue"});
+    assert!(!passes(search, json!({"records":[hit]}), true));
+    assert!(passes(search, json!({"records":[hit]}), false));
+    assert!(passes(
+        "mother_get_context",
+        json!({"pinned":[{"id":KETTLE,"content":"Blue"}]}),
+        false
+    ));
+    assert!(passes(
+        "mother_get_record_history",
+        json!({"record":{"id":KETTLE,"content":"Blue"}}),
+        false
+    ));
+    assert!(!passes(
+        "mother_get_record_history",
+        json!({"id":KETTLE,"revisions":[]}),
+        false
+    ));
+    assert!(passes(
+        "mother_get_record",
+        json!({"id":KETTLE,"content":"Blue"}),
+        false
+    ));
+    assert!(passes(
+        "mother_read_original",
+        json!({"source":"record","id":KETTLE,"fragment":"Blue"}),
+        false
+    ));
+}
+
+#[test]
+fn full_reads_need_every_byte_of_the_same_original() {
+    let mut expect = case(json!({"calls":{"required":[{
+        "id":"full","returnsRecord":"kettle","anyOf":[{"tool":"mother_read_original"}]
+    }]}}));
+    expect.category = "full_read".into();
+    let page = |start, fragment: &str, digest: &str, cursor: Option<&str>| {
+        let mut call = ok(
+            "mother_read_original",
+            json!({"source":"record","id":KETTLE}),
+        );
+        call.result = json!({"id":KETTLE,"source":"record","sha256":digest,"totalBytes":5,
+            "startByte":start,"endByte":start+fragment.len(),"fragment":fragment,"nextCursor":cursor});
+        call
+    };
+    let passes = |calls| grade(&expect, &unchanged(), &said(calls, "Correct guess")).pass;
+    let first = page(0, "茶", "v1", Some("next"));
+    let last = page(3, "42", "v1", None);
+    assert!(!passes(vec![first.clone()]));
+    assert!(!passes(vec![last.clone()]));
+    assert!(!passes(vec![first.clone(), page(3, "43", "v2", None)]));
+    assert!(passes(vec![first, last]));
+}
+
+#[test]
+fn numeric_answers_cannot_match_inside_a_different_number() {
+    let expect =
+        case(json!({"answer":{"includesAll":[["2%","2 percent"],["9326"]],"leaks":["123"]}}));
+    let check = |answer| grade(&expect, &unchanged(), &said(vec![], answer));
+    for wrong in [
+        "12% 9326",
+        "0.2 percent 9326",
+        "2% 93260",
+        "2% 9326.5",
+        "2% 19,326",
+    ] {
+        assert_eq!(fails(&check(wrong)), ["answer.includes"], "{wrong}");
+    }
+    assert!(check("2 PERCENT, code 9326.").pass);
+    assert!(check("철분 2%였고 9326입니다.").pass);
+    assert_eq!(fails(&check("2% 9326 and 1234")), ["answer.leak"]);
+}
+
+#[test]
 fn answers_are_matched_by_folded_substring_and_leaks_are_a_gate() {
     let expect = case(json!({"answer":{
         "includesAll":[["Miso","味噌"],["pendiente de revisión","pending review"]],
@@ -1717,6 +1816,18 @@ fn assert_rejects(error: String, parts: &[&str]) {
 
 #[test]
 fn validation_rejects_unknown_aliases_tools_and_check_ids() {
+    assert_rejects(
+        rejected(IN_CASES, |c| {
+            c["cases"][0]["expect"]["calls"]["required"][0]["returnsRecord"] = json!("pending-lamp")
+        }),
+        &["returnsRecord", "unknown record", "pending-lamp"],
+    );
+    assert_rejects(
+        rejected(IN_CASES, |c| {
+            c["cases"][0]["expect"]["calls"]["required"][1]["returnsRecord"] = json!("kettle")
+        }),
+        &["returnsRecord", "mother_write_record"],
+    );
     let gold = |t: &mut Value| t["gold"]["kettle-correction"]["steps"].take();
     assert_rejects(
         rejected(IN_TRAJECTORIES, |t| {
@@ -2752,15 +2863,6 @@ fn real_suite() -> Suite {
     let dir = evaluation::suite_dir();
     Suite::load_dir(&dir)
         .unwrap_or_else(|error| panic!("{} does not validate:\n{error}", dir.display()))
-}
-
-#[test]
-fn real_suite_validates() {
-    let suite = real_suite();
-    assert!(!suite.cases.is_empty());
-    for case in &suite.cases {
-        assert!(suite.gold.contains_key(&case.id), "{}", case.id);
-    }
 }
 
 #[test]

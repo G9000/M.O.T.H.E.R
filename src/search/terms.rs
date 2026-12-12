@@ -61,8 +61,9 @@ pub(crate) struct Prepared {
 impl Prepared {
     fn build(key: &TermKey<'_>) -> Self {
         let (title, content) = split(key);
+        let content = crate::capture::search_content(content);
         Self {
-            document: Arc::new(lexical::Document::new(title, content)),
+            document: Arc::new(lexical::Document::new(title, &content)),
             digest: contracts::hash(key.text).into(),
             lowered: format!("{title} {content}").to_lowercase().into(),
         }

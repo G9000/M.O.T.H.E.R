@@ -1,9 +1,22 @@
 //! Opt-in capture of explicitly selected passages and narrowly selected Claude Code turns.
 mod controls;
+mod people;
 mod selected;
 mod source;
 mod submission;
 mod suggest;
+
+pub(crate) use people::person;
+pub(crate) use selected::{Space, projection, saved, search_content};
+
+/// Prepare only the caller-selected evidence. Submission still goes through
+/// mother_propose_memory with its usual workspace, destination and scope checks.
+pub(crate) fn extract(
+    input: &serde_json::Value,
+    workspace: &serde_json::Value,
+) -> Result<serde_json::Value> {
+    suggest::suggest(serde_json::to_vec(input)?.as_slice(), Some(workspace))
+}
 
 use crate::{
     config::{check_private_output, read_json},
@@ -163,7 +176,7 @@ fn capture_error(message: &str) -> Error {
 
 /// Preview source-backed drafts from stdin without consulting policy, storage, or a host.
 pub fn suggest(input: impl Read) -> Result<serde_json::Value> {
-    suggest::suggest(input)
+    suggest::suggest(input, None)
 }
 
 /// Inspect journaled capture operations, or explicitly retry a single original

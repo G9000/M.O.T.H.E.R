@@ -973,6 +973,10 @@ impl LocalService {
                     "reason":if !graph_available {"native_context_only_current_grant"} else if self.info.v1_available {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}}))
             .map(|mut value| {
                 value["v1"]["memoryControls"] = json!(1);
+                if self.info.v1_available {
+                    value["v1"]["memorySpaces"] = json!(1);
+                    value["v1"]["relationshipPreview"] = json!(self.store.can_prepare_relationship(auth));
+                }
                 if let Err(error) = self.store.require_unscoped_memory_path(auth) {
                     value["garden"]["available"] = json!(false);
                     value["garden"]["availableTools"] = json!([]);
@@ -1013,6 +1017,9 @@ impl LocalService {
                 "mother_project_resume"
                     | "mother_mark_project_seen"
                     | "mother_find_moment"
+                    | "mother_recall_memories"
+                    | "mother_extract_memories"
+                    | "mother_prepare_relationship"
                     | "mother_read_original"
                     | "mother_get_memory_controls"
             ) && !catalog

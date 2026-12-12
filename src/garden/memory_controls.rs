@@ -120,17 +120,26 @@ fn selection<'a>(
     selected.map(|s| Some((client, s))).ok_or_else(|| Error::domain("CONVERSATION_REQUIRED", "Select a configured conversation. Missing or unknown conversation controls never fall back to broader context."))
 }
 
-fn destination(policy: &Policy, r: &Value) -> Destination {
+fn classified<'a>(policy: &'a Policy, r: &Value) -> Option<&'a Destination> {
     policy
         .classifications
         .get(r["id"].as_str().unwrap_or_default())
         .filter(|c| Some(c.record_revision) == r["revision"].as_u64())
-        .map(|c| c.destination.clone())
-        .unwrap_or(Destination {
-            area: Area::Unclassified,
-            workspace: None,
-            project: None,
-        })
+        .map(|c| &c.destination)
+}
+
+fn destination(policy: &Policy, r: &Value) -> Destination {
+    classified(policy, r).cloned().unwrap_or(Destination {
+        area: Area::Unclassified,
+        workspace: None,
+        project: None,
+    })
+}
+
+/// Resolve the revision-bound owner label without passing any client policy to the browser.
+pub(super) fn owner_areas(tx: &impl View) -> Result<impl Fn(&Value) -> Area> {
+    let policy = load(tx)?;
+    Ok(move |record: &Value| classified(&policy, record).map_or(Area::Unclassified, |d| d.area))
 }
 
 /// A derived record is safe only while everything it names stays inside the selection:
@@ -138,7 +147,7 @@ fn destination(policy: &Policy, r: &Value) -> Destination {
 /// (such as a URI naming a hidden original). Exclusion is transitive. Dependencies are
 /// found once and exclusions spread through reverse edges, so this is linear in the
 /// archive's size rather than a rescan of every record on every pass.
-fn exclude_unsafe_derivations(records: &[Value], allowed: &mut BTreeSet<String>) {
+pub(super) fn exclude_unsafe_derivations(records: &[Value], allowed: &mut BTreeSet<String>) {
     let ids: HashSet<&str> = records.iter().filter_map(|r| r["id"].as_str()).collect();
     let lengths: BTreeSet<usize> = ids.iter().map(|id| id.len()).filter(|&n| n > 0).collect();
     // Every record ID occurring as a substring of `text`, by sliding each ID length.

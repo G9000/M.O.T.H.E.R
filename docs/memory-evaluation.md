@@ -1,8 +1,8 @@
 # Memory evaluation
 
-This evaluation measures Mother's retrieval before and after a change. It calls
-the native APIs in fresh synthetic Gardens; it does not change retrieval or import
-conversations. The default run needs no AnimaOS runtime, provider key, network
+This evaluation measures Mother's local capture preview and retrieval before and
+after a change. It uses synthetic passages and fresh synthetic Gardens.
+The default run needs no AnimaOS runtime, provider key, network
 connection, downloaded dataset or installed model. Two opt-in lanes, a real model
 and a scale test, are described under [Suite version 2](#suite-version-2-4-december-2026).
 
@@ -13,16 +13,71 @@ cargo run --locked --release --example memory_eval -- --output target/memory-eva
 ```
 
 Choose a new output name for each run. Existing files are never overwritten.
-Omit `--output` for JSON on stdout. Exit 0 means the measurement completed without
-hard failures, **not** that recall quality passed. Add `--require-quality` to make
-any failed quality case exit 1. Hard invariants or unexpected request errors exit 2.
-Fixture initialization/output failure also exits 2 with an error, never a success
-report. A run without a complete report is inconclusive.
+Omit `--output` for JSON on stdout. By default exit 0 allows quality misses.
+Use `--require-quality` to make any quality miss exit 1. Hard failures and
+evaluator errors take precedence and exit 2. A missing report is inconclusive.
+
+## Compare a change
+
+Save a report before the change using the command above. After the change, run
+
+```powershell
+cargo run --locked --release --example memory_eval -- --baseline target/memory-eval-no-model.json --output target/memory-eval-candidate.json
+```
+
+`--baseline` checks each case, mode and pass separately. A previously passing
+case that fails, a new hard failure, or a drop in Recall@5, reciprocal rank or
+nDCG@5 makes `gates.regressionPass` false. Regressions exit 1 unless a hard
+failure requires exit 2. Improvements elsewhere cannot cancel a loss. Inspect
+`comparison.changes` for the affected IDs, metrics and result lists. Counts
+refer to observations, so one question can appear in several modes and passes.
+The comparison excludes latency. A clean comparison can still have existing
+quality misses or hard failures. Check `gates` for both.
+
+Use the same suite, corpus, splits, model configuration and cutoff. The evaluator
+rejects incompatible reports, duplicate or missing observations and baseline
+request errors. LF and CRLF checkouts of the same JSON fixtures are compatible.
+Both original file digests remain in their respective reports. When both runs
+include the capture lane, the comparison checks its fixture digest and each
+preview's pass and hard failure status. A historical baseline with capture
+marked `not_run` compares retrieval alone and sets `comparison.captureCompared`
+to false. The candidate still runs the capture checks.
+
+Each search row has an `observation` array in result order. Each entry records
+whether the hit matched lexically (`word`), the reason (`lexical`), a
+capitalized-name warning (`possibleNameOnly`) and the
+reported similarity (`score`, null when absent). Each summary counts quality
+questions with no evidence separately under `noEvidenceAttempted`,
+`noEvidenceScored`, `noEvidenceEmpty` and `noEvidenceEmptyRate`. The rate uses
+scored questions as its denominator and is null when none were scored.
+Permissions, pending proposals and retractions have separate hard checks.
 
 ## What is evaluated
 
-The current suite is version 2 (see [Suite version 2](#suite-version-2-4-december-2026));
-the description below is of the archival version 1 suite. The frozen
+The current suite is [version 3](#suite-version-3-6-december-2026). The default
+run covers `dev`, `seen`, graph contracts and local extraction. See the
+[latest results](#capture-and-hybrid-search-12-december-2026).
+
+### Local extraction
+
+`lanes.captureQuality` scores [31 synthetic examples](../evals/capture-v1/cases.json)
+once per run, independent of the model and retrieval splits. The selector sees
+only the attributed passage and a synthetic source label. Each expected kind and
+verbatim passage can earn credit once. Precision divides correct drafts by
+proposed drafts, and recall divides correct drafts by required drafts. Precision
+is null when nothing is proposed. The evaluator checks the speaker, author and
+UTF-8 offsets against the input. An exclusion failure or unsupported source is a
+hard failure. Extra and missing drafts count against quality. Random operation
+IDs and conversation text are excluded from the capture results.
+
+Run `cargo test --locked --test capture_suggest` for the focused
+checks, including multi-turn correction links, ambiguous titles, duplicate
+suppression and overflow. The separate `conversation_capture` integration test
+exercises approval and revision history through a synthetic local service.
+
+### Historical suite
+
+The description below covers archival version 1. The frozen
 [v1 corpus](../evals/memory-v1/corpus.json) contains 19 synthetic selected
 records, including corrections, a retraction and task chatter. A separate pending
 proposal never becomes canonical. Four graph objects describe a fictional person,
@@ -76,7 +131,7 @@ and semantic requests must report literal fallback, `semanticUsed: false` and
 Learned retrieval is `not_run` in this lane; the opt-in model lane runs it. No keyword translation
 table, synthetic encoder, hidden prewarming or retry-until-success is used here.
 
-AnimaOS answer/tool-use, capture quality and physical restart are separate `not_run`
+AnimaOS answer/tool-use and physical restart remain separate `not_run`
 lanes. These API checks do not establish correct model tool selection, additive
 native-memory behavior, actual host recall, hallucination rate or explicit capture
 decisions. Do not revive the previously declined live provider conversation. Agent
@@ -675,3 +730,108 @@ query and never rebuilt or evicted, so 10,000 long records fit the 256 MiB budge
 without churn. That first query still builds every record's terms: about 1.3 to
 1.6 seconds at 10,000 long records. No profiling was needed, because the target is
 met.
+
+## Korean word matching, 12 December 2026
+
+Windows release builds, suite v3, default splits and unchanged relevance
+judgments. The table shows first-pass results before and after `bm25-v3`.
+Each empty count is the number of no-evidence questions that returned no hits.
+
+| Retrieval | Split | Answerable | Recall@5 before → after | MRR@5 before → after | Empty before → after |
+| --- | --- | ---: | --- | --- | --- |
+| Literal, no model | dev | 68 | 0.559 → 0.588 | 0.544 → 0.574 | 10/14 → 10/14 |
+| Literal, no model | seen | 44 | 0.568 → 0.591 | 0.568 → 0.591 | 5/7 → 5/7 |
+| Hybrid, pinned MiniLM on CPU | dev | 68 | 0.688 → 0.688 | 0.629 → 0.636 | 0/14 → 0/14 |
+| Hybrid, pinned MiniLM on CPU | seen | 44 | 0.705 → 0.705 | 0.682 → 0.682 | 0/7 → 0/7 |
+
+The [word matcher](semantic-search.md#results-and-freshness) recovered
+`bookclub-paraphrase` and both required records for `concert-multi` on dev.
+It also recovered `marathon-mixed` on seen. In hybrid search, the two concert
+records moved ahead of a flower shop. No individual metric regressed across
+either pass. Both holdouts stayed closed.
+
+The no-model run passed all hard checks. MiniLM exited 2 before and after with
+zero unexpected errors. Two cases failed in hybrid and semantic mode on both
+passes, for eight observations. In `pending-not-recallable`, the unrelated
+`project` record scored 0.371 and the pending proposal stayed private. In
+`bounded-hit-page`, `budget_one` displaced `budget_four` from the first five.
+The similarity threshold and the expected results are unchanged.
+
+## Capture and hybrid search, 12 December 2026
+
+We used [LongMemEval](https://arxiv.org/abs/2410.10813) to identify update,
+time and abstention checks and [DISCERN](https://arxiv.org/abs/2611.15729)
+to separate preserving a source from resolving a claim at read time. These
+results come from local synthetic fixtures. We have not run those benchmarks.
+
+The original preview found 4 of 15 expected drafts among 6 proposals on the
+new 31-case development fixture. Thirteen cases disagreed with the expected
+drafts or exclusion flag. This initial check compared kind, speaker, author
+and verbatim text. The revised preview returned all 15 with no extra drafts,
+no exclusion failures and correct source offsets. The same examples guided
+the changes, so these numbers do not estimate real conversation accuracy.
+The comparison below uses older retrieval reports without a capture lane.
+
+Windows release builds, memory-v3, matching corpus, requests and judgments.
+Each comparison covered 844 observations across both passes and graph checks.
+Neither holdout was used. The [weighted ranking](semantic-search.md#results-and-freshness)
+was selected on dev. First-pass Recall@5 and empty counts are shown below.
+
+| Method | Split | Before | After | No evidence, empty after |
+| --- | --- | ---: | ---: | ---: |
+| Literal without a model | dev | 0.588 | 0.588 | 10/14 |
+| Literal without a model | seen | 0.591 | 0.591 | 5/7 |
+| Hybrid with pinned MiniLM | dev | 0.688 | 0.691 | 0/14 |
+| Hybrid with pinned MiniLM | seen | 0.705 | 0.705 | 0/7 |
+
+No tracked case regressed. Hybrid passed all hard checks in both passes.
+Its gain came from returning all five expected records for `bounded-hit-page`.
+The identifier rule also cleared the unrelated hit in `pending-not-recallable`.
+MRR@5 and the empty counts were unchanged. Neither run met every quality
+target. The no-model run exited 0. The model run exited 2 because explicit
+semantic mode still failed those same two hard cases on both passes. This
+amounts to four failures across the two passes, down from eight. The pending
+proposal stayed outside recall and both runs reported zero unexpected errors.
+
+Among the 21 first-pass hybrid questions with no supporting evidence, six
+returned a hit marked `possibleNameOnly` and fifteen returned only meaning
+matches. Filtering those groups outright would also remove useful evidence.
+Two answerable cases had relevant name-only matches and ten had relevant
+results in pages containing only meaning matches. A reader still needs to
+verify the requested fact against the current record.
+
+## Memory spaces and relationship previews
+
+Run the following checks with synthetic data and an owner-private temporary
+directory. They exercise [memory spaces](memory-spaces.md) separately from the
+fixed capture and ranking benchmarks.
+
+```powershell
+cargo test --locked --test memory_spaces --test garden_compat_mcp --test garden_service_mcp --test memory_controls
+```
+
+The tests follow a selected passage through proposal, review, recall and
+graph evidence. They distinguish a named subject from an incidental mention,
+exercise wrong entity types and stale revisions, and check a task leaving
+working memory. Synthetic PNG, MP3 and MP4 files exercise metadata disclosure
+across grants. The stdio tests cover tool discovery and submission. These
+checks do not measure recall on an owner's collection or a host's ability
+to upload files.
+
+### Windows timing check, 12 December 2026
+
+Three alternating pairs of release builds each used a fresh 1,000-record
+Garden. Equal groups contained a workplace statement, a working note, a
+personal story, a fact and a plain note. Each query ran twice to warm up and
+31 more times in rotating order. The table shows the median of the three
+per-run percentiles in milliseconds. It excludes setup, transport and model
+inference. The media option ran against an empty attachment index.
+
+| Native read | p50 before | p50 after | p95 before | p95 after |
+| --- | ---: | ---: | ---: | ---: |
+| Browse | 26.18 | 12.81 | 40.77 | 16.76 |
+| Working | 12.66 | 10.48 | 17.82 | 20.06 |
+| Person | 19.99 | 10.43 | 27.07 | 17.69 |
+| Text clue | 23.78 | 18.46 | 35.45 | 31.71 |
+| Browse with media enabled | 30.33 | 13.60 | 42.33 | 20.51 |
+| Literal search | 14.01 | 14.30 | 21.94 | 19.44 |

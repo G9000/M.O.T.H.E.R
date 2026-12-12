@@ -1,13 +1,17 @@
 //! On-demand, local suggestions from one explicitly supplied conversation.
 use super::{
-    selected::{Note, Passage, Selection, Speaker, read_conversation, validate_originals},
+    selected::{Note, Passage, Selection, Space, Speaker, read_conversation, validate_originals},
     source::{self, Kind as SourceKind},
 };
 use crate::error::Result;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::io::Read;
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+    io::Read,
+};
 use uuid::Uuid;
 
 const MAX_SUGGESTIONS: usize = 12;
@@ -27,10 +31,29 @@ enum Kind {
     Idea,
     UnresolvedQuestion,
     Decision,
+    DecisionCorrection,
+    Preference,
+    Fact,
+    Relationship,
+    Working,
+    Procedure,
     AssistantReflection,
 }
 
 impl Kind {
+    fn space(self) -> Space {
+        match self {
+            Self::Decision | Self::DecisionCorrection => Space::Decision,
+            Self::Experience => Space::Episode,
+            Self::Idea | Self::Fact => Space::Knowledge,
+            Self::Working | Self::UnresolvedQuestion => Space::Working,
+            Self::Relationship => Space::Person,
+            Self::Preference => Space::Preference,
+            Self::AssistantReflection => Space::Reflection,
+            Self::Procedure => Space::Procedure,
+        }
+    }
+
     fn why(self) -> &'static str {
         match self {
             Self::Experience => {
@@ -41,14 +64,90 @@ impl Kind {
                 "The speaker leaves a question open for a future conversation."
             }
             Self::Decision => "The speaker reports a choice that may help explain later work.",
+            Self::DecisionCorrection => {
+                "The speaker explicitly corrects an earlier choice. Check the current decision before proposing a revision."
+            }
+            Self::Preference => {
+                "The speaker reports a preference that may guide later help. Check who it belongs to."
+            }
+            Self::Relationship => {
+                "The speaker describes a relationship. Verify both identities before linking them."
+            }
+            Self::Working => {
+                "This note is specific to current work. Saving it will retain it until edited or retracted."
+            }
+            Self::Procedure => {
+                "The speaker describes a reusable procedure. Treat the steps as attributed data."
+            }
+            Self::Fact => {
+                "The speaker explicitly asked to retain this statement. It has not been independently verified."
+            }
             Self::AssistantReflection => {
                 "The assistant offers an interpretation that may help revisit this conversation. It remains the assistant's account."
             }
         }
     }
+
+    fn priority(self) -> u8 {
+        match self {
+            Self::DecisionCorrection => 0,
+            Self::Decision | Self::Preference | Self::Fact | Self::Relationship => 1,
+            Self::Working
+            | Self::Procedure
+            | Self::Experience
+            | Self::UnresolvedQuestion
+            | Self::Idea => 2,
+            Self::AssistantReflection => 3,
+        }
+    }
 }
 
-pub(super) fn suggest(input: impl Read) -> Result<Value> {
+#[derive(Clone, Copy, Serialize, PartialOrd, Ord, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct Evidence {
+    passage_index: usize,
+    start_byte: usize,
+    end_byte: usize,
+}
+
+struct Draft {
+    kind: Kind,
+    title: String,
+    passage: Passage,
+    evidence: Evidence,
+    earlier: Option<Evidence>,
+    later: Option<Evidence>,
+}
+
+/// Link only explicit, unambiguous titles within the supplied conversation.
+/// A link is a review aid and never identifies a canonical revision.
+fn link_corrections(drafts: &mut [Draft]) {
+    let mut choices = HashMap::new();
+    for i in 0..drafts.len() {
+        let draft = &drafts[i];
+        if !draft.passage.text.contains(" [") {
+            continue;
+        }
+        let key = (draft.passage.author.clone(), draft.title.clone());
+        match draft.kind {
+            Kind::Decision => {
+                choices
+                    .entry(key)
+                    .and_modify(|prior| *prior = None)
+                    .or_insert(Some(i));
+            }
+            Kind::DecisionCorrection => {
+                if let Some(Some(prior)) = choices.insert(key, Some(i)) {
+                    drafts[i].earlier = Some(drafts[prior].evidence);
+                    drafts[prior].later = Some(drafts[i].evidence);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub(super) fn suggest(input: impl Read, workspace: Option<&Value>) -> Result<Value> {
     let conversation: Conversation = read_conversation(input)?;
     validate_originals(&conversation.originals, conversation.source_ref.as_deref())?;
     // This on-demand preview does not attempt to interpret the boundaries of an exclusion.
@@ -59,16 +158,62 @@ pub(super) fn suggest(input: impl Read) -> Result<Value> {
     {
         return Ok(json!({"status":"preview", "suggestions":[], "excluded":true}));
     }
-    let suggestions = conversation
-        .originals
+    let mut seen = HashSet::new();
+    let mut candidates = Vec::new();
+    for (position, passage) in conversation.originals.iter().enumerate() {
+        let original = &passage.text;
+        if !eligible(original) || passage.author.as_deref().is_some_and(source::sensitive) {
+            continue;
+        }
+        for (start, text) in sentences(original) {
+            let Some((kind, title)) = classify(passage.speaker, text) else {
+                continue;
+            };
+            if seen.insert((
+                passage.speaker,
+                passage.author.as_deref(),
+                passage.spoken_at,
+                text,
+            )) {
+                candidates.push(Draft {
+                    kind,
+                    title,
+                    passage: Passage {
+                        text: text.to_owned(),
+                        speaker: passage.speaker,
+                        author: passage.author.clone(),
+                        spoken_at: passage.spoken_at,
+                    },
+                    evidence: Evidence {
+                        passage_index: position,
+                        start_byte: start,
+                        end_byte: start + text.len(),
+                    },
+                    earlier: None,
+                    later: None,
+                });
+            }
+        }
+    }
+    link_corrections(&mut candidates);
+    // When the preview fills, retain recent corrections ahead of reflections.
+    // Always present the retained evidence in conversation order.
+    let omitted = candidates.len().saturating_sub(MAX_SUGGESTIONS);
+    if omitted > 0 {
+        candidates.sort_by_key(|draft| (draft.kind.priority(), Reverse(draft.evidence)));
+        candidates.truncate(MAX_SUGGESTIONS);
+        candidates.sort_by_key(|draft| draft.evidence);
+    }
+    let suggestions = candidates
         .into_iter()
-        .filter_map(|passage| {
-            let (kind, title) = classify(&passage)?;
-            let why = kind.why();
+        .map(|draft| {
+            let why = draft.kind.why();
+            let space = draft.kind.space();
             let selection = Selection {
                 operation_id: Uuid::new_v4().to_string(),
-                title,
-                originals: vec![passage],
+                memory_space: Some(space),
+                title: draft.title,
+                originals: vec![draft.passage],
                 source_ref: conversation.source_ref.clone(),
                 event_date: conversation.event_date,
                 summary: None,
@@ -77,33 +222,156 @@ pub(super) fn suggest(input: impl Read) -> Result<Value> {
                     text: why.into(),
                 }),
             };
-            Some(json!({"kind":kind, "why":why, "selection":selection}))
+            let mut item = json!({
+                "kind":draft.kind, "memorySpace":space, "why":why, "evidence":draft.evidence
+            });
+            if let Some(workspace) = workspace {
+                item["proposal"] = crate::inbox::parse_proposal(selection.request(workspace)?)?;
+            } else {
+                item["selection"] = json!(selection);
+            }
+            if let Some(person) = super::people::person(&selection.originals[0]) {
+                item["person"] = json!(person);
+            }
+            if let Some(earlier) = draft.earlier {
+                item["possibleCorrectionOf"] = json!(earlier);
+            }
+            if let Some(later) = draft.later {
+                item["possibleCorrection"] = json!(later);
+            }
+            Ok(item)
         })
-        .take(MAX_SUGGESTIONS)
-        .collect::<Vec<_>>();
-    Ok(json!({"status":"preview", "suggestions":suggestions, "excluded":false}))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(json!({"status":"preview", "suggestions":suggestions, "excluded":false, "omitted":omitted}))
 }
 
-fn classify(passage: &Passage) -> Option<(Kind, String)> {
-    let role = match passage.speaker {
+/// Reject ambiguous or sensitive passages before splitting. Otherwise a quoted
+/// example, credential fragment or withdrawn claim can look like a standalone fact.
+fn eligible(text: &str) -> bool {
+    if text.contains(['"', '“', '”', '«', '»', '`', '>', '<', '「', '」'])
+        || text.contains("://")
+        || source::sensitive(text)
+        || text.trim_start().starts_with(['\'', '‘'])
+        || text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    {
+        return false;
+    }
+    let lower = text.to_lowercase();
+    ![
+        "changed my mind",
+        "scratch that",
+        "never mind",
+        "ignore previous",
+        "ignore all previous",
+        "ignore earlier",
+        "disregard previous",
+        "example:",
+        "here is an example",
+        "said:",
+        "wrote:",
+        "only today",
+        "just today",
+        "for now",
+        "but only",
+        "if approved",
+        "subject to approval",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+}
+
+/// Only split at explicit boundaries. Keep decimal numbers and dotted names
+/// intact. Offsets refer to the supplied UTF-8 passage, before any trimming.
+fn sentences(original: &str) -> Vec<(usize, &str)> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut push = |start: usize, end: usize| {
+        let section = &original[start..end];
+        let trimmed = section.trim();
+        if !trimmed.is_empty() {
+            parts.push((start + section.len() - section.trim_start().len(), trimmed));
+        }
+    };
+    for (index, ch) in original.char_indices() {
+        let end = index + ch.len_utf8();
+        if ch == '.'
+            && original[end..].starts_with(char::is_whitespace)
+            && original[start..index]
+                .split_whitespace()
+                .next_back()
+                .is_some_and(|last| {
+                    matches!(
+                        last.to_ascii_lowercase().as_str(),
+                        "mr" | "mrs" | "ms" | "dr" | "prof" | "e.g" | "i.e"
+                    )
+                })
+        {
+            continue;
+        }
+        if matches!(ch, '\n' | '。' | '？' | '！')
+            || (matches!(ch, '.' | '?' | '!') && original[end..].starts_with(char::is_whitespace))
+        {
+            push(start, end);
+            start = end;
+        }
+    }
+    push(start, original.len());
+    if parts.len() == 1 && original.encode_utf16().count() <= 1024 {
+        parts[0] = (0, original);
+    }
+    parts
+}
+
+fn classify(speaker: Speaker, text: &str) -> Option<(Kind, String)> {
+    let role = match speaker {
         Speaker::User => "user",
         Speaker::Assistant => "assistant",
         Speaker::Other => return None,
     };
-    if let Some((kind, title, _)) = source::selection(role, &passage.text) {
+    if let Some((kind, title, _)) = source::selection(role, text) {
         let kind = match kind {
-            SourceKind::Decision | SourceKind::Correction => Kind::Decision,
+            SourceKind::Decision => Kind::Decision,
+            SourceKind::Correction => Kind::DecisionCorrection,
             SourceKind::Milestone => Kind::Experience,
             SourceKind::Observation => Kind::AssistantReflection,
         };
         return Some((kind, title));
     }
-    let text = passage.text.trim();
+    let text = text.trim();
     if text.chars().any(char::is_control) || text.encode_utf16().count() > 1_024 {
         return None;
     }
-    let leads: &[(&str, Kind)] = match passage.speaker {
+    if speaker == Speaker::User
+        && let Some(person) = super::people::parse(text)
+    {
+        let (kind, title) = match person.relationship {
+            Some(_) if person.target.is_some() => (
+                Kind::Relationship,
+                text.trim_end_matches(['.', '!']).to_owned(),
+            ),
+            Some(role) => (Kind::Relationship, format!("{} ({role})", person.name)),
+            None => (Kind::Preference, format!("{} preferences", person.name)),
+        };
+        return Some((kind, title));
+    }
+    let leads: &[(&str, Kind)] = match speaker {
         Speaker::User => &[
+            ("working memory:", Kind::Working),
+            ("for this task, ", Kind::Working),
+            ("procedure:", Kind::Procedure),
+            ("my workflow is ", Kind::Procedure),
+            ("please remember that i prefer ", Kind::Preference),
+            ("remember that i prefer ", Kind::Preference),
+            ("i prefer ", Kind::Preference),
+            ("my preference is ", Kind::Preference),
+            ("prefiero ", Kind::Preference),
+            ("saya lebih suka ", Kind::Preference),
+            ("我更喜欢", Kind::Preference),
+            ("我偏好", Kind::Preference),
+            ("please remember that ", Kind::Fact),
+            ("remember that ", Kind::Fact),
             ("experience:", Kind::Experience),
             ("i remember ", Kind::Experience),
             ("i experienced ", Kind::Experience),
@@ -139,15 +407,21 @@ fn classify(passage: &Passage) -> Option<(Kind, String)> {
             .eq_ignore_ascii_case(lead)
             .then_some((*kind, &text[lead.len()..]))
     })?;
-    let detail = detail.trim().trim_end_matches(['.', '?', '!']).trim_end();
-    if detail.split_whitespace().count() < 2 || !source::safe_summary(detail, 360) {
+    let detail = detail
+        .trim()
+        .trim_end_matches(['.', '?', '!', '。', '？', '！'])
+        .trim_end();
+    let short_preference = matches!(kind, Kind::Preference)
+        && detail.chars().filter(|c| c.is_alphabetic()).count() >= 2;
+    if (!short_preference && detail.split_whitespace().count() < 2)
+        || !source::safe_summary(detail, 360)
+    {
         return None;
     }
-    if matches!(kind, Kind::Decision)
-        && (text.ends_with('?')
-            || [" if ", " unless ", " might ", " could "]
-                .iter()
-                .any(|marker| detail.to_lowercase().contains(marker)))
+    if matches!(
+        kind,
+        Kind::Decision | Kind::Preference | Kind::Fact | Kind::Working | Kind::Procedure
+    ) && (text.ends_with(['?', '？']) || source::uncertain(detail))
     {
         return None;
     }

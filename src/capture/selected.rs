@@ -6,6 +6,22 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::io::Read;
 
+/// Organizing labels for selected evidence. They grant no access and never
+/// select a personal/work destination.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Space {
+    Working,
+    Person,
+    Preference,
+    Episode,
+    Knowledge,
+    Procedure,
+    Decision,
+    Reflection,
+    General,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Selection {
@@ -16,22 +32,25 @@ pub(super) struct Selection {
     pub(super) event_date: Option<NaiveDate>,
     pub(super) summary: Option<Note>,
     pub(super) why_it_mattered: Option<Note>,
+    // Preserve old capture journal fingerprints when no label was supplied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) memory_space: Option<Space>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct Passage {
-    pub(super) speaker: Speaker,
+pub(crate) struct Passage {
+    pub(crate) speaker: Speaker,
     #[serde(skip_serializing_if = "Option::is_none")]
-    author: Option<String>,
-    pub(super) text: String,
+    pub(crate) author: Option<String>,
+    pub(crate) text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    spoken_at: Option<DateTime<Utc>>,
+    pub(crate) spoken_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Speaker {
+pub(crate) enum Speaker {
     User,
     Assistant,
     Other,
@@ -45,6 +64,90 @@ pub(super) struct Note {
 }
 
 pub(super) const FORMAT: &str = "mother.selected-conversation.v1";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Saved {
+    format: String,
+    pub(crate) originals: Vec<Passage>,
+    #[serde(rename = "capturedAt")]
+    _captured_at: DateTime<Utc>,
+    source_ref: Option<String>,
+    pub(crate) event_date: Option<NaiveDate>,
+    summary: Option<Note>,
+    why_it_mattered: Option<Note>,
+    pub(crate) memory_space: Option<Space>,
+    #[serde(default)]
+    corrections: Vec<Note>,
+}
+
+impl Saved {
+    pub(crate) fn has_corrections(&self) -> bool {
+        !self.corrections.is_empty()
+    }
+
+    pub(crate) fn user_texts(&self) -> impl Iterator<Item = &str> {
+        self.originals
+            .iter()
+            .filter(|p| p.speaker == Speaker::User)
+            .map(|p| p.text.as_str())
+    }
+}
+
+pub(crate) fn saved(content: &str) -> Option<Saved> {
+    if !content.trim_start().starts_with('{') || !content.contains(FORMAT) {
+        return None;
+    }
+    let saved = serde_json::from_str::<Saved>(content).ok()?;
+    if saved.format != FORMAT
+        || validate_originals(&saved.originals, saved.source_ref.as_deref()).is_err()
+    {
+        return None;
+    }
+    Some(saved)
+}
+
+/// Search evidence while keeping the exact JSON for digests and semantic offsets.
+pub(crate) fn search_content(content: &str) -> std::borrow::Cow<'_, str> {
+    projection(content, saved(content))
+}
+
+pub(crate) fn projection(content: &str, saved: Option<Saved>) -> std::borrow::Cow<'_, str> {
+    let Some(saved) = saved else {
+        return content.into();
+    };
+    let mut parts = Vec::new();
+    for correction in saved.corrections.into_iter().rev() {
+        parts.push(format!(
+            "Correction by {} — {}",
+            correction.author, correction.text
+        ));
+    }
+    for passage in saved.originals {
+        parts.extend(passage.author);
+        parts.push(passage.text);
+    }
+    if let Some(summary) = saved.summary {
+        parts.push(summary.text);
+    }
+    if let Some(reason) = saved.why_it_mattered
+        && !matches!(
+            reason.author.as_str(),
+            "M.O.T.H.E.R. suggestion" | "Claude Code capture adapter"
+        )
+    {
+        parts.push(reason.text);
+    }
+    parts.extend(
+        saved
+            .source_ref
+            .filter(|source| !source.starts_with("claude-code://session/")),
+    );
+    if let Some(date) = saved.event_date {
+        parts.push(date.to_string());
+    }
+    parts.join("\n").into()
+}
 
 pub(super) fn read_conversation<T: DeserializeOwned>(input: impl Read) -> Result<T> {
     let mut bytes = Vec::new();
@@ -107,6 +210,9 @@ impl Selection {
         }
         if let Some(value) = &self.event_date {
             content["eventDate"] = json!(value);
+        }
+        if let Some(space) = self.memory_space {
+            content["memorySpace"] = json!(space);
         }
         if let Some(value) = &self.summary {
             content["summary"] = json!(value);

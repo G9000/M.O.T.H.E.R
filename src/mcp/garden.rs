@@ -168,6 +168,10 @@ fn dispatch(
             "reason":if !graph_available {"native_context_only_current_grant"} else if v1_enabled {"native_v1_compatibility_with_independent_graph_authority"} else {"graph_only_prototype_without_v1_compatibility_or_migration"}}});
         value["v1"]["comparisonCorrectionReview"] = json!(1);
         value["v1"]["memoryControls"] = json!(1);
+        if v1_enabled {
+            value["v1"]["memorySpaces"] = json!(1);
+            value["v1"]["relationshipPreview"] = json!(store.can_prepare_relationship(&auth));
+        }
         if let Err(error) = store.require_unscoped_memory_path(&auth) {
             value["garden"]["available"] = json!(false);
             value["garden"]["availableTools"] = json!([]);
@@ -331,6 +335,13 @@ pub(super) fn advertised_context_tools() -> Result<Vec<Tool>> {
     Ok(tools)
 }
 
+pub(super) fn add_relationship_preview(tools: &mut Vec<Tool>) -> Result<()> {
+    tools.push(serde_json::from_str(include_str!(
+        "../../contracts/relationship-preview-tool.json"
+    ))?);
+    Ok(())
+}
+
 /// Start the explicitly configured native runtime with independently authorized views.
 pub async fn serve(config_path: &Path, recall_profiles: Option<PathBuf>) -> Result<()> {
     let path = config_path.to_owned();
@@ -353,11 +364,14 @@ pub async fn serve(config_path: &Path, recall_profiles: Option<PathBuf>) -> Resu
             Err(error) => return Err(domain_error(error)),
         };
         let media = store.media_tools(&config.auth()).map_err(domain_error)?;
-        let tools = if graph_available {
+        let mut tools = if graph_available {
             with_media(advertised_tools(v1_enabled)?, &media)?
         } else {
             advertised_context_tools()?
         };
+        if v1_enabled && store.can_prepare_relationship(&config.auth()) {
+            add_relationship_preview(&mut tools)?;
+        }
         Ok(GraphServer {
             config,
             tools,

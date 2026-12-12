@@ -5,7 +5,7 @@ use clap::Parser;
 use std::{io::Write, path::PathBuf, process::ExitCode};
 
 #[derive(Parser)]
-#[command(about = "Evaluate unchanged Mother retrieval on isolated synthetic memories")]
+#[command(about = "Evaluate Mother capture and retrieval on isolated synthetic examples")]
 struct Options {
     /// New report file (never overwrites). Omit to print JSON to stdout.
     #[arg(long)]
@@ -13,6 +13,9 @@ struct Options {
     /// Also fail on quality misses; hard/safety/evaluator failures always fail.
     #[arg(long)]
     require_quality: bool,
+    /// Compare against a matching report and fail on any per-case regression.
+    #[arg(long)]
+    baseline: Option<PathBuf>,
     /// Also time literal and hybrid (no model) search at these record counts, e.g. 1000,10000.
     #[arg(long, value_delimiter = ',')]
     scale: Vec<usize>,
@@ -34,6 +37,10 @@ fn main() -> ExitCode {
             let splits: Vec<&str> = options.splits.iter().map(String::as_str).collect();
             evaluation::run_splits(model_dir.as_deref(), &splits)?
         };
+        if let Some(path) = &options.baseline {
+            let baseline = serde_json::from_reader(std::fs::File::open(path)?)?;
+            evaluation::compare::against(&mut report, &baseline)?;
+        }
         if !options.scale.is_empty() {
             report["scale"] = options
                 .scale

@@ -164,6 +164,283 @@ fn snapshot_is_bounded_and_requires_the_enabled_view() {
     );
 }
 
+fn query(clue: &str, area: &str) -> Value {
+    json!({"clue":clue,"area":area,"includeKeepsakes":false,"offset":0})
+}
+
+#[test]
+fn garden_search_reads_beyond_500_records_and_4000_utf16_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let planted: Vec<_> = (0..501)
+        .map(|i| {
+            garden.write(
+                None,
+                memory(&format!("Lantern {i}"), "A synthetic evening."),
+            )
+        })
+        .collect();
+    let content = json!({
+        "format":"mother.selected-conversation.v1",
+        "eventDate":"2016-02-29",
+        "originals":[{"speaker":"user","author":"Writer","text":format!("{} Blue ticket at the pier. 我在海邊散步。","İ🚢".repeat(1500))}]
+    }).to_string();
+    let long = garden.write(None, memory("Journal", &content));
+    garden.call("mother_pin_record", json!({"id":id(&long),"pinned":true}));
+    garden
+        .store
+        .set_event_date(id(&long), Some("2016-03-01"))
+        .unwrap();
+    let snapshot = garden.store.v1_garden_view(500).unwrap();
+    let preview = find(&snapshot, id(&long));
+    assert_eq!(preview["areaSafe"], true);
+    assert_eq!(preview["keepsakeSafe"], true);
+    assert_eq!(preview["truncated"], true);
+    assert!(!preview["content"].as_str().unwrap().contains("Blue"));
+    assert_eq!(preview["capturedEventDate"], "2016-02-29");
+    assert_eq!(preview["eventDate"]["value"], "2016-03-01");
+    let absent = planted
+        .iter()
+        .find(|r| {
+            !snapshot["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == r["id"])
+        })
+        .unwrap();
+    let search = |clue: &str| garden.store.v1_garden_search(query(clue, "all")).unwrap();
+    let old = search(absent["title"].as_str().unwrap());
+    assert_eq!(old["total"], 1);
+    let hit = &old["records"][0];
+    assert_eq!(hit["id"], absent["id"]);
+    assert_eq!(
+        garden.store.v1_garden_reader(id(hit)).unwrap()["content"],
+        absent["content"]
+    );
+    let page = search("show me the BLUE ticket");
+    assert_eq!(page["generation"], garden.generation);
+    assert_eq!(page["workspaceId"], garden.workspace);
+    assert_eq!(page["total"], 1);
+    let hit = find(&page, id(&long));
+    assert_eq!(hit["matchedWords"], json!(["blue", "ticket"]));
+    assert_eq!(hit["capturedEventDate"], "2016-02-29");
+    assert!(
+        hit["matchExcerpt"]
+            .as_str()
+            .unwrap()
+            .contains("Blue ticket")
+    );
+    assert_eq!(hit["area"], "unclassified");
+    assert_eq!(hit["content"], preview["content"]);
+    assert_eq!(
+        garden.store.v1_garden_reader(id(hit)).unwrap()["content"],
+        content
+    );
+    assert_eq!(search("海邊")["records"][0]["id"], long["id"]);
+    assert_eq!(search("blue accordion")["total"], 0);
+    assert_eq!(search("show me")["total"], 0);
+    assert_eq!(search("ante")["total"], 0);
+    let first = search("lantern");
+    assert_eq!(first["total"], 501);
+    assert_eq!(first["shown"], 50);
+    assert_eq!(first["nextOffset"], 50);
+    let browse = search("");
+    assert_eq!(browse["records"][0]["id"], long["id"]);
+    assert_eq!(browse["records"][0]["matchedWords"], json!([]));
+    let mut filtered = query("lantern", "all");
+    filtered["kind"] = json!("memory");
+    filtered["actor"] = json!("synthetic-harness");
+    filtered["limit"] = json!(1);
+    let selected = garden.store.v1_garden_search(filtered.clone()).unwrap();
+    assert_eq!(selected["total"], 501);
+    assert_eq!(selected["nextOffset"], 1);
+    filtered["actor"] = json!("Synthetic-Harness");
+    assert_eq!(
+        garden.store.v1_garden_search(filtered.clone()).unwrap()["total"],
+        0
+    );
+    filtered["actor"] = json!("synthetic-harness");
+    filtered["kind"] = json!("checkpoint");
+    assert_eq!(garden.store.v1_garden_search(filtered).unwrap()["total"], 0);
+    let mut last = query("lantern", "all");
+    last["offset"] = json!(500);
+    let last = garden.store.v1_garden_search(last).unwrap();
+    assert_eq!(last["shown"], 1);
+    assert_eq!(last["nextOffset"], Value::Null);
+    assert!(
+        !first["records"]
+            .as_array()
+            .unwrap()
+            .contains(&last["records"][0])
+    );
+    assert!(!page.to_string().contains(&garden.auth.token));
+}
+
+#[test]
+fn garden_search_excludes_pending_retired_stale_and_out_of_area_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let home = garden.write(None, memory("Blue ticket", "Personal trip"));
+    let job = garden.write(None, memory("Invoice", "The blue ticket was expensed."));
+    let keepsake = garden.write(None, memory("Keepsake", "Blue ticket"));
+    garden.call(
+        "mother_propose_memory",
+        json!({
+            "workspaceId":garden.workspace,"generation":garden.generation,
+            "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+            "basis":"owner_statement","source":"Synthetic conversation",
+            "record":memory("Pending","Blue ticket")
+        }),
+    );
+    let retired = garden.write(None, memory("Withdrawn", "Blue ticket"));
+    let reflection = |title: &str, source: &Value| {
+        let mut draft = memory(title, "Blue ticket");
+        draft["basis"] = json!("model_inference");
+        draft["references"] = json!([id(source)]);
+        garden.write(None, draft)
+    };
+    reflection("Summary", &retired);
+    let mut draft = memory("Withdrawn", "Blue ticket");
+    draft["status"] = json!("retracted");
+    garden.write(Some((id(&retired), 1)), draft);
+    let derived = reflection("Mixed reference", &home);
+    garden.store.set_keepsake(id(&keepsake), true).unwrap();
+    for (revision, (r, destination)) in [
+        (&home, json!({"area":"personal"})),
+        (&job, json!({"area":"work","workspace":"Ledger"})),
+        (&derived, json!({"area":"work","workspace":"Ledger"})),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        garden
+            .store
+            .set_memory_controls(json!({
+                "workspaceId":garden.workspace,"generation":garden.generation,
+                "operationId":Uuid::new_v4().to_string(),"expectedRevision":revision,
+                "action":"classify","id":id(r),"recordRevision":1,"destination":destination
+            }))
+            .unwrap();
+    }
+    let view = garden.store.v1_garden_view(10).unwrap();
+    assert_eq!(find(&view, id(&home))["area"], "personal");
+    assert_eq!(find(&view, id(&job))["area"], "work");
+    assert_eq!(find(&view, id(&home))["areaSafe"], true);
+    assert_eq!(find(&view, id(&derived))["areaSafe"], false);
+    assert_eq!(find(&view, id(&derived))["keepsakeSafe"], true);
+    assert_eq!(find(&view, id(&retired))["areaSafe"], false);
+    let reading = garden.store.v1_garden_reader(id(&home)).unwrap();
+    assert_eq!(reading["area"], "personal");
+    assert_eq!(reading["areaSafe"], true);
+    assert_eq!(reading["witnessAccounts"][0]["area"], "work");
+    assert_eq!(reading["witnessAccounts"][0]["areaSafe"], false);
+    assert_eq!(reading["witnessAccounts"][0]["keepsakeSafe"], true);
+    assert_eq!(reading["referencedBy"][0]["area"], "work");
+    assert_eq!(reading["referencedBy"][0]["areaSafe"], false);
+    assert_eq!(reading["referencedBy"][0]["keepsake"], false);
+    let reading = garden.store.v1_garden_reader(id(&derived)).unwrap();
+    assert_eq!(reading["areaSafe"], false);
+    assert_eq!(reading["references"][0]["area"], "personal");
+    assert_eq!(reading["references"][0]["areaSafe"], true);
+    assert_eq!(reading["references"][0]["keepsake"], false);
+    let search = |q| garden.store.v1_garden_search(q).unwrap();
+    let before = garden.store.memory_controls_overview().unwrap();
+    let page = search(query("blue ticket", "all"));
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["records"][0]["id"], home["id"]);
+    let work = search(query("", "work"));
+    assert_eq!(work["total"], 1);
+    assert_eq!(work["records"][0]["id"], job["id"]);
+    assert_eq!(search(query("", "personal"))["total"], 1);
+    assert_eq!(search(query("", "mixed"))["total"], 0);
+    assert_eq!(search(query("", "unclassified"))["total"], 0);
+    let mut explicit = query("blue ticket", "unclassified");
+    explicit["includeKeepsakes"] = json!(true);
+    let page = search(explicit);
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["records"][0]["id"], keepsake["id"]);
+    assert_eq!(garden.store.memory_controls_overview().unwrap(), before);
+    garden.write(
+        Some((id(&home), 1)),
+        memory("Edited", "Blue ticket changed"),
+    );
+    assert_eq!(search(query("", "personal"))["total"], 0);
+    assert_eq!(
+        search(query("", "unclassified"))["records"][0]["id"],
+        home["id"]
+    );
+    assert_eq!(search(query("", "all"))["total"], 2);
+    for (key, value) in [
+        ("limit", json!(0)),
+        ("limit", json!(101)),
+        ("offset", json!(-1)),
+        ("clue", json!("é".repeat(161))),
+        ("includeKeepsakes", json!("false")),
+        ("area", json!("anything")),
+        ("actor", json!("")),
+        ("kind", json!("not-a-kind")),
+        ("kind", Value::Null),
+        ("unexpected", json!(true)),
+    ] {
+        let mut invalid = query("", "all");
+        invalid[key] = value;
+        assert_eq!(
+            garden.store.v1_garden_search(invalid).unwrap_err().code(),
+            "INVALID_INPUT"
+        );
+    }
+}
+
+#[test]
+fn garden_search_hides_keepsake_derivatives_in_all_areas_including_source_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let keepsake = garden.write(None, memory("Journey", "An afternoon."));
+    garden.store.set_keepsake(id(&keepsake), true).unwrap();
+    // A keepsake ID can appear in a source URL, without an explicit reference.
+    let mut linked = memory("Journey extract", "The same afternoon.");
+    linked["sources"] = json!([{
+        "label":"Original", "uri":format!("https://example.test/records/{}", id(&keepsake))
+    }]);
+    let extract = garden.write(None, linked);
+    for source in [&keepsake, &extract] {
+        let mut reflection = memory("Journey reflection", "Travel notes.");
+        reflection["basis"] = json!("model_inference");
+        reflection["references"] = json!([id(source)]);
+        let row = garden.write(None, reflection);
+        let opened = garden.store.v1_garden_reader(id(&row)).unwrap();
+        assert_eq!(opened["keepsakeSafe"], false);
+        assert_eq!(opened["areaSafe"], true);
+        assert_eq!(opened["references"][0]["keepsakeSafe"], false);
+        assert_eq!(opened["witnessAccounts"][0]["keepsakeSafe"], false);
+        assert_eq!(
+            opened["references"][0]["keepsake"],
+            id(source) == id(&keepsake)
+        );
+    }
+    garden.call(
+        "mother_pin_record",
+        json!({"id":id(&extract),"pinned":true}),
+    );
+    let view = garden.store.v1_garden_view(1).unwrap();
+    let preview = find(&view, id(&extract));
+    assert_eq!(preview["keepsake"], false);
+    assert_eq!(preview["keepsakeSafe"], false);
+    assert_eq!(preview["areaSafe"], true);
+    garden.write(None, memory("Journey", "An independent trip."));
+    for area in ["all", "unclassified"] {
+        let mut scope = query("journey", area);
+        let ordinary = garden.store.v1_garden_search(scope.clone()).unwrap();
+        assert_eq!(ordinary["total"], 1);
+        assert_eq!(ordinary["records"][0]["content"], "An independent trip.");
+        scope["includeKeepsakes"] = json!(true);
+        let explicit = garden.store.v1_garden_search(scope).unwrap();
+        assert_eq!(explicit["total"], 5);
+        assert_eq!(find(&explicit, id(&keepsake))["keepsake"], true);
+    }
+}
+
 struct Running(Child);
 impl Drop for Running {
     fn drop(&mut self) {

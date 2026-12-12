@@ -86,7 +86,7 @@
   },
   {
     "name": "mother_find_moment",
-    "description": "Find up to three authorized accounts from distinctive words in a clue. Results report the words that matched, the time saved and any owner-recorded event date. Resolve the account and explicitly linked records by ID. Approved image handles need separate media access. Only set includeKeepsakes when the user explicitly asks to search keepsakes.",
+    "description": "Find up to three visible accounts from distinctive words. Check matched words, dates and linked IDs. Approved photo, video and audio handles require media access. Use includeKeepsakes only on explicit request.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

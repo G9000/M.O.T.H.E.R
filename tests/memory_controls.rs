@@ -136,6 +136,7 @@ fn work_only_excludes_private_originals_and_derived_links_across_read_paths() {
             json!({"query":"Atlas","mode":"literal"}),
         ),
         ("mother_find_moment", json!({"clue":"Atlas"})),
+        ("mother_recall_memories", json!({"includeMedia":true})),
         ("mother_project_resume", json!({"project":"Atlas"})),
     ] {
         let value = f.read(tool, args).unwrap();

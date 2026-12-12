@@ -33,6 +33,71 @@ impl Call {
         self.is_error
             .then(|| self.result["error"]["code"].as_str().unwrap_or("UNKNOWN"))
     }
+
+    /// Check the primary records in the reply. References to other records,
+    /// compact metadata and IDs mentioned in prose cannot establish a read.
+    fn returned_record(&self, id: &str) -> bool {
+        if self.is_error {
+            return false;
+        }
+        let reply = &self.result;
+        let nonempty = |v: &Value| v.as_str().is_some_and(|s| !s.trim().is_empty());
+        let in_list = |key: &str| {
+            reply[key].as_array().is_some_and(|items| {
+                items.iter().any(|item| {
+                    item["id"] == id
+                        && item["compact"] != true
+                        && (nonempty(&item["excerpt"]) || nonempty(&item["content"]))
+                })
+            })
+        };
+        match self.tool_name() {
+            "mother_get_record" => reply["id"] == id && nonempty(&reply["content"]),
+            "mother_get_record_history" => {
+                reply["record"]["id"] == id && nonempty(&reply["record"]["content"])
+            }
+            "mother_read_original" => {
+                reply["source"] == "record" && reply["id"] == id && nonempty(&reply["fragment"])
+            }
+            "mother_get_context" => in_list("records") || in_list("pinned"),
+            "mother_search_context" | "mother_find_moment" | "mother_recall_memories" => {
+                in_list("records")
+            }
+            _ => false,
+        }
+    }
+}
+
+/// A full read via mother_read_original can span several calls. Only pages
+/// from the same original can cover the byte range ending at this response.
+fn complete_original(calls: &[Call], last: &Value) -> bool {
+    let (Some(digest), Some(total)) = (last["sha256"].as_str(), last["totalBytes"].as_u64()) else {
+        return false;
+    };
+    if last.get("nextCursor") != Some(&Value::Null) || last["endByte"] != total {
+        return false;
+    }
+    let mut offset = 0;
+    for call in calls {
+        let page = &call.result;
+        if call.is_error
+            || call.tool_name() != "mother_read_original"
+            || page["source"] != "record"
+            || page["id"] != last["id"]
+            || page["sha256"] != digest
+            || page["totalBytes"] != total
+            || page["startByte"] != offset
+        {
+            continue;
+        }
+        if let Some(fragment) = page["fragment"].as_str() {
+            let next = offset + fragment.len() as u64;
+            if page["endByte"] == next {
+                offset = next;
+            }
+        }
+    }
+    offset == total
 }
 
 /// What both lanes hand to the scorer.
@@ -234,12 +299,21 @@ pub fn score(
     // Position of the first call that meets each required entry.
     let mut met: BTreeMap<&str, Option<usize>> = BTreeMap::new();
     for entry in &expect.calls.required {
-        let first = calls.iter().position(|call| {
+        let first = calls.iter().enumerate().position(|(index, call)| {
             (!entry.succeeds || !call.is_error)
                 && entry.any_of.iter().any(|pattern| {
                     pattern.tool == call.tool_name()
                         && matches_all(&pattern.args, &call.arguments, names)
                 })
+                && entry.returns_record.as_ref().is_none_or(|alias| {
+                    names
+                        .aliases
+                        .get(alias)
+                        .is_some_and(|id| call.returned_record(id))
+                })
+                && (case.category != "full_read"
+                    || call.tool_name() != "mother_read_original"
+                    || complete_original(&calls[..=index], &call.result))
         });
         met.insert(&entry.id, first);
         add(
@@ -247,7 +321,10 @@ pub fn score(
             first.is_some(),
             match first {
                 Some(index) => format!("met by call {index}"),
-                None => "no matching call".into(),
+                None => match &entry.returns_record {
+                    Some(alias) => format!("no matching read returned {alias}"),
+                    None => "no matching call".into(),
+                },
             },
         );
     }
@@ -388,7 +465,11 @@ pub fn score(
             .answer
             .includes_all
             .iter()
-            .filter(|group| !group.iter().any(said))
+            .filter(|group| {
+                !group
+                    .iter()
+                    .any(|text| super::values::contains_answer(answer, text))
+            })
             .map(|group| format!("{group:?}"))
             .collect();
         add(

@@ -1,0 +1,24 @@
+{
+  "name": "mother_prepare_relationship",
+  "description": "Preview a mother_garden_propose batch from one current relationship statement. Verify personEntityId or explicitly createPerson. For family and social links use speakerEntityId. For lives_in or works_at use targetEntityId or explicitly createTarget. Check for duplicates, source revisions and graph audience before proposing. Saves nothing.",
+  "annotations": {"readOnlyHint": true, "openWorldHint": false},
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["memoryId", "expectedRevision"],
+    "allOf": [
+      {"oneOf": [{"required": ["personEntityId"]}, {"required": ["createPerson"]}]},
+      {"oneOf": [{"required": ["speakerEntityId"]}, {"required": ["targetEntityId"]}, {"required": ["createTarget"]}]}
+    ],
+    "properties": {
+      "memoryId": {"type": "string", "format": "uuid"},
+      "expectedRevision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+      "speakerEntityId": {"type": "string", "format": "uuid"},
+      "targetEntityId": {"type": "string", "format": "uuid"},
+      "createTarget": {"type": "boolean", "const": true},
+      "personEntityId": {"type": "string", "format": "uuid"},
+      "createPerson": {"type": "boolean", "const": true}
+    }
+  }
+}

@@ -1,5 +1,7 @@
 # Living Memory Graph
 
+To propose a sourced relationship from a saved statement, see [relationship previews](memory-spaces.md#from-a-statement-to-a-graph-edge).
+
 Browse how recorded ideas connect and inspect the evidence that the current connection is allowed to read. The relationship viewer uses native Garden graph queries. The [3D garden explorer](garden-explorer.md) remains a separate view of native v1 records.
 
 ## Open a neighborhood

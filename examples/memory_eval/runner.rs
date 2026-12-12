@@ -185,6 +185,23 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         "get" => vec![value.clone()],
         _ => vec![],
     };
+    if input.operation == "search" {
+        // Keep each returned hit's evidence in rank order, without copying
+        // excerpts or treating missing similarities as zero.
+        row.observation = Some(Value::Array(
+            records
+                .iter()
+                .map(|record| {
+                    json!({
+                        "word": !record["recallReason"]["lexical"].is_null(),
+                        "possibleNameOnly": record["recallReason"]["possibleNameOnly"] == true,
+                        "lexical": record["recallReason"]["lexical"],
+                        "score": record["match"]["similarity"]
+                    })
+                })
+                .collect(),
+        ));
+    }
     let mut actual: Vec<String> = Vec::new();
     let mut revisions: BTreeMap<String, u64> = BTreeMap::new();
     if records.len() > k {
