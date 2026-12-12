@@ -64,6 +64,7 @@ impl Fixture {
             &[
                 "read",
                 "memory:write",
+                "context:propose",
                 "garden:read",
                 "garden:write",
                 "garden:propose",
@@ -137,7 +138,48 @@ impl Fixture {
         self.originals.insert(key.into(), result["record"].clone());
     }
 
-    fn commit(&mut self, items: Value, reviewed: bool) {
+    pub fn revise_source(&self, key: &str, status: &str) {
+        let original = &self.originals[key];
+        self.store.v1_call(&self.author,"mother_write_record",json!({
+            "workspaceId":WORKSPACE,"generation":GENERATION,"operationId":Uuid::new_v4().to_string(),
+            "id":original["id"],"expectedRevision":original["revision"],
+            "record":{"kind":"memory","basis":"owner_statement","title":"Reviewed statement",
+            "content":original["content"],"status":status}
+        })).unwrap();
+    }
+
+    pub fn captured_link(&mut self, text: &str, mut targets: Value) -> Value {
+        let drafts = self
+            .store
+            .v1_call(
+                &self.author,
+                "mother_extract_memories",
+                json!({"originals":[{"speaker":"user","author":"Alex","text":text}]}),
+            )
+            .unwrap();
+        let submitted = self
+            .store
+            .v1_call(
+                &self.author,
+                "mother_propose_memory",
+                drafts["suggestions"][0]["proposal"].clone(),
+            )
+            .unwrap();
+        let record = self.store.v1_review_proposal(json!({
+            "workspaceId":WORKSPACE,"generation":GENERATION,"operationId":Uuid::new_v4().to_string(),
+            "proposalId":submitted["proposal"]["id"],"expectedRevision":1,"action":"save"
+        })).unwrap()["receipt"]["record"].clone();
+        targets["memoryId"] = record["id"].clone();
+        targets["expectedRevision"] = record["revision"].clone();
+        let prepared = self
+            .store
+            .v1_call(&self.author, "mother_prepare_relationship", targets)
+            .unwrap();
+        self.commit(prepared["proposal"]["items"].clone(), true);
+        record
+    }
+
+    pub fn commit(&mut self, items: Value, reviewed: bool) {
         let batch:BatchRequest=serde_json::from_value(json!({"version":2,"workspaceId":WORKSPACE,
             "generation":GENERATION,"operationId":Uuid::new_v4().to_string(),"requiredExtensions":{},"items":items})).unwrap();
         let result = if reviewed {
@@ -168,6 +210,18 @@ impl Fixture {
 
     /// A graph evidence object binds one immutable, attributed v1 revision.
     pub fn link(&mut self, key: &str, predicate: &str, from: &str, to: &str, source: &str) {
+        let items = self.link_items(key, predicate, from, to, source);
+        self.commit(items, self.nodes.contains_key(key));
+    }
+
+    pub fn link_items(
+        &self,
+        key: &str,
+        predicate: &str,
+        from: &str,
+        to: &str,
+        source: &str,
+    ) -> Value {
         let original = &self.originals[source];
         let uri = format!(
             "urn:mother:v1:{WORKSPACE}:{GENERATION}:memory:{}:revision:{}",
@@ -194,7 +248,7 @@ impl Fixture {
             edge["id"] = json!(id);
             edge["expectedRevision"] = json!(1);
         }
-        self.commit(json!([evidence, edge]), correction.is_some());
+        json!([evidence, edge])
     }
 
     pub fn correct(&mut self) {

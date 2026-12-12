@@ -7,6 +7,8 @@ pub mod indexes;
 pub mod migrate;
 pub mod store;
 
+pub use store::compat::linked_recall;
+
 /// Optional learned v1 search over native canonical records and disposable native vectors.
 pub mod v1_search {
     pub use super::store::compat::learned::{

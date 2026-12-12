@@ -1,11 +1,16 @@
 //! Deterministic question plans over the real native graph and v1 read APIs.
 //! Expected subjects, answers and citations are confined to the assertions below.
+#[path = "linked_temporal_recall/consolidation.rs"]
+mod consolidation;
 #[path = "linked_temporal_recall/fixture.rs"]
 mod fixture;
 #[path = "linked_temporal_recall/resolver.rs"]
 mod resolver;
+#[path = "linked_temporal_recall/safety.rs"]
+mod safety;
 
 use fixture::Fixture;
+use mother::garden::linked_recall::{Question, Relation};
 use mother::{contracts::Auth, garden::contracts::GardenErrorCode};
 use resolver::{Answer, Citation, Stop, resolve};
 use serde_json::json;
@@ -29,6 +34,44 @@ fn ask(f: &Fixture, auth: &Auth, at: &str, known: Option<&str>) -> Answer {
     .unwrap()
 }
 
+fn question<'a>(f: &'a Fixture, path: &'a [Relation<'a>]) -> Question<'a> {
+    Question {
+        workspace_id: WORKSPACE,
+        generation: GENERATION,
+        anchor: &f.nodes["speaker"],
+        path,
+        valid_at: FEB,
+        known_at: None,
+        max_work: 32,
+        max_bytes: 32_768,
+    }
+}
+
+#[test]
+fn a_single_work_and_byte_budget_covers_all_parts() {
+    let f = Fixture::new();
+    let mut query = question(&f, &[Relation::Personal("sister"), Relation::WorksAt]);
+    let answer = f.store.linked_recall(&f.reader, &query).unwrap();
+    assert_eq!(answer.parts.len(), 2);
+    assert!(answer.parts.iter().all(|p| p.len() == 1));
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    query.max_bytes = bytes;
+    assert_eq!(f.store.linked_recall(&f.reader, &query), Ok(answer));
+    query.max_bytes -= 1;
+    assert_eq!(
+        f.store.linked_recall(&f.reader, &query),
+        Err(Stop::Incomplete)
+    );
+    query.max_bytes = bytes;
+    query.max_work = 5;
+    assert_eq!(
+        f.store.linked_recall(&f.reader, &query),
+        Err(Stop::Incomplete)
+    );
+    query.path = &query.path[..1];
+    assert!(f.store.linked_recall(&f.reader, &query).is_ok());
+}
+
 fn expected(f: &Fixture, source: &str) -> Citation {
     let (claim, revision, subject, object, name) = match source {
         "a" => ("kin", 1, "sister", "speaker", "Nora Chen"),
@@ -38,8 +81,28 @@ fn expected(f: &Fixture, source: &str) -> Citation {
         _ => panic!("unknown test source"),
     };
     let original = &f.originals[source];
+    let relation = if source == "a" {
+        "mother:sister_of"
+    } else {
+        "mother:works_at"
+    };
     Citation {
         assertion: (f.nodes[claim].id.clone(), revision),
+        predicate: relation.into(),
+        confidence: None,
+        valid_time: serde_json::from_value(json!({
+            "validFrom":"2026-01-01T00:00:00Z",
+            "validUntil":(source!="a").then_some("2026-04-01T00:00:00Z"),
+            "sourceTimezone":null,"precision":"instant"
+        }))
+        .unwrap(),
+        original_actor: "author".into(),
+        passage_author: None,
+        locator: format!(
+            "urn:mother:v1:{WORKSPACE}:{GENERATION}:memory:{}:revision:{}",
+            original["id"].as_str().unwrap(),
+            original["revision"]
+        ),
         subject: f.nodes[subject].id.clone(),
         object: f.nodes[object].id.clone(),
         label: name.into(),
@@ -65,6 +128,31 @@ fn supported(f: &Fixture, result: &Answer, employers: &[&str]) -> bool {
 #[test]
 fn both_parts_need_their_own_source_even_across_one_hit_pages() {
     let f = Fixture::new();
+    // Compare the native result to both independent one-hit graph traversals.
+    for (anchor, predicate, dir, claim) in [
+        ("speaker", "mother:sister_of", "incoming", "kin"),
+        ("sister", "mother:works_at", "outgoing", "job"),
+    ] {
+        let mut request: mother::garden::contracts::QueryRequest = serde_json::from_value(json!({
+            "version":2,"workspaceId":WORKSPACE,"generation":GENERATION,
+            "requiredExtensions":{},"ids":[],"kinds":[],"limit":1,"predicate":predicate,
+            "validAt":FEB,"traversal":{"start":[f.nodes[anchor]],"direction":dir,
+            "maxHops":1,"maxEdges":8,"workBudget":32}
+        }))
+        .unwrap();
+        let first = f.store.query(&f.reader, &request).unwrap();
+        assert!(first.page.next_cursor.is_some());
+        request.cursor = first.page.next_cursor;
+        let last = f.store.query(&f.reader, &request).unwrap();
+        assert!(last.page.next_cursor.is_none());
+        assert!(
+            first
+                .hits
+                .iter()
+                .chain(&last.hits)
+                .any(|h| h.record.metadata.id == f.nodes[claim].id)
+        );
+    }
     let mut continuations = 0;
     let result = resolve(
         &f.store,
