@@ -52,10 +52,7 @@ export function createWorld(canvas, { signal, onPick, onMove, onGuide, onLight }
     inspect = null;
   }
   function chase() {
-    // The camera tracks the keeper on land. Jump height is deliberately
-    // damped so the horizon remains legible throughout a leap.
     const distance = zoom * Math.cos(tilt);
-    // Cull scenery between the chase camera and the back of the keeper.
     const near = Math.max(.05, zoom - 1.65);
     if (camera.near !== near) {
       camera.near = near;
@@ -90,8 +87,6 @@ export function createWorld(canvas, { signal, onPick, onMove, onGuide, onLight }
   function orbit(stop, partner, turn = 0) {
     if (!inspect || inspect.stop !== stop || inspect.partner !== partner) {
       leaveLens();
-      // Isolate the selected plant so even the shortest river stone can be
-      // examined without other stems crossing the line of sight.
       inspect = { stop, turn: 0, partner, group: closeUp(stop, partner) };
       plot.group.visible = false;
       scene.add(inspect.group);

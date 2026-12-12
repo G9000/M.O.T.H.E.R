@@ -94,7 +94,6 @@ fn exact_known_at_preserves_old_belief_after_backdated_correction_and_reopen() {
         .unwrap();
     let id = &created.receipt.results[0].reference;
     let original_time = created.receipt.committed_at.clone().unwrap();
-    // A backdated host clock must not backdate the store-owned transaction time.
     time.set("2020-01-01T00:00:00Z");
     let corrected = store.apply(&auth, &batch(json!([{
         "itemKey":"person","expectedRevision":1,"mutation":"update","id":id,"draft":entity("After")

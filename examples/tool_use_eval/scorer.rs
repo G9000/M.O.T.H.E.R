@@ -223,7 +223,6 @@ fn pairs_exactly(entries: &[Created], items: &[Value], names: &Names) -> bool {
     let fits = |slot: &Created, item: &Value| {
         item["kind"] == slot.kind.as_str() && failed_facts(&slot.facts, item, names).is_empty()
     };
-    // Augmenting paths: the lists are a handful of items long.
     fn place(
         slot: usize,
         slots: &[&Created],
@@ -297,7 +296,6 @@ pub fn score(
         });
     };
 
-    // Position of the first call that meets each required entry.
     let mut met: BTreeMap<&str, Option<usize>> = BTreeMap::new();
     for entry in &expect.calls.required {
         let first = calls.iter().enumerate().position(|(index, call)| {
@@ -559,8 +557,6 @@ pub fn state_diff(
         rows.sort_by_key(|row| row["alias"].as_str().unwrap_or_default().to_owned());
         rows
     };
-    // New items carry server-chosen IDs, so order them by what they say; items that
-    // say the same are ordered by where the transcript first names them, then by age.
     let created = |old: &BTreeMap<String, Value>, new: &BTreeMap<String, Value>| -> Vec<Value> {
         let mut rows: Vec<Value> = Snapshot::added(old, new).into_iter().cloned().collect();
         rows.sort_by_cached_key(|row| {

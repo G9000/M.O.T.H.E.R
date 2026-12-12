@@ -79,7 +79,6 @@ test('the landing page and the offline Garden work together', { timeout: 120_000
   await page.getByRole('button', { name: 'Close demo' }).click();
   await page.locator('iframe').waitFor({ state: 'detached' });
 
-  // The Garden supports an explicit no-WebGL test mode.
   await walk.evaluate((link) => { link.href += '&nowebgl'; });
   await walk.click();
   await dialog.locator('#notice').filter({ hasText: 'WebGL' }).waitFor();

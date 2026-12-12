@@ -1,7 +1,3 @@
-// The valley floor beyond the walk, painted from above: a patchwork of fields, each its own colour and worked in
-// its own direction, hedges along most of their edges, and a road winding through to the village. It is drawn once
-// into a picture that the far ground wears. The same plan says where the hedgerows, orchards, haystacks and
-// roadside poplars stand (farwoods.js), so what is painted flat and what stands up on it agree.
 import * as THREE from 'three';
 import { fbm, fieldsAt, fromValley, VILLAGE } from './world.js';
 
@@ -61,7 +57,6 @@ const F = { kind: 0, border: 0, hedge: false, key: 0, dirx: 1, diry: 0 };
  * that names the field, and the way it is worked. Returns one object, reused.
  */
 export function fieldAt(u, v) {
-  // (edges that bend a little, as fields laid out by people over centuries do)
   const wu = u + 24 * Math.sin(v / 97 + 1.3) + 11 * Math.sin(v / 41);
   const wv = v + 24 * Math.sin(u / 113 + 0.4) + 11 * Math.sin(u / 37 + 2);
   const fx = wu / CELL;
@@ -97,11 +92,9 @@ export function fieldAt(u, v) {
   }
   F.border = (Math.sqrt(d2) - Math.sqrt(d1)) * 0.5 * CELL;
   F.key = ax * 4096 + ay;
-  // most edges are hedged; some are only a change of crop
   F.hedge = rnd(Math.min(ax, bx) * 64 + Math.max(ax, bx), Math.min(ay, by) * 64 + Math.max(ay, by), 3) > 0.3;
   const pick = rnd(ax, ay, 4);
   let kind = pick < 0.26 ? 0 : pick < 0.46 ? 1 : pick < 0.6 ? 2 : pick < 0.74 ? 3 : pick < 0.83 ? 4 : pick < 0.89 ? 5 : pick < 0.95 ? ORCHARD : 7;
-  // near the walk it is all grass, where your own meadow's blades may be standing on it
   if (Math.hypot((ax + 0.5) * CELL, (ay + 0.5) * CELL) < 690 && kind > 2) kind = kind % 3;
   F.kind = kind;
   const turn = rnd(ax, ay, 5) * Math.PI;
@@ -116,7 +109,6 @@ const toSrgb = (c) => Math.round(255 * Math.min(1, Math.max(0, c <= 0.0031308 ? 
 export function paintFloor(size = 1536) {
   const data = new Uint8Array(size * size * 4);
   const px = FLOOR.size / size;
-  // the roads first, as a stencil
   const road = new Float32Array(size * size);
   for (const line of ROADS) {
     for (const [u, v] of along(line, 0.7)) {
@@ -138,7 +130,6 @@ export function paintFloor(size = 1536) {
     for (let i = 0; i < size; i++, p += 4) {
       const u = FLOOR.u0 + (i + 0.5) * px;
       const [x, z] = fromValley(u, v);
-      // faded out at the picture's own edge, wherever the farmland may reach
       const edge = Math.min(i, j, size - 1 - i, size - 1 - j) / 24;
       const farmed = fieldsAt(x, z) * Math.min(1, edge);
       if (farmed <= 0) {
@@ -149,13 +140,11 @@ export function paintFloor(size = 1536) {
       }
       const f = fieldAt(u, v);
       const c = KINDS[f.kind].colour;
-      // the rows it is worked in, and a brush's unevenness
       const rows = f.kind === 0 || f.kind === 1 || f.kind === 5 ? 0 : Math.sin(((u * f.dirx + v * f.diry) * Math.PI * 2) / 7) * 0.11;
       const wash = 0.9 + 0.2 * fbm(u / 55 + 3, v / 55 + 7, 2, 211) + rows;
       let r = c[0] * wash;
       let g = c[1] * wash;
       let b = c[2] * wash;
-      // a hedge, or a strip of rough grass, where one field ends and the next begins
       const line = 1 - Math.min(1, Math.max(0, (f.border - (f.hedge ? 4.2 : 1.4)) / 1.2));
       if (line > 0) {
         const k = line * (f.hedge ? 1 : 0.5);
@@ -163,14 +152,12 @@ export function paintFloor(size = 1536) {
         g += (0.16 - g) * k;
         b += (0.085 - b) * k;
       }
-      // the village stands on plain trodden grass, not in a field
       const yard = 1 - Math.min(1, Math.max(0, (Math.hypot((u - VILLAGE[0]) / 80, (v - VILLAGE[1]) / 96) - 0.9) / 0.2));
       if (yard > 0) {
         r += (0.3 - r) * yard;
         g += (0.52 - g) * yard;
         b += (0.15 - b) * yard;
       }
-      // the road: pale earth, with a grass crown where wheels do not run
       const way = road[i + j * size];
       if (way > 0) {
         r += (0.5 - r) * way;
@@ -193,7 +180,6 @@ export function createFloor(renderer, size = 1536, data = paintFloor(size)) {
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  // (it is always seen at a low angle: without this it would be a smear)
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;

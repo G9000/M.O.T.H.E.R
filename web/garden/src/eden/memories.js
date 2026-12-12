@@ -15,8 +15,6 @@ const mix=(a,b,t)=>{
   return ch(16)*65536+ch(8)*256+ch(0);
 };
 
-// One indexed mesh covers an entire bed. The inspection view resamples
-// these same curves at higher resolution, without changing the seed.
 function garden(detail=false) {
   const positions=[],colors=[],indices=[],uvs=[],uvs2=[];
   let slot=0, region=0, low, high;
@@ -37,10 +35,7 @@ function garden(detail=false) {
       const [p,c]=sample(i/w,j/h,i,j);
       positions.push(...p);
       colors.push((c>>16)/255,((c>>8)&255)/255,(c&255)/255,1);
-      // A cutting and its source record can share an ID. Select the actual
-      // plant in this batch, including when neighbouring petals overlap.
       uvs.push(slot,region);
-      // Pin woody supports and the calyx while leaf tips move freely.
       uvs2.push(i/w,region===0 && closed ? 0 : j/h);
       if(region) for(let k=0;k<3;k++){
         low[k]=Math.min(low[k],p[k]);
@@ -64,12 +59,9 @@ function garden(detail=false) {
     scene.add(mesh);
     return mesh;
   }
-  // Regions are 0 foliage, 1 open petal, 2 tubular floret, 3 pollen, 4 mineral.
   return {surface,finish,detail,start,crown,set region(value){region=value;}};
 }
 
-// Local polar frame. Each petal rises and curls around its flower's tilted
-// axis and each leaf bends around the tangent of the stem.
 function frame(origin,bearing,tilt=0) {
   const [x,y,z]=origin;
   const a=sin(bearing),b=cos(bearing),s=sin(tilt),c=cos(tilt);
@@ -128,8 +120,6 @@ function foliage(b,a,scale,stem,rand) {
   }
 }
 
-// A tapered bell tube with a reflexed, scalloped lip. Small dark freckles
-// deepen towards the throat of the foxglove.
 function bell(b,point,r,hex,large) {
   b.region=2;
   b.surface(b.detail?36:large?20:7,b.detail?14:large?7:3,(u,v)=>{
@@ -167,7 +157,6 @@ function clusters(b,a,stem,scale,hex) {
 }
 
 function florets(b,point,r,hex,rand) {
-  // A dome of individual four-sepalled flowers.
   for(let i=0;i<12;i++){
     const a=2.399*i, d=Math.sqrt(i/12);
     const origin=point(a,d*r*.85,r*(.54-.39*d*d));
@@ -224,7 +213,6 @@ function corolla(b,a,point,r,hex,rand) {
   const iris=form==='bearded iris';
   const rose=form==='rose'||form==='camellia';
   const ray=form==='daisy'||form==='sunflower';
-  // count, radius, lift and half-width as fractions of the head radius.
   const tiers=iris ? [[3,.96,-.22,.44],[3,.51,1.19,.4]] :
     rose ? [[8,.9,.49,.43],[7,.67,.76,.387],[6,.434,.87,.31],[4,.24,.9,.241]] :
     form==='tulip' ? [[3,.64,1.05,.566],[3,.515,1.13,.489]] :
@@ -242,8 +230,6 @@ function corolla(b,a,point,r,hex,rand) {
         const s=2*u-1;
         const ripple=sin(9*u+wave+v*2)*v**4;
         if(rose){
-          // Broad overlapping petals unfurl in a spiral. One shoulder tucks
-          // inward while the opposite margin rolls out into the light.
           const arc=PI/count*(.64+.57*sin(PI*.79*v)-.22*v**6);
           const sweep=angle+.42*v+arc*s+.085*index+.044*sin(wave+v*3);
           const reach=len*v+r*(.045+.137*sin(PI*v)+(.059+.045*s-.094*s*s)*v**6+.013*ripple);
@@ -260,7 +246,6 @@ function corolla(b,a,point,r,hex,rand) {
         const cup=r*(.074*s*s*flare+.022*sin(5*u+wave)*v+.018*ripple);
         const reach=len*v+r*(.032+.061*sin(PI*v)-.061*s*s*v**3+.012*ripple);
         const h=up*(.174*v+.826*v*v)+cup+r*(iris ? .31 :.12)*sin(v*PI);
-        // Anthocyanin at the throat, paler margins and a narrow midrib.
         const band=ray?Math.exp(-((v-.343)**2)*93):0;
         let colour=mix(shade,dye,Math.min(1,.14+1.64*v));
         colour=mix(colour,0x5a1c30,.59*band*(1-.79*s*s));
@@ -303,8 +288,6 @@ function bloom(b,x,y,z,a,scale=1) {
 
 export function plant(scene,material,records) {
   const b=garden(),stops=beds(records);
-  // Two cuttings from the visible page flank the entrance. Keep one
-  // record per list entry and keep its original bed for place filters.
   const featured=stops.slice().sort((a,b)=>Number(!!b.record.pinned)-Number(!!a.record.pinned)).slice(0,2);
   const cuttings=featured.map((s,i)=>{
     const side=i?1:-1;
@@ -313,7 +296,6 @@ export function plant(scene,material,records) {
   });
   for(const s of [...stops,...cuttings]){
     const {x,y,z,record}=s;
-    // At the entrance visitors see a single pair up close on each side.
     b.detail=!!s.cutting;
     s.appearance=gardenAppearance(record.id);
     s.companion=companionAppearance(s.appearance.seed);
@@ -332,8 +314,6 @@ export function plant(scene,material,records) {
   return {stops,cuttings,mesh:stops.length?b.finish('Memory plants',scene,material):null};
 }
 
-// Redraw only this pair at inspection detail, in its original bed. Keep
-// its companion on the far side of the bloom regardless of the bed.
 export function portrait(scene,material,stop) {
   const b=garden(true), {x,y,z,eye,appearance,companion}=stop;
   const bearing=Math.atan2(eye[0]-x,eye[2]-z);

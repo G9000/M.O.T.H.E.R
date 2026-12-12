@@ -197,7 +197,6 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
     assert!(receipt_screen.contains(receipt["operationId"].as_str().unwrap()));
     assert!(receipt_screen.contains("Revision   1"));
 
-    // Another approved correction moves current recall forward while this receipt stays open.
     let mut correction = request;
     correction["operationId"] = json!(uuid::Uuid::new_v4().to_string());
     correction["id"] = record["id"].clone();
@@ -260,7 +259,7 @@ fn retry_uses_frozen_operation_and_does_not_duplicate_a_committed_save() {
     GardenStore::open_active(dir.path().join("native.redb"))
         .unwrap()
         .v1_review_proposal(review.clone())
-        .unwrap(); // commit succeeded but imagine its response was lost
+        .unwrap();
     inbox.pending = Some(review.clone());
     inbox.page = InboxPage::ConfirmSave;
     inbox.input(press(KeyCode::Esc)).unwrap();

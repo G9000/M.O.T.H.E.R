@@ -42,9 +42,7 @@ const recall = (key, fallback) => {
 const keep = (key, value) => {
   try {
     localStorage.setItem(key, value);
-  } catch {
-    // storage may be blocked: the reader works the same, it only forgets the preference
-  }
+  } catch {}
 };
 
 export { readingTitle };
@@ -56,8 +54,6 @@ export function letter(text = '') {
   const body = heading ? text.slice(heading.length).trimStart() : text;
   const paragraphs = body.split(/\r?\n(?:[ \t]*\r?\n)+/);
   if (paragraphs.length === 1 && body.length > 420 && !/[\r\n]/.test(body) && Intl.Segmenter) {
-    // Only reflow dense, single-block reflections. Preserve authored line breaks,
-    // quotations, caveats and the order of every sentence.
     const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(body);
     let block = '';
     paragraphs.length = 0;
@@ -163,7 +159,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   let opener = null;
   let sequence = null;
   let asked = 0;
-  // the lens on screen, and the record it was picked for by hand (a pick is kept while that record loads)
   let shown = 'owner';
   let pickedFor = null;
   root.setAttribute('role', 'dialog');
@@ -173,8 +168,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   const sheet = () => root.querySelector('.sheet');
 
   function lensFor(reading) {
-    // on opening, the last lens chosen is used again, except Mother's Eyes where there is nothing of hers to
-    // read; a lens picked by hand is always shown, empty or not
     if (lens === 'archive' || lens === 'owner') return lens;
     if (lens === 'mother' && reading.witnessAccounts.length) return 'mother';
     return reading.defaultLens;
@@ -237,7 +230,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       else { curationNotice = errorMessage(error); render(); }
     } finally {
       if (ask !== asked && !root.hidden) {
-        // Update the visible controls without interrupting the newly opened account.
         const controls = root.querySelector('.rcuration');
         if (controls) controls.outerHTML = curationForm(current);
       }
@@ -472,8 +464,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const changed = reading.recordId !== current?.recordId;
     if (changed) onDisplay?.(reading.recordId);
     if (pickedFor !== reading.recordId) {
-      // In the walk, the selected flower represents this account, even when
-      // another flower contains a letter about it. Keep a manual tab choice.
       shown = root.hasAttribute?.('data-flower') ? (reflection(reading) ? 'mother' : 'owner') : lensFor(reading);
       pickedFor = null;
     }
@@ -646,7 +636,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       return;
     }
     if (e.key === 'Tab') {
-      // focus stays in the reader while it is open
       const stops = [...root.querySelectorAll('summary, button:not([disabled]), input:not([disabled]), [tabindex="0"], [href]')].filter((el) => el.offsetParent !== null);
       if (!stops.length) return;
       const first = stops[0];

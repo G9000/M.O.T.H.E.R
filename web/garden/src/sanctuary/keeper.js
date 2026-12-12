@@ -6,8 +6,6 @@ const ink = 0x12203c, midnight = 0x123159, teal = 0x116783, sea = 0x21a8ae;
 const gilt = 0xffbe48, brass = 0x9f512a, silk = 0xffedb5, fur = 0xffd690;
 const scarlet = 0xf53428, wine = 0x982039, leather = 0x532c39;
 
-// One indexed surface batch per moving joint. The two extra coordinates are
-// cloth freedom (negative for the scarf) and light emitted through the glass.
 function tailor() {
   const positions = [], colors = [], response = [], indices = [];
   const color = new T.Color();
@@ -27,7 +25,6 @@ function tailor() {
       }
     }
   }
-  // Cross sections are [height, half-width, half-depth, tint, x, z, light].
   function loft(rings, sides = 18) {
     surface(sides, rings.length - 1, (u, v, i, j) => {
       const [y, w, d, tint, x = 0, z = 0, glow = 0] = rings[j];
@@ -40,7 +37,6 @@ function tailor() {
       return [x + w * r * sin(TAU * u), y - h * cos(v * PI), z + d * r * cos(TAU * u), tint, 0, light];
     });
   }
-  // Sweep a taper along a cord, whisker, fringe or tuft.
   function cord(points, radius, tint, segments = 12, sides = 6) {
     const curve = new T.CatmullRomCurve3(points.map(p => vec(...p)));
     const frames = curve.computeFrenetFrames(segments, false);
@@ -68,8 +64,6 @@ function tailor() {
   return { surface, loft, oval, cord, sew };
 }
 
-// A camera-side fill keeps the embroidered edges readable in moonlight.
-// Deform the hem and its embroidery together so they never slide apart.
 function velvet() {
   return new T.ShaderMaterial({
     side: T.DoubleSide, vertexColors: true,
@@ -118,7 +112,6 @@ function velvet() {
 }
 
 function mantle(c) {
-  // Cutaway front, scalloped back, and bias folds which fan out at the hem.
   function panel(a, h, offset, tint) {
     const flare = 1-h;
     const fold = cos(10*a) * flare * flare;
@@ -134,7 +127,6 @@ function mantle(c) {
     c.surface(1,18,(u,v)=>panel(sign*(2.69+u*.062),v,.003,gilt),false);
     c.surface(1,18,(u,v)=>panel(sign*(1.73+u*.027),v,.003,sea),false);
   }
-  // Embroider the moth directly onto the curved fabric in pattern space.
   function stitch(a,h,w,l,tint,offset=.008) {
     c.surface(2,14,(u,v)=>{
       const spread = sin(PI*v)**.76 * (u-.5)*2;
@@ -168,7 +160,6 @@ function scarf(c) {
     [.925,.282,.251,wine],[.97,.288,.248,scarlet],[.997,.264,.236,0xff8752]],32);
   c.oval(-.235,.9,.162,.098,.076,.089,scarlet);
   for (const tail of [0,1]) {
-    // A narrow selvedge, gold ribbon ends, and a shallow swallowtail cut.
     const edge = [0,.045,.085,.29,.58,.86,.915,.958,1];
     c.surface(edge.length-1,42,(u,t,i,j)=>{
       const r=edge[i]-.5;
@@ -186,8 +177,6 @@ function scarf(c) {
 }
 
 function hood(c) {
-  // The rim wraps around the face in the XY plane. Gather the crown into a
-  // soft point at the nape and run twin seams from brow to the back clasp.
   const cut = [
     [-.255,.253,.203,midnight],[-.295,.274,.226,silk],[-.316,.29,.243,fur],
     [-.31,.305,.258,silk],[-.296,.311,.266,brass],[-.285,.318,.274,gilt],
@@ -217,7 +206,6 @@ function hood(c) {
   c.oval(0,.157,.39,.023,.032,.014,sea);
   c.oval(-.006,.17,.401,.009,.008,.004,silk,8,.4);
   c.cord([[0,.13,.386],[0,.103,.384],[0,.073,.379]],t=>.015*sin(t*PI),silk,7);
-  // A russet mask and two pale cheek fans frame the eyes.
   c.oval(0,.182,-.219,.279,.227,.144,0xe38541,28);
   for(const s of [-1,1]){
     c.oval(s*.103,.122,-.299,.135,.104,.066,fur,16);
@@ -242,8 +230,6 @@ function hood(c) {
 }
 
 function ear(c,s) {
-  // Sweep the ears up and out. Dark tips and stepped cream guard hairs
-  // separate their silhouettes, even seen from the rear at a distance.
   const bands=[
     [0,.081,.075,brass],[.061,.107,.084,0xe78830],[.128,.101,.075,0xffb34d],
     [.202,.086,.061,fur],[.253,.067,.048,silk],[.266,.062,.047,leather],
@@ -262,7 +248,6 @@ function ear(c,s) {
     c.cord([[x,.047,face*.039],[x+s*.03,.115,.05+face*.052],
       [x+s*(.044+.019*i),.211-.026*i,.07+face*.063]],t=>.034*(1-t*t),i===0?fur:silk,7);
   }
-  // One gilded ear cuff and a hanging seed.
   if(s===1){
     const ring=Array.from({length:15},(_,i)=>[.181+.04*cos(TAU*i/14),.14+.049*sin(TAU*i/14),.069]);
     c.cord(ring,.008,gilt,20);
@@ -377,8 +362,6 @@ export function createKeeper() {
       ear.rotation.x = .064*sin(3*t+s)+.23*pace;
       arm.rotation.x = -.78*step*s + .047*sin(2*t+s);
       arm.rotation.z = s*(.033*sin(t*1.8)+air*.62);
-      // Opposite feet swing forward on alternate half-cycles. Contact follows
-      // the heel/toe profile as the boot rolls over its leather sole.
       const angle = .43*s*step + air*(s*.42-.22);
       const roll = Math.abs(sin(angle));
       const sole = Math.max(.44*cos(angle)+roll*(angle>0 ? .083 : .137),

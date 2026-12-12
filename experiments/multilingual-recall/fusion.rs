@@ -39,7 +39,6 @@ fn literal(f: &Fixture, query: &str, documents: usize) -> Result<Vec<(String, bo
     }
 }
 
-// Positions refer to the original E5 pool, in descending cosine and then recency order.
 fn fuse(pool: &[(String, f32)], literal: &[(String, bool)]) -> (Vec<usize>, Vec<usize>, usize) {
     let words: Vec<_> = literal
         .iter()
@@ -160,7 +159,6 @@ pub(super) fn compare(
     let header = json!({"strategy":"E5 top 20, restricted bm25-v4, phrase-first RRF 60:2:1",
         "metrics":["recallAt5","reciprocalRankAt5","ndcgAt5"],"cases":rows.len(),
         "e5Mean":means[0],"rrfMean":means[1]});
-    // A summary followed by one compact JSON object per dev question.
     println!("{header}");
     for row in rows {
         println!("{row}");

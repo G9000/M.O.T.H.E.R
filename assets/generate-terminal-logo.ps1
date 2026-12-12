@@ -1,5 +1,3 @@
-# Regenerate the embedded 64x64 RGBA thumbnail from the approved logo (Windows).
-# The application embeds these bytes; it needs no image decoder or runtime file.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $source = [System.Drawing.Bitmap]::new((Join-Path $PSScriptRoot 'mother-logo.png'))

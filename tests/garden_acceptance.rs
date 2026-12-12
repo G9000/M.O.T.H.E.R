@@ -207,7 +207,6 @@ fn selected_capture_crosses_harnesses_after_local_review_and_survives_restart_an
     let mut first = Harness::new(&first_config);
     let mut second = Harness::new(&second_config);
     let operation = uuid::Uuid::new_v4().to_string();
-    // The collector selects one attributed fact from this local synthetic conversation.
     let conversation = [
         "Qualification tea preference: choose black tea.",
         "Unselected synthetic noise: violet umbrellas 3921.",
@@ -220,7 +219,6 @@ fn selected_capture_crosses_harnesses_after_local_review_and_survives_restart_an
         "sources":[{"label":"Synthetic selected conversation","uri":"https://example.invalid/synthetic/selected"}]}
     });
     let admitted = first.call("mother_propose_memory", request.clone());
-    // Discarding an acknowledgement is reconciled with the same immutable request UUID.
     assert_eq!(
         first.call("mother_propose_memory", request.clone()),
         admitted
@@ -242,7 +240,6 @@ fn selected_capture_crosses_harnesses_after_local_review_and_survives_restart_an
         )["records"],
         json!([])
     );
-    // MCP has no owner approval capability, even for a client allowed to propose.
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
     assert!(tools.iter().all(|tool| {
         !tool["name"].as_str().unwrap().contains("review")
@@ -270,7 +267,6 @@ fn selected_capture_crosses_harnesses_after_local_review_and_survives_restart_an
     assert_eq!(canonical["actor"], "@owner-review");
     assert_eq!(canonical["sources"], request["record"]["sources"]);
     let owner = start_owner(dir.path(), &db, &endpoint);
-    // Both already-running bridges rediscover the restarted owner from its descriptor.
     assert_eq!(first.call("mother_propose_memory", request), admitted);
     assert_eq!(
         first.call("mother_get_receipt", json!({"operationId":operation})),
@@ -327,7 +323,6 @@ fn selected_capture_crosses_harnesses_after_local_review_and_survives_restart_an
         ],
     );
     let owner = start_owner(dir.path(), &db, &endpoint);
-    // A bridge that authenticated before revocation must not retain that authority.
     let denied = first.rpc(
         "tools/call",
         json!({"name":"mother_get_context","arguments":{}}),

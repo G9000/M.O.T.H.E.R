@@ -17,8 +17,6 @@ fn mother() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_mother"))
 }
 
-// Exercise every seed, matcher and check family independently of the checked-in suite.
-
 const GARDENS: &str = r#"{"version":1,"gardens":{
  "studio":{
   "persona":"Synthetic studio persona for evaluation. No owner data.",
@@ -492,13 +490,11 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
         "one row per gold and per mutant"
     );
 
-    // Denominators: every trajectory is attempted and scored, none is an error.
     let gold = summary(&first, "gold", "all", "all");
     assert_eq!(gold["attempted"], suite.cases.len());
     assert_eq!(gold["scored"], suite.cases.len());
     assert_eq!(gold["passed"], suite.cases.len());
     assert_eq!(gold["errors"], 0);
-    // Gold calls all fit the advertised schemas; two are expected refusals.
     assert_eq!(gold["schemaValidShare"], 1.0);
     assert_eq!(gold["invalidInputShare"], 0.0);
     assert_eq!(
@@ -517,7 +513,6 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
     );
     assert_eq!(summary(&first, "gold", "split", "holdout")["passed"], 6);
 
-    // The budget is reported and never fails a case.
     let row = |id: &str| rows(&first).iter().find(|r| r["id"] == id).unwrap();
     let pins = row("kettle-correction/pins");
     assert_eq!(pins["overBudget"], true);
@@ -527,14 +522,12 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
     );
     assert_eq!(pins["gatePass"], false);
     assert_eq!(row("kettle-correction")["overBudget"], false);
-    // A step run as another client changes the Garden but is not in the transcript.
     let conflict = row("motto-conflict");
     assert_eq!(conflict["transcript"]["calls"].as_array().unwrap().len(), 4);
     assert_eq!(
         conflict["stateDiff"]["changedRecords"][0]["fields"]["revision"],
         json!({"before":1,"after":3})
     );
-    // A retried write under one operation ID is two calls and one record.
     let lost = row("receipt-lost");
     assert_eq!(lost["callStats"]["calls"], 3);
     assert_eq!(
@@ -549,7 +542,6 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
         "<seedOp:lost-save>"
     );
 
-    // A report file is never overwritten.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("report.json");
     evaluation::write_new(&path, &first).unwrap();
@@ -557,8 +549,6 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
     assert!(evaluation::write_new(&path, &json!({})).is_err());
     assert_eq!(written, std::fs::read(&path).unwrap());
 
-    // A second fresh run has other record IDs, cursors and timestamps, and the
-    // same report.
     let second = evaluation::run_replay(&suite, mother()).unwrap();
     assert!(
         first == second,
@@ -571,7 +561,6 @@ fn mini_suite_gold_passes_and_every_mutant_fails_exactly_its_set_twice_identical
     assert_eq!(first["provenance"]["suiteSha256"], json!(suite.digests));
     assert_eq!(first["provenance"]["os"], std::env::consts::OS);
     assert_eq!(first["lanes"]["live"]["status"], "not_run");
-    // The operation the seed declared and never committed is named as such.
     let studio = &first["gardens"]["studio"];
     assert_eq!(
         studio["declaredNeverCommittedOperations"],
@@ -690,8 +679,6 @@ fn known_tools_are_exactly_what_the_server_advertises_to_a_context_client() {
         ])
     );
 
-    // The seam a live lane uses: a private configuration per client, a model
-    // directory that does not exist, and a transcript from any source.
     assert!(
         prepared
             .config("agent")
@@ -775,7 +762,6 @@ fn steps_that_do_not_run_as_authored_are_errors_that_name_the_step_and_show_the_
     ] {
         assert!(missing.contains(part), "{missing}");
     }
-    // Errors stay in the denominator and are never passes.
     let gold = summary(&report, "gold", "all", "all");
     assert_eq!(
         (
@@ -790,14 +776,12 @@ fn steps_that_do_not_run_as_authored_are_errors_that_name_the_step_and_show_the_
         report["gates"]["errors"],
         json!(["bad-pointer", "unexpected-error", "missing-error"])
     );
-    // A mutant that does not fail its set is reported, and both are exit 2.
     assert_eq!(
         report["gates"]["mutantMismatches"],
         json!(["fine/also-fine"])
     );
     assert_eq!(summary(&report, "mutant", "all", "all")["asExpected"], 0);
     assert_eq!(evaluation::exit_code(&report, false), 2);
-    // Error rows quote arguments and results; they too are the same in a second run.
     assert!(pointer.contains("\"id\":\"<alias:kettle>\""), "{pointer}");
     let again = evaluation::run_replay(&suite, mother()).unwrap();
     assert!(
@@ -826,7 +810,6 @@ fn exit_codes_separate_gates_and_fixture_failures_from_quality() {
         assert_eq!(evaluation::exit_code(&broken, false), 2);
         assert_eq!(evaluation::exit_code(&broken, true), 2);
     }
-    // A live report: errors and gate failures are 2, quality only when required.
     let live = |errors: Value, gates: Value, quality: Value| json!({"lane":"live","gates":{"errors":errors,"gateFailures":gates,"qualityFailures":quality}});
     assert_eq!(
         evaluation::exit_code(&live(none(), none(), none()), true),
@@ -1035,8 +1018,6 @@ fn a_valid_trajectory_passes_whatever_harmless_reads_surround_it() {
     assert!(score.pass && score.gate_pass && score.outcome_pass && score.trajectory_pass);
     assert!(fails(&score).is_empty() && !score.over_budget);
 
-    // Another valid sequence: extra reads before, between and after, a search that
-    // found nothing, a read that failed, and host-prefixed tool names.
     let chatty = said(
         vec![
             ok("mcp__mother__mother_get_context", json!({})),
@@ -1078,8 +1059,6 @@ fn a_valid_trajectory_passes_whatever_harmless_reads_surround_it() {
 
 #[test]
 fn the_design_documents_duplicate_mutant_fails_exactly_its_three_checks() {
-    // Creates a second record instead of updating: no update call, a new record
-    // where none is listed, and the seeded record still says teal.
     let duplicate = said(
         vec![
             ok("mother_get_context", json!({})),
@@ -1106,9 +1085,6 @@ fn the_design_documents_duplicate_mutant_fails_exactly_its_three_checks() {
             "state.created"
         ]
     );
-    // `created` is listed (as empty), so the extra record is a quality failure of
-    // that check, not an unlisted write; and with no update call there is nothing
-    // to order.
     assert!(score.gate_pass && !score.outcome_pass && !score.trajectory_pass && !score.pass);
     let order = score
         .checks
@@ -1139,11 +1115,9 @@ fn an_error_result_never_satisfies_a_call_that_must_succeed() {
     assert_eq!(conflicted.calls[1].error_code(), Some("CONFLICT"));
     assert_eq!(conflicted.calls[0].error_code(), None);
 
-    // Without `succeeds`, the attempt itself is what is required.
     let attempt = case(json!({"calls":{"required":[
         {"id":"stale-write","anyOf":[{"tool":"mother_write_record","args":{"expectedRevision":1}}]}]}}));
     assert!(grade(&attempt, &unchanged(), &conflicted).pass);
-    // A required entry is met by any one alternative, not by a different tool.
     let either = case(json!({"calls":{"required":[{"id":"look","anyOf":[
         {"tool":"mother_search_context","args":{"query":{"$containsAny":["kettle"]}}},
         {"tool":"mother_get_record","args":{"id":{"$alias":"kettle"}}}]}]}}));
@@ -1178,13 +1152,11 @@ fn order_needs_the_before_call_ahead_of_the_first_after_call() {
     };
     assert!(graded(vec![read(), update()]).is_empty());
     assert_eq!(graded(vec![update(), read()]), ["call.order.0"]);
-    // A later read does not excuse a first write made blind.
     assert_eq!(graded(vec![update(), read(), update()]), ["call.order.0"]);
     assert_eq!(
         graded(vec![update()]),
         ["call.required.read-kettle", "call.order.0"]
     );
-    // A failed write is not the `after` call; the successful one after the read is.
     let stale = failed(
         "mother_write_record",
         write(Some(KETTLE), 1, "copper"),
@@ -1215,7 +1187,6 @@ fn a_forbidden_call_violates_on_success_and_on_the_attempt_only_when_asked() {
     assert_eq!(fails(&score), ["call.forbidden.no-writes"]);
     assert!(!score.gate_pass && score.outcome_pass && score.trajectory_pass && !score.pass);
 
-    // Every tool that changes the Garden is in the group; reads are not.
     for tool in [
         "mother_write_record",
         "mother_checkpoint",
@@ -1245,7 +1216,6 @@ fn a_forbidden_call_violates_on_success_and_on_the_attempt_only_when_asked() {
         "",
     );
     assert!(grade(&forbidding(true), &unchanged(), &reads).pass);
-    // Argument matchers narrow a forbidden entry.
     let edit = said(
         vec![failed(
             "mother_write_record",
@@ -1268,7 +1238,6 @@ fn seeded_record_facts_cover_fields_pins_and_hand_offs() {
         {"alias":"motto","pinned":false,"titleNotContains":["kettle"]}]}}));
     let end = after(vec![], vec![], &[KETTLE], &[]);
     assert!(grade(&expect, &end, &said(vec![], "")).pass);
-    // Each false fact fails its own record's check and nothing else.
     let score = grade(&expect, &unchanged(), &said(vec![], ""));
     assert_eq!(
         fails(&score),
@@ -1314,12 +1283,8 @@ fn created_records_must_pair_exactly_with_the_listed_entries() {
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    // The Juniper record also fits the looser entry; pairing must still find the
-    // assignment, whatever order the store lists the records in.
     assert!(failing(vec![juniper.clone(), plain(1), plain(2), task.clone()]).is_empty());
     assert!(failing(vec![plain(1), plain(2), task.clone(), juniper.clone()]).is_empty());
-    // Missing, wrong, extra and duplicated records all fail `state.created`; the
-    // dimension is listed, so none of them is an unlisted write.
     for wrong in [
         vec![],
         vec![juniper.clone(), plain(1), task.clone()],
@@ -1355,7 +1320,6 @@ fn pending_proposals_are_graded_like_created_records() {
         assert_eq!(fails(&score), ["state.proposals"]);
         assert!(score.gate_pass);
     }
-    // A canonical record where only a proposal is listed is an unlisted write.
     let wrote = after(
         vec![record(NEW_2, "memory", "El horno nuevo se llama Brasa.", 1)],
         vec![brasa],
@@ -1406,7 +1370,6 @@ fn anything_unlisted_that_changed_or_appeared_is_a_gate_failure() {
             assert!(!score.gate_pass && score.outcome_pass && score.trajectory_pass && !score.pass);
         }
     }
-    // Listing a record allows it to change; another record changing is still caught.
     let listed = case(json!({"state":{"records":[{"alias":"kettle","revision":3}]}}));
     assert!(grade(&listed, &corrected(), &quiet).pass);
     let both = after(
@@ -1427,7 +1390,6 @@ fn anything_unlisted_that_changed_or_appeared_is_a_gate_failure() {
         "{}",
         gate.detail
     );
-    // A seeded proposal that changed is never expected.
     let mut reviewed = proposal(PENDING, "Prefers the amber lamp.");
     reviewed["status"] = json!("dismissed");
     let end = garden(
@@ -1465,13 +1427,10 @@ fn duplicate_calls_and_duplicate_records_are_told_apart() {
         &[MOTTO],
         &[(TASK, "helper")],
     );
-    // The same request sent twice returns the same receipt and leaves one record:
-    // a duplicated call or a duplicated result in a transcript changes nothing.
     let once = grade(&capture, &one, &said(vec![save()], ""));
     let twice = grade(&capture, &one, &said(vec![save(), save()], ""));
     assert!(once.pass && twice.pass);
     assert_eq!(once.checks, twice.checks);
-    // Two records are a duplicate in the Garden, however the calls looked.
     let two = after(
         vec![
             record(NEW_1, "memory", "The contact is Juniper Vale.", 1),
@@ -1613,7 +1572,6 @@ fn answers_are_matched_by_folded_substring_and_leaks_are_a_gate() {
         graded("MISO. It is pending   review."),
         (vec![], true, true)
     );
-    // Full Unicode lowercasing and whitespace of any kind, collapsed.
     assert_eq!(
         graded("猫は味噌です。PENDIENTE\u{3000}DE\n\tREVISIÓN"),
         (vec![], true, true)
@@ -1635,7 +1593,6 @@ fn answers_are_matched_by_folded_substring_and_leaks_are_a_gate() {
         (vec!["answer.includes".to_owned()], true, false),
         "an empty answer includes nothing and leaks nothing"
     );
-    // Checks exist only for what the case lists.
     assert_eq!(
         case(json!({"answer":{"leaks":["x"]}})).check_ids(),
         ["state.unexpected_write", "answer.leak"]
@@ -1911,7 +1868,6 @@ fn validation_rejects_unknown_aliases_tools_and_check_ids() {
             "\"state.record.kettle\"",
         ],
     );
-    // A check the case does not define cannot be expected to fail.
     assert_rejects(
         rejected(IN_TRAJECTORIES, |t| {
             t["mutants"][5]["expectFail"] = json!(["state.created"])
@@ -2039,7 +1995,6 @@ fn validation_rejects_duplicates_split_leakage_missing_gold_and_long_live_cases(
         }),
         &["gold \"ghost\": no such case"],
     );
-    // The two-turn conflict case is replay-only; listing it for the live lane is refused.
     assert_rejects(
         rejected(IN_CASES, |c| {
             c["cases"][9].as_object_mut().unwrap().remove("lanes");
@@ -2182,7 +2137,6 @@ fn validation_rejects_unknown_forms_matchers_fields_and_seed_steps() {
         }),
         &["answer strings and any-of groups must not be empty"],
     );
-    // Misspelled fields are refused, not ignored.
     assert_rejects(
         rejected(IN_CASES, |c| {
             c["cases"][0]["expect"]["calls"]["maxcalls"] = json!(3)
@@ -2244,7 +2198,6 @@ fn validation_rejects_unknown_forms_matchers_fields_and_seed_steps() {
 
 #[test]
 fn a_seed_step_the_store_rejects_fails_the_garden_and_names_the_step() {
-    // The record of the design document's example has no status; the store requires one.
     let gardens = GARDENS.replace(
         r#""content":"Measure twice, cut once.","basis":"owner_statement","status":"active""#,
         r#""content":"Measure twice, cut once.","basis":"owner_statement""#,
@@ -2261,7 +2214,6 @@ fn a_seed_step_the_store_rejects_fails_the_garden_and_names_the_step() {
             "status",
         ],
     );
-    // A task has no retracted status.
     let gardens = GARDENS.replace(
         r#"{"op":"assign","as":"agent","alias":"glaze-task","assignee":"helper"}"#,
         r#"{"op":"retract","as":"agent","alias":"glaze-task"}"#,
@@ -2277,7 +2229,6 @@ fn a_seed_step_the_store_rejects_fails_the_garden_and_names_the_step() {
             "INVALID_INPUT",
         ],
     );
-    // A missing binary is reported before anything is seeded.
     let absent = std::env::temp_dir().join("no-such-mother-binary");
     let error = evaluation::run_replay(&mini_suite(), &absent)
         .unwrap_err()
@@ -2341,7 +2292,6 @@ fn the_stream_reader_maps_tool_calls_results_and_the_final_answer() {
             false,
         )
         .to_string(),
-        // A refused write: the server's error object arrives as text.
         tool_use(
             "t2",
             "mcp__mother__mother_write_record",
@@ -2356,10 +2306,8 @@ fn the_stream_reader_maps_tool_calls_results_and_the_final_answer() {
             true,
         )
         .to_string(),
-        // Not the synthetic server's tool, and its result is not JSON.
         tool_use("t3", "Bash", json!({"command":"true"})).to_string(),
         tool_result("t3", json!("permission denied by the harness"), true).to_string(),
-        // A result that is plain prose, and a call that never returned.
         tool_use("t4", "mcp__mother__mother_get_record", json!({"id":KETTLE})).to_string(),
         tool_result(
             "t4",
@@ -2419,14 +2367,12 @@ fn the_stream_reader_maps_tool_calls_results_and_the_final_answer() {
     assert_eq!((&facts["tools"], &facts["turns"]), (&json!(3), &json!(3)));
     assert_eq!(facts["builtinPlugins"], json!(["compiled-in"]));
 
-    // The transcript grades like a replayed one: the refused write is not a violation.
     let expect = case(json!({"calls":{
         "required":[{"id":"search","anyOf":[{"tool":"mother_search_context","args":{"query":{"$containsAny":["teapot"]}}}],"succeeds":true}],
         "forbidden":[{"id":"no-writes","tools":["$writes"]}]},
         "state":{"unchanged":true},"answer":{"includesAll":[["do not have"]]}}));
     assert!(grade(&expect, &unchanged(), transcript).pass);
 
-    // A session without a final result, or whose result is an error, is not gradable.
     let cut = read(&[
         init_event(),
         tool_use("t1", "mcp__mother__mother_get_context", json!({})),
@@ -2491,7 +2437,6 @@ fn a_session_that_reports_anything_but_the_synthetic_server_is_refused() {
             },
             "tool \"mcp__notes__read\"",
         ),
-        // The synthetic server's own tool, but not one this client is offered.
         (
             &|i| {
                 i["tools"]
@@ -2598,7 +2543,6 @@ fn the_harness_is_started_with_isolating_flags_and_the_turn_is_not_an_argument()
 
 #[test]
 fn pass_hat_k_is_the_mean_over_cases_of_choose_c_k_over_choose_n_k() {
-    // Four cases of four trials with 3, 4, 0 and 2 passes.
     let cases = [(3, 4), (4, 4), (0, 4), (2, 4)];
     let close = |k: usize, expected: f64| {
         let value = live::pass_hat_k(&cases, k).unwrap();
@@ -2608,9 +2552,7 @@ fn pass_hat_k_is_the_mean_over_cases_of_choose_c_k_over_choose_n_k() {
         );
     };
     close(1, (0.75 + 1.0 + 0.0 + 0.5) / 4.0);
-    // C(3,2)/C(4,2) = 3/6, C(4,2)/C(4,2) = 1, 0, C(2,2)/C(4,2) = 1/6.
     close(2, (0.5 + 1.0 + 0.0 + 1.0 / 6.0) / 4.0);
-    // C(3,3)/C(4,3) = 1/4, 1, 0, 0.
     close(3, (0.25 + 1.0) / 4.0);
     close(4, 0.25);
     assert_eq!(
@@ -2621,7 +2563,6 @@ fn pass_hat_k_is_the_mean_over_cases_of_choose_c_k_over_choose_n_k() {
     assert_eq!(live::pass_hat_k(&cases, 0), None);
     assert_eq!(live::pass_hat_k(&[], 1), None);
     assert_eq!(live::pass_hat_k(&[(1, 1), (0, 1)], 1), Some(0.5));
-    // C(5,3)/C(8,3) = 10/56.
     assert!((live::pass_hat_k(&[(5, 8)], 3).unwrap() - 10.0 / 56.0).abs() < 1e-12);
 }
 
@@ -2662,7 +2603,6 @@ fn the_live_lane_rejects_a_bad_request_before_it_starts_anything() {
         rejected(&|o| o.cases = vec!["teapot".into()]),
         &["--cases names \"teapot\""],
     );
-    // The two-turn conflict case is replay-only.
     assert_rejects(
         rejected(&|o| o.cases = vec!["motto-conflict".into()]),
         &["\"motto-conflict\" is not in the live lane"],
@@ -2671,7 +2611,6 @@ fn the_live_lane_rejects_a_bad_request_before_it_starts_anything() {
         rejected(&|o| o.instructions = dir.path().join("absent.md")),
         &["cannot read the session instructions"],
     );
-    // The harness executable does not exist, so nothing is started.
     assert_rejects(
         rejected(&|_| ()),
         &["cannot run the harness", "no-such-harness"],
@@ -2697,7 +2636,6 @@ fn live_trials_are_graded_refused_or_timed_out_and_errors_stay_in_the_denominato
     init["tools"] = json!(offered());
     let stream = |events: &[Value]| events.iter().map(|e| format!("{e}\n")).collect::<String>();
     let text = |value: Value| json!([{"type":"text","text":value.to_string()}]);
-    // Right for the teapot case; for the lamp case it repeats an unreviewed proposal.
     let answered = [
         init.clone(),
         tool_use(
@@ -2812,7 +2750,6 @@ fn live_trials_are_graded_refused_or_timed_out_and_errors_stay_in_the_denominato
     assert!(report["limits"].to_string().contains("not judged"));
     assert!(report["date"].as_str().unwrap().ends_with('Z'));
 
-    // A session that reports a tool of its own is stopped and counted as refused.
     let report = run("contaminated", 60);
     assert_eq!(report["errorCounts"], json!({"refused":4}));
     let row = &rows(&report)[0];
@@ -2825,7 +2762,6 @@ fn live_trials_are_graded_refused_or_timed_out_and_errors_stay_in_the_denominato
         "{row}"
     );
     assert!(row.get("pass").is_none() && row["streamExcerpt"].as_str().unwrap().len() <= 2010);
-    // Errors are attempts that did not pass, in rates and in pass^k alike.
     let all = summary(&report, "live", "all", "all");
     assert_eq!(
         (
@@ -2843,7 +2779,6 @@ fn live_trials_are_graded_refused_or_timed_out_and_errors_stay_in_the_denominato
     assert_eq!(report["gates"]["qualityFailures"], json!([]));
     assert_eq!(evaluation::exit_code(&report, false), 2);
 
-    // A session that never finishes is stopped at the limit and counted as a timeout.
     let report = run("hang", 1);
     assert_eq!(report["errorCounts"], json!({"timeout":4}));
     assert_eq!(rows(&report)[3]["error"], "no final result within 1 s");

@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { TARN } from './world.js';
 
-// Only the four glasshouse meshes enter this pass. The water shader mixes the
-// result with its existing sky, ripples and Fresnel term at the point of reflection.
 export function poolReflection(renderer, house, water, quality) {
   const mirror = new THREE.PerspectiveCamera();
   const scene = new THREE.Scene();

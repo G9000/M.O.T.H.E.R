@@ -26,7 +26,6 @@ export function chapterEventDate(record) {
     if (source?.format === 'mother.selected-conversation.v1' && validDate(source.eventDate))
       return {value: source.eventDate, source: 'selected conversation'};
   } catch {
-    // A prose account or an incomplete snapshot supplies no structured event date.
   }
   return null;
 }

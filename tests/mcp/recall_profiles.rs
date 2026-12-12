@@ -175,8 +175,6 @@ fn explicit_wire_budget_keeps_project_decision_and_support_resolvable_across_cli
     {
         let mut direct = fixture.direct(owner.clone());
         verify(&mut direct, 4096, &authorized);
-        // The direct fixture pins an absent model. The bridge inherits the
-        // owner's model directory so its transport checks stay literal.
         traverse_with_budget(
             &mut direct,
             "mother_search_context",
@@ -495,8 +493,6 @@ fn profiles_before_grant_change(fixture: &RecallFixture, client: &mut Client) {
     assert_profile(fixture, client, "all", &(0..12).collect::<Vec<_>>(), 1);
     assert_profile(fixture, client, "empty", &[], 1);
     let hidden = read_context(client, json!({"profile":"work","query":"hidden-proof-11"}));
-    // "hidden" and "proof" are shared words, so the work profile's records 00, 01 and the
-    // unpinned 12 match; pin 11 stays out of the records and the response.
     let visible = [title(0), title(1), title(12)];
     let returned = hidden["records"].as_array().unwrap();
     assert!(
@@ -505,7 +501,6 @@ fn profiles_before_grant_change(fixture: &RecallFixture, client: &mut Client) {
             .all(|r| visible.iter().any(|t| r["title"] == t.as_str()))
     );
     let serialized = hidden.to_string();
-    // The query itself is echoed in the selection, so only the id and title are checked.
     for forbidden in [fixture.ids[11].as_str(), &title(11)] {
         assert!(!serialized.contains(forbidden), "{forbidden}");
     }
@@ -569,8 +564,6 @@ fn profile_marks_an_oversized_persona_omitted_instead_of_emptying_records() {
     let store = GardenStore::open_active(&fixture.fixture.database).unwrap();
     let auth = rotate_grant(&store, &fixture.ids, false);
     drop(store);
-    // A persona larger than the whole budget is replaced by an explicit marker that says
-    // how to read it alone; matching records still come back.
     let assert_marked = |client: &mut Client| {
         let value = client.result("mother_get_context", json!({"profile":"all"}));
         assert_ne!(value["isError"], true);

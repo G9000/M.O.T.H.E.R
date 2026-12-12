@@ -41,7 +41,6 @@ export async function bakeGround({ heightAt = () => 0, paint = () => ({}), exten
     }
     onProgress?.(Math.min(1, from / extentRes));
     await new Promise((r) => {
-      // (a message, not a timer: timers wait at least 4 ms each once they nest)
       const c = new MessageChannel();
       c.port1.onmessage = () => r();
       c.port2.postMessage(0);
@@ -80,7 +79,6 @@ export function createField({
   const extentMin = [centre[0] - extent / 2, centre[1] - extent / 2];
   const texel = extent / extentRes;
 
-  // the ground and what grows where, baked once (or already, by bakeGround)
   const heights = baked?.heights ?? new Float32Array(extentRes * extentRes);
   const map = baked?.map ?? new Uint8Array(extentRes * extentRes * 4);
   if (!baked) bakeRows({ heightAt, paint, extentMin, texel, extentRes }, heights, map, 0, extentRes);
@@ -111,7 +109,6 @@ export function createField({
 
   const state = new FieldState({ size, centre, heightAt: groundAt, growthAt, dryAt, wetAt, recover, regrow });
 
-  // (a new Vector4 has w = 1, which here would be a pusher a metre across at the origin)
   const pushers = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0));
   const shared = {
     uTime: { value: 0 },
@@ -141,16 +138,10 @@ export function createField({
     uCamPos: { value: new THREE.Vector3() },
     uPushers: { value: pushers },
     uCloudShade: { value: 0.55 },
-    // the shade of what stands on the field (trees): 1 where it falls, over the same ground as tMap
     tShade: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
-    // farmland painted from above (the valley's floor): its picture, the way its square lies (along x, z; its
-    // corner), and 1 / its side
     tFloor: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1) },
-    // brushwork (strokes.js): tone in red, stones in blue
     tStrokes: { value: new THREE.DataTexture(new Uint8Array([128, 0, 0, 255]), 1, 1) },
-    // the ground's slope east and south, over the same ground as tMap: half is level, and all of it is a rise of 1 in 4
     tSlope: { value: new THREE.DataTexture(new Uint8Array([128, 128]), 1, 1, THREE.RGFormat) },
-    // the eye the far meadow is painted for: where the walk starts
     uHeroEye: { value: new THREE.Vector3(0, 60, 0) },
     uFloor: { value: new THREE.Vector4(1, 0, 0, 0) },
     uFloorInv: { value: 0 },
@@ -240,7 +231,6 @@ export function createField({
     update(dt, camera) {
       shared.uTime.value += dt;
       const t = shared.uTime.value;
-      // the gust field rides the wind; in still air it barely drifts
       const drift = 0.35 + wind.speed * 0.55;
       shared.uWindScroll.value.x += Math.cos(wind.angle) * drift * dt;
       shared.uWindScroll.value.y += Math.sin(wind.angle) * drift * dt;

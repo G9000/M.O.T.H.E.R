@@ -40,7 +40,6 @@ fn background_index_capacity_preserves_prior_rows_and_defers_retries() {
         assert_eq!(index_with(&store, &Directions, 1).unwrap().indexed, 1);
         let second = save("bike");
 
-        // Simulate the remaining profile's rows with counters instead of 32,000 vectors.
         let tx = store.db.begin_write().unwrap();
         let original = read_usage(&tx, &scope).unwrap();
         let full = if bytes_full {
@@ -72,7 +71,6 @@ fn background_index_capacity_preserves_prior_rows_and_defers_retries() {
             read_state(&tx, &profile).unwrap()
         };
 
-        // Make the failure due and leave exactly one row free under both caps.
         state.failures.get_mut(&second).unwrap().at = "2000-01-01T00:00:00Z".into();
         let tx = store.db.begin_write().unwrap();
         let usage = read_usage(&tx, &scope).unwrap();
@@ -185,8 +183,6 @@ fn hybrid_questions_use_both_phrasings_without_publishing_vectors() {
         .iter()
         .find(|r| r["title"] == "bicycle")
         .unwrap();
-    // A similar passage is useful for navigation, but cannot on its own
-    // enter the hybrid answer evidence passed to an assistant.
     assert_eq!(bike["leadOnly"], "meaning_only");
     assert_eq!(result["search"]["answerEvidence"]["ids"], json!([]));
     assert_eq!(

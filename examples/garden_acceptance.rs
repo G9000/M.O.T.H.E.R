@@ -401,7 +401,7 @@ fn check_sources(response: &QueryResponse, source: &ExternalReference) -> Result
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)] // Keep the measured public API calls explicit in this standalone runner.
+#[allow(clippy::too_many_arguments)]
 fn reads(
     run: &mut Run,
     options: &Options,
@@ -563,7 +563,6 @@ fn contention(
                                     fatal = Some(json!({"error":error.to_string(),"sample":sample}));
                                     break;
                                 }
-                                // This sample failed availability. The next iteration is a new sample, not a retry.
                             }
                         }
                     }

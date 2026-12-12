@@ -65,7 +65,6 @@ fn a_corrupt_vector_row_falls_back_only_when_a_search_reads_it() {
         )
         .unwrap();
     drop(store);
-    // A corrupt row in another scope is never read by this search.
     edit_vectors(&dir, |table| {
         table
             .insert(("unselected-scope", "unselected-record"), b"{}".as_slice())
@@ -83,7 +82,6 @@ fn a_corrupt_vector_row_falls_back_only_when_a_search_reads_it() {
         .unwrap();
     assert_eq!(result["search"]["semanticUsed"], true, "{result}");
     drop(store);
-    // The searched record's own row is corrupt: a search that reads it falls back.
     corrupt_every_vector_row(&dir);
     let store = GardenStore::open(dir.path().join("native.redb")).unwrap();
     let fresh = NativeSearch::new(dir.path().join("missing-local-model"));
@@ -132,10 +130,8 @@ fn a_second_search_reads_no_vector_rows_from_disk() {
     drop(store);
     corrupt_every_vector_row(&dir);
     let store = GardenStore::open(dir.path().join("native.redb")).unwrap();
-    // Served from memory: no row is read, so the corrupt rows change nothing.
     let third = semantic(&search, &store);
     assert_eq!(third["search"]["semanticUsed"], true, "{third}");
-    // A fresh service must read the rows from disk, and they no longer decode.
     let fresh = NativeSearch::new(dir.path().join("missing-local-model"));
     let fallback = semantic(&fresh, &store);
     assert_eq!(
@@ -908,7 +904,6 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
     );
     assert!(ids(&literal("Kai's passport number")).is_empty());
     assert!(ids(&literal("what is it")).is_empty());
-    // A stop word still finds records that contain it as text, and only as a phrase.
     let stop = literal("the");
     assert_eq!(stop["pagination"]["matchingRecords"], 3);
     assert!(
@@ -930,7 +925,6 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
         literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],
         "query phrase"
     );
-    // With no model, hybrid falls back to the same word ranking.
     let hybrid = found(&search, &store, &auth, "Kai Lisbon", "hybrid");
     assert_eq!(hybrid["search"]["effectiveMode"], "literal");
     assert_eq!(ids(&hybrid), [trip]);
@@ -983,7 +977,6 @@ fn an_identifier_ranks_first_even_when_other_records_share_its_words() {
 fn records_a_client_cannot_read_never_change_its_ranking() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("missing-local-model"));
-    // "amber" and "winter" are equally rare among these two; the title use of "amber" decides.
     let lamp = write(
         &store,
         &auth,
@@ -1012,7 +1005,6 @@ fn records_a_client_cannot_read_never_change_its_ranking() {
         .unwrap();
     let before = found(&search, &store, &shared, "amber door winter", "literal");
     assert_eq!(ids(&before), [lamp.clone(), garden.clone()]);
-    // Counting these would make "amber" common and put the garden record first.
     for n in 0..10 {
         write(
             &store,
@@ -1050,7 +1042,6 @@ fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
         "Garden notes",
         "The gate by the shed is painted white.",
     );
-    // Both searches read the record's terms, so a cache would now hold them.
     for mode in ["literal", "hybrid"] {
         assert_eq!(
             ids(&found(&search, &store, &auth, "lantern teal", mode)),
@@ -1076,7 +1067,6 @@ fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
             "{mode}"
         );
     }
-    // A title change alone also reaches search.
     let mut retitle = template.clone();
     retitle["operationId"] = json!(Uuid::new_v4().to_string());
     retitle["id"] = json!(id);

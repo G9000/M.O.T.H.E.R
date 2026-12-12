@@ -1,6 +1,3 @@
-// Wildflowers among the grass, in drifts of one kind: ox-eye daisies, buttercups, knapweed and poppies. Like the
-// blades, a flower is only the number of its cell: its stem leans with the wind, lies down when trodden, loses its
-// head to the blade and shrivels in a fire, all from the same maps.
 import * as THREE from 'three';
 import { COMMON, LEAF_LIGHT } from './glsl.js';
 
@@ -17,10 +14,10 @@ uniform float uHeight;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vAlbedo;
-out vec3 vLight;  // cloud shade, fire light, how far up
+out vec3 vLight;
 
 void main() {
-  float part = position.z;           // 0 stem, 1..8 a petal, 9 the middle
+  float part = position.z;
   float sub = floor(part / 16.0);
   part -= sub * 16.0;
   vec2 origin = modelMatrix[3].xz;
@@ -30,7 +27,6 @@ void main() {
   vec2 xz = (cell + r.xy) * uCell;
   float dist = distance(xz, uCamPos.xz);
   vec4 m = texture(tMap, extentUv(xz));
-  // they grow in drifts
   float drift = smoothstep(0.42, 0.7, texture(tNoise, xz / 23.0).g);
   float chance = m.a * (0.16 + 0.84 * drift) * step(0.5, m.g);
   float live = step(q.x, chance) * (1.0 - smoothstep(uFade.x, uFade.y, dist + q.y * 3.0));
@@ -45,7 +41,6 @@ void main() {
   float flat_ = min(length(bend), 1.0);
   float charred = smoothstep(0.1, 0.6, fr.g);
 
-  // one kind to a drift, with a few strays
   float kindN = texture(tWhite, xz / (7.0 * 256.0)).r;
   if (q.z > 0.8) kindN = q.w;
   int kind = int(kindN * 3.999);
@@ -97,7 +92,6 @@ void main() {
     N = cross(across, tangent);
     col = mix(vec3(0.16, 0.4, 0.1), vec3(0.24, 0.52, 0.13), s);
   } else {
-    // the head looks up and a little towards the sun
     vec3 axis = normalize(tangent * 0.6 + vec3(0.0, 0.5, 0.0) + uSunDir * 0.25);
     vec3 u = normalize(cross(axis, vec3(0.31, 0.0, 0.95)));
     vec3 v = cross(axis, u);
@@ -144,7 +138,6 @@ void main() {
   vec3 V = normalize(uCamPos - vWorld);
   vec3 N = normalize(vNormal + vec3(0.0, 1e-4, 0.0));
   if (dot(N, V) < 0.0) N = -N;
-  // petals are matt and a little see-through: lit like a leaf, but they never dazzle
   vec3 c = min(leafLight(vAlbedo, N, V, vLight.z, 0.04, vLight.x, vLight.y) * 0.62, vec3(1.25));
   outC = vec4(applyFog(c, vWorld), 1.0);
 }
@@ -155,20 +148,17 @@ function flowerGeometry(subs = 2) {
   const indices = [];
   for (let sub = 0; sub < subs; sub++) {
     const z = sub * 16;
-    // the stem: a strip of four rows
     let first = positions.length / 3;
     for (let j = 0; j < 4; j++) {
       positions.push(-1, j / 3, z, 1, j / 3, z);
       if (j < 3) indices.push(first + j * 2, first + j * 2 + 1, first + j * 2 + 3, first + j * 2, first + j * 2 + 3, first + j * 2 + 2);
     }
-    // the petals: foot, two shoulders, two further out, the tip
     for (let k = 0; k < PETALS; k++) {
       first = positions.length / 3;
       const part = z + 1 + k;
       positions.push(0, 0, part, -1, 0.4, part, 1, 0.4, part, -1, 0.75, part, 1, 0.75, part, 0, 1, part);
       indices.push(first, first + 2, first + 1, first + 1, first + 2, first + 4, first + 1, first + 4, first + 3, first + 3, first + 4, first + 5);
     }
-    // the middle: a six-sided disc
     first = positions.length / 3;
     positions.push(0, 0, z + 9);
     for (let k = 0; k < 6; k++) positions.push(Math.cos((k / 6) * Math.PI * 2), Math.sin((k / 6) * Math.PI * 2), z + 9);

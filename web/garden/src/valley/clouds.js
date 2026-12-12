@@ -1,7 +1,3 @@
-// The clouds: summer cumulus painted the way a background artist would, as a few big simple masses with bright
-// tops, blue shadow sides and flat darker bases. Each cloud is a heap of spheres whose surface is pushed about by
-// billowing noise; a ray marcher draws them into a cube map round the valley, one strip a frame, so they can cost
-// what they like and the sky itself is a single lookup.
 import * as THREE from 'three';
 
 const MAX_PUFFS = 240;
@@ -27,7 +23,6 @@ function billowTexture(size = 64) {
     for (let i = 0; i < p.length; i++) p[i] = random();
     return p;
   };
-  // distance to the nearest of one point a cell, wrapped: 1 at a point, falling away, so lumps are round
   const lumps = (pts, f, x, y, z) => {
     const px = x * f;
     const py = y * f;
@@ -123,7 +118,6 @@ function layout(hero) {
   /** A rounded mound of puffs, `w` across and `h` tall, its middle at (x, y, z): one head of a cloud. */
   const heap = (list, x, y, z, w, h, n) => {
     for (let i = 0; i < n; i++) {
-      // points in the upper part of a ball, most of them out near its skin, so the skin is all bulges
       const a = random() * Math.PI * 2;
       const up = -0.15 + 1.15 * random();
       const out = Math.sqrt(Math.max(0, 1 - up * up)) * (0.35 + 0.65 * Math.sqrt(random()));
@@ -157,14 +151,11 @@ function layout(hero) {
     }
     clouds.push({ puffs: list.slice(0, PER_CLOUD), base, scale: width * 0.07 });
   };
-  // the tower, a little right of where the valley points
   cumulus(19000, 5200, 1500, 14500, 10800, 42, 3);
   cumulus(15500, -12500, 1450, 8200, 5200, 28, 2);
   cumulus(11500, 15000, 1400, 6800, 3900, 24, 2);
-  // behind and to the sides, so every way you turn has one
   cumulus(-13000, 9000, 1500, 8400, 5600, 26, 2);
   cumulus(-9000, -15000, 1450, 7200, 3400, 20, 1);
-  // fair-weather cumulus, nearer
   cumulus(6200, -2900, 1250, 2500, 1050, 10);
   cumulus(4300, 3900, 1200, 1800, 800, 8);
   cumulus(2600, -5200, 1220, 2100, 900, 8);
@@ -174,7 +165,6 @@ function layout(hero) {
   cumulus(8600, 7800, 1300, 3000, 1300, 10, 1);
   cumulus(9800, 12500, 1350, 4400, 2300, 14, 1);
   cumulus(7400, -9000, 1300, 3600, 1700, 12, 1);
-  // (a bank along the mountains' feet was here; the painted mountains carry their own mist now)
   if (false) {
     const list = [];
     for (let i = 0; i < 14; i++) {
@@ -204,8 +194,8 @@ layout(location = 0) out vec4 outC;
 in vec2 vUv;
 uniform sampler3D tBillow;
 uniform vec4 uPuffs[${MAX_PUFFS}];
-uniform vec4 uClouds[${MAX_CLOUDS}];   // centre, radius of everything in it
-uniform vec4 uCloudInfo[${MAX_CLOUDS}]; // first puff, how many, base (metres), scale of its billows
+uniform vec4 uClouds[${MAX_CLOUDS}];
+uniform vec4 uCloudInfo[${MAX_CLOUDS}];
 uniform int uCount;
 uniform int uFace;
 uniform vec3 uSunDir;
@@ -214,7 +204,6 @@ uniform float uTime;
 uniform int uSteps;
 uniform float uTexel;
 
-// The billows, read so they have no creases where one texel meets the next.
 vec4 billow(vec3 q) {
   q = q * 64.0 + 0.5;
   vec3 i = floor(q);
@@ -228,8 +217,6 @@ float smin(float a, float b, float k) {
   return min(a, b) - h * h * k * 0.25;
 }
 
-// Signed distance to the clouds' surface, about: negative inside. scale comes back as the size of the billows there.
-// fine: 1 for the surface as it is drawn, 0 for its big forms alone.
 float map(vec3 p, float fine, out float base, out float scale) {
   float d = 1e9;
   base = 1200.0;
@@ -251,16 +238,12 @@ float map(vec3 p, float fine, out float base, out float scale) {
       vec4 s = uPuffs[first + i];
       dc = smin(dc, length(p - s.xyz) - s.w, s.w * 0.55);
     }
-    // billows: big round lumps, smaller ones riding on them, and a fine edge
     float sc = info.w;
     vec3 q = p / (sc * 7.5) + vec3(0.0, -uTime * 0.004, uTime * 0.002) + float(c) * 0.37;
     vec4 n1 = billow(q);
-    // heaps on heaps on heaps: the same round lumps at three sizes, which is what a cumulus is
     float lump = (0.55 - n1.r) * 2.4;
     if (fine > 0.0) lump += (0.55 - billow(q * 2.7 + 0.3).r) * 1.0 + (0.55 - billow(q * 7.3 + 0.7).r) * 0.36;
     dc += sc * lump;
-    // a level base, rounded into the sides and gently uneven (in plain waves: seen edge on, a base shows every
-    // crease its surface has)
     float under = info.z - p.y + sc * (0.55 * sin(p.x / (sc * 2.3) + float(c)) * sin(p.z / (sc * 1.9) + 1.7) + 0.3 * sin(p.x / (sc * 0.9) + p.z / (sc * 1.2)));
     float kk = sc * 1.3;
     float hh = max(kk - abs(dc - under), 0.0) / kk;
@@ -274,36 +257,25 @@ float map(vec3 p, float fine, out float base, out float scale) {
   return d;
 }
 
-// The colour of a cloud's surface at p, as it is painted: white where its heaps face the light, with a clean edge
-// to the pale shade beside them, and a deeper tone down in the folds and underneath. No greys, and nothing soft.
 vec3 paint(vec3 p, float base, float scale) {
   float b2, s2;
   const vec3 k1 = vec3(1.0, -1.0, -1.0);
   const vec3 k2 = vec3(-1.0, -1.0, 1.0);
   const vec3 k3 = vec3(-1.0, 1.0, -1.0);
   const vec3 k4 = vec3(1.0, 1.0, 1.0);
-  // which way its big forms face, and which way the heap you are looking at does
   float e = scale * 1.2;
   vec3 Ns = normalize(k1 * map(p + k1 * e, 0.0, b2, s2) + k2 * map(p + k2 * e, 0.0, b2, s2) + k3 * map(p + k3 * e, 0.0, b2, s2) + k4 * map(p + k4 * e, 0.0, b2, s2));
   e = scale * 0.65;
   vec3 Nf = normalize(k1 * map(p + k1 * e, 1.0, b2, s2) + k2 * map(p + k2 * e, 1.0, b2, s2) + k3 * map(p + k3 * e, 1.0, b2, s2) + k4 * map(p + k4 * e, 1.0, b2, s2));
   vec3 N = normalize(Ns * 0.8 + Nf);
-  // A painter keeps a cloud mostly white whatever the hour: its light comes from the sun's side, but raised, and
-  // turned a little towards whoever is looking.
   vec3 L = normalize(uSunDir + vec3(0.0, 0.5, 0.0) - normalize(vec3(p.x, 0.0, p.z)) * 0.3);
-  // how much cloud lies between here and that light
   float shadow = clamp(-map(p + L * scale * 2.6, 0.0, b2, s2) / (scale * 0.8), 0.0, 1.0) * 0.5;
   shadow += clamp(-map(p + L * scale * 6.5, 0.0, b2, s2) / (scale * 1.4), 0.0, 1.0) * 0.7;
-  // how open it is here: 0 down in a fold between heaps, 1 on the crown of one
   float open = clamp(map(p + Nf * scale * 1.2, 1.0, b2, s2) / (scale * 1.2), 0.0, 1.0);
   float up = smoothstep(0.0, scale * 7.0, p.y - base);
   float light = (dot(N, L) * 0.5 + 0.5) * exp(-shadow * 1.3) + 0.1 * up + 0.04 * (open - 0.5) + 0.1 * N.y;
-  // white where the light is, with a clean edge to it; in the shade it is modelled softly, from pale to deeper
-  // The shade is one quiet tone that deepens slowly towards the base and away from the light. Its modelling comes
-  // from the cloud's big forms alone: taken from every small heap, it breaks into stains.
   float broad = (dot(Ns, L) * 0.5 + 0.5) * exp(-shadow) + 0.25 * up + 0.1 * Ns.y + 0.34 * (billow(p / (scale * 16.0) + 0.3).b - 0.5);
   vec3 inShade = mix(uShade, uMid, smoothstep(0.25, 0.85, broad));
-  // (a touch deeper down in the folds between heaps, with an edge to it)
   inShade *= 1.0 - 0.07 * (1.0 - smoothstep(0.1, 0.18, open));
   vec3 col = mix(inShade, uLit, smoothstep(0.55, 0.6, light));
   return mix(uUnder, col, smoothstep(-0.2, 0.5, (p.y - base) / (scale * 2.2) + light));
@@ -327,7 +299,6 @@ void main() {
   float tEnd = min((14500.0 - ro.y) / rd.y, 56000.0);
   float base, scale;
   float before = t;
-  // the nearest the ray comes to cloud it misses, as an angle: that is what gives a painted edge and not a stair
   float near = 1e9;
   float tNear = t;
   bool hit = false;
@@ -341,7 +312,6 @@ void main() {
   }
   float alpha = 0.0;
   if (hit) {
-    // onto the skin itself, by halving between the last point outside and this one
     float lo = before;
     float hi = t;
     for (int k = 0; k < 9; k++) {
@@ -358,7 +328,6 @@ void main() {
   vec3 p = ro + rd * t;
   map(p, 1.0, base, scale);
   vec3 col = paint(p, base, scale);
-  // far clouds sink into the haze
   float haze = (1.0 - exp(-t / 46000.0)) * mix(1.0, 0.45, smoothstep(0.03, 0.35, rd.y));
   outC = vec4(mix(col, uHaze, haze) * alpha, alpha);
 }
@@ -383,7 +352,6 @@ export function createClouds(renderer, hero, { size = 1024, steps = 110, live = 
       box.expandByPoint(new THREE.Vector3(p[0] + p[3], p[1] + p[3], p[2] + p[3]));
     }
     const sphere = box.getBoundingSphere(new THREE.Sphere());
-    // room for the billows to push out
     spheres.push(new THREE.Vector4(sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius + cloud.scale * 4));
     info.push(new THREE.Vector4(first, cloud.puffs.length, cloud.base, cloud.scale));
   }
@@ -410,7 +378,6 @@ export function createClouds(renderer, hero, { size = 1024, steps = 110, live = 
     uHaze: { value: new THREE.Color(0.5, 0.72, 0.92) },
     uTime: { value: 0 },
     uSteps: { value: steps },
-    // about a texel and a half of the cube, as an angle: how near a miss still shades the edge
     uTexel: { value: 3 / size },
   };
   const material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vertex, fragmentShader: fragment, uniforms, depthTest: false, depthWrite: false });
@@ -422,7 +389,6 @@ export function createClouds(renderer, hero, { size = 1024, steps = 110, live = 
   scene.add(mesh);
   const camera = new THREE.Camera();
 
-  // the five faces that can hold cloud (not the one underfoot), each in four strips
   const FACES = [0, 1, 2, 4, 5];
   const STRIPS = 8;
   let unit = 0;
@@ -451,7 +417,6 @@ export function createClouds(renderer, hero, { size = 1024, steps = 110, live = 
     },
     /** Every face, now: at the start, and whenever the light changes. */
     drawAll() {
-      // (they hold their shape: redrawn a strip at a time, clouds that billowed moved in jumps)
       uniforms.uTime.value = 0;
       for (const face of FACES) draw(face, -1);
       unit = 0;

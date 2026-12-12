@@ -28,7 +28,6 @@ def column():
     for i in range(4):
         a = i*pi/2
         u, v = xy(a), xy(a+pi/2)
-        # Inset border, bosses and diamond relief on the dado.
         for z in (.238, .582):
             base.block(.403*u+Vector((0,0,z)),
                        .023, .717, .024, TRIM, .005, a)
@@ -52,7 +51,6 @@ def column():
         (3.348, .245, 0, .98), (3.362, .224, 0, .87), (3.41, .24, 0, .87),
         (3.54, .268, .015, .91), (3.663, .334, .008, .97), (3.694, .375, 0, 1),
     ], 120, CREAM, 20)
-    # Two crowns of curling acanthus, alternating between the volutes.
     for row in range(2):
         for i in range(12):
             a = (i + row*.5)*tau/12
@@ -101,7 +99,6 @@ def arch():
                 stone.add((cos(a)*r, z, SPRING+sin(a)*r), TRIM)
             stone.faces.append(tuple(range(first, first+8)))
         for side in (-1, 1):
-            # Recessed face between projecting strings of carved stone.
             profile = [(1.495, .232), (1.502, .268), (1.528, .276), (1.567, .256),
                        (1.573, .247), (1.587, .247), (1.593, .262), (1.618, .26),
                        (1.625, .228)]
@@ -207,8 +204,6 @@ def balustrade():
 
 def paving():
     rng = Random(413)
-    # The slabs in the centre are individually bevelled. The fine gold fillets
-    # mark thresholds and the circular pavement of the statue court.
     widths = [1.08, 1.54, .78, 1.29]
     slabs = []
     for i, color in enumerate([0xf5e4c9, 0xdbcbb5, 0xeadbc6, 0xe2ceb3]):

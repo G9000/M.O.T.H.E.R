@@ -80,8 +80,6 @@ fn concurrent_query_admission_does_not_treat_an_earlier_clock_sample_as_rollback
         let _ = done_tx.send(());
         result
     });
-    // A later query can finish first only if the first sample was taken outside
-    // the writer gate. With correct admission, release the sampled reader first.
     let _ = done_rx.recv_timeout(Duration::from_secs(1));
     release_tx.send(()).unwrap();
     assert!(

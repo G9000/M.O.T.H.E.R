@@ -1560,7 +1560,6 @@ impl GardenStore {
             .open_table(BLOBS)
         {
             Ok(table) => table.get(sha256.as_str()).map_err(storage_error)?.is_some(),
-            // Blob tables are created by the first ingest.
             Err(redb::TableError::TableDoesNotExist(_)) => false,
             Err(error) => return Err(storage_error(error)),
         };
@@ -1588,7 +1587,6 @@ impl GardenStore {
         let mut resumed = 0;
         let mut previous = self.find_stage(&sha256, length)?;
         if let Some((old, staged)) = &previous {
-            // Reuse only chunks that match the file byte for byte.
             let tx = self.db.begin_read().map_err(storage_error)?;
             let chunks = tx.open_table(BLOB_BYTES).map_err(storage_error)?;
             let mut matches = staged.written <= staged.chunks;

@@ -30,8 +30,6 @@ const shapes = {
   disc: () => new T.CylinderGeometry(1, 1, 1, 32),
 };
 
-// One draw per primitive and lighting response, independent of how many
-// leaves, panes or flower stems the artist places.
 export function atelier() {
   const collections = new Map(), transform = new T.Object3D();
   function put(type, color, x, y, z, width, height, depth, rotation, lit = true) {
@@ -72,8 +70,6 @@ export function atelier() {
   return { put, rod, finish };
 }
 
-// Camera-facing halos with a constant size in world space. These use
-// custom falloff instead of a billboard texture or individual lights.
 export function halos(sources, color, opacity) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(sources.flatMap(s => s.slice(0, 3)), 3));

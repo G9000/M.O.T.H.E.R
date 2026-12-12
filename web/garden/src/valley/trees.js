@@ -1,7 +1,3 @@
-// The trees: one great old tree by the start of the walk and groves of smaller ones about the valley. A tree is a
-// trunk and boughs grown by a few rules, and a crown painted the way a background artist paints one: in clumps,
-// each clump a ball of leaf sprays lit as a ball, light on the side the sun is and deep blue-green on the other.
-// Their shade is baked into a map the grass reads, with moving spots of light let through it.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { paintedInstances } from './arbor.js';
@@ -35,7 +31,6 @@ function leafTexture(flowering = false) {
   const random = mulberry(77);
   const leaf = (x, y, angle, len) => {
     const wid = len * (0.34 + random() * 0.16);
-    // (red is how light this leaf is painted; green is where there is leaf at all)
     const tone = 130 + Math.floor(random() * 125);
     g.save();
     g.translate(x, y);
@@ -48,7 +43,6 @@ function leafTexture(flowering = false) {
     g.fillStyle = blade;
     g.beginPath();
     g.moveTo(-len / 2, 0);
-    // Slightly serrated margins and a tapered tip remain readable against the sky.
     for (const side of [-1, 1]) for (let j = 0; j <= 18; j++) {
       const t = side < 0 ? j / 18 : 1 - j / 18;
       const edge = Math.sin(Math.PI * t) * (0.58 - 0.23 * t) * (j % 2 ? 1 : 0.91);
@@ -74,8 +68,6 @@ function leafTexture(flowering = false) {
   }
   for (let i = 0; i < 8; i++) leaf(128 + (random() - 0.5) * 60, 128 + (random() - 0.5) * 60, random() * TAU, 28 + random() * 18);
   if (flowering) {
-    // Blue is the petal mask. The green silhouette survives mipmapping
-    // while leaf, petal and pollen keep separate colours at walking range.
     for (let i = 0; i < 28; i++) {
       const spur = Math.floor(i / 4), branch = spur * 2.4, turn = branch + (i % 4) * 1.57;
       const spread = 25 + 64 * Math.sqrt((spur + 0.3) / 7);
@@ -101,8 +93,6 @@ function leafTexture(flowering = false) {
         g.bezierCurveTo(-r, -r * 0.7, -r * 0.64, -r * 1.6, 0, -r * 1.25);
         g.bezierCurveTo(r * 0.65, -r * 1.62, r * 0.87, -r * 0.6, 0, 0);
         g.fill();
-        // A dark fold at the base and a lighter lip give small flowers depth
-        // even once individual veins merge into a single pixel.
         g.fillStyle = 'rgb(137,255,246)';
         g.beginPath(); g.moveTo(0, 0);
         g.bezierCurveTo(-0.46*r, -0.38*r, -0.36*r, -0.95*r, -0.19*r, -1.12*r);
@@ -142,7 +132,6 @@ function growTree(seed, o) {
   const tubes = [];
   const clumps = [];
   const blossoms = [];
-  // an old tree leans, and its crown is fuller on one side
   const lean = random() * TAU;
   const top = new V3(Math.cos(lean) * o.trunk * 0.1, o.trunk, Math.sin(lean) * o.trunk * 0.1);
   tubes.push({ pts: [new V3(0, -0.8, 0), new V3(Math.cos(lean + 1) * o.girth * 0.25, o.trunk * 0.45, Math.sin(lean + 1) * o.girth * 0.25), top], r0: o.girth, r1: o.girth * 0.74, sides: o.hero ? 36 : 14, root: true });
@@ -187,8 +176,6 @@ function growTree(seed, o) {
       tubes.push({ pts: [from, mid2, end2], r0: o.girth * 0.13, r1: o.girth * 0.035, sides: 6 });
       clumps.push({ c: end2, r: o.clump * (0.75 + 0.45 * random()) });
       if (o.hero) {
-        // Hanging tips grow from a real fork. Flower placement follows the
-        // woody curve so the sprays have depth and connect to the canopy.
         for (let k = 0; k < 3; k++) {
           const angle = a2 + (k - 1) * 0.72;
           const out = new V3(Math.cos(angle), 0, Math.sin(angle));
@@ -215,7 +202,6 @@ function growTree(seed, o) {
       }
     }
   }
-  // clumps on the skin of the crown, so its outline is a full, uneven dome and not a ring of branch ends
   for (let i = 0; i < o.fill; i++) {
     const a = random() * TAU;
     const up = Math.min(0.96, -0.3 + 1.3 * random());
@@ -224,7 +210,6 @@ function growTree(seed, o) {
     clumps.push({ c: new V3(Math.cos(a) * ring * r, crownY + up * o.rise * 0.5, Math.sin(a) * ring * r), r: o.clump * (0.8 + 0.5 * random()) });
   }
 
-  // ---- wood ----
   const pos = [];
   const nor = [];
   const bark = [];
@@ -242,7 +227,6 @@ function growTree(seed, o) {
       for (let i = 0; i <= tube.sides; i++) {
         const a = (i / tube.sides) * TAU;
         let r = tube.r0 + (tube.r1 - tube.r0) * t;
-        // a bole spreads into its roots, and is never round
         if (tube.root) r *= 1 + 1.15 * Math.exp(-t * 7.5) * (0.62 + 0.38 * Math.sin(a * 5 + phase) * Math.sin(a * 2 + 1)) + 0.07 * Math.sin(a * 3 + t * 6 + phase);
         const n = frames.normals[j].clone().multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[j], Math.sin(a));
         pos.push(p.x + n.x * r, p.y + n.y * r, p.z + n.z * r);
@@ -264,7 +248,6 @@ function growTree(seed, o) {
   wood.setAttribute('aBark', new THREE.Float32BufferAttribute(bark, 3));
   wood.setIndex(idx);
 
-  // ---- leaves ----
   const lp = [];
   const luv = [];
   const lball = [];
@@ -280,7 +263,6 @@ function growTree(seed, o) {
   const n = new V3();
   for (const clump of clumps) {
     const phase = random();
-    // the mass of the clump: a dark ball the sprays stand on, so a crown is solid and not lace
     {
       const e = Math.hypot((clump.c.x - centre.x) / o.crown, (clump.c.y - centre.y) / (o.rise * 0.5), (clump.c.z - centre.z) / o.crown);
       const low = THREE.MathUtils.smoothstep((clump.c.y - centre.y) / (o.rise * 0.5), -0.9, 0.2);
@@ -291,7 +273,6 @@ function growTree(seed, o) {
         const nx = ico.getX(i);
         const ny = ico.getY(i);
         const nz = ico.getZ(i);
-        // (a little squashed, and lumpy)
         const k = r * (0.9 + 0.2 * Math.sin(nx * 5 + phase * 9) * Math.sin(nz * 4 + ny * 3));
         cp.push(clump.c.x + nx * k, clump.c.y + ny * k * 0.82, clump.c.z + nz * k);
         cball.push(nx, ny, nz);
@@ -299,19 +280,16 @@ function growTree(seed, o) {
       }
     }
     for (let k = 0; k < o.cards; k++) {
-      // points spread evenly over the ball, then shaken
       const up = 1 - (2 * (k + 0.5)) / o.cards;
       const ring = Math.sqrt(1 - up * up);
       const a = k * 2.39996 + phase * TAU;
       const dir = new V3(Math.cos(a) * ring, up, Math.sin(a) * ring).add(new V3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(0.5)).normalize();
       const at = clump.c.clone().addScaledVector(dir, clump.r * (0.62 + 0.42 * random()));
-      // the spray lies roughly on the ball's skin, tipped every which way
       n.copy(dir).add(new V3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(1.1)).normalize();
       x.set(random() - 0.5, random() - 0.5, random() - 0.5).cross(n).normalize();
       y.crossVectors(n, x);
       const size = o.spray * (0.75 + 0.6 * random());
       const first = lp.length / 3;
-      // how deep in the crown it sits: the inside and the underside are dark
       const e = Math.hypot((at.x - centre.x) / o.crown, (at.y - centre.y) / (o.rise * 0.5), (at.z - centre.z) / o.crown);
       const low = THREE.MathUtils.smoothstep((at.y - centre.y) / (o.rise * 0.5), -0.9, 0.2);
       const open = THREE.MathUtils.clamp((0.22 + 0.78 * THREE.MathUtils.smoothstep(e, 0.4, 0.95)) * (0.55 + 0.45 * low), 0, 1);
@@ -338,8 +316,6 @@ function growTree(seed, o) {
   return { wood, leaves, core, blossoms, crown: o.crown, crownY, height: o.trunk + o.rise };
 }
 
-// A five-petalled cherry flower. Each petal has a cupped base, a central
-// notch and a folded rim. The meshes share a single instanced draw.
 function cherryFlower() {
   const positions = [], uvs = [], indices = [];
   for (let p = 0; p < 5; p++) {
@@ -368,7 +344,7 @@ function cherryFlower() {
 const leafVertex = /* glsl */ `
 ${COMMON}
 in vec3 aBall;
-in vec4 aRand;   // tone, its clump's phase, how open to the sky, height in the tree
+in vec4 aRand;
 in float aBloom;
 out float vBloom;
 out vec2 vUv;
@@ -379,7 +355,6 @@ void main() {
   mat4 m = modelMatrix * instanceMatrix;
   vec4 w = m * vec4(position, 1.0);
   vBall = normalize(mat3(m) * aBall);
-  // the crown rides the gusts, each clump in its own time, each spray trembling
   float gust = gustAt(w.xz);
   float U = uWind.z;
   float high = smoothstep(1.0, 9.0, aRand.w);
@@ -408,15 +383,12 @@ void main() {
   float dist = distance(vWorld, uCamPos);
   vec4 leaf = vBloom > 0.5 ? texture(tBlossom, vUv) : texture(tLeaf, vUv);
   float a = leaf.g;
-  // far off the sprays thin to nothing as their picture blurs: keep the crown whole
   float cut = mix(0.5, 0.16, smoothstep(20.0, 100.0, dist));
   a = clamp((a - cut) / max(fwidth(a), 1e-4) + 0.5, 0.0, 1.0);
   if (a < 0.04) discard;
   vec3 N = normalize(vBall);
   vec3 V = normalize(uCamPos - vWorld);
-  // each clump is lit as a ball; each spray is a shade of its own, as brush marks are
   float tone = dot(N, uSunDir) * 0.5 + 0.5;
-  // (from far off a crown is its lobes, not its leaves: the brush gets broader)
   float fine = mix(1.0, 0.25, smoothstep(14.0, 90.0, dist));
   tone = tone * mix(0.5, 1.0, vRand.z) + ((vRand.x - 0.5) * 0.36 + (leaf.r / max(leaf.g, 0.05) - 0.75) * 0.5) * fine;
   vec3 col = mix(vec3(0.014, 0.1, 0.1), vec3(0.035, 0.2, 0.12), smoothstep(0.3, 0.42, tone));
@@ -432,7 +404,6 @@ void main() {
   col = mix(col, vec3(0.84, 0.53, 0.21), vBloom * 0.75 * (1.0 - smoothstep(0.015, 0.085, abs(petalMask - 0.49))) * fine);
   float cloud = cloudAt(vWorld.xz + uSunDir.xz * 30.0);
   vec3 light = uSkyColor * 0.9 + uSunColor * (0.2 + 0.16 * smoothstep(0.5, 0.9, tone)) * mix(0.45, 1.0, clamp((cloud - 0.5) * 2.0, 0.0, 1.0));
-  // seen against the sun, leaves glow
   float through = pow(max(dot(-V, uSunDir), 0.0), 2.0);
   col = col * light + vec3(0.3, 0.5, 0.05) * uSunColor * through * (0.05 + 0.24 * vRand.x * vRand.x);
   outC = vec4(applyFog(col, vWorld), a);
@@ -450,13 +421,11 @@ in vec3 vRand;
 uniform sampler2D tLeaf;
 void main() {
   vec3 N = normalize(vBall);
-  // not a solid: a shell of leaves, cut from the same sprays, that you see into
   vec3 w = abs(N);
   vec2 uv = w.y > max(w.x, w.z) ? N.xz : w.x > w.z ? N.zy : N.xy;
   if (texture(tLeaf, uv * 2.3 + vRand.y * 7.0).g < 0.4) discard;
   if (!gl_FrontFacing) N = -N;
   float n = texture(tNoise, vWorld.xz * 0.9 + vWorld.y * 0.37).r;
-  // lit as the sprays on it are, a tone deeper: it is the inside of the crown
   float tone = dot(N, uSunDir) * 0.5 + 0.5;
   tone = tone * mix(0.5, 1.0, vRand.z) + (n - 0.5) * 0.36 - 0.04;
   vec3 col = mix(vec3(0.014, 0.1, 0.1), vec3(0.035, 0.19, 0.115), smoothstep(0.3, 0.42, tone));
@@ -495,13 +464,10 @@ uniform sampler2D tBark;
 #endif
 void main() {
   vec3 N = normalize(vNormal);
-  // bark in long strokes, greyer in places, green with moss where it faces up or away from the sun
   float stroke = texture(tNoise, vec2(vBark.x * 3.0, vBark.y * 0.16)).r;
   float patchy = texture(tNoise, vec2(vBark.x * 0.9 + 0.3, vBark.y * 0.07)).g;
   vec3 col = mix(vec3(0.085, 0.062, 0.05), vec3(0.2, 0.16, 0.125), smoothstep(0.3, 0.7, stroke));
   col = mix(col, vec3(0.24, 0.23, 0.2), smoothstep(0.55, 0.75, patchy) * 0.6);
-  // Cylindrical relief has an integer number of ridges around each limb.
-  // Fade each frequency before it becomes narrower than a pixel.
   float angle = vBark.x * 6.283185;
   float grain = 19.0 * angle + 1.7 * sin(3.0 * angle + vBark.y * 0.9) + 0.75 * sin(vBark.y * 2.1 + 6.0 * angle);
   float relief = (1.0 - smoothstep(0.5, 3.1, fwidth(grain)));
@@ -513,8 +479,6 @@ void main() {
   float splinter = pow(0.5 + 0.5 * cos(fibrePhase), 4.0) * fibreBand;
   float breakage = texture(tNoise, vec2(4.0 * vBark.x, 0.44 * vBark.y)).g;
   col *= 1.0 - splinter * (0.24 + 0.42 * smoothstep(0.32, 0.66, breakage));
-  // Tangent around the branch, reconstructed from its longitudinal UV.
-  // This also follows the roots where they turn horizontally.
   vec3 circumferential = cross(dFdy(vWorld), N) * dFdx(vBark.x) + cross(N, dFdx(vWorld)) * dFdy(vBark.x);
   circumferential *= inversesqrt(max(dot(circumferential, circumferential), 1e-18));
   N = normalize(N + circumferential * (0.36 * sin(grain) * relief + 0.18 * sin(fibrePhase) * fibreBand));
@@ -537,7 +501,6 @@ void main() {
   col = mix(col, copper * (1.0 - 0.46 * fissure), 0.78);
   col = mix(col, vec3(0.26, 0.32, 0.22) * (0.82 + 0.27 * skin.b), skin.a * (0.36 + 0.62 * moss));
   #endif
-  // it stands in its own shade: light reaches it in spots
   float spot = smoothstep(0.56, 0.7, texture(tNoise, vec2(vBark.x * 1.7, vBark.y * 0.21) + uTime * vec2(0.011, 0.007)).b);
   float sun = smoothstep(-0.15, 0.6, dot(N, uSunDir)) * mix(0.1, 1.0, spot);
   vec3 c = col * (uSunColor * sun * 0.62 + mix(uBounceColor * 2.0, uSkyColor, N.y * 0.5 + 0.5) * 0.85);
@@ -578,12 +541,8 @@ function plant() {
     const [x, z] = fromValley(u, v);
     if (clear(x, z, 9)) trees.push([x, z, 1 + Math.floor(random() * 3), 1.9 + 0.5 * random(), random() * TAU]);
   };
-  // The hill itself is kept clear, so the records' flowers are seen from its crown: only the great tree stands on
-  // it. Woods lie in a broken ring round its foot, thickest behind the start; ahead, where the country opens to
-  // the mountains, there are few, and those stand to either side as a painter frames a view.
   const edge = gardenRadius();
   for (let k = 0; k < 26; k++) {
-    // (a bearing: 0 is straight ahead of the start)
     let a = (random() - 0.5) * TAU;
     if (Math.abs(a) < 0.55 && random() < 0.8) a += Math.sign(a || 1) * 0.6;
     const d = edge + 36 + 250 * random() ** 1.5;
@@ -591,13 +550,11 @@ function plant() {
   }
   copse(edge + 70, -(edge * 0.6 + 46), 9, 16);
   copse(edge + 96, edge * 0.6 + 52, 8, 15);
-  // a few big ones alone on the downs
   for (let k = 0; k < 7; k++) {
     const a = random() * TAU;
     const d = edge + 24 + 110 * random();
     lone(Math.cos(a) * d, Math.sin(a) * d);
   }
-  // and the country's rim, wooded, so the walk ends among trees
   for (let k = 0; k < 12; k++) {
     const a = random() * TAU;
     copse((455 + 95 * random()) * Math.cos(a), (455 + 95 * random()) * Math.sin(a), 5 + Math.floor(random() * 9), 16 + 14 * random());
@@ -614,7 +571,6 @@ export function createTrees(field, { cards = 1 } = {}) {
     growTree(51, { trunk: 2.2, girth: 0.5, crown: 6.6, rise: 7.2, limbs: 5, clump: 2.1, fill: 8, cards: Math.round(48 * cards), spray: 1.15 }),
   ];
   const trees = plant();
-  // past the walk: the same trees, drawn with a third of the sprays, each bigger
   for (let k = 1; k <= 3; k++) {
     const seed = [0, 23, 37, 51][k];
     const o = [null, { trunk: 2.6, girth: 0.42, crown: 5.6, rise: 8.2, limbs: 4, clump: 1.9, fill: 9 }, { trunk: 3.3, girth: 0.36, crown: 4.6, rise: 9.6, limbs: 4, clump: 1.7, fill: 10 }, { trunk: 2.2, girth: 0.5, crown: 6.6, rise: 7.2, limbs: 5, clump: 2.1, fill: 8 }][k];
@@ -625,7 +581,6 @@ export function createTrees(field, { cards = 1 } = {}) {
     const [dx, dz] = [0.6, 0.8];
     let made = 0;
     for (let g = 0; g < 34 && made < 330; g++) {
-      // woods and spinneys out on the plain and up the valley's sides
       const u = -700 + 1900 * random();
       const v = (random() - 0.5) * 2200;
       const n = 4 + Math.floor(random() * 13);
@@ -641,7 +596,6 @@ export function createTrees(field, { cards = 1 } = {}) {
       }
     }
   }
-  // bushes: the same leaves in low mounds, among the stones, beside the path and round the tarn
   const BUSH = kinds.length;
   kinds.push(
     growTree(71, { trunk: 0.25, girth: 0.07, crown: 1.5, rise: 1.9, limbs: 3, clump: 0.8, fill: 7, cards: Math.round(30 * cards), spray: 0.62 }),
@@ -654,7 +608,6 @@ export function createTrees(field, { cards = 1 } = {}) {
       if (Math.hypot(x - TREE[0], z - TREE[1]) < 9) return;
       trees.push([x, z, BUSH + (random() < 0.5 ? 0 : 1), scale, random() * TAU]);
     };
-    // low mounds scattered over the downs near the hill
     const spots = [];
     for (let k = 0; k < 24; k++) {
       const a = random() * TAU;
@@ -670,7 +623,6 @@ export function createTrees(field, { cards = 1 } = {}) {
         bush(x, z, 0.6 + 0.9 * random());
       }
     }
-    // round the tarn, on its bank
     for (let tries = 0, made = 0; tries < 600 && made < 16; tries++) {
       const x = TARN.at[0] + (random() - 0.5) * TARN.rx * 3;
       const z = TARN.at[1] + (random() - 0.5) * TARN.rx * 3;
@@ -679,14 +631,12 @@ export function createTrees(field, { cards = 1 } = {}) {
       bush(x, z, 0.6 + 0.8 * random());
       made++;
     }
-    // at the feet of the copses, where they hide the trunks
     for (const t of trees.slice()) {
       if (t[2] < 1 || t[2] > 3 || random() > 0.5) continue;
       const a = random() * TAU;
       const d = 2.5 + 3.5 * random();
       bush(t[0] + Math.cos(a) * d, t[1] + Math.sin(a) * d, 0.6 + 0.8 * random());
     }
-    // thickets: bushes run together into masses, longer one way than the other, with open grass between
     const thickets = [
       [250, -60, 14, 15], [330, 112, 12, 13], [382, -150, 16, 17], [472, 44, 12, 13], [204, 150, 10, 11], [524, -92, 14, 15], [162, -152, 10, 11],
       [432, 222, 12, 13], [292, -232, 10, 11], [562, 152, 12, 13], [352, 12, 8, 8], [452, -232, 10, 11], [232, 62, 8, 8], [584, -12, 10, 10],
@@ -704,7 +654,6 @@ export function createTrees(field, { cards = 1 } = {}) {
         bush(x, z, (1.5 - 0.7 * d) * (0.6 + 0.5 * random()));
       }
     }
-    // and rows of them wandering across the meadow, old field edges, with gaps
     for (let k = 0; k < 10; k++) {
       const u0 = 170 + 400 * random();
       const v0 = -270 + 540 * random();
@@ -717,7 +666,6 @@ export function createTrees(field, { cards = 1 } = {}) {
         bush(x, z, 0.55 + 0.6 * random());
       }
     }
-    // and a few out on the open meadow, in twos and threes
     for (let k = 0; k < 24; k++) {
       const a = random() * TAU;
       const r = 90 + 500 * Math.sqrt(random());
@@ -767,7 +715,6 @@ export function createTrees(field, { cards = 1 } = {}) {
     group.add(wood, core, leaves);
   });
 
-  // ---- their shade on the ground ----
   const RES = 1024;
   const data = new Uint8Array(RES * RES);
   const shade = new THREE.DataTexture(data, RES, RES, THREE.RedFormat, THREE.UnsignedByteType);
@@ -786,7 +733,7 @@ export function createTrees(field, { cards = 1 } = {}) {
       const flat = Math.hypot(sunDir.x, sunDir.z) || 1e-3;
       const sx = sunDir.x / flat;
       const sz = sunDir.z / flat;
-      const slope = flat / Math.max(sunDir.y, 0.12); // metres of shadow to a metre of height
+      const slope = flat / Math.max(sunDir.y, 0.12);
       const texel = extent / RES;
       for (const [x, z, k, scale] of trees) {
         if (k > 3 && k < BUSH) continue;
@@ -804,12 +751,10 @@ export function createTrees(field, { cards = 1 } = {}) {
           for (let i = i0; i <= i1; i++) {
             const dx = extentMin.x + (i + 0.5) * texel - cx;
             const dz = extentMin.y + (j + 0.5) * texel - cz;
-            // stretched along the sun's line
             const al = (dx * sx + dz * sz) / long;
             const ac = (-dx * sz + dz * sx) / r;
             const d = Math.hypot(al, ac);
             if (d >= 1.08) continue;
-            // a ragged edge: the outline of a crown is clumps
             const ang = Math.atan2(ac, al);
             const edge = 0.9 + 0.09 * Math.sin(ang * 5 + x) + 0.06 * Math.sin(ang * 9 + z);
             const v = 255 * (1 - THREE.MathUtils.smoothstep(d, edge - 0.16, edge + 0.04));

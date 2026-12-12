@@ -67,7 +67,6 @@ pub fn replay(
             transcript.calls.push(call);
         }
     }
-    // Dropping a connection stops its server, which frees the database.
     drop(connections);
     Ok(transcript)
 }

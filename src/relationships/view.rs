@@ -678,7 +678,6 @@ mod tests {
                 )
                 .unwrap();
 
-            // This is the same revalidation performed before cached evidence can redraw on a key event.
             let mut failure = None;
             discard_stale(&conn, None, &mut current, &mut failure);
             assert!(current.is_none());
@@ -697,7 +696,6 @@ mod tests {
             let buffer = terminal.backend().buffer();
             assert!(!format!("{buffer:?}").contains("REVOKED EVIDENCE"));
 
-            // The replacement grant can see both endpoints and the assertion ID, but not its evidence footprint.
             fs::write(&config, serde_json::to_vec(&bridge(&new_auth)).unwrap()).unwrap();
             let refreshed = read(&Connection::open(&config).unwrap(), &anchor, None).unwrap();
             assert!(refreshed.edges.is_empty());

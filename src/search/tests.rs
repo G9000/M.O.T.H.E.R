@@ -241,8 +241,6 @@ fn e5_lexical_screen_keeps_fragmentary_matches_as_leads() {
     }
 }
 
-// Most records cluster in one direction. The sixth is distinct despite
-// a slightly lower cosine. A still more distinct tail hit must stay put.
 fn contrast_page(mode: &str, cursor: Option<&Value>, profile: &EmbeddingProfile) -> Result<Value> {
     let mut args = json!({"query":"North School","mode":mode,"limit":5});
     if let Some(c) = cursor {
@@ -271,7 +269,6 @@ fn contrast_page(mode: &str, cursor: Option<&Value>, profile: &EmbeddingProfile)
             end: text.len(),
             values: vec![score, sign * (1. - score * score).sqrt()],
         };
-        // A matching vector with no visible record must have no influence.
         cache.insert(
             id.clone(),
             std::sync::Arc::new(Entry {
@@ -313,8 +310,6 @@ fn e5_local_contrast_protects_phrases_leaders_and_the_tail_across_pages() {
         let mut page = contrast_page(mode, None, &e5).unwrap();
         assert_eq!(page["search"]["reranking"]["vectors"], 20);
         assert_eq!(page["search"]["reranking"]["budget"], 20);
-        // Hybrid retains both original substring matches. Semantic requires
-        // a whole phrase to promote it above the highest cosine.
         let (leader, distinct) = if mode == "hybrid" { (2, 3) } else { (1, 2) };
         assert_eq!(page["records"][leader - 1]["id"], "note6");
         assert_eq!(page["records"][leader]["id"], "note0");
@@ -365,8 +360,6 @@ fn e5_local_contrast_protects_phrases_leaders_and_the_tail_across_pages() {
     );
 }
 
-// Supply a known winning encoder passage in the original title + newline +
-// content coordinates. Exercise the same hybrid page as a meaning-only hit.
 fn hybrid_passage(title: &str, content: &str, question: &str, passage: &str) -> Value {
     let text = format!("{title}\n{content}");
     let start = text.rfind(passage).unwrap();
@@ -642,7 +635,6 @@ fn neighbouring_context_survives_line_breaks_and_repeated_punctuation() {
     let start = text.find("Yes").unwrap();
     let (from, to) = context_span(text, start, text.find(" Then").unwrap());
     assert_eq!(&text[from..to], text);
-    // Text without any words still yields an in-bounds span.
     for text in ["!!!", "\n\n", "... ?"] {
         let (from, to) = context_span(text, 0, text.len());
         assert!(from <= to && to <= text.len());

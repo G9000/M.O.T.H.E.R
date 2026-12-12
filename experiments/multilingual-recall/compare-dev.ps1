@@ -1,5 +1,4 @@
 #Requires -Version 7.5
-# Independent diagnostic. The native same-model baseline gate stays unchanged.
 # pwsh -File ./compare-dev.ps1 -MiniLM <report> -E5 <report> -Output <new.json>
 # Default inputs must both be dev. -OpenRegression requires exactly dev,seen.
 [CmdletBinding()]
@@ -55,7 +54,6 @@ function Read-TrialReport($Path, $Model, $Cases) {
         }
         if (!$index.ContainsKey($key)) { $index[$key] = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal) }
         if (!$index[$key].TryAdd($row.id, $row)) { throw "Duplicate $key/$($row.id)" }
-        # Normalize object key order without weakening case-sensitive source IDs.
         $identity = @($row.split, $row.scenario, $row.category, $row.language, $row.gate, $row.request, $row.expected)
         if ($Cases.ContainsKey($row.id)) {
             Assert-EqualJson $Cases[$row.id] $identity "request or judgments for $($row.id)"
@@ -91,8 +89,6 @@ function Read-TrialReport($Path, $Model, $Cases) {
     }
 }
 
-# Retain exact ordered aliases and the native score. A duplicate consumes a
-# slot and earns no second credit. Denials and errors must never count as empty.
 function Get-Page($Row, $Stage) {
     if ($Row.request.operation -cne 'search' -or $null -ne $Row.error) { return $null }
     if ($Stage -eq 'evidence') {
@@ -241,8 +237,6 @@ function Get-Cohort($Observation, $Empty) {
     return 'absent'
 }
 
-# These cohorts are defined entirely by MiniLM's first hybrid pass. Keep
-# evidence losses visible even when the native retrieval case still passes.
 function Get-Cohorts($Rows) {
     $groups = [ordered]@{}
     foreach ($row in $Rows) {

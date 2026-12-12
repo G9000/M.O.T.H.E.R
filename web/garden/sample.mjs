@@ -1,4 +1,3 @@
-// Produce one portable, synthetic Garden. No owner service, network or installed binary required.
 import { build } from 'vite';
 import { readFile, writeFile } from 'node:fs/promises';
 

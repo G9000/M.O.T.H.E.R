@@ -5,8 +5,6 @@ const dark = '#252341', bronze = '#965239', amber = '#ffb54f', gold = '#ffdf8d',
 const stone = '#9996bb', molding = '#d3b3ac', shadow = '#484061';
 const sin = Math.sin, cos = Math.cos;
 
-// Curved slate, gilding and stained glass share one static surface. The vertex
-// tints bake in the light reflected by the windows instead of adding point lights.
 function enamel() {
   const positions = [], colors = [], palette = new Map();
   function tint(hex) {
@@ -38,8 +36,6 @@ export function glasshouse() {
   const rim = (x, y, z, r, h, color) => put('disc', color, x, y, z, r, h, r, 0, false);
   const line = (a, b, width, color) => rod(a, b, width, color, 'post', false);
 
-  // A lancet window sits in its own tangent plane. Layered reveals and glazing
-  // bars remain readable when viewed from the other bank of the lake.
   function lancet(x, y, z, a, width, h, portal = false) {
     const p = (u, v, d = 0) => [x + cos(a)*u + sin(a)*d, y+v, z - sin(a)*u + cos(a)*d];
     const rect = (u, v, w, height, d, color, top) =>
@@ -80,8 +76,6 @@ export function glasshouse() {
     glow.push([...p(0, h*.62, .23), width*2.9]);
   }
 
-  // A surface of revolution with a flared edge. The ribs follow the curve and
-  // thin as they converge, so there are no overlapping poles at the tips.
   function canopy(x, y, z, r, h, profile, ribs) {
     const n = ribs*3;
     const at = (i, row, bias = 0) => {
@@ -147,8 +141,6 @@ export function glasshouse() {
     spire(x,h,z,r*1.22,peak-h);
   }
 
-  // Concentric brass rails enclose a twelve-petalled astrolabe. The dial
-  // faces south across the lake, with the hands set to the evening hour.
   function astrolabe() {
     const cy = 6.83, z = 4.27;
     const point = (a,r,d=0) => [sin(a)*r,cy+cos(a)*r,z+d];
@@ -187,7 +179,6 @@ export function glasshouse() {
     glow.push([0,cy,z+.4,6.74]);
   }
 
-  // Stepped side galleries, their tall spires staggered behind smaller turrets.
   for (const sign of [-1,1]) {
     const center = sign*6.42;
     put('box',stone,center,2.43,-.42,7.04,4.87,4.37);
@@ -216,8 +207,6 @@ export function glasshouse() {
   tower(-3.42,2.47,1.19,6.14,10.34);
   tower(3.54,2.46,1.28,7.03,11.52);
 
-  // The round winter garden with its central lantern, turquoise glass cupola,
-  // arched entrance and botanical reliefs beside the door.
   disc(0,4.58,0,4.1,9.16,stone);
   for (const [y,r,h,c] of [[.41,4.33,.82,shadow],[.84,4.21,.12,molding],
     [4.45,4.19,.21,shadow],[8.87,4.26,.26,molding],[9.06,4.38,.16,shadow]]) disc(0,y,0,r,h,c);
@@ -241,7 +230,6 @@ export function glasshouse() {
   }
   spire(0,13.9,0,1.46,2.85);
   for(const sign of [-1,1]) {
-    // Spiralling leafwork hugging the piers.
     for (let i=0;i<19;i++) {
       const f=i/18, x=sign*(2.2+sin(f*9)*.17), y=.68+f*5.22;
       put('round',i%2 ? '#458980':'#336465',x,y,3.86,.12,.31,.085,[0,0,i%2 ? -.74:.74]);

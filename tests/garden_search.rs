@@ -215,7 +215,6 @@ fn preparation_rejects_unauthorized_inputs_and_invalid_vectors_before_cache_writ
             &GardenAccess::default(),
         )
         .unwrap();
-    // Both fail before any model asset can be opened, even if this machine has a local model.
     assert_eq!(
         store.prepare_search(&owner, &[]).unwrap_err().code,
         GardenErrorCode::LimitExceeded

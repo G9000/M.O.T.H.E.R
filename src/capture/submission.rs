@@ -800,8 +800,6 @@ mod tests {
             )
             .unwrap();
 
-        // Drop the reply after one committed write. Drop the next write before it reaches
-        // storage. In both cases the original invocation also loses the receipt response.
         for committed in [true, false] {
             let candidate = Candidate::Claude(ClaudeTurn {
                 session: Uuid::new_v4(),
@@ -899,13 +897,11 @@ mod tests {
             {"title":"Blue cover","recallReason":{"lexical":"query phrase","semantic":false}},
             {"title":"Cover notes","recallReason":{"lexical":last,"semantic":false}}]})
         };
-        // Phrase hits sort first, so a page that ends on a word hit already holds every exact title.
         assert!(!exact_title_may_be_hidden(&page(
             40,
             json!({"queryWords":["blue","cover"]})
         )));
         assert!(exact_title_may_be_hidden(&page(40, json!("query phrase"))));
-        // An older service may give other reasons; any page it cut could still hide a title.
         assert!(exact_title_may_be_hidden(&page(
             40,
             json!({"projectName":"x"})

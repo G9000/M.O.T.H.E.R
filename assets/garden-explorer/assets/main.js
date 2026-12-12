@@ -4246,8 +4246,6 @@ void main() {
     vec3 q=(sunClip*vec4(p+n*(.005+.015*slope),1.)).xyz*.5+.5;
     if (any(greaterThan(abs(q.xy-.5),vec2(.499)))) return 1.;
     float z=q.z-.00018-.00013*slope;
-    // Widen the penumbra when the occluder is high in the canopy. Use a
-    // stable disk in shadow space so a still branch doesn't shimmer on turns.
     float dz=max(0.,z-textureLod(sunDepth,q.xy,0.).r);
     float size=shadowStep*(1.14+min(3.1,38.*dz));
     float sum=0.;
@@ -4299,8 +4297,6 @@ void main() {
   ${Vu}
   ${Hu}
 
-  // Object-independent grain crosses instance boundaries without matching
-  // seams. Raised cornices retain a finer scale than the walking surface.
   vec3 stone(vec3 p,vec3 n) {
     vec3 w=pow(abs(n),vec3(5.));
     w/=max(.0001,dot(w,vec3(1.)));
@@ -4308,8 +4304,6 @@ void main() {
            w.z*texture2D(pigment,p.xy).rgb;
   }
   void main() {
-    // The lens may orbit into a shrub. Peel back the near side of the bed
-    // only while framing a pair, leaving its ground and distant backdrop.
     #if defined(LEAF) || defined(GROVE) || defined(FERN) || defined(GRASS) || defined(ROSE) || defined(WOOD)
       if(focus>0. && distance(point,cameraPosition)<focus+.29)discard;
     #endif
@@ -4344,7 +4338,6 @@ void main() {
       albedo*=stone(point*vec3(.7,.39,.7),n)*1.44;
     #endif
     #if defined(LIME) || defined(PAVING) || defined(WOOD)
-      // Derivative bump mapping in world space, without a tangent atlas.
       vec3 px=dFdx(point), py=dFdy(point);
       vec3 r1=cross(py,n), r2=cross(n,px);
       float det=dot(px,r1);
@@ -4464,7 +4457,6 @@ void main() {
   uniform float fidelity;
   uniform vec3 radiance;
   vec3 shoulder(vec3 x) {
-    // Filmic shoulder with separate bright roll-off for pale limestone.
     x=max(vec3(0.),x-.008);
     return clamp(x*(2.1*x+.18)/(x*(2.04*x+.71)+.18),0.,1.);
   }
@@ -4598,8 +4590,6 @@ void main() {
         float strength=pulse+(id<7. ? invitation.x : invitation.y);
         shine=vec2(0.,strength);
         if(i<.5){
-          // Push the wash a little behind the centre of the bloom so
-          // the petals interrupt the light and keep their fine markings.
           p.z-=.31*r;
           if(head.w<0.) shine.y*=.43;
         }else{

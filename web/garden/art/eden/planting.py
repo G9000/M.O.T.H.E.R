@@ -32,8 +32,6 @@ def groundcover(file, name, variant=0):
 
 
 def crown(rng, index):
-    # Leaf sprays on the canopies form discontinuous clouds. Pale tips on
-    # the outer branches and deep green interiors keep the silhouette open.
     shape = Shape()
     low = tint([0x263c24,0x27371f,0x1b3529][index])
     high = tint([0x839348,0x9d9e49,0x5e8449][index])
@@ -58,8 +56,6 @@ def tree(rng, variant, crowns):
     s = Shape()
     twigs = Random(83+variant)
     def limb(path,radii,n):
-        # Catmull-Rom sections with tapering, asymmetric forks. Use a
-        # separate stream for twigs so editing a branch keeps the grove fixed.
         pts, widths = [], []
         for j in range(len(path)-1):
             a,b,c,d = path[max(0,j-1)],path[j],path[j+1],path[min(len(path)-1,j+2)]
@@ -124,8 +120,6 @@ def groves(rng):
         for k in range(16):
             bush = xy(a+rng.uniform(-.11,.11),rng.uniform(15.6,18.1),rng.uniform(.2,2.78))
             place(rng.choice(crowns),bush,rng.random()*tau,rng.uniform(.87,2.16))
-    # The inner trees shelter both walks. Leave a gap in the western canopy
-    # for a shaft of sunlight to fall on the statue.
     for x,y,s in [(-3.35,-6.9,1.21),(3.66,-6.62,1.32),(-7.36,-1.17,1.24),
                   (7.19,1.28,1.28),(-3.92,6.85,.73),(3.92,6.91,.74)]:
         oak(Vector((x,y,0)),rng.random()*tau,s)
@@ -135,7 +129,6 @@ def groves(rng):
         if pos.x < -1.8:
             continue
         place(rng.choice(crowns),pos,rng.random()*tau,rng.uniform(1.65,3.03))
-    # The staggered understory hides the edge of the distant ground plane.
     shrubs = Random(115)
     for i in range(174):
         a = tau*(i+shrubs.random()*.74)/174
@@ -144,8 +137,6 @@ def groves(rng):
 
 
 def meadow():
-    # Fine, low leaves between the planted specimens. Keep their roots on
-    # the soil, including where the path falls away from the terraced edge.
     rng = Random(846)
     drift = Shape()
     for i in range(46):
@@ -263,8 +254,6 @@ def build():
         if i<40:
             p = Vector((rng.uniform(-1.21,1.21),rng.uniform(-9.4,-2.16),.009))
         place(petals,p,rng.random()*tau,rng.uniform(.49,1.25))
-    # Small, pale sprays follow the archivolts. A few continue down the
-    # jambs, with gaps left between them so the stone flutes remain visible.
     for side in (-1, 1):
         for i in range(13):
             angle = .22+i*.109
@@ -282,8 +271,6 @@ def build():
             roses.spray(p,.83,direction)
             if sin(a)<.19:
                 roses.cluster(p,direction,rng.uniform(.69,1.05),rng.randint(2,6))
-        # Smaller blooms below the opening. Leave the central aisle and
-        # the sightline from the two entrance pots clear.
         for j in range(13):
             a = pi*(.15+.69*j/12)
             root = Vector((side*(2.1+.36*cos(a)), -crossing-.53, .06))
@@ -297,7 +284,6 @@ def build():
             roses.cluster(tip,direction,rng.uniform(.57,.83),rng.randint(4,8))
             roses.cluster(shoot,direction,.58,4)
             ground(root+.18*direction,j%3==0)
-    # Tuck small wild roses into the joints of the perimeter stonework.
     for i in range(40):
         angle = (i-.5)*tau/40
         p = xy(angle,LAYOUT['outerBed']+.61,1.035)

@@ -314,7 +314,6 @@ impl Fixture {
         )?)
     }
     pub fn denied_write(&self, req: &Request) -> EvalResult<Value> {
-        // Compare full canonical graph/v1 backup before and after, even on an error.
         let snapshot = |label: &str| -> EvalResult<BTreeMap<String, Vec<u8>>> {
             let out = self
                 ._dir

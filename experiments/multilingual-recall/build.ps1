@@ -1,4 +1,3 @@
-# Build the probe with exactly the libraries from the locked application build.
 # Expose private encoder helpers only to a scratch copy, never to the application.
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '../..')
@@ -6,7 +5,6 @@ try {
     $scratch = 'target/multilingual-recall'
     [void][IO.Directory]::CreateDirectory((Join-Path $PWD $scratch))
     $source = Get-Content -Raw -Encoding UTF8 src/embedding.rs
-    # Keep the module's Rust unit tests last in the generated source.
     $wrapper = 'include!("../../experiments/multilingual-recall/e5.rs");' + "`n"
     $source = $source.Insert($source.IndexOf('#[cfg(test)]'), $wrapper)
     [IO.File]::WriteAllText((Join-Path $PWD "$scratch/encoder.rs"), $source)

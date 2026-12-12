@@ -111,7 +111,6 @@ fn bound_capture_uses_current_consent_and_off_blocks_source_reads_journals_and_r
     let config_path = root.path().join("client.json");
     write(&config_path, &serde_json::to_value(config).unwrap());
     let policy_path = root.path().join("policy.json");
-    // The private client binding cannot be bypassed by omitting it from adapter policy.
     write(
         &policy_path,
         &json!({"enabled":true,"state_dir":state,"service_config":config_path}),

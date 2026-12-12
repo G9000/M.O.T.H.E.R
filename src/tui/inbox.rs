@@ -34,7 +34,6 @@ pub(super) struct Inbox {
     view: Viewport,
     // Retain the exact request after uncertain I/O. Enter retries it explicitly.
     pending: Option<Value>,
-    // The write receipt contains the immutable canonical record as committed.
     last_save: Option<Value>,
     pub(super) message: String,
 }
@@ -670,7 +669,6 @@ impl Editor {
     }
     fn display(&self, width: usize, height: usize) -> String {
         let labels = ["Title", "Content", "Status", "Basis"];
-        // On a short terminal, prioritize the focused field over inactive previews.
         let compact = height < self.count() + 2;
         let mut lines = Vec::new();
         if !compact {
@@ -732,7 +730,6 @@ pub(super) fn fit_line(text: &str, width: usize) -> String {
 pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     for source in text.split('\n') {
-        // Large graph proposals are mostly JSON. ASCII boundaries are cell boundaries.
         if !source.is_empty() && source.is_ascii() {
             for start in (0..source.len()).step_by(width.max(1)) {
                 lines.push(

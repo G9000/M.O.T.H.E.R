@@ -15,10 +15,8 @@ async function bundle(out) {
     build: { outDir: out, reportCompressedSize: false },
   });
 
-  // Vite can retain duplicate CR characters around injected HTML on CRLF checkouts.
   const html = path.join(out, 'index.html');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/\r+\n/g, '\n'));
-  // Normalize whitespace in bundled Three.js GLSL without changing its tokens.
   const walk = path.join(out, 'assets/main.js');
   fs.writeFileSync(walk, fs.readFileSync(walk, 'utf8')
     .replace(/[ \t]+$/gm, '')
@@ -29,7 +27,6 @@ async function bundle(out) {
   }
   fs.copyFileSync(path.join(here, 'GARDEN-CREDITS.md'), path.join(out, 'CREDITS.md'));
 
-  // Only publish the offline files served by src/explorer.rs.
   const expected = [
     ...pages, 'CREDITS.md', 'THIRD-PARTY-NOTICES.md', 'index.html',
     'assets/index.js', 'assets/main.js', 'assets/style.css',

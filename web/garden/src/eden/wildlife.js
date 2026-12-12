@@ -17,8 +17,6 @@ function meshFor(scene,name,material,{positions,uvs,colors,indices}) {
   return mesh;
 }
 
-// All three butterflies share a shader. The signed fourth color channel
-// identifies each individual's forewing or hindwing, zero for the body.
 function scales() {
   const material=new ShaderMaterial({
     name:'Wing scales', side:DoubleSide, uniforms:{fold:{value:new Vector3()},hour:{value:0}},
@@ -116,8 +114,6 @@ function butterfly(scene,material,id,pigment) {
         side*(.002+.006*v)+.00043*cos(turn*u),
         -.002+.002*sin(PI*v)-.009*v,(j-1)*(.004+.008*v)+.00043*sin(turn*u),0x271b23]);
     }
-    // The root stays fixed against the thorax. Radial UVs follow the
-    // veins to the scalloped margin on two independently curved lobes.
     for(const front of [false,true]){
       surface(8,32,(r,t)=>{
         const a=front ? -.22+1.38*t : -1.46+1.58*t;
@@ -132,7 +128,6 @@ function butterfly(scene,material,id,pigment) {
   return meshFor(scene,'Butterfly '+id,material,{positions,colors,uvs,indices});
 }
 
-// Small loops around the entrance cuttings, then the open statue court.
 const postZ=5.41, perch=1.19;
 function floatBy(mesh,t,i) {
   const side=i===0 ? -1 : 1;
@@ -140,7 +135,6 @@ function floatBy(mesh,t,i) {
   const u=Math.max(0,(phase-.14)/.86);
   const a=turn*u-.73*sin(turn*u);
   const air=Math.min(1,(1-cos(a))*8);
-  // Rise over the tallest possible entrance cutting on the outward leg.
   const clearance=.34*Math.max(0,sin(a))**2;
   const rise=air*(.218+clearance+.19*sin(a*2)+.066*sin(4.77*t+i));
   const x=side*(1.48+.39*(1-cos(a))+.076*(1-cos(3*a)));
@@ -159,8 +153,6 @@ function circleCourt(mesh,t) {
 }
 
 function lanterns(scene) {
-  // Local evening lights beside the borders. Per-particle phases keep
-  // their flashes irregular and sparse, even when the clock is frozen.
   const positions=[],uvs=[],indices=[];
   const sites=[
     [-2.85,.87,7.16],[3.1,1.13,7.75],[2.67,.67,4.19],[-3.96,.97,3.37],

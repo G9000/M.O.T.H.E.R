@@ -657,8 +657,6 @@ fn additive_anima_acceptance() {
     assert_local_fact(&daemon, &selected);
     daemon.stop();
 
-    // Keep Anima offline until canonical revision 2 exists. Reconciliation must use
-    // the immutable revision-1 approval receipt, not the proposal's currentRecord.
     let mut edited = original_proposal["record"].clone();
     edited["content"] = json!("Synthetic owner-edited preference: black tea");
     let reviewed = owner.review_proposal(json!({"workspaceId":fixture.workspace["id"],"generation":fixture.workspace["generation"],"operationId":Uuid::new_v4().to_string(),"proposalId":proposal_id,"expectedRevision":original_proposal["revision"],"action":"save","record":edited})).unwrap();
@@ -684,8 +682,6 @@ fn additive_anima_acceptance() {
     );
 
     daemon = Daemon::start(&executable, &profile, &namespace, &owner_token);
-    // The publication worker owns reconnection after restart. A test-issued
-    // connect can race it and would hide whether unattended recovery works.
     let saved = daemon.wait_state(&publication_path, "saved");
     assert_eq!(saved["canonical"]["id"], approved["id"]);
     assert_eq!(
@@ -731,8 +727,6 @@ fn additive_anima_acceptance() {
         "original submission receipt remains immutable"
     );
 
-    // A targeted correction has a non-null currentRecord. Correct it again while
-    // Anima is offline to exercise that field diverging from the approval receipt.
     let correction_source = native_fact(&daemon, &agent, "Synthetic Anima correction: jasmine tea");
     let correction_id = Uuid::new_v4().to_string();
     let correction_path = format!("{publication_base}/{correction_id}");

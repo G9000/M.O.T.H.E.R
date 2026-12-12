@@ -442,8 +442,6 @@ fn old_generation_stored_proposal_blocks_against_new_owner_generation() {
             .unwrap();
         let mut state: Value =
             serde_json::from_slice(meta.get("state").unwrap().unwrap().value()).unwrap();
-        // A qualified restore explicitly retains historical generations for audit;
-        // changing only the current generation would be corrupt state.
         meta.insert(
             "retained_generations",
             serde_json::to_vec(&json!([state["generation"]]))

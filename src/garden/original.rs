@@ -83,7 +83,6 @@ pub(super) fn read(
             "nextCursor": (end < serialized.len()).then(|| format!("{binding}.{end}")),
         })
     };
-    // Count the actual SDK result, including its second escaped text representation.
     let fits = |page: &Value| -> Result<bool> {
         Ok(serde_json::to_vec(&CallToolResult::structured(page.clone()))?.len() <= budget)
     };
@@ -93,8 +92,6 @@ pub(super) fn read(
             return Ok(last);
         }
     }
-    // Only partial pages participate in this binary search. The last page has
-    // different continuation overhead and was already measured above.
     let mut low = start;
     let mut high = (start + budget).min(serialized.len() - 1);
     while low < high {

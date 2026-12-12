@@ -1,7 +1,5 @@
 import { PLACES, SHORE, walkable } from './plan.js';
 
-// Each landing has a clear line of sight to its lantern. The little quest
-// belongs solely to this visit. It works even in an empty Garden.
 export const LANTERNS = {
   lake: [1.27, 12.85], books: [19.65, 1.6], glass: [1.65, -19.65],
   tree: [-19.65, -1.55], lights: [-1.1, 20.6],
@@ -20,8 +18,6 @@ export function closest(player, list, range) {
   return found;
 }
 
-// A direct bearing to a far lantern can send the keeper into the lake.
-// Follow the shorter arc around the bank until the path to it is clear.
 export function bearing(player, target) {
   if (!target) return 0;
   const { x, z } = player;
@@ -58,7 +54,6 @@ export function journey() {
       const heading = player.yaw + Math.atan2(-side, forward);
       const delta = heading - player.angle;
       player.angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 16));
-      // Slide along the shore, including on a low frame rate renderer.
       const n = Math.ceil(player.speed * dt / .09) || 1;
       const dx = -Math.sin(heading) * player.speed * dt / n;
       const dz = -Math.cos(heading) * player.speed * dt / n;

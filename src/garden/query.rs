@@ -386,8 +386,6 @@ fn materialize(
         Ok(())
     };
     if let Some(traversal) = &request.traversal {
-        // Restricted enumeration starts from the owner allowlist once. Build a
-        // private adjacency map so each frontier node does not rescan that list.
         let restricted = restricted_adjacency(
             tx,
             principal,

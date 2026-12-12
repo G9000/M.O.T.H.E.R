@@ -12,7 +12,6 @@ const bounce = [
   [1.21, 1.24, 1.28], [1.14, .82, .87], [.21, .33, .58],
 ];
 
-// Clamp within each stacked volume so trilinear filtering cannot bleed across faces.
 export const irradiance = `
   uniform highp sampler3D ambientCube;
   uniform vec4 grid;
@@ -44,8 +43,6 @@ export const shadows = `
     vec3 q=(sunClip*vec4(p+n*(.005+.015*slope),1.)).xyz*.5+.5;
     if (any(greaterThan(abs(q.xy-.5),vec2(.499)))) return 1.;
     float z=q.z-.00018-.00013*slope;
-    // Widen the penumbra when the occluder is high in the canopy. Use a
-    // stable disk in shadow space so a still branch doesn't shimmer on turns.
     float dz=max(0.,z-textureLod(sunDepth,q.xy,0.).r);
     float size=shadowStep*(1.14+min(3.1,38.*dz));
     float sum=0.;
@@ -101,8 +98,6 @@ const fragment = `
   ${irradiance}
   ${shadows}
 
-  // Object-independent grain crosses instance boundaries without matching
-  // seams. Raised cornices retain a finer scale than the walking surface.
   vec3 stone(vec3 p,vec3 n) {
     vec3 w=pow(abs(n),vec3(5.));
     w/=max(.0001,dot(w,vec3(1.)));
@@ -110,8 +105,6 @@ const fragment = `
            w.z*texture2D(pigment,p.xy).rgb;
   }
   void main() {
-    // The lens may orbit into a shrub. Peel back the near side of the bed
-    // only while framing a pair, leaving its ground and distant backdrop.
     #if defined(LEAF) || defined(GROVE) || defined(FERN) || defined(GRASS) || defined(ROSE) || defined(WOOD)
       if(focus>0. && distance(point,cameraPosition)<focus+.29)discard;
     #endif
@@ -146,7 +139,6 @@ const fragment = `
       albedo*=stone(point*vec3(.7,.39,.7),n)*1.44;
     #endif
     #if defined(LIME) || defined(PAVING) || defined(WOOD)
-      // Derivative bump mapping in world space, without a tangent atlas.
       vec3 px=dFdx(point), py=dFdy(point);
       vec3 r1=cross(py,n), r2=cross(n,px);
       float det=dot(px,r1);
@@ -266,8 +258,6 @@ export function lighting(renderer, garden, compact) {
       root.traverse(m=>{ if(m.isMesh) m.material=m.userData.caster; });
       renderer.setRenderTarget(atlas);
       renderer.render(root,camera);
-      // The memory page changes independently of the static geometry.
-      // Reuse the same depth attachment for the plants and their pots.
       if(plants) {
         renderer.autoClear=false;
         plants.material=casters.get('opaque');

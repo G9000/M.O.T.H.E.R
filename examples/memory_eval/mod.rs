@@ -40,7 +40,6 @@ fn executable_hash() -> EvalResult<String> {
 /// Splits a run reads when the caller names none. Holdouts run only when named.
 pub const DEFAULT_SPLITS: &[&str] = &["dev", "seen"];
 
-// The binary calls these when no splits are named; tests always name splits.
 #[cfg_attr(test, allow(dead_code))]
 pub fn run() -> EvalResult<Value> {
     run_with(None)

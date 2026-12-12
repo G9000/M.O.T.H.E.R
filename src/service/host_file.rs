@@ -239,7 +239,6 @@ pub(crate) fn import_with(
     let link = file["download_url"]
         .as_str()
         .ok_or_else(|| unavailable(&received(file)))?;
-    // An existing operation is reconciled without downloading again.
     match client.request(STATUS, &json!({"operationId":operation})) {
         Ok(state) if state["status"] != "uploading" => return Ok(state),
         Ok(_) => {}
@@ -343,7 +342,6 @@ mod tests {
         assert_eq!(base_name(".."), None);
         assert!(file_id("file_00000000b6f8820790d24bf6796d36f5"));
         assert!(file_id("file-AbC123"));
-        // Other host formats are opaque provenance, accepted within bounds.
         assert!(file_id("sediment://file_00000000b6f8820790d24bf6796d36f5"));
         assert!(file_id("chat_upload"));
         assert!(!file_id(""));
@@ -352,7 +350,6 @@ mod tests {
         assert!(file_id(&"x".repeat(480)));
         assert!(!file_id("file_abc\u{7}"));
         assert!(!file_id("file_abc\nInjected: header"));
-        // Locators satisfy the service rule (no "://", "?" or "#") and never keep a query.
         assert_eq!(locator("file_abc"), "file_abc");
         assert_eq!(locator("sediment://file_abc"), "sediment:file_abc");
         let hashed = locator("https://files.example/x?sig=secret");
@@ -419,7 +416,6 @@ mod tests {
         let mut extra = base;
         extra["url"] = json!("https://example.test");
         assert_eq!(import(&client, &extra).unwrap_err().code(), "INVALID_INPUT");
-        // Only the status reconciliation was attempted; nothing was prepared.
         assert_eq!(*client.0.lock().unwrap(), vec![STATUS.to_owned()]);
     }
 }

@@ -12,8 +12,6 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Keep just one picture in the document until another sky is requested.
-// Replace it only after the correct crop for this viewport has decoded.
 const hero = document.querySelector<HTMLElement>('.hero')!;
 const lighting = hero.querySelector<HTMLElement>('.lighting')!;
 const skies = lighting.querySelectorAll('button');
@@ -32,7 +30,6 @@ skies.forEach((button) => {
     try {
       await image.decode();
     } catch {
-      // If the browser switched sources on rotation, use the selected crop.
       if (!image.naturalWidth) return;
     }
     if (request !== pending) return;
@@ -55,7 +52,6 @@ skies.forEach((button) => {
   });
 });
 
-// A normal link still opens the standalone, offline Garden without a dialog.
 const demo = document.querySelector<HTMLDialogElement>('#demo')!;
 document.querySelectorAll<HTMLAnchorElement>('a[data-demo]').forEach((link) => {
   link.addEventListener('click', (event) => {

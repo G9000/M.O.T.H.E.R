@@ -548,7 +548,6 @@ impl GardenStore {
                 }
             }
             record.validate()?;
-            // Immutable history must remain readable even after watermarks reach their longest encoding.
             record_response(&state, principal, record.clone(), MAX_SAFE_INTEGER)?;
             current.insert(reference.id.clone(), record.clone());
             records.push(record);
@@ -1062,7 +1061,6 @@ fn epoch(state: &State, principal: &Principal) -> String {
     ))
 }
 fn canonical_json<T: Serialize>(value: &T) -> Result<String> {
-    // serde_json's default map representation sorts nested keys; structs are first converted to it.
     serde_json::to_string(&serde_json::to_value(value).map_err(storage_error)?)
         .map_err(storage_error)
 }

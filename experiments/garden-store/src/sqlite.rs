@@ -204,7 +204,6 @@ pub(crate) fn run(config: Config, root: &Path, redb: &RedbStore) -> Result<Value
     }
     let ingest_ms = start.elapsed().as_secs_f64() * 1000.0;
     let sequence = transaction;
-    // The read comparison occurs before either kernel's benchmark mutations.
     let mut warmup_lookup = Vec::new();
     let mut warmup_query = Vec::new();
     for sample in 10_000..10_032 {

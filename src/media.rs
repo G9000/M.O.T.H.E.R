@@ -137,7 +137,6 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"ID3") {
         return Some("audio/mpeg");
     }
-    // A bare MPEG audio frame: 11 sync bits, a defined version and a defined layer.
     if bytes.len() >= 4
         && bytes[0] == 0xFF
         && bytes[1] & 0xE0 == 0xE0
@@ -166,7 +165,6 @@ pub fn inspect_recording(head: &[u8], tail: &[u8]) -> Result<Inspection> {
     match media_type {
         "video/mp4" | "video/quicktime" | "audio/mp4" => {
             if !contains(b"moov") {
-                // The movie header is beyond both scanned ends; nothing can be ruled out.
                 found.push("unscanned");
             }
             if contains(b"\xA9xyz") || contains(b"ISO6709") {
@@ -215,7 +213,6 @@ pub fn inspect_recording(head: &[u8], tail: &[u8]) -> Result<Inspection> {
             }
         }
         _ => {
-            // FLAC metadata blocks follow the marker: 1 flag/type byte, 24-bit length.
             let mut at = 4;
             while let Some(&header) = head.get(at) {
                 let length = head
@@ -401,7 +398,6 @@ fn jpeg(
     let mut at = 2;
     let mut dims = None;
     loop {
-        // Skip fill bytes before a marker.
         while b.get(at) == Some(&0xFF) && b.get(at + 1) == Some(&0xFF) {
             at += 1;
         }
@@ -449,7 +445,6 @@ fn jpeg(
                 found.push("comment");
                 false
             }
-            // JFIF, ICC profiles and the Adobe colour transform affect rendering.
             0xE0 | 0xE2 | 0xEE => true,
             0xE3..=0xEF => {
                 found.push("application");
@@ -465,7 +460,6 @@ fn jpeg(
         }
         at = end;
         if marker == 0xDA {
-            // Entropy-coded data runs to the next real marker.
             let start = at;
             loop {
                 let byte = *b.get(at).ok_or(MALFORMED)?;
@@ -607,7 +601,6 @@ fn webp(
     }
     if let Some(out) = out {
         if let Some(flags) = vp8x {
-            // Clear the EXIF and XMP presence bits of the extended header.
             kept[flags] &= !0x0C;
         }
         out.extend_from_slice(b"RIFF");
@@ -779,7 +772,6 @@ mod tests {
         let clean = inspect(&stripped).unwrap();
         assert!(clean.embedded.is_empty());
         assert_eq!((clean.width, clean.height), (Some(4), Some(3)));
-        // The entropy-coded scan, including stuffed bytes and restart markers, is intact.
         assert!(stripped.ends_with(&[0x12, 0xFF, 0x00, 0x34, 0xFF, 0xD0, 0x56, 0xFF, 0xD9]));
         assert_ne!(original, stripped);
     }
@@ -853,7 +845,6 @@ mod tests {
             inspect(&ftyp(b"mp42", b"mdat")).unwrap().embedded,
             ["unscanned"]
         );
-        // An image brand still wins inside an ISO-BMFF container.
         assert_eq!(sniff(&ftyp(b"heic", b"")), Some("image/heic"));
 
         let webm = b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84webm\x12\x54\xc3\x67";
@@ -873,7 +864,6 @@ mod tests {
         assert_eq!(sniff(&[0xFF, 0xFB, 0x90, 0x00]), Some("audio/mpeg"));
         assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
         assert_eq!(inspect(b"OggS\0\x02\x03vorbis").unwrap().embedded, ["tags"]);
-        // FLAC: STREAMINFO (34 bytes), then a final VORBIS_COMMENT block.
         let mut flac = b"fLaC\x00\x00\x00\x22".to_vec();
         flac.extend_from_slice(&[0; 34]);
         flac.extend_from_slice(&[0x84, 0, 0, 2, b'h', b'i']);
@@ -882,7 +872,6 @@ mod tests {
             (found.media_type, found.embedded.as_slice()),
             ("audio/flac", &["tags"][..])
         );
-        // A clean head with tags only in the scanned tail is still reported.
         let mut tail = vec![0u8; 200];
         tail[72..75].copy_from_slice(b"TAG");
         let found = inspect_recording(&[0xFF, 0xFB, 0x90, 0x00], &tail).unwrap();

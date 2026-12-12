@@ -219,14 +219,11 @@ impl NativeSearch {
         if query.mode == Mode::Literal {
             return snapshot.literal_response(&query, None);
         }
-        // Nothing slow has happened since the snapshot was read, so it answers the fallback.
         let Ok(_gate) = self.gate.try_lock() else {
             return snapshot.literal_response(&query, Some("model_busy"));
         };
         let since_snapshot = Instant::now();
-        // The background indexer releases the model between records, so wait briefly.
         let Some(mut model) = self.wait_model(MODEL_WAIT) else {
-            // The wait was long; read again.
             return fallback(store, auth, &query, &self.terms, "model_busy");
         };
         if self.load(&mut model).is_err() {
@@ -566,7 +563,6 @@ fn capture_in(
     if let Some(coverage) = &date_coverage {
         fingerprint.update(serde_json::to_vec(coverage)?);
     }
-    // Identity and text of each record; `title_len` splits the text back into its parts.
     let mut texts = Vec::with_capacity(values.len());
     for value in &values {
         let title = contracts::string(value, "title")?;
@@ -599,7 +595,6 @@ fn capture_in(
             search::question::Focus::new(text, prepared.iter().map(|p| p.document.as_ref()))
         });
     let mut records = Vec::with_capacity(values.len());
-    // Hash the same JSON bytes in one pass per record, reusing the buffer.
     let mut buffer = Vec::new();
     for ((value, prepared), (id, revision, _, text)) in values.into_iter().zip(prepared).zip(texts)
     {
@@ -860,7 +855,6 @@ fn run(
         progress.new_records += 1;
         progress.new_passages += entry.vectors.len();
         let entry = Arc::new(entry);
-        // A question can use the owner's index but never publishes missing rows.
         if query.plan.is_some() {
             cached.insert(r.id.clone(), entry);
             continue;
@@ -952,15 +946,12 @@ fn run(
         Err(e) if matches!(e.code(), "UNAUTHORIZED" | "FORBIDDEN") => return Err(e),
         Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
-    // Only rows that committed are held in memory.
     search
         .vectors
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remember(&scope, limits.bytes, published);
     let temporary = query.plan.as_ref().map(|_| std::mem::take(&mut progress));
-    // Equal coverage counts can describe very different rankings. Preserve default
-    // cursor compatibility while binding every other ranking to its exact profile.
     if profile != crate::embedding::profile() {
         current.fingerprint.push_str(&scope);
     }
@@ -1039,8 +1030,6 @@ fn eligible(tx: &impl View, allowed: impl Fn(&str) -> bool) -> Result<Vec<Eligib
         .collect()
 }
 
-// Preserve the existing production key. An encoder failure must never suppress
-// another profile's retry for the same record revision.
 fn state_key(profile: &EmbeddingProfile) -> String {
     if *profile == crate::embedding::profile() {
         "status".to_owned()
@@ -1329,7 +1318,6 @@ pub fn index_with(
     }
     let tx = store.db.begin_write().map_err(unavailable)?;
     write_state(&tx, &profile, &state)?;
-    // JSON rows of the previous layout are derived; this pass replaces them.
     tx.delete_table(PREVIOUS_VECTORS).map_err(unavailable)?;
     tx.commit().map_err(unavailable)?;
     Ok(report)

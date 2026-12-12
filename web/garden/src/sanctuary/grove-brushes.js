@@ -1,8 +1,6 @@
 import * as T from 'three';
 import { TAU, random } from './shapes.js';
 
-// Sixteen locally painted cutouts, packed into one atlas. No downloaded
-// art. The gutters keep filtering from sampling the next plant.
 export function atlas(p) {
   if (typeof document === 'undefined') return null;
   const surface = document.createElement('canvas');
@@ -28,7 +26,6 @@ export function atlas(p) {
     g.quadraticCurveTo(x + dx * .56 + a * (bend - w), y + dy * .56 + b * (bend - w), x, y);
     g.fill();
   }
-  // Meadow blades, ferns, broad waxy leaves and lilies.
   for (let tileId = 0; tileId < 4; tileId++) {
     tile(tileId);
     const blades = [105, 11, 26, 16][tileId];
@@ -60,7 +57,6 @@ export function atlas(p) {
     }
     g.restore();
   }
-  // Wildflowers, foxgloves, snowdrops, and the long hanging racemes.
   for (let i = 4; i <= 9; i++) {
     tile(i);
     const falling = i >= 8;
@@ -96,8 +92,6 @@ export function atlas(p) {
     }
     g.restore();
   }
-  // Broken ridges of foliage. Build each crown from dark scallops,
-  // outline branches and scatter small, high-contrast leaves at the edges.
   for (let i = 10; i <= 15; i++) {
     tile(i);
     const pine = i >= 14;
@@ -138,15 +132,12 @@ export function atlas(p) {
   return texture;
 }
 
-// Fixed intersecting sprays preserve depth when the camera walks round
-// them. A whole grove has one cutout draw call and one texture lifetime.
 export function sprays(p) {
   const positions = [], colors = [], uvs = [], indices = [];
   function spray(tile, x, y, z, w, h, yaw, light = 1, lean = 0) {
     const i = positions.length / 3, dx = Math.cos(yaw) * w / 2, dz = Math.sin(yaw) * w / 2;
     const u = (tile % 4 + .024) / 4, v = 1 - ((tile >> 2) + .976) / 4, d = .238;
     if (tile === 3) {
-      // Turn lily leaves flat on the lake, just above the reflection.
       const tx = -Math.sin(yaw)*h/2, tz = Math.cos(yaw)*h/2;
       positions.push(x-dx-tx,y,z-dz-tz, x+dx-tx,y,z+dz-tz, x+dx+tx,y,z+dz+tz, x-dx+tx,y,z-dz+tz);
     } else {

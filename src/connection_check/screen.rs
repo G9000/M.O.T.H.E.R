@@ -43,7 +43,6 @@ fn local_time(value: &Value) -> String {
         .unwrap_or_else(|| "—".into())
 }
 
-// Validated client IDs are ASCII. Keep both ends of long agent identifiers.
 fn label(row: &Value, width: usize) -> String {
     let id = row["client"].as_str().unwrap_or("—");
     if !id.is_ascii() || id.len() <= width {

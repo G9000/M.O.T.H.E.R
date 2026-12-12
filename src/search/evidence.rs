@@ -9,8 +9,6 @@ const HEADER_BYTES: usize = 64;
 const BREAKS: [char; 7] = ['.', '!', '?', '。', '！', '？', '\n'];
 pub(super) const MULTILINGUAL: &str = "multilingual-v2";
 
-// Some combining vowels in Thai and Lao have the Unicode Alphabetic
-// property. A trigram starting there still starts inside a syllable.
 fn dependent(c: char) -> bool {
     matches!(c, '\u{e31}'|'\u{e34}'..='\u{e3a}'|'\u{e47}'..='\u{e4e}'
         |'\u{eb1}'|'\u{eb4}'..='\u{ebc}'|'\u{ec8}'..='\u{ece}')
@@ -37,8 +35,6 @@ pub(super) fn incomplete_match(
     let title = record.value["title"].as_str().unwrap_or_default();
     let body =
         || crate::capture::search_content(record.value["content"].as_str().unwrap_or_default());
-    // A leading Japanese subject, topic or possessive can be a name. Check
-    // the whole run and leave possible translations for a full read.
     let particles: &[char] = if multilingual {
         &['の', 'は', 'が']
     } else {
@@ -58,8 +54,6 @@ pub(super) fn incomplete_match(
         return None;
     }
     let lexical = record.lexical.as_ref()?;
-    // A Japanese verbal noun after the interrogative specifies the
-    // requested action. A different action on the same object won't do.
     if let Some((_, predicate)) = question
         .split_once("どこで")
         .or_else(|| question.split_once("いつ"))
@@ -73,8 +67,6 @@ pub(super) fn incomplete_match(
     {
         return Some("missing_attribute");
     }
-    // If the title omits the named owner, require the owner and the fact
-    // in one claim to avoid matching unrelated sentences.
     if !lexical.possible_name_only
         && !lexical.missing_name
         && let Some((left, _)) = question
@@ -103,8 +95,6 @@ pub(super) fn incomplete_match(
             return Some("fragment_only");
         }
     }
-    // For a direct weekday question, a calendar noun alone (or the posting
-    // date) does not tell us which weekday. Require a day in the text.
     if question.contains("何曜") || question.contains("どの曜日") {
         let weekday = |s: &str| {
             s.match_indices('曜')
@@ -114,8 +104,6 @@ pub(super) fn incomplete_match(
             return Some("missing_time");
         }
     }
-    // A trigram starting on a dependent vowel or tone mark is only a
-    // fragment. Two such coincidences can pass word search with no subject.
     let complete = lexical
         .words
         .iter()
@@ -188,7 +176,6 @@ fn event(
         ),
         ("arrival", "arrival arrive arrives llegada llega arrivée"),
     ];
-    // A subject (e.g. a name that is also a month) is not a time clue.
     let mut detail = sentence;
     if direct {
         for name in subject(question) {
@@ -209,8 +196,6 @@ fn event(
     {
         return None;
     }
-    // A late passage may contain several people's schedules. Only accept a
-    // direct "name + event" or possessive, and never borrow a second event's date.
     let predicate = if direct {
         let mut tokens = words(&text);
         let predicate = tokens.find(|&token| token != "s")?;
@@ -221,8 +206,6 @@ fn event(
         }
         predicate
     } else if multilingual {
-        // A definite article does not carry the previous subject past a
-        // new noun. Require the event itself immediately after it.
         let mut terms = words(&text).skip(1);
         let head = terms.next()?;
         if repeated && matches!(terms.next(), Some("is" | "est" | "está" | "ist")) {
@@ -234,8 +217,6 @@ fn event(
         text.as_str()
     };
     let lower = question.to_lowercase();
-    // An explicit clock request needs the same event and a real clock
-    // reading immediately after the predicate. A date alone is insufficient.
     if multilingual && direct && has(&lower, "time hora heure") {
         for (kind, forms) in EVENTS {
             if has(&lower, forms) && has(predicate, forms) {
@@ -323,8 +304,6 @@ pub(super) fn uncertain(text: &str) -> bool {
     ) || text.contains(['?', '？'])
 }
 
-// German possessives and compounds both look like names. Match the title
-// and require an explicit deadline in the statement itself.
 fn deadline(question: &str, title: &str, body: &str, multilingual: bool) -> bool {
     if !question.starts_with("Wann ") {
         return false;
@@ -432,11 +411,8 @@ pub(super) fn corroboration(
 ) -> Option<Value> {
     let title = record.value["title"].as_str()?;
     let source = record.value["content"].as_str()?;
-    // Validated encoder offsets refer to title + newline + raw content.
     let base = title.len() + 1;
     let late = span.filter(|&(_, end)| end > base + MAX_BYTES);
-    // Check the original header even when the match is deep inside a JSON
-    // string. If the whole header is whitespace, we can't exclude metadata.
     let limit = if late.is_some() {
         HEADER_BYTES
     } else {
@@ -462,9 +438,7 @@ pub(super) fn corroboration(
     };
 
     if question.starts_with("Wann ") {
-        // German ordinal dates contain a dot. Keep it together with the month.
         let line = body.lines().next()?;
-        // Stop at a sentence break unless the period marks a numeric ordinal.
         let end = line
             .match_indices(". ")
             .find(|(i, _)| !line[..*i].ends_with(char::is_numeric))
@@ -485,19 +459,13 @@ pub(super) fn corroboration(
     let mut clue = None;
     for sentence in body.split_inclusive(BREAKS) {
         let end = start + sentence.len();
-        // Only carry a named subject into a directly adjacent continuation.
-        // A new named subject must establish its own connection.
         let owns = name && named(question, title, sentence);
-        // A late window can omit the original subject. Require an explicit
-        // subject there instead of assigning a neighbour's event to it.
         let continuation = late.is_none()
             && prior.is_some()
             && matches!(
                 words(sentence).next(),
                 Some("It" | "The" | "La" | "Le" | "El" | "L")
             );
-        // A noun after an article can resume the same establishment only
-        // when it is in both the heading and the adjacent named statement.
         let repeated = multilingual
             && continuation
             && !owns
@@ -518,8 +486,6 @@ pub(super) fn corroboration(
             han_detail(question, title, sentence.trim()).then_some("subject_and_detail")
         };
         if let Some(kind) = kind {
-            // A broad encoder passage can cover conflicting dates. Its score
-            // cannot tell us which of two plausible statements is current.
             if clue.is_some() {
                 return None;
             }

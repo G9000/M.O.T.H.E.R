@@ -145,7 +145,6 @@ fn interrupted_transactions_reopen_as_complete_or_absent() {
             if !matches!(stage, "committed" | "sync") {
                 assert!(!complete);
             }
-            // The same operation UUID reconciles both a lost reply and an aborted write.
             let (applied, replay) = if let Some(review) = review {
                 (
                     store.review_proposal(review.clone()).unwrap(),

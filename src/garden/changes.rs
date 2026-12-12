@@ -159,15 +159,11 @@ impl GardenStore {
         }
         let mut more = changes.len() > limit || scan_truncated;
         changes.truncate(limit);
-        // Leave room for envelope, coverage and opaque cursor metadata. A byte
-        // boundary continues after the last returned event, never the last read.
         let mut bytes = 0_usize;
         let mut byte_boundary = None;
         let mut payload_omitted = false;
         for (index, change) in changes.iter_mut().enumerate() {
             let mut size = encode(change)?.len();
-            // This wrapper has the same record nesting as the complete wire
-            // response, including the array and change object above the record.
             let exceeds_envelope = match bounded_json(&json!({"changes":[&*change]})) {
                 Ok(()) => false,
                 Err(error) if error.code == GardenErrorCode::LimitExceeded => true,
@@ -175,9 +171,6 @@ impl GardenStore {
             };
             let oversized = size > MAX_JSON_BYTES - 4096 || exceeds_envelope;
             if oversized {
-                // Records accepted by the canonical writer can exceed the feed's
-                // envelope reserve. Preserve the event so consumers can advance
-                // and fetch its payload separately through exact get.
                 change.record = None;
                 size = encode(change)?.len();
             }

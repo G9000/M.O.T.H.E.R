@@ -71,8 +71,6 @@ function pigment(lighting) {
   });
 }
 
-// Two soft pools of light and a handful of pollen grains share a single
-// depth-tested draw. World-space offsets keep pollen in place during orbit.
 function pollen(scene) {
   const positions=[],indices=[];
   for(let plant=0;plant<2;plant++){
@@ -107,8 +105,6 @@ function pollen(scene) {
         float strength=pulse+(id<7. ? invitation.x : invitation.y);
         shine=vec2(0.,strength);
         if(i<.5){
-          // Push the wash a little behind the centre of the bloom so
-          // the petals interrupt the light and keep their fine markings.
           p.z-=.31*r;
           if(head.w<0.) shine.y*=.43;
         }else{

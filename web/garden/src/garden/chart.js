@@ -9,8 +9,6 @@ export function createGardenChart(heightAt) {
     trail.push([p.x, p.z]);
   }
   const toMap = (x, z, size) => [size / 2 + ((x - START[0]) / reach) * (size / 2), size / 2 + ((z - START[1]) / reach) * (size / 2)];
-  // Paint the terrain and the trail once. The live layer only draws the
-  // selectable records, photographs and walker at the current zoom.
   const chart = document.createElement('canvas');
   const res = 320;
   chart.width = chart.height = res;

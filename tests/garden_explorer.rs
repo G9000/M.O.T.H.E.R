@@ -238,7 +238,6 @@ fn engineering_logs_do_not_crowd_out_personal_stories_or_change_the_archive() {
         "SDK-32 reconnect"
     );
 
-    // A deliberate owner classification wins, without rewriting history.
     garden
         .store
         .set_memory_controls(json!({
@@ -573,7 +572,6 @@ fn garden_search_hides_keepsake_derivatives_in_all_areas_including_source_urls()
     let garden = Garden::new(&dir.path().join("garden.redb"));
     let keepsake = garden.write(None, memory("Journey", "An afternoon."));
     garden.store.set_keepsake(id(&keepsake), true).unwrap();
-    // A keepsake ID can appear in a source URL, without an explicit reference.
     let mut linked = memory("Journey extract", "The same afternoon.");
     linked["sources"] = json!([{
         "label":"Original", "uri":format!("https://example.test/records/{}", id(&keepsake))
@@ -681,7 +679,6 @@ fn command_serves_one_snapshot_on_loopback_and_releases_the_database() {
         )
     };
 
-    // The snapshot was taken at start: the database is free again while the garden is open.
     GardenStore::open_active(&db).unwrap();
 
     let (status, page) = get("/", "");
@@ -739,7 +736,6 @@ fn command_serves_one_snapshot_on_loopback_and_releases_the_database() {
 fn live_explorer_observes_writes_through_the_same_running_owner() {
     let parent = std::fs::canonicalize(std::env::temp_dir()).unwrap();
     let dir = tempfile::tempdir_in(parent).unwrap();
-    // The owner service writes its endpoint only into an owner-only directory.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

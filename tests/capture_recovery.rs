@@ -121,7 +121,6 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
         let output = capture(&policy, &["select"], Some(&selection));
         assert!(!output.status.success());
         assert!(!state.join(format!("{id}.json")).exists());
-        // Seed a legacy journal because disconnected captures no longer retain data.
         let request = json!({"workspaceId":workspace,"generation":generation,"operationId":id,
             "expectedRevision":0,"basis":"source","source":"Synthetic owner selection",
             "record":{"kind":"memory","status":"active","title":title,"content":"A synthetic selection.","basis":"source"}});
@@ -140,7 +139,6 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
             let mut pending: Value = serde_json::from_slice(&fs::read(&journal).unwrap()).unwrap();
             match index {
                 1 => {
-                    // Original transmitter committed but its result never reached the capture client.
                     client
                         .call("mother_propose_memory", &pending["request"])
                         .unwrap();
@@ -156,7 +154,6 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
                     continue;
                 }
                 4 => {
-                    // A journaled correction whose target no longer exists.
                     pending["request"]["id"] = json!(Uuid::new_v4().to_string());
                     pending["request"]["expectedRevision"] = json!(1);
                     fs::write(&journal, serde_json::to_vec(&pending).unwrap()).unwrap();

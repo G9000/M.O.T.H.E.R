@@ -1,12 +1,8 @@
-// The valley's slow sums, off the page's thread: the ground read into the meadow's maps (1.6 million points) and
-// the painting of the plain's fields and roads. Done here they take as long, but the page stays alive and the
-// graphics card paints the sky and the mountains meanwhile. main.js does them itself if a worker can't be had.
 import { bakeRows } from '../lib/bake.js';
 import { paintFloor } from './floor.js';
 import { configure, heightAt, paint } from './world.js';
 
 self.onmessage = ({ data }) => {
-  // (the land depends on how long the garden's path is: see world.js)
   configure(data.world);
   if (data.job === 'ground') {
     const { extent, extentRes, centre } = data;

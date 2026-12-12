@@ -28,7 +28,6 @@ export function constellation(records) {
     for (const member of members) member.group = group;
     groups.push(group);
   }
-  // Greedy, disjoint groups. Ignore ubiquitous words and prefer specific names.
   const candidates = [...words.values()].filter(w => w.members.length > 1 && w.members.length <= nodes.length * .8);
   while (groups.length < 5) {
     const next = candidates.map(w => ({...w, members:w.members.filter(n => !n.group)}))
@@ -53,8 +52,6 @@ export function constellation(records) {
   return {groups,nodes,links};
 }
 
-// Co-ordinates are fractions of the usable field. Keep the largest topic
-// central, leaving room for labels and the zoom toolbar at the edges.
 const layouts = [
   [], [[.5,.5]], [[.31,.58],[.71,.38]],
   [[.34,.44],[.72,.29],[.64,.77]],
@@ -80,7 +77,6 @@ export function positionGroups(groups, width, height) {
     const inner = n > 10 ? Math.floor(n*.39) : 0;
     for (const [j,m] of g.members.entries()) {
       const ring = j < inner ? inner : n-inner;
-      // Leave a gap directly below the globe for the group name.
       const angle = Math.PI/2 + ((j < inner ? j : j-inner)+.5)*Math.PI*2/ring +
         (j < inner ? .15 : .05) + (ring === 1 ? (i%2 ? -.85 : .85) : 0);
       const r = radius * (j < inner ? .61 : .91 + .09*Math.sin(j*4.5+i));

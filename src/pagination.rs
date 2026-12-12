@@ -376,8 +376,6 @@ pub(crate) fn keyset(
     let digest = |ids: &[&str]| contracts::hash(&ids.join(","));
     let mut watermark_hash = None;
     let mut at_watermark = Vec::new();
-    // A list cut short would make every unlisted tied record look revised on later pages,
-    // so a group too large to list is carried as a digest, as it is for small budgets.
     if tied.len() > MAX_WATERMARK_IDS || (args.get("maxResponseBytes").is_some() && tied.len() > 4)
     {
         watermark_hash = Some(digest(&tied));
@@ -398,7 +396,6 @@ pub(crate) fn keyset(
             ));
         }
     }
-    // An empty position is the start of the order: nothing is behind it.
     let position = cursor
         .as_ref()
         .map(|c| (c.k.clone(), c.i.clone()))

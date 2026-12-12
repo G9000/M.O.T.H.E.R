@@ -381,7 +381,6 @@ impl LocalEmbedder {
         let forward = || -> candle_core::Result<Vec<f32>> {
             let input = Tensor::new(ids, &Device::Cpu)?.unsqueeze(0)?;
             let types = input.zeros_like()?;
-            // Windows are unpadded, so every token participates in attention and pooling.
             let mask = input.ones_like()?;
             let hidden = self.model.forward(&input, &types, Some(&mask))?;
             let pooling_mask = mask.to_dtype(DType::F32)?.unsqueeze(2)?;
@@ -415,8 +414,6 @@ fn normalize(mut values: Vec<f32>) -> Result<Vec<f32>> {
     Ok(values)
 }
 
-// Tokenize the unmodified source once. Add prompt tokens only after choosing
-// each span so offsets always refer to the original text, including mid-word windows.
 struct PassageFrame {
     start: Vec<u32>,
     end: u32,
@@ -464,8 +461,6 @@ impl PassageFrame {
     }
 }
 
-// Duplicate token sequences carry identical model input, so keep their first provenance.
-// Returning false means a distinct candidate could not fit the inference budget.
 fn append_passage(
     text: &str,
     ids: &[u32],
@@ -496,8 +491,6 @@ fn append_passage(
     Ok(true)
 }
 
-// Deterministic sentence-like boundaries, not a language-specific parser. Whole-record
-// windows remain authoritative for coverage when punctuation is absent or ambiguous.
 fn sentence_ranges(text: &str, offsets: &[(usize, usize)]) -> Vec<std::ops::Range<usize>> {
     let mut ranges = Vec::new();
     let mut start_byte = 0;
@@ -529,8 +522,6 @@ fn plan_passages(
     let mut passages = Vec::new();
     let mut start_token = 0;
     let mut covered = 0;
-    // Scan past duplicate windows even when all slots are occupied: repeated content
-    // has already been represented and must not hide a later unique clause.
     while start_token < ids.len() {
         let end_token = (start_token + WINDOW_TOKENS).min(ids.len());
         if !append_passage(
@@ -550,8 +541,6 @@ fn plan_passages(
         start_token = end_token - WINDOW_OVERLAP;
     }
     let partial = covered < ids.len();
-    // Short passages reduce dilution by unrelated surrounding text. Adjacent pairs
-    // preserve relations split over sentence boundaries, using the same original tokens.
     if passages.len() < MAX_WINDOWS {
         let sentences = sentence_ranges(text, offsets);
         for (index, sentence) in sentences.iter().enumerate() {

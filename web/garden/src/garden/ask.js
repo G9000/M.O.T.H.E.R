@@ -7,7 +7,6 @@ import { queryGarden, searchGarden } from './session.js';
 function windowOf(from, through) {
   if (!from || !through) throw Error('Choose both dates for each period.');
   if (from > through) throw Error('The start date must be on or before the end date.');
-  // Inputs are calendar dates. Do not let the browser's local timezone change the day.
   const end = new Date(through + 'T00:00:00Z');
   end.setUTCDate(end.getUTCDate() + 1);
   if (!Number.isFinite(end.valueOf()) || end.getUTCFullYear() > 9999) throw Error('Check the end date.');
@@ -182,8 +181,6 @@ export function createAsk(root, { snapshot, scope, read }) {
     examples.hidden = id !== examples.id;
   }
   for (const button of switches) button.onclick = () => selectList(button.getAttribute('aria-controls'));
-  // The walk snapshot can be filled entirely by other record kinds. Ask the owner
-  // to filter dependencies and perspective across all records before limiting.
   const latest = searchPages(searchGarden);
   let items = [], searching = false;
   async function recent() {
@@ -348,7 +345,6 @@ export function createAsk(root, { snapshot, scope, read }) {
   };
   form.onreset = () => {
     pages.cancel();
-    // A native reset applies its default values after the reset event and its microtasks.
     requestAnimationFrame(() => {
       controls(); clear(); recent(); expand(false); fields.question.focus();
     });

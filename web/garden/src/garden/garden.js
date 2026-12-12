@@ -1,9 +1,3 @@
-// The memory garden: the owner's records, planted along the path that winds down the hill. The path is time: the
-// newest record stands where the walk begins, under the great tree, and each step further along it is a step
-// further back, to the first record of all beside the pool. A stable seed gives each record its form.
-// Pinned records stand beside lanterns around the start.
-//
-// Read-only: this file fetches one snapshot from the local server that served the page, and sends nothing else.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COMMON } from '../lib/index.js';
@@ -24,7 +18,6 @@ const CSS = { memory: '#c6abf2', decision: '#86d4c0', task: '#f2a66e', checkpoin
 const RETIRED = new Set(['retracted', 'superseded', 'cancelled']);
 const unsettled = (r) => (r.kind === 'task' && (r.status === 'doing' || r.status === 'blocked')) || (r.kind === 'action' && (r.status === 'pending' || r.status === 'unknown'));
 
-// Paint, as [in the light, in the shade]: a shade is a colour of its own, not the light one made darker.
 const PAINT = {
   memory: [[0.74, 0.6, 0.98], [0.4, 0.3, 0.7]],
   decision: [[0.42, 0.86, 0.72], [0.17, 0.5, 0.5]],
@@ -45,7 +38,6 @@ const PAINT = {
   stone: [[0.74, 0.72, 0.66], [0.4, 0.41, 0.52]],
   flame: [[2.6, 1.7, 0.75], [2.2, 1.4, 0.6]],
 };
-// The line is drawn where two different small alphas meet (see lib/frame.js): one per part of a flower.
 const INK = { outer: 0.05, inner: 0.08, core: 0.11, green: 0.17 };
 
 /** The snapshot as the garden uses it. History entries: [revision, harness, time, changed fields, earlier text]. */
@@ -81,10 +73,8 @@ ${r.kind}`.toLowerCase(),
     });
 }
 
-// ---- the flowers ----------------------------------------------------------------------------------------------
 const SPHERE = new THREE.SphereGeometry(1, 14, 9);
 const FLORET = new THREE.IcosahedronGeometry(1, 0);
-// Keep the little pollen grains indexed like the other parts of the merged head.
 FLORET.setIndex(Array.from({ length: FLORET.attributes.position.count }, (_, i) => i));
 const TUBE = new THREE.CylinderGeometry(1, 1, 1, 8);
 const TAPER = new THREE.CylinderGeometry(0.55, 1, 1, 8);
@@ -95,7 +85,6 @@ const M = () => new THREE.Matrix4();
 function grade(paint, t, deep = 0.3) {
   const [l, s] = PAINT[paint];
   const k = 1 - deep * (1 - t);
-  // (the foot is deeper and a little cooler, not only darker)
   return [
     [l[0] * k, l[1] * k, l[2] * (k + (1 - k) * 0.35)],
     [s[0] * k, s[1] * k, s[2] * (k + (1 - k) * 0.35)],
@@ -143,8 +132,6 @@ function petal(paint, ink, { len, wid, cup = 0.3, curl = 0, round = 0.6, wave = 
   const idx = [];
   for (let i = 0; i <= NU; i++) {
     const u = i / NU;
-    // the outline: narrow at the foot, widest past the middle, closing to a point or a round tip
-    // (a round petal keeps its width almost to the tip and closes in a curve; a pointed one narrows to a point)
     const profile = Math.sin(Math.PI * u * (1 - 0.22 * round));
     const scallop = paint === 'leaf' ? 0.095 : 0.055 + wave * 0.6;
     const w = wid * (0.025 + 0.55 * Math.pow(profile, 0.9 - 0.4 * round))
@@ -163,7 +150,6 @@ function petal(paint, ink, { len, wid, cup = 0.3, curl = 0, round = 0.6, wave = 
         + w * 0.12 * Math.sin(Math.PI * u) * (1 - Math.abs(v));
       pos.push(x, y, z);
       blade.push(u, v, paint === 'leaf' ? 2 : 1);
-      // (the middle vein a shade deeper than the blade)
       const vein = 1 - 0.1 * (1 - Math.abs(v)) * (1 - u);
       lit.push(a[0] * vein, a[1] * vein, a[2] * vein);
       shade.push(b[0], b[1], b[2]);
@@ -219,7 +205,6 @@ function bell(hang, ink) {
       const lobe = (1 + Math.cos(5 * angle)) / 2;
       const radius = 0.009 + 0.062 * Math.sin(t * Math.PI / 2) + (0.024 + lobe * 0.032) * t ** 4;
       positions.push(radius * Math.cos(angle), -0.21 * t - 0.044 * lobe * t ** 4, radius * Math.sin(angle));
-      // Continuous across lobe boundaries and the seam.
       blade.push(t, Math.sin(5 * angle), 1);
       if (j < rows && i < sides) {
         const a = j * (sides + 1) + i;
@@ -231,7 +216,6 @@ function bell(hang, ink) {
   shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   shape.setIndex(faces);
   shape.computeVertexNormals();
-  // Weld the shading at the wrap while keeping the two endpoint vertices.
   for (let j = 0; j <= rows; j++) {
     const a = j * (sides + 1), b = a + sides;
     const normals = shape.attributes.normal;
@@ -250,7 +234,6 @@ function flowerGeometry(form, structure) {
   if (COMPANIONS.includes(form)) return companionGeometry(form, structure);
   const kind = FLOWER_PAINT[form];
   const parts = [part(TAPER, place(0, 0.5, 0, 0.017, 1, 0.017), 'green', INK.green, 0.35)];
-  // leaves: long, pointed, arching out and down from the stem
   const broadLeaf = form === 'tulip' || form === 'sunflower';
   const foliage = broadLeaf ? 3 : 5 + structure;
   for (let i = 0; i < foliage; i++) {
@@ -267,17 +250,14 @@ function flowerGeometry(form, structure) {
       }
     }
   }
-  // (a small green cup under every head)
   if (kind !== 'checkpoint') ring(parts, 5, -0.5, 'leaf', INK.green, { len: 0.07, wid: 0.045, cup: 0.4, round: 0.3 }, { y: -0.015 });
 
   if (kind === 'memory') {
-    // a daisy: two rings of narrow rays round a domed gold heart
     ring(parts, 14 + 3 * structure, 0.12, kind, INK.outer, { len: 0.26, wid: 0.06, cup: 0.35, curl: -0.08, round: 0.9 }, { r0: 0.05 });
     ring(parts, 11 + 2 * structure, 0.32, kind, INK.inner, { len: 0.2, wid: 0.055, cup: 0.35, curl: -0.05, round: 0.9 }, { r0: 0.04, y: 0.01, turn: 0.14 });
     parts.push(part(SPHERE, place(0, 1.025, 0, 0.068, 0.045, 0.068), 'gold', INK.core, 0.4));
     dots(parts, 53, 0.065, 0.007, 'gold', INK.core, { y: 1.025, lift: 0.045 });
   } else if (kind === 'decision') {
-    // a tulip: six broad cupped petals closing into a cup
     ring(parts, 3, 1.18, kind, INK.outer, { len: 0.27, wid: 0.2, cup: 0.9, curl: 0.15, round: 0.75, deep: 0.55 }, { r0: 0.015 });
     ring(parts, 3 + structure, 1.3, kind, INK.inner, { len: 0.25, wid: 0.18, cup: 0.9, curl: 0.12, round: 0.75, deep: 0.55 }, { r0: 0.01, turn: TAU / 6 });
     for (let i = 0; i < 6; i++) {
@@ -287,13 +267,11 @@ function flowerGeometry(form, structure) {
       parts.push(part(FLORET, place(x, 1.117, z, 0.007, 0.017, 0.007), 'gold', INK.core));
     }
   } else if (kind === 'task') {
-    // a poppy: four wide crinkled petals, a dark heart and a ring of stamens
     ring(parts, 4, 0.22, kind, INK.outer, { len: 0.25, wid: 0.3, cup: 0.22, curl: 0.06, round: 1, wave: 0.14, deep: 0.55 });
     ring(parts, 4 + structure, 0.5, kind, INK.inner, { len: 0.2, wid: 0.25, cup: 0.3, curl: 0.06, round: 1, wave: 0.12, deep: 0.55 }, { y: 0.01, turn: TAU / 8 });
     parts.push(part(SPHERE, place(0, 1.045, 0, 0.042, 0.04, 0.042), 'dark', INK.core, 0.1));
     dots(parts, 14, 0.065, 0.011, 'dark', INK.core, { y: 1.05, lift: 0.01 });
   } else if (kind === 'checkpoint') {
-    // a bellflower: three bells nodding from short arching stalks, each mouth flaring into five points
     parts.push(part(TUBE, place(0, 1.0, 0, 0.012, 0.12, 0.012), 'green', INK.green));
     for (let i = 0; i < 3 + structure; i++) {
       const a = i * TAU / (3 + structure) + 0.4;
@@ -310,7 +288,6 @@ function flowerGeometry(form, structure) {
       dots(parts, 1, 0.001, 0.012, 'gold', INK.core, { base: hang, y: -0.22 });
     }
   } else if (kind === 'artifact') {
-    // a sunflower: two rings of golden rays round a broad seed disc, the whole head turned to look out
     const head = [];
     const disc = { base: M().makeTranslation(0, 1, 0) };
     ring(head, 18 + 4 * structure, 0.05, kind, INK.outer, { len: 0.19, wid: 0.07, cup: 0.3, curl: -0.08, round: 0.4 }, { ...disc, r0: 0.12 });
@@ -320,7 +297,6 @@ function flowerGeometry(form, structure) {
     const tip = M().makeTranslation(0, 1, 0).multiply(M().makeRotationX(0.85)).multiply(M().makeTranslation(0, -1, 0.04));
     for (const g of head) parts.push(g.applyMatrix4(tip));
   } else if (kind === 'action') {
-    // a rose: rings of rounded petals, each tighter, more upright and more cupped than the last
     const rings = [
       [5, 0.5, 0.17, 0.17, 0.5, 0],
       [5, 0.85, 0.14, 0.14, 0.7, 0.01],
@@ -403,7 +379,6 @@ function companionGeometry(form, structure) {
         leaf(p, angle+j*golden, berries ? 0.12 : 0.24, hydrangea ? 0.16 : 0.09,0.18 + 0.26*Math.sin(j));
       }
       if (hydrangea) {
-        // Pack four-sepal florets over the exposed dome of each flower head.
         for (let j=0;j<19;j++) {
           const h = (j+0.5)/19, r = Math.sqrt(1-h*h), a = j*golden;
           const n = v(r*Math.cos(a),h,r*Math.sin(a));
@@ -509,8 +484,6 @@ out float vFocus;
 void main() {
   vFocus = abs(float(gl_InstanceID) - uFocus) < 0.5 ? 1.0 : 0.0;
   mat4 m = modelMatrix * instanceMatrix;
-  // (the flower you are looking at stands a little taller)
-  // (grown: 0 before its time on the timeline, 1 once it is there; marked: 1 found, -1 set aside by a filter)
   vMark = aMark.y;
   vec3 local = position, n = normal;
   vLit = aLit;
@@ -519,13 +492,11 @@ void main() {
     vPhase = aShape.y;
     vLocal = position;
     #ifdef MINERAL
-      // Shear the entire stack together so its layers stay in contact.
       local.x += aShape.x * 0.28 * position.y;
       n.y -= aShape.x * 0.28 * n.x;
       vLit = aPigment;
       vShade = aPigment * vec3(0.52, 0.56, 0.64);
     #else
-      // Vary the opening angle across the flower head, including its centre.
       float neck = smoothstep(0.62, 0.82, local.y);
       float radial = length(local.xz);
       local.y += aShape.x * radial * neck;
@@ -538,10 +509,8 @@ void main() {
   #endif
   vec4 w = m * vec4(local * aMark.x * (1.0 + 0.1 * vFocus + 0.08 * max(aMark.y, 0.0) - 0.3 * max(-aMark.y, 0.0)), 1.0);
   vec3 foot = m[3].xyz;
-  // a slow nod in the wind, more at the head than the foot
   float up = max(w.y - foot.y, 0.0);
   float sway = sin(uTime * 1.5 + foot.x * 0.61 + foot.z * 0.47) + 0.5 * sin(uTime * 2.7 + foot.z * 0.9);
-  // (stone and wood do not nod)
   if (aState > 2.5) sway = 0.0;
   #ifdef MINERAL
   sway = 0.0;
@@ -558,8 +527,6 @@ void main() {
 }
 `;
 
-// The batch already contains one form. A uniform lets every seed retain
-// its own colour and markings while sharing the species' surface pattern.
 const petalFamily = { poppy: 1, tulip: 2, 'bearded iris': 3, foxglove: 4, rose: 5, camellia: 5,
   daisy: 6, sunflower: 6, bellflower: 7, hydrangea: 7 };
 
@@ -573,7 +540,7 @@ in float vInk;
 in float vState;
 in float vFocus;
 in float vMark;
-in vec3 vBlade; // length, signed width, surface kind (0 solid, 1 petal, 2 leaf)
+in vec3 vBlade;
 #ifdef MINERAL
 uniform sampler2D tMineralColour;
 uniform sampler2D tMineralNormal;
@@ -584,14 +551,12 @@ in vec3 vLocal;
 uniform int uPetalFamily;
 #endif
 layout(location = 0) out vec4 outC;
-// Band-limit the grooves so distant flowers keep their colour as each vein becomes subpixel.
 float veinLine(float cycles) {
   float footprint = max(fwidth(cycles), 0.001);
   float axis = abs(fract(cycles + 0.5) - 0.5);
   return (1.0 - smoothstep(0.025, 0.08 + footprint * 0.5, axis)) * (1.0 - smoothstep(0.16, 0.55, footprint));
 }
 #ifdef SEEDED
-// Smooth pigment fields and grain are evaluated in specimen coordinates, so they follow the wind.
 float surfaceNoise(vec2 p) {
   vec2 k = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -613,13 +578,13 @@ vec3 petalPigment(vec3 base, vec2 uv, float phase) {
   float edge = smoothstep(0.74, 0.95, max(abs(s), t) + 0.12 * (wash - 0.5));
   float throat = 1.0 - smoothstep(0.07, 0.49, t + 0.09 * wash);
   vec3 colour = mix(base * base, ink, throat * 0.76);
-  if (style < 1.0) { // a pale petal with a saturated picotee edge
+  if (style < 1.0) {
     colour = mix(cream, colour, 0.35 + 0.65 * max(edge, throat));
     colour = mix(colour, ink, 0.76 * edge);
-  } else if (style < 2.0) { // brush-shaped streaks radiate from the throat
+  } else if (style < 2.0) {
     colour = mix(colour, ink, 0.8 * flame * (1.0 - smoothstep(0.2, 1.0, t + wash * 0.22)));
     colour = mix(colour, cream, 0.35 * edge);
-  } else if (style < 3.0) { // freckles over a contrasting throat
+  } else if (style < 3.0) {
     vec2 p = uv * vec2(11.0, 5.0) + phase;
     vec2 cell = floor(p), centre = vec2(hash12(cell), hash12(cell + 19.3)) * 0.52 + 0.24;
     float spots = (1.0 - smoothstep(0.09, 0.20 + min(0.1, fwidth(p.x)), length(fract(p) - centre)))
@@ -633,7 +598,6 @@ vec3 petalPigment(vec3 base, vec2 uv, float phase) {
   float fan = s * (2.3 + 1.2 * t) + 0.17 * sin(4.0 * t + phase) + 0.32 * (wash - 0.5);
   float rib = veinLine(fan);
   if (uPetalFamily == 1) {
-    // Poppy petals have a dark basal blotch that gathers into the centre.
     float blotch = 1.0 - smoothstep(0.28, 0.38, t + 0.17 * side * side + 0.13 * (wash - 0.5));
     colour = mix(mix(colour, base, 0.25), vec3(0.042, 0.012, 0.051), 0.96 * blotch);
     colour *= 1.0 - 0.16 * rib;
@@ -647,7 +611,6 @@ vec3 petalPigment(vec3 base, vec2 uv, float phase) {
     colour = mix(colour, vec3(0.98, 0.78, 0.35), signal * 0.93);
     colour = mix(colour, ink, veinLine(fan * 1.85) * (0.82 - 0.48 * t));
   } else if (uPetalFamily == 4) {
-    // Burgundy spots sit inside pale halos around the mouths of the bells.
     vec2 p = uv * vec2(5.0, 2.5) + phase;
     vec2 cell = floor(p), centre = 0.24 + 0.52 * vec2(hash12(cell), hash12(cell + 31.0));
     float d = length(fract(p) - centre);
@@ -673,7 +636,6 @@ void main() {
   vec3 N = normalize(vN);
   vec3 V = normalize(uCamPos - vWorld);
   if (dot(N, V) < 0.0) N = -N;
-  // in the light or out of it, with a short soft turn between, as a painted figure is
   float open = smoothstep(0.35, 0.6, openAt(vWorld.xz));
   float lit = smoothstep(-0.02, 0.09, dot(N, uSunDir) + 0.06) * open;
   float blade = step(0.5, vBlade.z);
@@ -707,8 +669,6 @@ void main() {
       if (vBlade.z > 0.5 && vBlade.z < 1.5) {
         litPaint = petalPigment(vLit, vBlade.xy, vPhase);
         shadePaint = litPaint * vec3(0.50, 0.43, 0.63);
-        // Small folds follow the fan of veins. Perturb the surface across the
-        // petal so the highlight shifts as the specimen or the light turns.
         vec3 crossBlade = cross(dFdy(vWorld), N) * dFdx(vBlade.y) + cross(N, dFdx(vWorld)) * dFdy(vBlade.y);
         crossBlade *= inversesqrt(max(dot(crossBlade, crossBlade), 1e-16));
         float pleat = vBlade.y * (3.0 + 2.4 * vBlade.x) + 0.16 * sin(4.6 * vBlade.x + vPhase);
@@ -724,7 +684,6 @@ void main() {
     #endif
   #endif
   if (vState > 0.5 && vState < 1.5) {
-    // retired: the colour has gone out of it
     litPaint = mix(vec3(dot(litPaint, vec3(0.333))), litPaint, 0.18) * vec3(0.78, 0.76, 0.84);
     shadePaint = mix(vec3(dot(shadePaint, vec3(0.333))), shadePaint, 0.18) * vec3(0.8, 0.78, 0.9);
   }
@@ -738,19 +697,14 @@ void main() {
   float midrib = (1.0 - smoothstep(0.022, 0.085 + fwidth(vBlade.y), lateral)) * (1.0 - smoothstep(0.15, 0.65, fwidth(vBlade.y)));
   col *= 1.0 - blade * (0.15 * vein + 0.045 * ribs) * smoothstep(0.0, 0.2, u);
   col += litPaint * blade * (0.06 * midrib + 0.13 * leaf * midrib + 0.08 * pow(lateral, 4.0)) * (0.35 + 0.65 * lit);
-  // A folded, waxy leaf catches a broken band of sky along its midrib.
   float wax = pow(max(dot(N, normalize(V + uSunDir)), 0.0), 18.0);
   col += leaf * wax * open * (0.65 + 0.35 * midrib) * uSunColor * vec3(0.10, 0.14, 0.085);
-  // thin petals glow where the low sun comes through them from behind
   float through = pow(max(dot(-V, uSunDir), 0.0), 3.0) * (1.0 - lit) * open;
   col += litPaint * uSunColor * through * blade * (0.12 + 0.30 * lateral) * (1.0 - 0.4 * vein);
-  // and catch a little of the sky along their edges
   float rim = pow(1.0 - abs(dot(N, V)), 3.0);
   col += litPaint * uSkyColor * 0.18 * rim;
-  // unsettled work breathes
   if (vState > 1.5 && vState < 2.5) col *= 1.0 + 0.22 * sin(uTime * 2.6 + vWorld.x);
   col *= 1.0 + 0.3 * vFocus;
-  // found by a search: lit warmly from within; set aside by a filter: faded into the meadow
   col = mix(col, col * 1.25 + litPaint * 0.18, max(vMark, 0.0));
   float aside = max(-vMark, 0.0);
   col = mix(col, mix(vec3(dot(col, vec3(0.333))), col, 0.25) * 0.82, aside * 0.85);
@@ -758,8 +712,6 @@ void main() {
 }
 `;
 
-// ---- light in the garden: lantern glow and fireflies ------------------------------------------------------------
-// (camera-facing quads, as the valley's own seed fluff is drawn: point sprites do not reach this frame)
 const glowVertex = /* glsl */ `
 uniform float uTime;
 uniform vec3 uSunDir;
@@ -773,17 +725,14 @@ void main() {
   float seed = aHome.w;
   float dusk = 1.0 - smoothstep(0.04, 0.32, uSunDir.y);
   if (aInfo.y > 1.5) {
-    // a search's beacon: a soft light hanging over the flower that was found, rising and falling slowly
     p.y += sin(uTime * 1.6 + seed * 6.0) * 0.12;
     vBright = 0.85 + 0.15 * sin(uTime * 3.0 + seed * 9.0);
   } else if (aInfo.y > 0.5) {
-    // a firefly wanders round its home, blinking slowly, and only once the light goes
     float t = uTime * (0.25 + 0.2 * fract(seed * 7.3)) + seed * 40.0;
     p += vec3(sin(t) * 0.9 + sin(t * 2.3) * 0.25, sin(t * 1.7) * 0.35, cos(t * 0.8) * 0.9);
     float blink = smoothstep(0.35, 1.0, sin(uTime * (1.1 + fract(seed * 3.1)) + seed * 17.0));
     vBright = dusk * (0.45 + 0.55 * blink);
   } else {
-    // a lantern's window: always lit, and plainly so as the sun goes down
     vBright = 0.35 + 0.65 * dusk + 0.05 * sin(uTime * 9.0 + seed * 30.0);
   }
   vKind = aInfo.y;
@@ -792,7 +741,6 @@ void main() {
   vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   float size = vBright < 0.01 ? 0.0 : aInfo.x;
   vec3 c = (modelMatrix * vec4(p, 1.0)).xyz;
-  // (brought a little towards the eye, so the stone round a lantern's window does not hide the glow's heart)
   c += normalize(cameraPosition - c) * (aInfo.y > 0.5 && aInfo.y < 1.5 ? 0.0 : 0.35);
   vec3 w = c + (right * position.x + up * position.y) * size;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
@@ -814,9 +762,8 @@ void main() {
 }
 `;
 
-// ---- where things grow ----------------------------------------------------------------------------------------
-const HEAD = 7; // metres of path before the newest record
-const STEP = 0.8; // metres of path to a record
+const HEAD = 7;
+const STEP = 0.8;
 const TAIL = 9;
 const MONTH = { month: 'long', year: 'numeric' };
 const month = (t) => (t ? new Date(t).toLocaleDateString('en-GB', MONTH) : 'Undated');
@@ -828,7 +775,6 @@ export function pathLengthFor(snapshot) {
 }
 
 function layOut(records, heightAt) {
-  // the lanterns: a ring round where you start
   const pinned = records.filter((r) => r.pinned);
   pinned.forEach((r, i) => {
     const a = (i / pinned.length) * TAU + 0.5;
@@ -838,7 +784,6 @@ function layOut(records, heightAt) {
     r.lantern = { x: lx, z: lz, y: heightAt(lx, lz) };
     r.s = null;
   });
-  // everything else along the path, newest first, on alternate sides of it and never quite in a row
   const line = records.filter((r) => !r.pinned).sort((a, b) => b.created - a.created);
   const marks = [];
   let last = null;
@@ -847,10 +792,8 @@ function layOut(records, heightAt) {
     const p = pathAt(r.s);
     const side = i % 2 ? 1 : -1;
     const off = side * (1.45 + ((i * 7) % 5) * 0.34);
-    // (across the path is square to the way it runs)
     r.x = p.x + p.tz * off;
     r.z = p.z - p.tx * off;
-    // (which way is away from the path, and along it: where the record's companions grow)
     r.away = [p.tz * side, -p.tx * side];
     r.along = [p.tx, p.tz];
     const name = month(r.created);
@@ -861,7 +804,6 @@ function layOut(records, heightAt) {
   });
   if (line.length) marks.push({ s: Math.min(pathLength(), HEAD + line.length * STEP + 2), text: 'The first record', post: true });
   for (const r of records) r.y = heightAt(r.x, r.z);
-  // each flower on the path stands in a little clump of its own kind: smaller blooms round it, away from the path
   const companions = [];
   for (const r of line) {
     const n = 2 + Math.floor(r.appearance.phase / TAU * 4);
@@ -876,7 +818,6 @@ function layOut(records, heightAt) {
   }
   for (const m of marks) {
     const p = pathAt(m.s);
-    // the signpost stands on the path's outer side, clear of the flowers
     const px = p.x + p.ox * 3.6;
     const pz = p.z + p.oz * 3.6;
     Object.assign(m, { x: p.x, z: p.z, y: heightAt(p.x, p.z), px, pz, py: heightAt(px, pz), ox: p.ox, oz: p.oz });
@@ -884,7 +825,6 @@ function layOut(records, heightAt) {
   return { marks, line, companions };
 }
 
-// ---- the page -------------------------------------------------------------------------------------------------
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const DAY = { day: 'numeric', month: 'short', year: 'numeric' };
 const when = (t) => {
@@ -914,7 +854,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     r.companion = { owner: r, title: r.title, x, z, y: field.heightAt(x, z), appearance: companionAppearance(r.appearance.seed) };
   }
 
-  // Shared topology per form; pigments, proportions and curvature belong to individual records.
   const meshes = [];
   const dummy = new THREE.Object3D();
   const groups = new Map();
@@ -955,7 +894,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     items.forEach((r, i) => {
       const owner = r.owner ?? r;
       const retired = RETIRED.has(owner.status);
-      // taller the more often it has been revised; a retired record has sunk back
       const a = r.appearance;
       if (lantern) {
         dummy.position.set(r.lantern.x, r.lantern.y - 0.02, r.lantern.z);
@@ -984,7 +922,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       mesh.setMatrixAt(i, dummy.matrix);
     });
     geometry.setAttribute('aState', new THREE.InstancedBufferAttribute(state, 1));
-    // grown and marked, eased toward where the filters, the search and the timeline want them
     const mark = new Float32Array((items.length + buds.length) * 2);
     for (let i = 0; i < items.length + buds.length; i++) mark[i * 2] = 1;
     const markAttr = new THREE.InstancedBufferAttribute(mark, 2);
@@ -996,7 +933,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     meshes.push(mesh);
   }
 
-  // the months' signposts beside the path, on its outer side
   const signs = marks.filter((m) => m.post);
   if (signs.length) {
     const material = new THREE.ShaderMaterial({
@@ -1012,7 +948,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     const mesh = new THREE.InstancedMesh(geometry, material, signs.length);
     signs.forEach((m, i) => {
       dummy.position.set(m.px, m.py - 0.05, m.pz);
-      // (its face turned to the path)
       dummy.rotation.set(0, Math.atan2(-m.ox, -m.oz), 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
@@ -1022,21 +957,18 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     plantings.add(mesh);
   }
 
-  // lantern windows that glow, and fireflies over the flowers as the light goes
   const glow = { uTime: field.uniforms.uTime, uSunDir: field.uniforms.uSunDir };
   {
     const home = [];
     const info = [];
     let k = 0;
     for (const r of records.filter((x) => x.pinned)) {
-      // (just in front of the window, so its glow is not hidden inside the stone)
       home.push(r.lantern.x, r.lantern.y + 0.77, r.lantern.z, (k++ * 0.618) % 1);
       info.push(0.85, 0);
     }
     const homes = records.filter((x) => !x.pinned);
     const flies = Math.min(420, 60 + homes.length);
     for (let i = 0; i < flies && homes.length; i++) {
-      // (spread evenly over every flower, so each stretch of the path has its own)
       const r = homes[Math.floor((i * homes.length) / flies) % homes.length];
       const a = i * 2.39996;
       home.push(r.x + Math.cos(a) * 1.2, r.y + 0.5 + ((i * 0.37) % 1.2), r.z + Math.sin(a) * 1.2, (i * 0.754877) % 1);
@@ -1058,7 +990,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
           fragmentShader: glowFragment,
           transparent: true,
           depthWrite: false,
-          // light adds to the picture, and leaves its alpha (the paint finish and the ink read it) alone
           blending: THREE.CustomBlending,
           blendEquation: THREE.AddEquation,
           blendSrc: THREE.OneFactor,
@@ -1073,7 +1004,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     }
   }
 
-  // beacons over what a search finds: the lanterns' light, hung over each found flower
   const beacons = (() => {
     const max = records.length || 1;
     const g = new THREE.InstancedBufferGeometry();
@@ -1086,7 +1016,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     g.instanceCount = 0;
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: glow, vertexShader: glowVertex, fragmentShader: glowFragment, transparent: true,
     depthWrite: false,
-    // light adds to the picture, and leaves its alpha (the paint finish and the ink read it) alone
     blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor,
@@ -1106,7 +1035,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     };
   })();
 
-  // threads of light from the open record to the records it names and the records that name it
   const threadMaterial = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: { uTime: field.uniforms.uTime },
@@ -1120,14 +1048,12 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       in float vT;
       layout(location = 0) out vec4 outC;
       void main() {
-        // a bead of light running along the thread, from the record to what it names
         float bead = pow(0.5 + 0.5 * sin((vT * 5.0 - uTime * 0.9) * 6.2832), 8.0);
         float ends = smoothstep(0.0, 0.05, vT) * smoothstep(1.0, 0.95, vT);
         outC = vec4(vec3(1.0, 0.82, 0.5) * (0.35 + bead * 1.4) * ends, 0.0);
       }`,
     transparent: true,
     depthWrite: false,
-    // light adds to the picture, and leaves its alpha (the paint finish and the ink read it) alone
     blending: THREE.CustomBlending,
     blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor,
@@ -1160,7 +1086,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     }
   }
 
-  // ---- the photo grove: the owner's photos, recordings and videos on easels round the pool at the path's end -----
   const photos = media.map(({ item, blob }) => describe(item, blob));
   const pictureVertex = /* glsl */ `
     out vec2 vUv;
@@ -1187,7 +1112,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       vec3 N = normalize(vN);
       vec3 V = normalize(uCamPos - vWorld);
       if (dot(N, V) < 0.0) N = -N;
-      // lit as a painted board is: warm where the sun falls on it, never black in the shade
       float lit = smoothstep(-0.2, 0.6, dot(N, uSunDir));
       vec3 col = c * mix(uSkyColor * 0.55 + 0.45, uSunColor * 0.5 + 0.55, lit);
       col *= 1.0 + 0.22 * uLook;
@@ -1196,7 +1120,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     }`;
   const easels = [];
   if (photos.length) {
-    // rings round the pool, a little way back from its shore, the pictures turned to face the water
     const SPACE = 3.6;
     for (let ring = 0; easels.length < photos.length && ring < 8; ring++) {
       const want = 1.55 + ring * 0.42;
@@ -1216,7 +1139,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       }
     }
     photos.forEach((p, i) => Object.assign(p, easels[i], { tall: 1.75, created: p.at }));
-    // the easels: three legs, a ledge and a pale board, all in the garden's paint
     const wood = [
       part(TUBE, place(-0.42, 0.95, 0.12, 0.026, 1.95, 0.026, -0.12, -0.08), 'wood', INK.green, 0.35),
       part(TUBE, place(0.42, 0.95, 0.12, 0.026, 1.95, 0.026, 0.12, -0.08), 'wood', INK.green, 0.35),
@@ -1243,7 +1165,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     });
     stands.frustumCulled = false;
     plantings.add(stands);
-    // each picture on its board, as soon as its image is ready
     const hang = (p, source, w, h, flip) => {
       if (signal.aborted) {
         source.close?.();
@@ -1293,7 +1214,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
           .then((bitmap) => hang(p, bitmap, bitmap.width, bitmap.height, false))
           .catch(() => {});
       } else if (p.kind === 'video' && p.url) {
-        // the first moments of the film, once it can be seen
         const film = document.createElement('video');
         film.muted = true;
         film.preload = 'auto';
@@ -1321,7 +1241,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     viewer.open(photos, photos.indexOf(p));
   }
 
-  // ---- what is said on the page ---------------------------------------------------------------------------------
   const n = records.length;
   $('count').textContent = !n ? 'Read-only · no records yet' : n < snapshot.total ? `Read-only · ${n} of ${snapshot.total} records` : `Read-only · ${n} ${n === 1 ? 'record' : 'records'}`;
   const labels = $('labels');
@@ -1413,12 +1332,10 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     let x;
     let z;
     if (r.s === null) {
-      // a lantern: come at it from the middle of the ring
       const d = Math.hypot(r.x - START[0], r.z - START[1]) || 1;
       x = r.x - ((r.x - START[0]) / d) * 3;
       z = r.z - ((r.z - START[1]) / d) * 3;
     } else {
-      // a flower: stand on the path beside it
       const p = pathAt(r.s);
       x = p.x;
       z = p.z;
@@ -1426,7 +1343,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     const dx = r.x - x;
     const dz = r.z - z;
     const far = Math.hypot(dx, dz) || 1;
-    // looking at the bloom, which is below the eye
     const drop = field.heightAt(x, z) + 1.68 - (r.y + r.tall);
     goTo(x, z, Math.atan2(-dx, -dz), -Math.atan2(drop, far));
     showCard(r);
@@ -1438,7 +1354,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     showCard(focus);
     unlock();
   }
-  // the reader: a record opened for reading, over the garden, which stays as it was
   const reading = records.filter((r) => !r.pinned).sort((a, b) => b.created - a.created);
   const order = [...records.filter((r) => r.pinned), ...reading].map((r) => r.id);
   const reader = createReader($('reader'), {
@@ -1452,7 +1367,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     },
     signal,
   });
-  // the Reading Path: the same records as text, over the garden, which waits behind it
   const readingPath = createReadingPath($('path'), {
     snapshot,
     read: (id, from, ids) => reader.open(id, from, ids),
@@ -1476,7 +1390,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       else if (e.target.closest('[data-close]')) closePanels();
     });
   }
-  // ---- finding things: search, the beds' filter, the timeline and the map ----------------------------------------
   const want = { kinds: new Set(kinds), harness: $('harness').value, retired: $('retired').checked, cutoff: Infinity, words: [] };
   let found = [];
   let foundAt = -1;
@@ -1519,7 +1432,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     visit(found[foundAt]);
   });
 
-  // the beds: a legend that is also the filter
   const counts = Object.fromEntries([...KINDS, 'pinned'].map((k) => [k, records.filter((r) => (k === 'pinned' ? r.pinned : !r.pinned && r.kind === k)).length]));
   $('legend').innerHTML = [...KINDS, 'pinned']
     .filter((k) => counts[k])
@@ -1546,7 +1458,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     apply();
   });
 
-  // the timeline: the garden as it stood on a day, and a replay of it growing
   const dated = line.filter((r) => r.created);
   const first = dated.length ? dated[dated.length - 1].created : 0;
   const lastDay = dated.length ? dated[0].created : 0;
@@ -1594,7 +1505,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       .join('');
   }
 
-  // the map: the hill from above, the path, every record and where you stand
   const map = $('map');
   const ctx = map.getContext('2d');
   const { chart, toMap } = survey;
@@ -1687,16 +1597,13 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       else closePanels();
     } else if (e.key === 'Escape') closePanels();
   });
-  // a click while walking reads the flower in front of you
   listen(canvas, 'mousedown', (e) => {
     if (e.button === 0 && document.pointerLockElement === canvas) read();
   });
-  // walking on puts the reading away
   listen(document, 'pointerlockchange', () => {
     if (document.pointerLockElement === canvas) closePanels();
   });
 
-  // ---- each frame: which flower is being looked at ---------------------------------------------------------------
   const eye = new THREE.Vector3();
   const gaze = new THREE.Vector3();
   const to = new THREE.Vector3();
@@ -1716,7 +1623,7 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     camera.getWorldPosition(eye);
     camera.getWorldDirection(gaze);
     let best = null;
-    let bestScore = 0.94; // within about twenty degrees of where you look
+    let bestScore = 0.94;
     for (const r of specimens) {
       if (!shown(r.owner ?? r)) continue;
       to.set(r.x - eye.x, r.y + r.tall * (r.owner ? 0.69 : 0.9) - eye.y, r.z - eye.z);
@@ -1739,7 +1646,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       }
     }
     for (const p of photos) if (p.picture) p.picture.material.uniforms.uLook.value += ((p === best ? 1 : 0) - p.picture.material.uniforms.uLook.value) * Math.min(1, dt * 8);
-    // (with a card open, its flower stays the marked one)
     const marked = open ?? best;
     const selected = best?.owner ?? best;
     if (selected !== focus) {
@@ -1756,7 +1662,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
       if (far > 34) m.el.hidden = true;
       else pin(m.el, m.at, camera);
     }
-    // where on the path you are, as a time: that of the nearest flower
     let near = null;
     let nearest = 9;
     for (const r of line) {
@@ -1768,7 +1673,6 @@ export function createGarden({ snapshot, field, scene, canvas, goTo, survey, ins
     }
     const text = near ? month(near.created) : '';
     if (era.textContent !== text) era.textContent = text;
-    // ease each flower toward how grown and marked it should be
     const k = 1 - Math.exp(-dt * 5);
     for (const mesh of meshes) {
       const { mark, want: target, markAttr } = mesh.userData;

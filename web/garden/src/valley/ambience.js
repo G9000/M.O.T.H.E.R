@@ -13,7 +13,6 @@ function noiseBuffer(ctx, seconds = 6, colour = 0.985) {
       b = colour * b + (Math.random() * 2 - 1) * (1 - colour) * 6;
       d[i] = b;
     }
-    // cross-fade the ends so the loop has no click
     const fade = Math.floor(ctx.sampleRate * 0.25);
     for (let i = 0; i < fade; i++) {
       const k = i / fade;
@@ -49,7 +48,6 @@ function wander(ctx, hz, depth, target) {
 }
 
 export function createAmbience(ctx, destination) {
-  // (a gentle limiter, so no gust or chime can ever clip)
   const out = ctx.createDynamicsCompressor();
   out.threshold.value = -10;
   out.knee.value = 8;
@@ -70,7 +68,6 @@ export function createAmbience(ctx, destination) {
     return g;
   };
 
-  // wind through grass: a broad, breathing rush
   {
     const g = bus('grass', 0.9);
     const band = filter(ctx, 'bandpass', 700, 0.45);
@@ -79,7 +76,6 @@ export function createAmbience(ctx, destination) {
     loop(ctx, air).connect(band).connect(top).connect(g);
   }
 
-  // leaves overhead: a high patter that flutters with the wind
   {
     const g = bus('leaves', 0.2);
     const high = filter(ctx, 'highpass', 1800);
@@ -93,7 +89,6 @@ export function createAmbience(ctx, destination) {
     loop(ctx, fine).connect(high).connect(band).connect(flutter).connect(g);
   }
 
-  // water at the pool's edge: a low wash and a few small lapping sounds
   {
     const g = bus('lake', 0.45);
     const low = filter(ctx, 'lowpass', 420);
@@ -112,7 +107,6 @@ export function createAmbience(ctx, destination) {
     loop(ctx, fine, 0.9).connect(lap).connect(lapGain).connect(g);
   }
 
-  // crickets as the light goes: two of them, each chirping in its own rhythm, one to each side
   {
     const g = bus('crickets', 0.22);
     for (const [hz, rate, group, side] of [
@@ -144,7 +138,6 @@ export function createAmbience(ctx, destination) {
     }
   }
 
-  // a summer day: a faint hum of insects, and birds, sung one phrase at a time (see sing below)
   const birds = bus('summer', 1.4);
   {
     const hum = filter(ctx, 'bandpass', 5600, 6);

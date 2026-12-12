@@ -98,7 +98,6 @@ pub(super) fn initialize(tx: &redb::WriteTransaction) -> Result<()> {
     {
         return Ok(());
     }
-    // Backfill the additive UUID registry once for pre-inbox canonical receipts.
     for entry in tx
         .open_table(RECEIPTS)
         .map_err(storage_error)?

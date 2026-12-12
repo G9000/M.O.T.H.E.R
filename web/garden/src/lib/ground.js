@@ -1,5 +1,3 @@
-// The ground under the grass: soil up close, with the shade of what stands on it, the straw of what was mown and
-// the ash of what burnt; far off, where no blades are drawn, it takes the colour of the grass itself.
 import * as THREE from 'three';
 import { COMMON, FIRE_RAMP, LEAF_LIGHT } from './glsl.js';
 
@@ -40,7 +38,6 @@ void main() {
   float dist = distance(vWorld, uCamPos);
   vec3 V = normalize(uCamPos - vWorld);
 
-  // two sizes of the same soil, mixed by a slow noise, so no repeat shows
   vec2 u1 = vWorld.xz / 1.9;
   vec2 u2 = vWorld.xz.yx / 5.7 + 0.37;
   float blend = smoothstep(0.3, 0.7, texture(tNoise, vWorld.xz / 11.0).a);
@@ -56,12 +53,10 @@ void main() {
   float charred = smoothstep(0.1, 0.8, fr.g);
   float standing = m.g * smoothstep(0.05, 0.3, st.b) * (1.0 - charred);
   float mown = m.g * (1.0 - smoothstep(0.08, 0.3, st.b)) * (1.0 - charred);
-  // under the grass the soil is mostly hidden: last year's dead blades lie on it, and low green things grow between
   float under = texture(tNoise, vWorld.xz / 0.37).r;
   float low = texture(tNoise, vWorld.xz / 1.1 + 0.6).b;
   vec3 litter = mix(vec3(0.026, 0.085, 0.03), vec3(0.018, 0.06, 0.034), smoothstep(0.4, 0.62, low)) * (0.7 + 0.6 * under);
   albedo = mix(albedo, litter, m.g * (1.0 - bare));
-  // mown, it is a mat of stubble and clippings
   albedo = mix(albedo, mix(vec3(0.075, 0.105, 0.028), vec3(0.2, 0.17, 0.07), smoothstep(0.3, 0.7, m.r)) * (0.7 + 0.6 * texture(tNoise, vWorld.xz / 0.7).b), mown * 0.82);
   float fleck = hash12(floor(vWorld.xz * 70.0));
   float ashN = texture(tNoise, vWorld.xz / 3.7).g * 0.6 + texture(tNoise, vWorld.xz.yx / 0.83 + 0.3).a * 0.4;
@@ -73,8 +68,6 @@ void main() {
   float shade = mix(1.0, 0.3, standing);
   vec3 c = albedo * (uSunColor * cloud * max(dot(N, uSunDir), 0.0) * shade + mix(uBounceColor, uSkyColor, N.y * 0.5 + 0.5) * mix(1.0, 0.4, standing));
   c += albedo * uFireColor * glow;
-  // embers left in the ash, and the ground lit from just above while it burns
-  // a few points of it still glow, each round, each breathing in its own time
   vec2 sp = vWorld.xz * 38.0;
   vec2 sc = floor(sp);
   float sr = hash12(sc);
@@ -83,7 +76,6 @@ void main() {
   c += vec3(2.2, 0.42, 0.03) * fr.b * (max(spark, 0.0) * 2.4 + 0.025);
   c += fireRamp(0.55) * fr.r * 0.5;
 
-  // beyond the last blades the ground is the grass
   float farK = max(m.g, 0.88 * smoothstep(50.0, 200.0, dist)) * (1.0 - charred);
   if (farK > 0.0) {
     float gust = gustAt(vWorld.xz);
@@ -92,8 +84,6 @@ void main() {
     float rel = slopeRel(landNormal(vWorld.xz));
     vec3 g = meadowGreen(0.6 + 0.1 * gust * min(U / 6.0, 1.0) + (rel - 0.5) * mix(0.6, 0.4, smoothstep(150.0, 450.0, dist))) * mix(vec3(1.0), meadowTint(vWorld.xz), 0.5 * (1.0 - smoothstep(40.0, 110.0, dist)));
     g = mix(g, vec3(0.44, 0.47, 0.17), dry * 0.45);
-    // seen from off, a meadow is not one green: darker tufts stand in it, and where flowers grow it is dusted
-    // with their colour
     float tuft = texture(tNoise, vWorld.xz / 3.1).g * 0.6 + texture(tNoise, vWorld.xz / 0.83 + 0.2).r * 0.4;
     g *= mix(1.0, 0.76, smoothstep(0.52, 0.62, tuft) * smoothstep(9.0, 30.0, dist) * (1.0 - smoothstep(50.0, 130.0, dist)));
     float drift = smoothstep(0.42, 0.7, texture(tNoise, vWorld.xz / 23.0).g);
@@ -101,10 +91,8 @@ void main() {
     float dust = m.a * (0.16 + 0.84 * drift) * smoothstep(0.5, 0.62, mix(texture(tNoise, vWorld.xz / 0.6).a, 0.54, away) + 0.2 * drift);
     float kn = texture(tWhite, vWorld.xz / (7.0 * 256.0)).r * 3.999;
     vec3 heads = kn < 1.0 ? vec3(0.8, 0.8, 0.74) : kn < 2.0 ? vec3(0.85, 0.62, 0.02) : kn < 3.0 ? vec3(0.86, 0.34, 0.55) : vec3(0.93, 0.88, 0.8);
-    // (one kind to a drift near by; far off, where a drift is a few pixels, the colour of them all together)
     heads = mix(heads, vec3(0.88, 0.76, 0.7), smoothstep(60.0, 180.0, dist));
     g = mix(g, heads, dust * 0.5 * smoothstep(20.0, 34.0, dist) * (1.0 - smoothstep(80.0, 170.0, dist)));
-    // past the meadow it is farmland, as it is painted
     vec4 fl = floorAt(vWorld.xz);
     g = mix(g, fl.rgb, fl.a);
     g = paintGround(g, vWorld.xz, dist, 0.0);
@@ -117,7 +105,6 @@ void main() {
     g = mix(g, mix(vec3(0.1, 0.14, 0.035), vec3(0.24, 0.2, 0.085), dry), mown / max(m.g, 1e-3) * 0.8);
     vec3 Ng = normalize(V * 0.75 + vec3(0.0, 0.6, 0.0));
     vec3 lit = g * meadowLight(cloud * slopeSun(rel)) + g * uFireColor * glow * 0.5;
-    // nearer, between the blades that are drawn, it is the dim green under them
     c = mix(c, lit * mix(0.78, 1.0, smoothstep(8.0, 60.0, dist)), farK);
   }
   outC = vec4(applyFog(c, vWorld), mix(1.0, 0.4, smoothstep(120.0, 200.0, dist)));

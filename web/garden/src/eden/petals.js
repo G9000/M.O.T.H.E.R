@@ -4,8 +4,6 @@ import {
 import { irradiance, shadows } from './lighting.js';
 import layout from './layout.json' with { type:'json' };
 
-// A single draw for curled rose petals. Each one starts along a real
-// archivolt, tumbles at a different rate and settles onto the flagstones.
 export function petalFall(scene, uniforms) {
   const positions=[], seeds=[], indices=[];
   function petal(x,z,id) {

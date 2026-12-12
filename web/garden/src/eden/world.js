@@ -58,7 +58,6 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
     engine.resize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)),quality);
     if(landmark && !reading){
       arrive(landmark,w/h);
-      // Fit the outer feathers on tall screens, including after a rotation.
       fov=landmark==='court' ? clamp(.68*h/w,1.006,1.16) : 1.006;
       if(!selected)follow();
     }
@@ -171,8 +170,6 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
 
     resize();
   }
-  // Orbit the camera around the actual 3D specimen. Keep the original
-  // inspection pose and the walker's position independent of this view.
   function adjust({turn=0,tilt=0,zoom=0,reset=false}){
     const v=portraitView;
     if(!reading || !v)return;
@@ -205,8 +202,6 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   }
   function leaveFlower(){
     if(!selected)return;
-    // Walking continues from the current flower. Explicit close restores
-    // the earlier view so browsing several records never loses your place.
     const [x,,z]=selected.eye;
     const yaw=Math.atan2(selected.x-x,z-selected.z);
     onMove();
@@ -300,13 +295,9 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       previousTime=null;
       release();return;
     }
-    // Avoid piling up decorative frames on a software rasterizer. Retain
-    // input, resize, lighting, focus and selection updates on demand.
     stalled=elapsed>.18 ? stalled+1 : Math.max(0,stalled-1);
     if(stalled>=3 && !onDemand){onDemand=true;dirty=true;}
     if(!paused){clock+=dt;if(!reading)update(dt);}
-    // Coalesce hover rays over the detailed wings. A press always picks
-    // immediately at its own coordinates.
     if(hoverPoint && now-lastHit>=50){
       canvas.classList.toggle('sg-over-statue',onStatue(hoverPoint.x,hoverPoint.y));
       hoverPoint=null;

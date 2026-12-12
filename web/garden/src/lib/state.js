@@ -1,8 +1,3 @@
-// What the field remembers, kept on the CPU so a game can read it back at once, and sent to the GPU as textures
-// for the blades and the ground to read:
-//   tState  (0.125 m texels): which way the grass is flattened and how far, and how short it has been cut.
-//   tFire   (0.25 m cells):   heat, char and embers. The fire that spreads through it is simulated here.
-//   tGlow   (2 m cells):      where fire is, and the light it throws.
 import * as THREE from 'three';
 
 const UNCUT = 255;
@@ -53,7 +48,6 @@ class Dirty {
     tex.clearUpdateRanges();
     const made = renderer?.properties.get(tex).__webglTexture;
     if (made && !this.all && tex.version > 0 && !tex.needsUpdate) {
-      // straight to WebGL, through three's own state so its caches stay right
       const gl = renderer.getContext();
       const state = renderer.state;
       state.activeTexture(gl.TEXTURE0);
@@ -108,7 +102,6 @@ export class FieldState {
     this.recover = recover;
     this.regrow = regrow;
 
-    // flattening and cutting
     this.N = Math.round(size / 0.125);
     this.cell = size / this.N;
     this.data = new Uint8Array(this.N * this.N * 4);
@@ -118,7 +111,6 @@ export class FieldState {
     /** Texels cut since you last emptied it: x, z, the height they were, the height they are (metres). */
     this.cutEvents = [];
 
-    // fire
     this.M = this.N / 2;
     this.fcell = size / this.M;
     const cells = this.M * this.M;
@@ -144,7 +136,6 @@ export class FieldState {
     /** The box holding everything alight: for drawing flames only where there are any. */
     this.fireBox = { x0: 0, z0: 0, x1: 0, z1: 0, y0: 0, y1: 0 };
 
-    // glow
     this.G = Math.round(size / 2);
     this.gcell = size / this.G;
     this.gsum = new Float32Array(this.G * this.G);
@@ -210,11 +201,9 @@ export class FieldState {
         const c = (i * dx + j * dz) / dist;
         let w;
         if (dist < 1.5) {
-          // fast before the wind, slow into it, in between across it
           const shape = c > 0 ? 1 + 1.05 * speed * c * c : 1 / (1 + 0.55 * speed * -c);
           w = (0.55 / dist) * shape;
         } else {
-          // a strong wind throws flame over a narrow gap
           w = speed > 1.5 && c > 0.55 ? (0.085 * (speed - 1.5) * c ** 4) / dist : 0;
         }
         if (w > 0) kernel.push(i + j * this.M, w);
@@ -299,7 +288,6 @@ export class FieldState {
         const was = data[k];
         if (to >= was) continue;
         data[k] = to;
-        // only what was standing tall enough to lose a top is worth telling anyone about
         if (was - to > 20 && this.fState[(i >> 1) + (j >> 1) * this.M] === FRESH) {
           this.cutEvents.push(this.minX + (i + 0.5) * cell, this.minZ + (j + 0.5) * cell, was / 255, to / 255);
           cut++;
@@ -426,7 +414,6 @@ export class FieldState {
           this.burntCells++;
           continue;
         }
-        // it catches at once: the front is where the flames are tallest
         const heat = fPeak[k] * smooth(0, 0.14, age) * (1 - smooth(dur * 0.45, dur, age));
         fdata[o] = Math.round(heat * 255);
         fdata[o + 1] = Math.round(255 * smooth(0.1, dur * 0.55, age));
@@ -441,10 +428,8 @@ export class FieldState {
           if (fState[q] !== FRESH) continue;
           fresh++;
           const got = (fAcc[q] += give * kernel[n + 1]);
-          // dry grass catches sooner; no two tufts catch alike, which keeps the front ragged
           if (got * (0.5 + fDry[q] / 255) > 0.62 + fRand[q] / 300) this.light(q);
         }
-        // nothing left round it to set alight: it only has to burn out
         if (!fresh) this.fDone[k] = 1;
       } else {
         if (age >= SMOULDER_TIME) {
@@ -501,7 +486,6 @@ export class FieldState {
         gdata[k * 4] = near ? 255 : 0;
       }
     }
-    // the light: a tight pool round the flames, and a wide one that reaches across the field
     this.blur(gsum, gtmp);
     this.blur(gtmp, gsum);
     gwide.set(gsum);

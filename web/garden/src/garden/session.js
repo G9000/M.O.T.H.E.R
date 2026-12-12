@@ -5,9 +5,7 @@ export async function loadSnapshot() {
     const launch = location.hash.slice(1);
     try {
       session = sessionStorage.getItem('garden-session');
-    } catch {
-      // storage may be blocked: this page still has the session it is about to be given
-    }
+    } catch {}
     if (launch) {
       history.replaceState(null, '', location.pathname + location.search);
       const res = await fetch('./api/session', { method: 'POST', headers: { Authorization: `Bearer ${launch}` } });
@@ -17,9 +15,7 @@ export async function loadSnapshot() {
         session = token;
         try {
           sessionStorage.setItem('garden-session', token);
-        } catch {
-          // The session remains available in memory when storage is blocked.
-        }
+        } catch {}
       }
     }
     return await fetchSnapshot();

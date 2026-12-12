@@ -268,8 +268,6 @@ pub(super) fn advertised_tools(v1_enabled: bool) -> Result<Vec<Tool>> {
         .cloned()
         .collect();
     for tool in &mut available {
-        // Each canonical branch already describes an object. Make the MCP root
-        // explicit without replacing any reference, alternative or constraint.
         for field in ["inputSchema", "outputSchema"] {
             tool[field]
                 .as_object_mut()
@@ -294,7 +292,6 @@ pub(super) fn advertised_tools(v1_enabled: bool) -> Result<Vec<Tool>> {
             _ => return Err(input_error()),
         });
     }
-    // Large graph descriptors can fill multiple pages before shared context appears.
     let mut tools = if v1_enabled {
         context_catalog(
             "Discover the configured native Garden runtime, optional v1 compatibility, independent graph tools and authenticated workspace identity. Each tool requires its own current grant.",
@@ -331,8 +328,6 @@ pub(super) fn advertised_context_tools() -> Result<Vec<Tool>> {
 
 fn context_catalog(description: &'static str) -> Result<Vec<Tool>> {
     let mut tools = super::advertised_tools()?;
-    // Stable groups keep recalls and their receipt/proposal paths on the first
-    // page while preserving the checked-in order within each group.
     tools.sort_by_key(|tool| match tool.name.as_ref() {
         "mother_get_capabilities" => 0,
         "mother_list_tags" | "mother_search_tags" => 3,

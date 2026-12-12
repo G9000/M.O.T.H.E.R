@@ -130,8 +130,6 @@ fn normalized(text: &str) -> String {
 }
 
 fn claim(text: &str) -> Option<(bool, String)> {
-    // Compare one short declarative assertion. Quoted, conditional and compound text
-    // is not parsed as a position.
     let text = text.trim().trim_end_matches('.');
     if text.chars().count() > 160
         || !text
@@ -287,7 +285,6 @@ pub(super) fn assess(
             ));
         }
     }
-    // Interleave categories so a large cluster of overlaps cannot hide other actionable findings.
     let mut groups = groups.into_values().map(Vec::into_iter).collect::<Vec<_>>();
     let mut result = Vec::new();
     loop {

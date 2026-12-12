@@ -1,5 +1,3 @@
-// The walk mounts asynchronously, sometimes after a visit to the reading room.
-// Use its native control once, leaving subsequent lighting changes to the visitor.
 (() => {
   const light = new URLSearchParams(location.search).get('light');
   if (light !== 'Sunset' && light !== 'Moonrise') return;

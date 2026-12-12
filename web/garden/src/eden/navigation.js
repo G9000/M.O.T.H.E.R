@@ -24,8 +24,6 @@ const columns = [
   ...layout.gate.map(x => [x, layout.crossing]),
   ...layout.wings.flatMap(x => layout.bays.filter(z => z !== layout.crossing).map(z => [x, z])),
 ];
-// Coordinates come from the same plan as Blender. Expand the plinths by a
-// shoulder's width so the walking camera never grazes fluting or a vine.
 const obstacles = [
   ...columns.map(([x, z]) => [x, z, .77, .77]),
   ...layout.urns.map(([x, z]) => [x, z, .69, .69]),
@@ -41,8 +39,6 @@ export function floorAt(x, z) {
   return 0;
 }
 
-// Hide markers through solid piers and raised beds, without excluding a
-// cutting attached to the front edge of that same border.
 export function occluded(eye, stop) {
   for (const [x,z,w,d] of obstacles) {
     const dx = (stop.x-eye.x)/w, dz = (stop.z-eye.z)/d;

@@ -14,7 +14,6 @@ export function conversation(record) {
   let data;
   try { data = JSON.parse(raw); }
   catch {
-    // Closing the object here succeeds only for a top-level format field.
     const field = /[{,]\s*"format"\s*:\s*"[^"\\]*"/.exec(raw);
     if (!field) return null;
     try { data = JSON.parse(raw.slice(0, field.index + field[0].length) + '}'); }

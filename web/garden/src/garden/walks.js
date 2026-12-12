@@ -129,7 +129,6 @@ export function createWalks(snapshot, read) {
       const file = e.target.files[0];
       if (!file) return;
       const request = ++fileRequest;
-      // Clear now, not after an asynchronous read that may become obsolete.
       e.target.value = '';
       try {
         if (file.size > 16384) throw Error('Choose a walk file smaller than 16 KiB.');

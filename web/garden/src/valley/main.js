@@ -1,7 +1,3 @@
-// A walk through the memory garden, in first person: this file is the walker, the camera and the page. The grass
-// comes from src/lib; the land, the sky, the clouds and the far country from the files beside this one; the
-// records and what is said about them from ../garden/garden.js. (The page was written as a Patch block's demo and
-// still reports its progress through patch-block, which here goes nowhere.)
 import { patchBlock } from 'patch-block';
 import * as THREE from 'three';
 import { createGardenChart } from '../garden/chart.js';
@@ -25,7 +21,6 @@ import { createTarn } from './water.js';
 import { configure, fromValley, heightAt, HERO, paint, START, tarnDistance } from './world.js';
 
 const params = new URLSearchParams(location.search);
-// how long each part of getting ready took, ms: for tests
 const timings = {};
 let lap = performance.now();
 const mark = (name) => {
@@ -33,7 +28,7 @@ const mark = (name) => {
   timings[name] = Math.round(now - lap);
   lap = now;
 };
-const stepped = params.has('step'); // a test drives the clock: nothing moves until it says
+const stepped = params.has('step');
 const $ = (id) => document.getElementById(id);
 illustrateWisteria($('loadingPlate'));
 
@@ -80,7 +75,6 @@ const offThread = (message, here) =>
       fallback();
     }
   });
-// The owner's records come first: the path through the garden is as long as they need, and the land is made round it.
 let snapshot = (await loadSnapshot()) ?? (import.meta.env.DEV ? (await import('../garden/demo.js')).demoSnapshot() : null);
 if (!snapshot) {
   $('loadStage').textContent = 'This garden link has already been used, or the garden was closed. Run the command again for a new link.';
@@ -89,7 +83,7 @@ if (!snapshot) {
 }
 /** Whether this browser can draw the garden at all; the context made to ask is given straight back. */
 function hasWebGL2() {
-  if (params.has('nowebgl')) return false; // (for checking the page as such a browser would show it)
+  if (params.has('nowebgl')) return false;
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
@@ -98,7 +92,6 @@ function hasWebGL2() {
     return false;
   }
 }
-// The Reading Path on its own, when asked for or when the garden can't be drawn: nothing below runs.
 const readingOnly = params.get('view') === 'read' ? 'chosen' : hasWebGL2() ? null : 'no-webgl';
 if (readingOnly) {
   startReadingPage({ snapshot, fetchSnapshot, fetchReading, reason: readingOnly });
@@ -106,20 +99,16 @@ if (readingOnly) {
   await new Promise(() => {});
 }
 const needed = pathLengthFor(snapshot);
-// Leave room for new flowers so ordinary updates don't have to repaint the terrain.
 const WORLD = { length: snapshot.liveRevision ? Math.ceil((needed + 16) / 32) * 32 : needed };
 configure(WORLD);
 const quality = params.get('quality') ?? 'high';
 const EXTENT = 1280;
 const GROUND = { extent: EXTENT, extentRes: EXTENT, centre: [0, 0] };
 const FLOOR_SIZE = quality === 'low' ? 1024 : 1536;
-// the garden is seen in the low gold light of a late summer evening; T and 1 to 4 change it
 const hour0 = params.has('hour') ? Number(params.get('hour')) : 19.2;
 const groundJob = offThread({ job: 'ground', world: WORLD, ...GROUND }, () => bakeGround({ heightAt, paint, ...GROUND }));
 const floorJob = offThread({ job: 'floor', world: WORLD, size: FLOOR_SIZE }, () => ({ pixels: paintFloor(FLOOR_SIZE) }));
 await stage(0.04, 'Painting the sky');
-// Sound is made ready now, while the land is being made: opening the PC's audio can hold a page's thread for a
-// second or more, and here nothing is waiting on it. It only starts playing on the first click.
 const sounds = createSounds();
 const soundsReady = params.has('nosound') ? null : sounds.load();
 
@@ -138,8 +127,6 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 40000);
 camera.rotation.order = 'YXZ';
-// Listened for from the start, not once loaded: the page may go fullscreen while the valley is still being made.
-// The frame's targets follow the renderer's size on their own, each time it draws.
 function fitView() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -148,8 +135,6 @@ function fitView() {
 window.addEventListener('resize', fitView);
 
 const groundTextures = loadGroundTextures(renderer, './textures/');
-// The sky's clouds and mountains need nothing from the land and are the graphics card's work, most of the wait on
-// a fast PC: begun now, they are painted while the land is still being worked out.
 const skyParts = createSkyParts(renderer, {
   cloudSize: quality === 'low' ? 512 : quality === 'medium' ? 1024 : 2048,
   cloudSteps: quality === 'low' ? 150 : 240,
@@ -179,7 +164,6 @@ const field = createField({
   heightAt,
   paint,
   ...GROUND,
-  // (the part that remembers your footsteps lies along the path down)
   size: 256,
   baked,
   textures: await groundTextures,
@@ -196,8 +180,6 @@ field.uniforms.uFloorInv.value = 1 / FLOOR.size;
 field.uniforms.tStrokes.value = createStrokes(renderer);
 mark('strokes');
 {
-  // the ground's slope, for the light on the meadow: taken over a few metres, so it is the lie of the land and
-  // not every bump in it (a hummock lit on its own is a blotch)
   const RES = 512;
   const data = new Uint8Array(RES * RES * 2);
   const step = EXTENT / RES;
@@ -232,7 +214,6 @@ try {
 mark('trees');
 const water = createTarn(field, sky);
 scene.add(sky.mesh, createHorizon(field, EXTENT / 2), trees.group, water);
-// the finish: the frame laid in as brush marks. ?paint=0 for none; P turns it on and off.
 frame.paint = params.has('paint') ? Number(params.get('paint')) : quality === 'low' ? 0 : quality === 'medium' ? 2 : 3;
 const paintWas = frame.paint || 3;
 mark('build');
@@ -244,8 +225,6 @@ const glasshouse = createGlasshouse(field);
 scene.add(stones.group, arbor.group, glasshouse);
 const reflectPool = poolReflection(renderer, glasshouse, water, quality);
 if (quality !== 'low' && params.get('seeds') !== '0') scene.add(createFluff(field, quality === 'medium' ? 200 : 320));
-// time passes: the afternoon you start in is sunset twenty minutes later. ?drift=0 holds the hour; T and 1 to 4
-// pick a time of day and hold it there, 0 lets it pass again, and , and . nudge it.
 let drift = params.has('drift') ? Number(params.get('drift')) : 0;
 const TIMES = [
   { hour: 12.5, name: 'Noon' },
@@ -259,9 +238,8 @@ let castAt = 0;
 let garden = null;
 let clock = 0;
 
-// ---- the walker ----------------------------------------------------------------------------------------------
 const EYE = 1.68;
-const REACH = EXTENT / 2 - 110; // metres from the middle you can walk
+const REACH = EXTENT / 2 - 110;
 const WALK = 4.2;
 const RUN = 6.3;
 const player = {
@@ -310,14 +288,12 @@ function updatePlayer(dt) {
   const fromZ = player.z;
   player.x += player.vx * dt;
   player.z += player.vz * dt;
-  // the tarn's edge is as far as you go: no wading
   if (tarnDistance(player.x, player.z) < 0.88 && tarnDistance(player.x, player.z) < tarnDistance(fromX, fromZ)) {
     player.x = fromX;
     player.z = fromZ;
     player.vx *= 0.5;
     player.vz *= 0.5;
   }
-  // nor through a tree
   for (const [sx, sz, gap] of obstacles) {
     const dx = player.x - sx;
     const dz = player.z - sz;
@@ -338,7 +314,6 @@ function updatePlayer(dt) {
       player.z = tz + (dz / d) * gap;
     }
   }
-  // the valley goes on, but the walk doesn't: the ground turns you back gently at its edge
   const r = Math.hypot(player.x, player.z);
   if (r > REACH) {
     player.x *= REACH / r;
@@ -373,13 +348,11 @@ function tread(dt, heard) {
   if (player.onGround && moved > 0) {
     player.walked += moved;
     player.stride += moved;
-    // each foot presses the grass down the way it's going
     if (player.stride > 0.16 && pace > 0.05) {
       player.stride = 0;
       const side = player.foot * 0.12;
       field.bend(player.x - (player.vz / pace) * side, player.z + (player.vx / pace) * side, 0.27, player.vx, player.vz, 0.8);
     }
-    // about a step a metre, soft
     if (player.walked > (pace > 5 ? 1.2 : 0.95)) {
       player.walked = 0;
       player.foot = -player.foot;
@@ -397,7 +370,6 @@ function goTo(x, z, yaw, pitch = -0.06) {
 }
 
 function placeCamera() {
-  // a test or a film can take the camera off the walker: __tg.view = { x, y, z, yaw, pitch }, y above the ground
   const view = window.__tg?.view;
   if (view) {
     camera.position.set(view.x, field.heightAt(view.x, view.z) + (view.y ?? EYE), view.z);
@@ -416,7 +388,6 @@ function placeCamera() {
   camera.updateMatrixWorld();
 }
 
-// ---- the page ------------------------------------------------------------------------------------------------
 const wind = { angle: Math.atan2(HERO[1], HERO[0]) + 0.9, speed: 4.5 };
 
 function setHour(hour) {
@@ -471,11 +442,9 @@ document.addEventListener('mousemove', (e) => {
   player.pitch = Math.min(1.45, Math.max(-1.45, player.pitch - e.movementY * 0.0021));
 });
 document.addEventListener('keydown', (e) => {
-  // (letters typed into the garden's search box are not the valley's keys)
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
   if (!document.pointerLockElement && e.code === 'Space' && e.target.closest?.('button, summary')) return;
   keys.add(e.code);
-  // (after the last of them, round to the first again)
   if (e.code === 'KeyT') pickTime(Math.max(0, TIMES.findIndex((time) => time.hour > sky.hour + 0.05)));
   for (let i = 0; i < TIMES.length; i++) if (e.code === `Digit${i + 1}`) pickTime(i);
   if (e.code === 'Digit0') {
@@ -506,7 +475,6 @@ function gpuDone() {
   });
 }
 
-// ---- the loop ------------------------------------------------------------------------------------------------
 function tick(dt) {
   if (garden?.typing()) keys.clear();
   if (atlas.open) atlas.placeCamera(camera);
@@ -524,7 +492,6 @@ function tick(dt) {
       castAt = sky.hour;
     }
   }
-  // what you hear depends on where you stand: leaves under a tree, water by the tarn, crickets as the light goes
   let tree = 0;
   for (const [tx, tz, kind, scale] of trees.trees) {
     if (kind > 3) break;
@@ -544,7 +511,6 @@ function tick(dt) {
 
 mark('land');
 await stage(0.48, 'Planting the garden');
-// the owner's photos and recordings, for the grove by the pool (invented ones under the dev server)
 let media = import.meta.env.DEV && snapshot.workspaceId === 'demo' ? await (await import('../garden/demo.js')).demoMedia() : await loadMedia();
 const survey = createGardenChart(field.heightAt);
 const plantGarden = (kinds) => {
@@ -553,7 +519,6 @@ const plantGarden = (kinds) => {
   return planted;
 };
 garden = plantGarden();
-// sound on or off: the button by the search, or M; off until asked for, and remembered in this browser only
 {
   const button = $('soundBtn');
   const show = () => {
@@ -565,7 +530,6 @@ garden = plantGarden();
   try {
     sounds.muted = localStorage.getItem('garden-sound') !== 'on';
   } catch {
-    // storage may be blocked: the garden stays quiet
   }
   show();
   const flip = () => {
@@ -574,7 +538,6 @@ garden = plantGarden();
     try {
       localStorage.setItem('garden-sound', sounds.muted ? 'off' : 'on');
     } catch {
-      // as above
     }
     show();
   };
@@ -599,8 +562,6 @@ await stage(0.78, 'Mixing paint');
 await Promise.all([frame.compile(scene, camera), soundsReady]);
 mark('sceneShaders');
 await stage(0.9, 'Warming up');
-// real frames, each waited for, so the first the walker sees isn't the one that compiles: a full turn of the
-// clouds' strips, a few steps taken and the grass trodden
 {
   const [x0, z0] = [player.x, player.z];
   keys.add('KeyW');
@@ -625,14 +586,11 @@ if (snapshot.liveRevision) {
     sessionStorage.removeItem('garden-walk');
     if (walk?.length === 4 && walk.every(Number.isFinite)) goTo(...walk);
   } catch {
-    // Visiting still works without browser storage.
   }
 }
 
-// for tests and filming: everything the page is made of, and a clock to drive by hand
 window.__tg = { garden, goTo, sounds, pickTime, timings, view: null, wind, THREE, renderer, scene, camera, field, frame, sky, trees, stones, player, keys, tick, setHour, setWind, fromValley, ready: true };
 
-// ---- the loop's switch ----------------------------------------------------------------------------------------
 let last = 0;
 let running = false;
 /** Draws while the page says the demo can be seen, and not at all while it can't. */
@@ -658,7 +616,6 @@ run();
 $('loading').remove();
 document.body.classList.add('ready');
 block.ready();
-// for the measuring tools
 window.__block = { ready: true, block, timings };
 
 async function refreshGarden() {
@@ -671,7 +628,6 @@ async function refreshGarden() {
       try {
         sessionStorage.setItem('garden-walk', JSON.stringify([player.x, player.z, player.yaw, player.pitch]));
       } catch {
-        // A new hill can still be loaded if browser storage is unavailable.
       }
       location.reload();
       return;
@@ -685,7 +641,6 @@ async function refreshGarden() {
     garden = plantGarden(kinds);
     window.__tg.garden = garden;
   } catch {
-    // Keep the current view if the owner or browser is temporarily unavailable.
   } finally {
     setTimeout(refreshGarden, 5000);
   }

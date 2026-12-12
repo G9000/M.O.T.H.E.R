@@ -3,7 +3,6 @@
 use super::{Entry, HashMap, Hit, Mode, Query, Snapshot, Value, json, question};
 use std::sync::Arc;
 
-// Development depth found 63 of 64 complete source sets here, up from 58 at five.
 const BUDGET: usize = 20;
 
 pub(super) fn apply(
@@ -32,8 +31,6 @@ pub(super) fn apply(
                 &phrase,
             ))
     };
-    // Semantic candidates still have to clear the original similarity floor.
-    // Hybrid already protects phrases and its word ranking stays intact.
     if query.mode == Mode::Semantic {
         head.sort_by_cached_key(|h| !exact(h));
     }
@@ -57,8 +54,6 @@ pub(super) fn apply(
         }
         vectors += 1;
     }
-    // Keep all word slots in hybrid, exact phrases in semantic, and the
-    // strongest remaining meaning hit. The rest compete for the same slots.
     let mut slots = Vec::new();
     let mut ranked = Vec::new();
     for (position, hit) in head
@@ -76,8 +71,6 @@ pub(super) fn apply(
         let (Some(similarity), Some(v)) = (hit.similarity, passage(hit)) else {
             continue;
         };
-        // Discount similarity shared by many records in this question's
-        // neighbourhood. Preserve the raw cosine and offsets on the card.
         let common: f64 = center
             .iter()
             .zip(v)

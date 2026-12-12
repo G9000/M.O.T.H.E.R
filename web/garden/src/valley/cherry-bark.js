@@ -1,16 +1,12 @@
 import * as THREE from 'three';
 import { mulberry } from '../lib/noise.js';
 
-// A repeatable two-by-one metre bark tile. RG stores signed surface slopes,
-// B the exposed wood and papery lips, A the lichen. No network asset needed.
 export function cherryBarkTexture() {
   const width = 1024, height = 512;
   const elevation = new Float32Array(width * height);
   const pixels = new Uint8Array(width * height * 4);
   const random = mulberry(8643);
   const field = Float32Array.from({ length: 128 * 128 }, random);
-  // Sample toroidally at every octave, including the displacement. Wrapped
-  // lattice coordinates preserve both the value and gradient at tile edges.
   function tile(u, v, nx, ny) {
     const x = u * nx, y = v * ny;
     const ix = Math.floor(x), iy = Math.floor(y);
@@ -38,8 +34,6 @@ export function cherryBarkTexture() {
     pixels[4 * i + 2] = 92 + 34 * plate + 43 * fibres + 32 * lip - 57 * cleft + 12 * grit;
     pixels[4 * i + 3] = 220 * lichen;
   }
-  // Short, interrupted horizontal cork marks. Each has a lifted pale rim
-  // over a rust-coloured split, with varied length, tilt and curvature.
   for (let k = 0; k < 225; k++) {
     const cx = random() * width, cy = random() * height;
     const rx = 3 + 31 * random() ** 2, ry = 0.9 + 2.8 * random(), lean = (random() - 0.5) * 0.24;

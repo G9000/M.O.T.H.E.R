@@ -19,7 +19,6 @@ const ENGLISH: &[&str] = &[
     "their", "them", "then", "there", "these", "they", "this", "to", "was", "we", "were", "what",
     "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ];
-// Avoid collisions with English words and abbreviations except la, un, est, des and am.
 const SPANISH: &[&str] = &[
     "al", "cual", "cuál", "cuando", "cuándo", "como", "cómo", "de", "del", "donde", "dónde", "el",
     "ella", "ellas", "ellos", "en", "es", "esa", "ese", "esta", "está", "este", "fue", "la", "las",
@@ -110,7 +109,6 @@ impl Document {
     }
 
     fn add(&mut self, text: &str, weight: usize) {
-        // A stop word, a single letter or any other run breaks a pair.
         let mut previous: Option<String> = None;
         let mut previous_capital = false;
         for Run {
@@ -120,8 +118,6 @@ impl Document {
         } in runs(text)
         {
             let word = (kind == Kind::Word).then(|| word_term(&chars)).flatten();
-            // Keep literal words for standalone searches. Extra keys are alternatives
-            // for multi-piece questions, not extra occurrences in the document length.
             if let Some(base) = word.as_deref().and_then(korean_base) {
                 *self.counts.entry(korean_key(base)).or_default() += weight;
                 if base.len() > HANGUL_PAIR_BYTES {
@@ -131,7 +127,6 @@ impl Document {
             }
             if let (Some(left), Some(right)) = (&previous, &word) {
                 self.pairs.insert(pair(left, right, false));
-                // A lowercased question can still match a full name in the source.
                 if previous_capital && capital {
                     self.pairs.insert(pair(left, right, true));
                 }
@@ -268,11 +263,8 @@ impl Query {
     }
 }
 
-// Only precomposed Hangul syllables, each three bytes in UTF-8.
 const HANGUL_PAIR_BYTES: usize = "한글".len();
 
-// NUL cannot occur in a token. Keep derived and literal keys disjoint so a
-// standalone word search never matches just the end of a compound.
 fn korean_key(base: &str) -> String {
     format!("\0{base}")
 }
@@ -369,8 +361,6 @@ impl Statistics {
                 Some(idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * relative_length)))
             })
             .sum();
-        // A topic match for a different person is still useful for navigation.
-        // Ignore sentence-initial capitals and allow short forms of a name.
         let mut names = query
             .pieces
             .iter()
@@ -379,8 +369,6 @@ impl Statistics {
             if document.contains(&first.grams[0]) {
                 return false;
             }
-            // When a capitalized pair starts with an absent name, its second
-            // term alone can denote a different person or a generic noun.
             let adjacent = names.clone().next().is_some_and(|next| {
                 matches!((first.word, next.word), (Some((i, _)), Some((j, _))) if j == i + 1)
             });
@@ -406,9 +394,7 @@ pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String
 
 fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, bool)> {
     let possible = query.units();
-    // Each matched gram is one unit, counted the first time it matches.
     let mut words: Vec<String> = Vec::new();
-    // Piece and gram index of each matched unit, in the order of `words`.
     let mut units: Vec<(usize, usize)> = Vec::new();
     for (piece_index, piece) in query.pieces.iter().enumerate() {
         let mut next_free = 0;
@@ -427,7 +413,6 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
     if possible == 0 {
         return None;
     }
-    // Union-find over matched units.
     let mut parent: Vec<usize> = (0..units.len()).collect();
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
@@ -453,8 +438,6 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
     if !whole && spans < MINIMUM_UNITS.min(possible) {
         return None;
     }
-    // A name can be the only shared vocabulary in a cross-language answer.
-    // Preserve the candidate but tell the reader which matches need checking.
     let possible_name_only = units.len() >= 2
         && units.len() < possible
         && query.pieces[units[0].0].word.is_some()
@@ -689,8 +672,6 @@ mod tests {
     #[test]
     fn a_contiguous_name_counts_once_in_spaceless_scripts() {
         let bakery = ("Bakery", "Tomasz Wrenfield opened a bakery on Elm Street.");
-        // Word spans are off (variant B, chosen on dev): a two-word Latin name is
-        // still two pieces, a known miss.
         assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield's passport number").is_some());
         assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield bakery").is_some());
         assert!(matched(bakery.0, bakery.1, "Tomasz Wrenfield").is_some());
@@ -821,9 +802,7 @@ mod tests {
                 .score(&documents[i], &query)
                 .map(|m| m.score)
         };
-        // "amber" is in one record and "door" in all three.
         assert!(score(0, "amber").unwrap() > score(0, "door").unwrap());
-        // The same two words: in the title of one record, in the content of the other.
         assert!(score(1, "tide table").unwrap() > score(0, "tide table").unwrap());
         assert_eq!(score(2, "tide table"), None);
         assert!(score(0, "door").unwrap() > 0.0 && score(0, "amber").unwrap().is_finite());

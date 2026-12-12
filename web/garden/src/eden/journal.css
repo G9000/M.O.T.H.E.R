@@ -1,4 +1,3 @@
-/* The inert walk and its interactive portrait share the same bounds. */
 body:has(.sg-walk) {
   --garden-width: min(44vw,calc(100% - 420px));
   --garden-height: calc(100% - var(--reader-top) - var(--reader-bottom));

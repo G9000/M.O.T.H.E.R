@@ -413,7 +413,6 @@ fn real_local_inbox_receives_only_selected_claude_turns_and_resumes_backfill() {
                 .contains("Use the yellow cover instead.")
         );
         assert_eq!(revised["record"]["sources"], detail["record"]["sources"]);
-        // A pending correction must not outrank or replace reviewed evidence.
         assert_eq!(recall("yellow cover")["records"], json!([]));
         assert_eq!(recall("blue cover")["records"][0]["revision"], 1);
         let updated = review(&revised, "save");

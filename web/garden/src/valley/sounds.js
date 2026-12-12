@@ -2,10 +2,6 @@
 // (grass in the wind, leaves, a summer evening, water at a bank, crickets) were cut from the Sonniss GDC bundles,
 // which may be used in a game but not passed on as files, so they are not in this repo (MISSING_ASSETS.md says how
 // to put them back). Where a recording is missing, the garden's own synthesized voice (ambience.js) plays instead.
-//
-// The build writes ./audio/manifest.json listing the recordings that are there, so nothing is asked for that isn't.
-// Sound starts on the first click, as browsers ask; everything is fetched and decoded before that, so the click
-// itself costs nothing.
 
 import { createAmbience } from './ambience.js';
 
@@ -32,7 +28,6 @@ export function createSounds(base = './audio/') {
         const res = await fetch(`${base}manifest.json`);
         if (res.ok) names = await res.json();
       } catch {
-        // no recordings: the synthesized ambience still plays
       }
       try {
         ctx = new Ctx();
@@ -46,7 +41,6 @@ export function createSounds(base = './audio/') {
               if (name.startsWith('footstep')) steps.push(buffer);
               else buffers[name] = buffer;
             } catch {
-              // a missing recording is just a missing sound
             }
           }),
         );
@@ -72,7 +66,6 @@ export function createSounds(base = './audio/') {
         const gain = ctx.createGain();
         gain.gain.value = 0;
         source.connect(gain).connect(master);
-        // (not all from their first second, or every visit begins the same)
         source.start(0, Math.random() * source.buffer.duration);
         loops[name] = gain;
       }

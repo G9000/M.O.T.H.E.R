@@ -94,7 +94,6 @@ fn tool_error(name: &str, error: Error) -> CallToolResult {
     )
 }
 
-// Only successful record-bearing results count as a read of an actual record.
 fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
     let value = reply.structured_content.as_ref()?;
     let has_record = match name {
@@ -198,8 +197,6 @@ impl ServerHandler for Bridge {
         .await;
         let reply = match result {
             Ok(Ok((value, budget))) => super::read_output::result_with_budget(&name, value, budget),
-            // An extra observation would wait on the same broken connection or
-            // add load to an owner that has already declined this request.
             Ok(Err(error))
                 if matches!(
                     error.code(),

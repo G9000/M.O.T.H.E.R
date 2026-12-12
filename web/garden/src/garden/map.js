@@ -21,8 +21,6 @@ function glow(ctx,x,y,r,color) {
   dot(ctx,x,y,r,gradient);
 }
 
-// A pinprick globe with inclined latitude lines. Generate it once per
-// colour, independent of the animation frame and the private records.
 function globe(color) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 480;
@@ -82,7 +80,6 @@ function halo(color) {
   return tile;
 }
 
-// Stars are fixed to the viewport. Repaint this layer only on resize.
 function paintStars(canvas,w,h,ratio) {
   canvas.width=Math.round(w*ratio);
   canvas.height=Math.round(h*ratio);
@@ -202,7 +199,6 @@ export function createMap(root, select) {
       }
     }
     c.globalAlpha=1;
-    // Labels occupy screen space, so zooming in reveals more of them.
     const boxes=points.map(p => [p.px-p.r-4,p.py-p.r-4,p.px+p.r+4,p.py+p.r+4]);
     boxes.push([0,0,w>550 ? 315 : 175,top+6],[w-150,0,w,top],[w-182,h-56,w,h],[0,h-45,250,h]);
     const ordered = drag?.point ? [drag.point,...points.filter(p=>p!==drag.point)] : points;
@@ -324,8 +320,6 @@ export function createMap(root, select) {
     const {point,action,target}=drag;
     drag=null;
     action.finish(cancelled);
-    // Pointer capture generates a click on the pressed button even after a
-    // long drag. Suppress that click only. Keyboard activation has detail 0.
     ignoreClick=point && (action.moved || cancelled) ? target : null;
     field.removeAttribute('data-dragging');
     target.classList.remove('held');

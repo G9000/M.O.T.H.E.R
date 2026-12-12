@@ -40,8 +40,6 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
                 before[key], after[key]
             )),
             "content" => {
-                // Full text follows in the two snapshots. For long passages, show where
-                // the change begins instead of repeating the start of each document.
                 let previous = before[key].as_str().unwrap_or_default();
                 let proposed = after[key].as_str().unwrap_or_default();
                 if let (Some(a), Some(b)) = (selected(previous), selected(proposed)) {

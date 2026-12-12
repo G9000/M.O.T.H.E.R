@@ -71,7 +71,6 @@ export function illustration(a) {
     ${leaves}<g stroke="${shade}" stroke-width=".58" stroke-linejoin="round">${head}</g></svg>`;
 }
 
-// Keep a stable window at the ends so the first and last pages can be revisited.
 export function pageWindow(length,at,count=5) {
   if(at<0 || at>=length)return [];
   const start=Math.max(0,Math.min(length-count,at-Math.floor(count/2)));

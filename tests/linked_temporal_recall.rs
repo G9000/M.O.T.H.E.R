@@ -128,7 +128,6 @@ fn supported(f: &Fixture, result: &Answer, employers: &[&str]) -> bool {
 #[test]
 fn both_parts_need_their_own_source_even_across_one_hit_pages() {
     let f = Fixture::new();
-    // Compare the native result to both independent one-hit graph traversals.
     for (anchor, predicate, dir, claim) in [
         ("speaker", "mother:sister_of", "incoming", "kin"),
         ("sister", "mother:works_at", "outgoing", "job"),
@@ -190,8 +189,6 @@ fn similar_names_cannot_join_unrelated_subjects_and_two_sisters_are_ambiguous() 
             &source,
         );
     }
-    // This deliberately inconsistent edge names the right ID, but the source
-    // actually refers to the similarly named person.
     f.memory("mismatch", None, "Nora Cheng works at Other Studio.");
     f.link("bad_job", "mother:works_at", "sister", "other", "mismatch");
     assert!(supported(&f, &ask(&f, &f.reader, FEB, None), &["b"]));
@@ -559,8 +556,6 @@ fn employment_follow_ups_score_full_support_and_false_positives_separately() {
     };
     assert_eq!(turns.iter().filter(|(_, e)| e.is_some()).count(), 5);
     assert_eq!(score(&turns), (5, 0, 0, 13));
-    // A stale citation after correction and a fabricated post-retraction
-    // answer must independently hurt coverage and increase false positives.
     turns[3].0.employers = turns[0].0.employers.clone();
     turns[7].0.employers = turns[0].0.employers.clone();
     assert_eq!(score(&turns), (4, 1, 2, 14));

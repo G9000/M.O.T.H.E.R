@@ -5,7 +5,6 @@ use rmcp::{
 };
 use sha2::{Digest, Sha256};
 
-// Includes the next cursor, with 16 KiB left for the JSON-RPC envelope below a 64 KiB frame.
 const PAGE_BYTES: usize = 48 * 1024;
 
 fn invalid_cursor() -> ErrorData {
@@ -48,8 +47,6 @@ pub(super) fn list_tools(
     if tools.is_empty() {
         return Ok(ListToolsResult::with_all_items(Vec::new()));
     }
-    // Count the envelope, descriptors and commas separately to avoid serializing
-    // a growing prefix on every iteration.
     let mut envelope = ListToolsResult::with_all_items(Vec::new());
     let mut start = 0;
     let mut body_bytes = 0;

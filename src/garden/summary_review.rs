@@ -125,8 +125,6 @@ impl Review {
                 } else {
                     match self.bound_revision(tx, &summary, id)? {
                         Some(bound) => bound != rev,
-                        // Older plain references have no revision. At equal clock precision
-                        // chronology is ambiguous, so conservatively require review.
                         None => source["updatedAt"].as_str() >= summary["updatedAt"].as_str(),
                     }
                 };

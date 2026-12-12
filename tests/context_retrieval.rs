@@ -37,7 +37,6 @@ impl Fixture {
         let store =
             GardenStore::initialize(dir.path().join("native.redb"), &workspace, &generation)
                 .unwrap();
-        // A persona as large as the live one that starved previews.
         store
             .v1_initialize(&"Synthetic persona paragraph. ".repeat(300))
             .unwrap();
@@ -534,7 +533,6 @@ fn actor_filtered_pages_enumerate_every_record_once_in_stable_order() {
         assert_eq!(seen.len(), 140, "{order}: no record skipped or repeated");
         assert_eq!(seen.iter().cloned().collect::<HashSet<_>>(), chatgpt);
     }
-    // Defaults follow the example contract: filters imply newest-first pages with cursors.
     let first = f
         .context(
             &f.chatgpt,
@@ -556,7 +554,6 @@ fn actor_filtered_pages_enumerate_every_record_once_in_stable_order() {
             .all(|r| r["actor"] == "synthetic-chatgpt"
                 && r["excerpt"].as_str().unwrap().encode_utf16().count() <= 300)
     );
-    // basis distinguishes owner statements from assistant interpretations server-side.
     let inferred = enumerate(
         &f,
         &f.chatgpt,
@@ -583,7 +580,6 @@ fn concurrent_changes_during_pagination_are_reported_not_skipped() {
         let args = json!({"kind":"memory","order":order,"limit":10});
         let first = f.context(&f.chatgpt, args.clone()).unwrap();
         let shown: HashSet<String> = ids(&first).into_iter().collect();
-        // Revise one record that was not shown yet, add a new one and retract one more.
         let unseen = records
             .iter()
             .find(|r| !shown.contains(r["id"].as_str().unwrap()))
@@ -768,7 +764,6 @@ fn profiles_scope_retries_revisions_pruning_and_page_continuations() {
     assert_eq!(index_with(&f.store, &a, 8).unwrap().indexed, 2);
     assert_eq!(status(&b)["failedRecords"], 2);
     b.fail.store(false, Ordering::SeqCst);
-    // A new revision can be retried immediately even inside the failure window.
     let updated = f.revise(&f.codex, &first, "Ochre Sunday", "active");
     assert_eq!(index_with(&f.store, &b, 8).unwrap().indexed, 1);
     assert_eq!(index_with(&f.store, &a, 8).unwrap().pruned, 1);
@@ -873,7 +868,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
     let status = index_status(&f.store, None, &profile).unwrap();
     assert_eq!(status["eligibleRecords"], 20);
     assert_eq!(status["pendingRecords"], 20);
-    // No searches: the owner-side indexer alone completes the index.
     let mut steps = 0;
     while index_with(&f.store, &encoder, 4).unwrap().indexed > 0 {
         steps += 1;
@@ -883,7 +877,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
     assert_eq!(status["indexedRecords"], 20);
     assert_eq!(status["complete"], true);
     assert!(status["lastSuccessAt"].is_string());
-    // Revisions invalidate exactly one vector; retraction removes one from eligibility.
     let revised = f.revise(&f.chatgpt, &records[3], "A new chapter", "active");
     f.revise(&f.chatgpt, &records[4], "Retracted story", "retracted");
     let status = index_status(&f.store, None, &profile).unwrap();
@@ -893,7 +886,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
     let report = index_with(&f.store, &encoder, 10).unwrap();
     assert_eq!(report.indexed, 1);
     assert_eq!(report.pruned, 2);
-    // Restart recovery: progress lives in the database, not in memory.
     let path = f.dir.path().join("native.redb");
     drop(std::mem::replace(
         &mut f.store,
@@ -911,7 +903,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
     let status = index_status(&f.store, None, &profile).unwrap();
     assert_eq!(status["indexedRecords"], 19);
     assert_eq!(status["staleVectors"], 0);
-    // Searches reuse the shared index for every client: nothing new is embedded.
     let search = NativeSearch::new(f.dir.path().join("missing-local-model"));
     for auth in [&f.chatgpt, &f.codex] {
         let result = search
@@ -927,7 +918,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
         assert!(result.get("persona").is_none());
     }
     assert_eq!(encoder.passages.load(Ordering::SeqCst), before);
-    // Failures are recorded explicitly and do not block other records.
     encoder.fail.store(true, Ordering::SeqCst);
     f.revise(&f.chatgpt, &revised, "Another revision", "active");
     let report = index_with(&f.store, &encoder, 10).unwrap();
@@ -936,7 +926,6 @@ fn background_indexing_is_incremental_durable_and_independent_of_searches() {
     assert_eq!(status["failedRecords"], 1);
     assert_eq!(status["complete"], false);
     assert_eq!(status["scope"], "authorized_records");
-    // Owner repair discards derived data only; canonical records are untouched.
     let canonical = f
         .context(&f.chatgpt, json!({"order":"created","limit":100}))
         .unwrap();

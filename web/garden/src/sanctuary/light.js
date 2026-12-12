@@ -106,7 +106,6 @@ export function atmosphere(scene) {
       }`,
   }));
   sky.frustumCulled = false;
-  // Fill only pixels left visible behind the opaque landscape.
   sky.renderOrder = 2;
   sky.onBeforeRender = () => {
     uniforms.aurora.value = scene.userData.aurora || 0;
@@ -129,8 +128,6 @@ export function atmosphere(scene) {
   };
 }
 
-// A mirrored camera, rendered only when the view changes. All non-water
-// scenery is above y=0. The solid ground is left out of the reflection.
 export function lake(scene, ground) {
   const mirror = new T.PerspectiveCamera();
   const target = new T.WebGLRenderTarget(512, 320, { depthBuffer: true });

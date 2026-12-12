@@ -1,5 +1,3 @@
-// Offsets belong only to the current map. Group offsets compose with each
-// member's own offset, in fractions of the unzoomed map's usable area.
 const clamp = (value,min,max) => Math.max(min,Math.min(value,max));
 const origin = {x:0,y:0};
 export function arrangement() {
@@ -9,8 +7,6 @@ export function arrangement() {
   function place(graph, w, h) {
     width=w;
     height=h;
-    // A resize can switch the base layout between landscape and portrait.
-    // Bound the display position without losing the original arrangement.
     const bound=(point,value,length)=>clamp(value,point.size+8,length-point.size-8);
     for (const group of graph.groups) {
       const parent=shifts.get(group) ?? origin;
@@ -32,7 +28,6 @@ export function arrangement() {
       y:(point.top-point.y)/height-parent.y,
     };
     const moving=[point,...(point.members ?? [])];
-    // Keep the whole group reachable at Fit, including individually moved dots.
     function bounds(dimension,axis) {
       const min=Math.min(...moving.map(p => p[axis]-p.size-8));
       const max=Math.max(...moving.map(p => p[axis]+p.size+8));
@@ -68,8 +63,6 @@ export function arrangement() {
   };
 }
 
-// Small involuntary movements still count as a click. Crossing the threshold
-// once makes this a drag, even if the pointer then returns to the start.
 export function gesture(event,action) {
   const {clientX:x, clientY:y, pointerId, pointerType}=event;
   const threshold=pointerType==='touch' ? 8 : 4;

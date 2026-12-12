@@ -1,5 +1,3 @@
-// The tarn on the valley floor: still water that holds the sky. It mirrors the dome and its clouds, shows its bed
-// where you look down into it, and thins to nothing at its shore.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { HERO, TARN } from './world.js';
@@ -20,8 +18,8 @@ layout(location = 0) out vec4 outC;
 in vec3 vWorld;
 uniform vec3 uZenith, uMid, uHorizon, uGlow;
 uniform samplerCube tClouds;
-uniform vec4 uTarn;   // centre x, z, and its half-lengths across and along the valley
-uniform vec2 uAlong;  // the way the valley runs
+uniform vec4 uTarn;
+uniform vec2 uAlong;
 uniform sampler2D tGlasshouse;
 uniform mat4 uMirrorProjection;
 uniform float uMirrorVisible;
@@ -38,12 +36,10 @@ void main() {
   vec2 xz = vWorld.xz;
   float depth = vWorld.y - groundAt(xz);
   if (depth <= 0.0) discard;
-  // only the tarn: low ground beyond its banks stays dry
   vec2 off = xz - uTarn.xy;
   if (length(vec2(dot(off, vec2(-uAlong.y, uAlong.x)) / uTarn.z, dot(off, uAlong) / uTarn.w)) > 1.32) discard;
   vec3 V = normalize(uCamPos - vWorld);
   float dist = distance(uCamPos, vWorld);
-  // the wind's small ripples, travelling; calmer in the lee of the bank
   float U = uWind.z * (0.35 + 0.65 * gustAt(xz));
   vec2 flow = uWind.xy * uTime;
   vec2 r1 = texture(tNoiseHi, (xz - flow * 0.22) / 7.3).rg - 0.5;
@@ -52,9 +48,7 @@ void main() {
   vec3 N = normalize(vec3(rip.x, 1.0, rip.y));
   vec3 R = reflect(-V, N);
   R.y = abs(R.y);
-  // (it holds more of the sky's blue than a true mirror seen this low would: that is how it is painted)
   vec3 mirror = mix(skyAt(normalize(R + vec3(0.0, 0.3, 0.0))), uMid * 1.05, 0.5);
-  // what stands low on the far side is mirrored too: the bank, the hills
   float shore = 1.0 - smoothstep(0.015, 0.11, R.y + r1.x * 0.03);
   mirror = mix(mirror, vec3(0.03, 0.115, 0.05) * (uSkyColor + uSunColor * 0.25), shore * 0.9);
   if (uMirrorVisible > 0.5) {
@@ -69,11 +63,8 @@ void main() {
   float shade = cloudAt(xz);
   vec3 bed = mix(vec3(0.1, 0.19, 0.11), vec3(0.01, 0.06, 0.065), smoothstep(0.0, 1.5, depth)) * (uSkyColor + uSunColor * 0.3 * shade);
   vec3 col = mix(bed, mirror, clamp(fres * 1.15 + 0.16, 0.0, 1.0));
-  // the sun's path on it, in sparks
   float glint = pow(max(dot(R, uSunDir), 0.0), 420.0) * shade;
   col += uSunColor * glint * 2.5;
-  // Rafts of water lilies collect in the shallows. Paint them in the water
-  // pass so their fine edges share its antialiasing and cost no extra draws.
   vec2 cell = floor(off / 0.86);
   vec2 seed = texture(tWhite, fract((cell + 0.5) / 64.0)).rg;
   vec2 p = fract(off / 0.86) - 0.5 - (seed - 0.5) * 0.4;
@@ -90,7 +81,6 @@ void main() {
   float petals = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, radius / (0.73 + 0.27 * cos(angle * 7.0)));
   leaf = mix(leaf, mix(vec3(0.9, 0.67, 0.70), vec3(0.95, 0.64, 0.27), 1.0 - smoothstep(0.01, 0.03, radius)), petals * step(0.80, seed.x));
   col = mix(col, leaf * (uSkyColor + uSunColor * 0.54 * shade), raft * pad);
-  // a dark line where the bank meets the water
   col = mix(vec3(0.045, 0.12, 0.075) * (uSkyColor + uSunColor * 0.25), col, smoothstep(0.04, 0.3, depth));
   float alpha = smoothstep(0.0, 0.1, depth);
   outC = vec4(applyFog(col, vWorld), alpha);
