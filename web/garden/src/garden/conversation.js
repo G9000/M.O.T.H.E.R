@@ -14,8 +14,12 @@ export function conversation(record) {
   let data;
   try { data = JSON.parse(raw); }
   catch {
-    const format = /[{,]\s*"format"\s*:\s*"([^"\\]*)"/.exec(raw)?.[1];
-    return format === FORMAT ? { incomplete: true } : null;
+    // Closing the object here succeeds only for a top-level format field.
+    const field = /[{,]\s*"format"\s*:\s*"[^"\\]*"/.exec(raw);
+    if (!field) return null;
+    try { data = JSON.parse(raw.slice(0, field.index + field[0].length) + '}'); }
+    catch { return null; }
+    return data.format === FORMAT ? { incomplete: true } : null;
   }
   if (data?.format !== FORMAT) return null;
   if (record.truncated || !Array.isArray(data.originals) || !data.originals.length ||

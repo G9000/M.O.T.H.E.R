@@ -61,6 +61,8 @@ test('truncated JSON stays readable unless the snapshot identifies a saved conve
   assert.equal(preview('{"message":"The ferry was'), null);
   assert.equal(preview('{"format":"other","message":"The ferry was'), null);
   assert.equal(preview('{"note":"mother.selected-conversation.v1","message":'), null);
+  assert.equal(preview('{"file":{"format":"mother.selected-conversation.v1"},"message":'), null);
+  assert.equal(preview('{"files":[{"format":"mother.selected-conversation.v1","text":'), null);
   assert.equal(preview('{"format":"other"}'), null);
   const partial = preview('{"eventDate":"2021-03-14", "format" : "mother.selected-conversation.v1","originals":[');
   assert.deepEqual(partial, { incomplete: true });
