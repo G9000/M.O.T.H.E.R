@@ -58,13 +58,17 @@ Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reade
 
 Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
 
-Walk in first person with **WASD**. Drag or use the arrow keys to look around. The wheel adjusts the field of view. Hold **Shift** for a brisker pace. On touchscreens, use the arrows to move and swipe to look around. You can cross the arched footbridge or follow the gravel paths around the pond, even in an empty Garden.
+Walk in first person with **WASD** or select a destination on the path. The garden finds a route around the pond or over the footbridge. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
-**Escape** closes the current panel or opens the garden menu. From there you can return to the entrance, move between banks, change the light, or visit the reading room and gallery.
+Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to another bank, or open the reading room and gallery.
 
-The book button or **L** opens Memories. Cherry walk holds pinned accounts. The lily pond holds saved reflections, the east bank holds work, and the fern grove holds artifacts and visible keepsakes. Other memories grow in the north garden. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
+### Finding memories
 
-Select a flower or stone in the garden or choose a record in the list. **Read** opens the original account. **Inspect** provides a close view of the specimen. Drag to rotate it and use **Companion** to see its partner.
+The gold flower markers point to nearby memories. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
+
+Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
+
+The book button or **L** opens Memories. Search titles within the current selection. Cherry walk holds pinned accounts, the lily pond holds saved reflections, and the east bank holds work. The fern grove holds artifacts and visible keepsakes. Other memories grow in the north garden. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
 ## Timeline
 

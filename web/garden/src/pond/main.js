@@ -2,6 +2,7 @@ import './style.css';
 import { BATCH, PLACES, eventOn, filtered, recordedOn } from './navigation.js';
 import { LIGHTS } from './sun.js';
 import { createWorld } from './world.js';
+import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
 
 function setOptions(select, items) {
@@ -42,20 +43,24 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   action('gallery').hidden = !onGallery;
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
-  const panels = { find: drawer, menu: select('.sg-menu') };
+  const pins=highlights(ui('markers'),{choose,highlight: stop=>world.highlight(stop),listen:listeners});
+  let resetStick, named=false;
+  const panels = { help: select('.sg-help'), find: drawer, menu: select('.sg-menu') };
   let panel = '';
   function openPanel(name = '') {
     panel = name;
+    resetStick?.();
+    ui('markers').hidden=!!name;
     for (const [key, el] of Object.entries(panels)) {
       el.hidden = key !== name;
       action(key).setAttribute('aria-expanded', String(key === name));
     }
     card.hidden = !!name || !active;
     stage.toggleAttribute('data-panel', !!name);
-    world.keys.clear();
     world.pause(!!name);
     canvas.tabIndex = name ? -1 : 0;
-    if (name) panels[name].querySelector('button').focus({ preventScroll: true });
+    if (name==='find') ui('search').focus({preventScroll:true});
+    else if (name) panels[name].querySelector('button').focus({ preventScroll: true });
     else toCanvas();
   }
   const togglePanel = name => openPanel(panel === name ? '' : name);
@@ -70,9 +75,10 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   function showCard() {
     const { record, place, appearance, companion } = active;
     const specimen = partner ? companion.form : appearance.form;
+    const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
     const date = eventOn(record);
     ui('title').textContent = record.title || 'Untitled record';
-    ui('species').textContent = (inspecting ? 'Drag to rotate · ' : '') + PLACES[place].name + ' · ' + specimen + (date ? ' · Event ' + date : ' · Saved ' + (recordedOn(record) || 'date unknown'));
+    ui('species').textContent = (inspecting ? 'Drag to rotate · ' : '') + placeName + ' · ' + specimen + (date ? ' · Event ' + date : ' · Saved ' + (recordedOn(record) || 'date unknown'));
     action('inspect').textContent = inspecting ? 'Back' : 'Inspect';
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
@@ -81,6 +87,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   }
   function choose(stop) {
     if (!stop) return;
+    hideHint();
     active = stop;
     inspecting = partner = false;
     world.choose(stop);
@@ -110,15 +117,16 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     ui('list').scrollTop = 0;
   }
   function rebuild(keepId, refreshing = false) {
-    const restoreLens = inspecting, restoreCompanion = partner;
+    const restoreLens = inspecting, restoreCompanion = partner, atEntrance = active?.cutting;
     const focused = document.activeElement;
     const list = ui('list');
     const focusedId = list.contains(focused) ? stops[Number(focused.dataset.index)]?.record.id : null;
     const oldScroll = list.scrollTop;
+    const clue=ui('search').value.trim().toLowerCase();
     choices = filtered(records, {
       kind: ui('kind').value, place: ui('place').value, pinned: ui('pinned').checked,
       date: ui('date').value, basis: ui('basis').value,
-    });
+    }).filter(r=>!clue || (r.title||'Untitled record').toLowerCase().includes(clue));
     const previous = choices.findIndex(r => r.id === keepId);
     page = previous >= 0 ? Math.floor(previous / BATCH) : Math.min(page, Math.max(0, Math.ceil(choices.length / BATCH) - 1));
     drawRecords();
@@ -129,7 +137,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     if (panel === 'find' && refreshing) list.scrollTop = oldScroll;
     if (previous >= 0) {
       // Background refresh must not move focus away from the reader or a filter.
-      active = stops[previous % BATCH];
+      active = (atEntrance && world.cutting(keepId)) || stops[previous % BATCH];
       world.choose(active);
       if (restoreLens) {
         inspecting = true;
@@ -165,7 +173,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   function focus(id) {
     if (signal.aborted || !records.some(r => r.id === id)) return false;
     if (!choices.some(r => r.id === id)) {
-      ui('kind').value = ui('place').value = ui('date').value = '';
+      ui('kind').value = ui('place').value = ui('date').value = ui('search').value = '';
       ui('pinned').checked = false;
       rebuild();
     }
@@ -187,7 +195,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   }
   function read() {
     if (active) {
-      world.keys.clear();
+      world.release();
       onRead(active.record.id);
     }
   }
@@ -204,7 +212,12 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   }
   try {
     world = createWorld(canvas, {
-      signal, onPick: choose,
+      signal, onPick: choose, onSight:pins.update, onHover:pins.hover,
+      onTravel(point) {
+        const goal=ui('goal');
+        goal.hidden=!point;
+        if(point)goal.style.transform='translate('+Math.round(point.x)+'px,'+Math.round(point.y)+'px)';
+      },
       onMove() {
         hideHint();
         if (active) deselect();
@@ -216,7 +229,44 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     throw error;
   }
 
+  function labelMode(enabled) {
+    named=enabled;
+    pins.name(enabled);
+    const button=action('labels');
+    const label=enabled?'Hide memory titles':'Show memory titles';
+    button.setAttribute('aria-pressed',String(enabled));
+    button.setAttribute('aria-label',label);
+    button.title=label+' · H';
+  }
+  function configure(){
+    const options={};
+    for(const name of ['turn','pace']){
+      options[name]=Number(ui(name).value)/100;
+      ui(name+'Value').textContent=ui(name).value+'%';
+    }
+    for(const name of ['tap','marks','reverse'])options[name]=ui(name).checked;
+    if(!options.marks)labelMode(false);
+    if(!options.tap || !options.marks)hideHint();
+    world.configure(options);
+  }
   const actions = {
+    labels: () => {
+      if(!ui('marks').checked){ui('marks').checked=true;configure();}
+      labelMode(!named);
+      if(panel)openPanel();
+      if(active)deselect();
+      toCanvas();
+    },
+    help: () => togglePanel('help'),
+    setup: () => openPanel('help'),
+    done: () => openPanel(),
+    home: () => { deselect();world.go('start');openPanel(); },
+    defaults: () => {
+      for(const name of ['turn','pace'])ui(name).value='100';
+      for(const name of ['marks','tap','reverse'])ui(name).checked=ui(name).defaultChecked;
+      labelMode(false);
+      configure();
+    },
     exit: () => { world.keys.clear(); onExit(); },
     gallery: () => { world.keys.clear(); onGallery?.(); },
     read, inspect,
@@ -248,8 +298,12 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     openPanel();
   });
   listeners(ui('light'), 'change', () => world.showLight(ui('light').value));
+  configure();
+  resetStick=joystick(ui('stick'),world,listeners,hideHint);
+  listeners(panels.help,'input',configure);
+  listeners(ui('search'),'input',()=>{page=0;rebuild();});
   listeners(drawer, 'change', e => {
-    if (filters?.contains(e.target)) return;
+    if (filters?.contains(e.target)||e.target===ui('search')) return;
     if (e.target === ui('basis')) refreshDates();
     page = 0;
     rebuild();
@@ -261,18 +315,24 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
       if (panel) openPanel();
       else if (inspecting) inspect();
       else if (active) actions.deselect();
-      else actions.menu();
+      else if(!world.stopWalking()) actions.menu();
+    } else if (key==='?' && !e.repeat && !e.target.closest('input,select,textarea')) {
+      actions.help();
     } else if (key === 'l' && !e.repeat && !e.target.closest('input, select, textarea')) {
       actions.find();
     } else if (!panel && (e.target === canvas || e.target.closest('[data-key]'))) {
-      if (inspecting && ['arrowleft', 'arrowright'].includes(key)) {
+      if(key==='h'&&!e.repeat) actions.labels();
+      else if(key==='home'&&!e.repeat) actions.home();
+      else if(active && !inspecting && ['arrowleft','arrowright'].includes(key))
+        turn(key==='arrowleft'?-1:1);
+      else if (inspecting && ['arrowleft', 'arrowright'].includes(key)) {
         world.orbit(active, partner, key === 'arrowleft' ? -.17 : .17);
       } else if (Object.hasOwn(directions, key)) {
         world.keys.add(directions[key]);
         if (key !== 'shift') hideHint();
       } else if (!e.repeat && ['enter', 'r', 'e'].includes(key)) {
         if (active) read();
-        else world.center();
+        else if(!world.center())actions.find();
       } else return;
     } else return;
     e.preventDefault();
@@ -280,28 +340,12 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   });
   listeners(stage, 'keyup', e => world.keys.delete(directions[e.key.toLowerCase()]));
   listeners(stage, 'focusout', () => world.keys.clear());
-  listeners(window, 'blur', () => world.keys.clear());
   listeners(stage, 'click', e => {
     if (panel && e.target === stage) openPanel();
   });
   listeners(canvas, 'pointermove', e => {
     if ((e.buttons & 1) && (e.movementX || e.movementY)) hideHint();
   });
-  for (const button of stage.querySelectorAll('[data-key]')) {
-    const key = button.dataset.key;
-    listeners(button, 'pointerdown', e => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      button.setPointerCapture(e.pointerId);
-      world.nudge(key);
-      world.keys.add(key);
-      hideHint();
-    });
-    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      listeners(button, event, () => world.keys.delete(key));
-    }
-    listeners(button, 'click', e => { if (!e.detail) world.nudge(key); });
-  }
   listeners(canvas, 'webglcontextlost', () => {
     ui('warning').textContent = 'The graphics connection was lost. You can still use the reading room.';
     ui('warning').hidden = false;

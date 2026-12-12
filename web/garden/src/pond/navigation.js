@@ -44,6 +44,13 @@ export function beds(records) {
   });
 }
 
+// Keep both entrance cuttings in frame on tall displays. Only reframe
+// before the first step or after an explicit return to the entrance.
+export function entranceZ(aspect,fov) {
+  const spread=aspect*Math.tan(fov/2);
+  return clamp(7.84+2.72/spread,11.5,16.6);
+}
+
 export function walker() {
   const p={};
   function go(key) {
@@ -54,12 +61,12 @@ export function walker() {
     }
   }
   go('start');
-  function step(dt,keys) {
+  function step(dt,keys,{x=0,y=0,pace=1,turn=1}={}) {
     const held=k=>Number(keys.has(k));
-    const forward=held('w')-held('s'),side=held('d')-held('a');
-    p.yaw+=(held('right')-held('left'))*dt*1.56;
-    p.pitch=clamp(p.pitch+(held('up')-held('down'))*dt*1.15,-1.42,1.42);
-    const distance=(held('shift')?4.6:2.48)*dt/Math.max(1,Math.hypot(forward,side));
+    const forward=held('w')-held('s')+y,side=held('d')-held('a')+x;
+    p.yaw+=(held('right')-held('left'))*dt*1.56*turn;
+    p.pitch=clamp(p.pitch+(held('up')-held('down'))*dt*1.15*turn,-1.42,1.42);
+    const distance=(held('shift')?4.6:2.48)*pace*dt/Math.max(1,Math.hypot(forward,side));
     const dx=(side*Math.cos(p.yaw)+forward*Math.sin(p.yaw))*distance;
     const dz=(-forward*Math.cos(p.yaw)+side*Math.sin(p.yaw))*distance;
     // Small steps let the camera slide alongside the curved shore and rails.

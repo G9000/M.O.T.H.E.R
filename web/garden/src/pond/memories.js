@@ -248,14 +248,26 @@ function bloom(b,x,y,z,a,scale=1) {
 
 export function plant(scene,material,records) {
   const b=garden(),stops=beds(records);
-  for(const s of stops){
+  // Two cuttings from the visible page flank the entrance. Keep one
+  // record per list entry and keep its original bed for place filters.
+  const featured=stops.slice().sort((a,b)=>Number(!!b.record.pinned)-Number(!!a.record.pinned)).slice(0,2);
+  const cuttings=featured.map((s,i)=>{
+    const side=i?1:-1;
+    return {...s,cutting:true,x:1.84*side,z:7.84,eye:[1.23*side,1.64,9.54]};
+  });
+  for(const s of [...stops,...cuttings]){
     const {x,y,z,record}=s;
     s.appearance=gardenAppearance(record.id);
     s.companion=companionAppearance(s.appearance.seed);
-    s.center=[x,bloom(b,x,y,z,s.appearance,record.pinned ? .97 : .78),z];
+    if(s.cutting) {
+      const bearing=Math.atan2(s.eye[0]-x,s.eye[2]-z);
+      s.appearance.turn=bearing;
+      s.companion.turn=bearing;
+    }
+    s.center=[x,bloom(b,x,y,z,s.appearance,s.cutting ? 1.08 : record.pinned ? .97 : .78),z];
     s.partner=[x+.27,bloom(b,x+.27,y,z+.16,s.companion,.59),z+.16];
   }
-  return {stops,mesh:stops.length?b.finish('Memory plants',scene,material):null};
+  return {stops,cuttings,mesh:stops.length?b.finish('Memory plants',scene,material):null};
 }
 
 export function specimen(scene,material,stop,pair) {
