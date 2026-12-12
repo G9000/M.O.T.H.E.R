@@ -11,12 +11,14 @@ const note = item => text(item?.author) && text(item.text);
 export function conversation(record) {
   const raw = record.content;
   if (typeof raw !== 'string' || !raw.trimStart().startsWith('{')) return null;
-  if (record.truncated) return { incomplete: true };
   let data;
   try { data = JSON.parse(raw); }
-  catch { return raw.includes(FORMAT) ? { incomplete: true } : null; }
+  catch {
+    const format = /[{,]\s*"format"\s*:\s*"([^"\\]*)"/.exec(raw)?.[1];
+    return format === FORMAT ? { incomplete: true } : null;
+  }
   if (data?.format !== FORMAT) return null;
-  if (!Array.isArray(data.originals) || !data.originals.length ||
+  if (record.truncated || !Array.isArray(data.originals) || !data.originals.length ||
       !data.originals.every(p => text(p?.text) && Object.hasOwn(speaker, p.speaker) &&
         (p.author == null || text(p.author)) && (p.spokenAt == null || text(p.spokenAt))) ||
       !Array.isArray(data.corrections ?? []) || !(data.corrections ?? []).every(note) ||

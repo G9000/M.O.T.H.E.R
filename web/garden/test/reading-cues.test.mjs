@@ -56,6 +56,17 @@ test('the reader offers only adjacent authorized titles and remembers a link out
   assert.match(linked.previous, /Back to Trip &quot;A&quot;/);
 });
 
+test('truncated JSON stays readable unless the snapshot identifies a saved conversation', () => {
+  const preview = content => conversation({ content, truncated: true });
+  assert.equal(preview('{"message":"The ferry was'), null);
+  assert.equal(preview('{"format":"other","message":"The ferry was'), null);
+  assert.equal(preview('{"note":"mother.selected-conversation.v1","message":'), null);
+  assert.equal(preview('{"format":"other"}'), null);
+  const partial = preview('{"eventDate":"2021-03-14", "format" : "mother.selected-conversation.v1","originals":[');
+  assert.deepEqual(partial, { incomplete: true });
+  assert.match(conversationHtml(partial, true), /Open the full record/);
+});
+
 test('speaker, correction and summary labels come from the saved selection and render as text', () => {
   const record = capture({
     originals:[{speaker:'user',author:'<Traveler>',text:'Ships & trains'}, {speaker:'assistant',text:'A reply'}],

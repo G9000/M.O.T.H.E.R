@@ -186,7 +186,14 @@ fn start_owner(
             .stdout(Stdio::piped())
             .stderr(log.try_clone()?)
             .spawn()?;
-        let stdout = child.stdout.take().expect("owner startup stdout is piped");
+        let Some(stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error::domain(
+                "STORE_UNAVAILABLE",
+                "The Garden owner startup pipe was unavailable.",
+            ));
+        };
         (child, stdout)
     };
     #[cfg(windows)]
