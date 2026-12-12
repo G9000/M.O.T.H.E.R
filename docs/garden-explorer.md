@@ -60,7 +60,11 @@ Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D co
 
 The lantern path holds pins. Saved reflections sit by Reflection lake. The library gathers working records, the wisteria shelters artifacts and visible keepsakes, and the glasshouse holds other memories. A record's ID determines its appearance across visits. Changing the season or light leaves the account unchanged.
 
-Drag to look around, use WASD, arrow keys or the touch controls to move, and select a flower or stone. **E** selects a specimen ahead. **Enter** reads it. **Inspect** and **Companion** show the plant close up. Use **L** or **Memory beds** for the keyboard-accessible list, with up to 96 records per page, filters for landmark, month, kind and pins, and separate event and recorded dates. Escape closes the current panel.
+In **The Lantern Keeper**, follow the compass needle to five floating lights around Reflection Lake. Light each one with **E** or the on-screen action to reveal the northern lights. **M** opens the travel map. Each location has a short approach after arrival. **Escape** closes the current panel or opens the game menu. Use it to change seasons, choose a time of day, turn on synthesized chimes, or go back to the reading room. After the fifth light you can also return to the lake to view the aurora or play again.
+
+The quest is optional and lasts for the current visit. Leaving the walk or reloading resets it. It works with an empty Garden and makes no changes to memories, pins or other owner data.
+
+Move with WASD, arrow keys or the touch pad. Drag to look, scroll to zoom, hold **Shift** to sprint and press **Space** to jump. Select a flower or stone, or press **E** beside one. **Enter** reads it. **Inspect** and **Companion** show the plant close up. Use **L** or the book button for the keyboard-accessible **Memory beds** list, with up to 96 records per page, area and keepsake controls, filters for landmark, month, kind and pins, and separate event and recorded dates.
 
 ## Timeline
 

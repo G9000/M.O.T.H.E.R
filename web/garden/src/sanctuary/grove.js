@@ -1,174 +1,205 @@
 import * as T from 'three';
-import { SHORE } from './plan.js';
-import { TAU, atelier, halos, random } from './shapes.js';
+import { TAU, halos, random } from './shapes.js';
+import { sprays } from './grove-brushes.js';
+import { gap, masonry, plantLawn, trail } from './grove-earth.js';
 
-const PALETTE = {
-  Spring: { grass: '#87a981', leaves: ['#447766', '#719570', '#abc080'], bloom: ['#c981a5', '#efacbf', '#f7cdd9'] },
-  Summer: { grass: '#659174', leaves: ['#365863', '#467768', '#689573'], bloom: ['#78559c', '#b280cf', '#efc0ed'] },
-  Autumn: { grass: '#ae9262', leaves: ['#923d4b', '#bc6546', '#da8e42'], bloom: ['#b74e56', '#f78c6e', '#fcc268'] },
-  Winter: { grass: '#d3dce1', leaves: ['#38526a', '#627984', '#c4d3dc'], bloom: ['#7c8cb9', '#a8c5ed', '#e5f6ff'] },
+export { lawn } from './grove-earth.js';
+
+const palette = {
+  Spring: {
+    grass: '#275e59', shadow: '#101832', leaf: '#145366', tip: '#79dbc0',
+    bloom: ['#cb58a6','#ffc5dd','#ffa7cd','#ffeda5'], festoons: ['#9f56c4','#ffd8ff'],
+  },
+  Summer: {
+    grass: '#1c4856', shadow: '#0b1229', leaf: '#123c55', tip: '#44cfa8',
+    bloom: ['#9450de','#efc0ff','#ff93c4','#ffe98c'], festoons: ['#7640c8','#f1c4ff'],
+  },
+  Autumn: {
+    grass: '#664754', shadow: '#200f2d', leaf: '#78334e', tip: '#ef9756',
+    bloom: ['#da3847','#ffe28b','#ffc9ad','#f99d60'], festoons: ['#a93e7e','#ffceb1'],
+  },
+  Winter: {
+    grass: '#a6bedb', shadow: '#111837', leaf: '#365679', tip: '#d6f7ff',
+    bloom: ['#5877da','#dedfff','#ffffff','#a0eaff'], festoons: ['#605ec7','#efffff'],
+  },
 };
-export const SEASONS = Object.keys(PALETTE);
-const bark = ['#593949', '#6d4651', '#754e53', '#8b5e57'];
-
-export function lawn() {
-  const shape = new T.RingGeometry(SHORE, 86, 384, 94);
-  shape.rotateX(-Math.PI / 2);
-  const pos = shape.attributes.position;
-  shape.setAttribute('color', new T.BufferAttribute(new Float32Array(pos.count * 3), 3));
-  const mesh = new T.Mesh(shape, new T.MeshLambertMaterial({ vertexColors: true }));
-  mesh.name = 'Paths';
-  mesh.position.y = .12;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    if (Math.hypot(x, z) > 37) pos.setY(i, Math.abs(Math.sin(x * .12) * Math.cos(z * .16)) * 2.1);
-  }
-  shape.computeVertexNormals();
-  return mesh;
-}
-
-function plantLawn(mesh, grass) {
-  const pos = mesh.geometry.attributes.position, colors = mesh.geometry.attributes.color;
-  const base = new T.Color(grass), path = new T.Color('#d6ab89'), color = new T.Color();
-  const rand = random(192);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), r = Math.hypot(x, z);
-    const paving = Math.min(Math.abs(r - 12.7), Math.abs(r - 16.3), Math.abs(r - 19.8), Math.abs(x), Math.abs(z));
-    const shade = Math.max(0, 1 - Math.hypot(x + 25, z) / 9);
-    const mottling = .92 + rand() * .13 + Math.cos(x * 1.9) * Math.sin(z * 1.3) * .12;
-    color.copy(base).lerp(path, T.MathUtils.smoothstep(1.2 - paving + .1 * rand(), .15, .55));
-    color.multiplyScalar(mottling * (1 - shade * .6));
-    colors.setXYZ(i, color.r, color.g, color.b);
-  }
-  colors.needsUpdate = true;
-}
-
-function wisteria(artist, palette, rand, sparks) {
-  const { put, rod } = artist;
-  const leaf = () => palette.leaves[Math.floor(rand() * 3)];
-  const lantern = '#ffdfab';
-  const trunk = [-25, .05, 0];
-  function cascade(x, y, z, length, size) {
-    const bend = (rand() - .5) * .36;
-    rod([x, y, z], [x + bend, y - length, z], size * .09, '#a784ad', 'limb');
-    for (let k = 0; k < 15; k++) {
-      const f = k / 15, a = k * 2.4;
-      const w = size * (1.3 - .9 * f);
-      const shade = palette.bloom[Math.min(2, Math.floor(f * 2.76 + rand() * .63))];
-      put('clump', shade, x + Math.sin(a) * w * .64 + f * bend, y - length * f,
-        z + Math.cos(a) * w * .64, w, w * 1.44, w, a, k < 11);
-    }
-    if (rand() < .23) {
-      const light = Math.min(.056, size * .43);
-      put('round', lantern, x + bend, y - length, z, light, light * 1.8, light, 0, false);
-      sparks.push([x + bend, y - length, z, light * 10]);
-    }
-  }
-
-  // Six winding columns part into six independent arms. Their descending
-  // racemes and shadows keep a continuous silhouette from beneath the tree.
-  for (let i = 0; i < 6; i++) {
-    const a = TAU * i / 6, radial = (r, h, b = a) => [-25 + r * Math.cos(b), h, r * Math.sin(b)];
-    let point = radial(3.3, .12);
-    for (let n = 0; n < 7; n++) {
-      const next = radial([1.48, .92, .68, .8, 1.7, 3.5, 5.1][n],
-        [.42, 1, 2.4, 3.6, 5.42, 6.9, 7.7][n] + rand() * .33, a + Math.sin(n * .9) * .58);
-      rod(point, next, [.39, .79, .8, .75, .74, .58, .4][n], bark[n % 4], 'limb');
-      point = next;
-    }
-    for (let b = -1; b <= 1; b++) {
-      const t = a + b * .34, reach = 7.5 + rand() * 1.45;
-      const tip = radial(reach, 7.52 + rand() * 1.48, t);
-      rod(point, tip, .22, bark[1], 'limb');
-      const inner = radial(reach - 3, 9.68 + rand(), t);
-      rod(point, inner, .15, bark[2], 'limb');
-      for (const [x, y, z] of [tip, inner]) {
-        for (let q = 0; q < 13; q++) {
-          put('clump', leaf(), x + rand() * 3.2 - 1.6, y + rand(), z + rand() * 3.2 - 1.6,
-            1.18 + rand() * .7, .76 + rand() * .54, 1.15 + rand() * .8, rand() * TAU);
-        }
-        for (let q = 0; q < 12; q++) {
-          const len = 1.32 + rand() * 2.86;
-          cascade(x + (rand() - .5) * 4, y + rand() * .7, z + (rand() - .5) * 4, len, .11 + rand() * .12);
-        }
-      }
-    }
-    const high = radial(1.86, 10.66, a);
-    rod(point, high, .38, bark[2], 'limb');
-    put('clump', leaf(), ...high, 3.4, 2.24, 3.45, a);
-  }
-  rod(trunk, [-25, 4, 0], 1.17, bark[0], 'limb');
-  // Two slim garden arches frame the view across the water. Leave a clear
-  // line of sight down the middle for the dome and its reflection.
-  for (const side of [-1, 1]) {
-    const x = side * 4.94;
-    rod([x, .1, 12.42], [x, 4.73, 12.42], .115, bark[1]);
-    rod([x, 4.73, 12.42], [side * 1.13, 4.84, 10.65], .089, bark[2]);
-    for (let q = 0; q < 57; q++) {
-      const f = rand();
-      const u = side * (1.13 + 3.8 * f), z = 10.65 + 1.78 * f + (rand() - .5) * .64;
-      put('clump', leaf(), u, 4.78, z, .52, .21, .42, rand() * 3);
-      cascade(u, 4.66, z, .57 + rand() * .53 + f * 1.21, .047 + rand() * .04);
-    }
-  }
-}
+export const SEASONS = Object.keys(palette);
 
 export function grove(ground, season) {
-  const artist = atelier(), { put, rod } = artist, rand = random(913);
-  const p = PALETTE[season], glow = [], pick = a => a[Math.floor(rand() * a.length)];
-  plantLawn(ground, p.grass);
-  wisteria(artist, p, rand, glow);
-  for (let i = 0; i < 225; i++) {
-    const a = rand() * TAU, r = 36 + rand() * 27, x = r * Math.sin(a), z = r * Math.cos(a);
-    const h = 3 + rand() * 8.8;
-    put('post', pick(bark), x, h * .31, z, .23, h * .62, .23);
-    if (i % 4 === 0) {
-      for (let k = 0; k < 4; k++) {
-        put('spire', p.leaves[k % 3], x, h * (.38 + k * .16), z, 2.24 - k * .41, h * .58, 2.24 - k * .41);
+  const p = palette[season] || palette.Summer;
+  plantLawn(ground, p);
+  const leaves = sprays(p), wood = masonry();
+  const { spray } = leaves, { branch, rock } = wood;
+  const rnd = random(61355), pick = list => list[Math.floor(rnd()*list.length)];
+  const purple = [], gold = [];
+  function clump(tile,x,z,w,h,light = 1) {
+    const yaw = rnd() * Math.PI;
+    spray(tile,x,.095,z,w,h,yaw,light);
+    spray(tile,x,.095,z,w*.93,h*.92,yaw+1.57,light*.82);
+  }
+
+  function crown(x,y,z,size,flowering,light) {
+    for (let j = 0; j < 4; j++) {
+      const a = j * 1.66 + rnd()*.3;
+      const dx = Math.cos(a)*size*.18, dz = Math.sin(a)*size*.18;
+      spray(flowering ? 13 : pick([10,11,12]),x+dx,y-size*(.4-rnd()*.19),z+dz,
+        size*(.85+rnd()*.47),size*(.52+rnd()*.29),a,light*(.69+rnd()*.48));
+    }
+  }
+  function cascade(x,y,z,w,h,yaw) {
+    spray(pick([8,9]),x,y-h,z,w,h,yaw,.74+rnd()*.52,(rnd()-.5)*.28);
+    if (rnd() < .34) purple.push([x,y-h*.73,z,w*1.53]);
+  }
+
+  // Six principal limbs, each splitting into smaller falling boughs.
+  function wisteria() {
+    const x = -25;
+    branch([[x,0,0],[x+.4,2.2,-.35],[x-.4,4.7,.23],[x+.2,7.6,.1],[x,10,0]],1.63,.38);
+    for (let i=0;i<6;i++) {
+      const a=i*TAU/6+.15, u=Math.cos(a), v=Math.sin(a), y=7.7+rnd()*1.9;
+      branch([[x+u*4,0,v*4],[x+u*1.6,.77,v*1.7],[x+u*.79,2.6,v*.86],
+        [x+u,4.6,v*.9],[x+u*3.7,5.95,v*3.7],[x+u*5.9,y,v*6]],.14,.13);
+      branch([[x+u*.53,2.3,v*.56],[x+u,4.6,v*.9],[x+u*3.7,5.95,v*3.7],
+        [x+u*5.9,y,v*6],[x+u*7.4,y-.19,v*7.4]],.69,.08);
+      branch([[x+u*.4,2.6,v*.32],[x+u*1.6,.77,v*1.7],[x+u*4,0,v*4]],.6);
+      for (let j=-1;j<=1;j++) {
+        const b=a+j*.26, r=j===0?7.4:6;
+        const X=x+Math.cos(b)*r, Z=Math.sin(b)*r, Y=y+.38-rnd()*.95;
+        branch([[x+u*3.7,5.95,v*3.7],[X*.9+x*.1,Y-.52,Z*.9],[X,Y,Z]],.29);
+        crown(X,Y+.37,Z,5,true,1.21);
+        for (let k=0;k<13;k++) {
+          const c=(k/13)*TAU, s=1.1+rnd()*.8;
+          cascade(X+s*Math.cos(c),Y+.17,Z+s*Math.sin(c),1.28+rnd()*.72,
+            1.8+rnd()*2.93,c+1.57);
+        }
       }
-    } else {
-      for (let k = 0; k < 5; k++) {
-        const size = 1.1 + rand() * 1.18;
-        put('clump', k === 0 ? pick(p.bloom) : pick(p.leaves), x + rand() * 2 - 1,
-          h * (.56 + rand() * .26), z + rand() * 2 - 1, size, size * 1.38, size, rand() * TAU);
+    }
+    crown(x,9.8,0,10,true,1.32);
+  }
+  wisteria();
+
+  // Two old trees reaching in from the banks, leaving a window over
+  // the water. Shorter sprays close to the path frame the distant spires.
+  for (const side of [-1,1]) {
+    // Keep roots on a stone shelf inside the shore, clear of the
+    // innermost flower bed and its viewing positions at radius 12.75.
+    const x=side*5.5, z=10.07;
+    rock(x,z,1.42,1.48,.39,.3,'#504158');
+    branch([[x,-.1,z],[x+side*.35,2,z],[x,4.1,z],[x-side*1.5,6.4,z-.55],
+      [x+side*.33,9,z-1],[x+side,11,z-1.8]],.93,.19);
+    for (let i=0;i<7;i++) {
+      const a=TAU*i/7;
+      branch([[x,1.6,z],[x+Math.cos(a),.42,z+Math.sin(a)],
+        [x+Math.cos(a)*2.25,0,z+Math.sin(a)*2.25]],.42);
+    }
+    for (let j=0;j<5;j++) {
+      const X=side*(2.12+j*.97), Z=11.8+Math.sin(j*4)*1.14, Y=6.25+j*.16+rnd()*.52;
+      branch([[x,3.8,z],[x-side*.8,5.2,z-.35],[X+side*.6,Y-.25,Z-.23],[X,Y,Z]],.33);
+      crown(X,Y+.38,Z,3.38+j*.53,j%2===0,.92);
+      for (let k=0;k<5;k++) {
+        cascade(X+side*rnd()*.73,Y+.12,Z+(.38+rnd()*.84),.83+rnd()*.68,
+          (j === 0 ? .74 : 1.51)+rnd()*1.37,rnd()*.78-.39);
+      }
+    }
+    crown(x,9.8,z,9,false,.84);
+  }
+
+  for (let i=0;i<214;i++) {
+    const a=i*2.4,r=34+rnd()*28;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    const h=(10+rnd()*19)*(z < 0 && Math.abs(x) < 34 ? .31 : .89);
+    spray(i%2?14:15,x,0,z,h*(.42+rnd()*.29),h,-a,.35+rnd()*.64);
+  }
+  for (let i=0;i<52;i++) {
+    const a=i*2.4, r=24+rnd()*12, x=Math.sin(a)*r,z=Math.cos(a)*r;
+    if (Math.min(Math.abs(x),Math.abs(z))<8) continue;
+    const h=(6+rnd()*8)*(z < 0 && Math.abs(x) < 22 ? .41 : 1), X=x+(rnd()-.5)*3;
+    branch([[x,0,z],[x+.65,h*.32,z+.6],[X,h*.76,z-.33],[X,h,z]],.62,.12);
+    crown(X,h,z,7+rnd()*4,i%6===0,.49+rnd()*.42);
+    for (let j of [-1,1]) {
+      branch([[x+.65,h*.32,z+.6],[x+j*1.6,h*.58,z],[x+j*3.6,h*.73,z+j]],.29);
+      crown(x+j*3.6,h*.74,z+j,5.8,false,.47+rnd()*.54);
+    }
+    crown(x,1.18,z,5,false,.64);
+  }
+
+  // Weathered flagstones on the landing. Deliberately offset joins and
+  // hand-sized fragments let the grassy edge show through.
+  const stones = ['#dfae91','#daaa93','#bb8e88','#edc5a3','#bc918c'];
+  for (let z=12.25;z<28;z+=.67+rnd()*.24) {
+    const x=trail(z), join=(rnd()-.5)*.94;
+    for (const side of [-1,1]) {
+      const w=.73-side*join*.46;
+      rock(x+join+side*w,z,w,.38+rnd()*.12,.172+rnd()*.039,rnd()*.23-.14,pick(stones));
+      for (let i=0;i<5;i++) {
+        const u=x+side*(1.29+rnd()*.46), v=z+rnd()*.77;
+        rock(u,v,.04+rnd()*.19,.044+rnd()*.16,.157+rnd()*.041,rnd()*3,pick(stones));
+        clump(0,u,v,.26+rnd()*.29,.13+rnd()*.19,.92);
       }
     }
   }
-  for (let i = 0; i < 410; i++) {
-    const a = i * TAU / 410, x = 12 * Math.sin(a), z = 12 * Math.cos(a);
-    put('clump', pick(['#877981', '#93858d', '#a69791']), x, .08, z, .23, .12 + rand() * .13, .28, a);
+  const bank = ['#42415b','#3b4457','#53506d','#424f69'];
+  for (let i=0;i<202;i++) {
+    const a=i*TAU/202,x=Math.sin(a)*12,z=Math.cos(a)*12;
+    if (z>10 && Math.abs(x)<1.75) continue;
+    rock(x,z,.22+rnd()*.34,.21+rnd()*.31,.21+rnd()*.38,rnd()*3,pick(bank));
+    if (rnd()<.54) clump(1,x*1.023,z*1.023,1.24,.48+rnd()*.58,.75);
+    if (rnd()<.34) clump(7,x*1.026,z*1.026,.77,.32+rnd()*.72,1.19);
   }
-  // A few rafts of water lilies hug the edge of the water.
-  for (let i = 0; i < 14; i++) {
-    const a = i * TAU / 14, r = 8.7 + rand();
-    if (Math.abs(Math.sin(a)) < .3) continue;
-    for (let j = 0; j < 8; j++) {
-      const x = Math.sin(a) * r + (rand() - .5) * 2, z = Math.cos(a) * r + (rand() - .5) * 2;
-      put('clump', pick(p.leaves), x, .046, z, .37, .041, .29, rand() * TAU);
-      if (j > 2) continue;
-      for (let k = 0; k < 9; k++) {
-        const turn = k / 9 * TAU;
-        put('leaf', k % 2 ? '#f9cfdd' : '#ffecd9', x + .061 * Math.sin(turn), .15,
-          z + .061 * Math.cos(turn), .068, .146, .066, [.91, turn, 0, 'YXZ']);
+  for (let i=0;i<6200;i++) {
+    const a=i*2.4,r=12+rnd()*25,x=Math.sin(a)*r,z=Math.cos(a)*r;
+    if (gap(x,z)<.62 || (z>11 && Math.abs(x)<2)) continue;
+    const h=(.17+rnd()*.26)*(r>20?1.9:1);
+    const size=.49+rnd()*.83;
+    clump(pick([0,0,0,1,2]),x,z,size,h,.38+rnd()*.52);
+    if (rnd()<.18) clump(pick([4,5,6,7]),x,z,size*.64,h*1.36,.93+rnd()*.53);
+  }
+
+  // Build patches in layers from the soil up. The small warm blooms
+  // trace the path, with luminous taller drifts under the trees.
+  for (const side of [-1,1]) {
+    for (let i=0;i<490;i++) {
+      const x=side*(1.83+rnd()*5.85),z=11.98+rnd()*9.62, s=.36+rnd()*.7;
+      const h=.24+rnd()*.39;
+      clump(0,x,z,s,h,.51+rnd()*.68);
+      if (i%3===0) clump(pick([1,1,2]),x,z,s*1.28,h*1.4,.8);
+    }
+    for (let i=0;i<27;i++) {
+      const z=12.3+i*.31, x=(2.37+.43*Math.sin(z*1.9)+rnd()*1.44)*side;
+      const tile=pick([4,4,5,6,7]);
+      const h=(.49+rnd()*.45+(tile === 5 ? .67 : 0))*(Math.hypot(x,z) < 13.37 ? 1 : .59);
+      for (let j=0;j<3;j++) {
+        const u=x+side*rnd()*.76, v=z+rnd()*.62;
+        clump(tile,u,v,.51+rnd()*.39,h*(.67+rnd()*.46),1.34);
+        clump(1,u,v,.88+rnd()*.49,h*.64,1.04);
       }
-      put('round', '#ffc165', x, .2, z, .062, .073, .062, 0, false);
+      (tile===6?gold:purple).push([x,.1+h*.68,z+.4,.88+rnd()*.83]);
+      if (i%3===0) {
+        const u=side*(4.17+rnd()*1.42);
+        crown(u,.28,z,1.33,false,.55);
+        clump(1,u-side*.56,z,1.63,.76,.92);
+        rock(u-side*.63,z+.3,.6,.32,.24+rnd()*.28,rnd(),pick(bank));
+      }
+    }
+    for (let j=0;j<36;j++) {
+      const z=12.4+rnd()*7.4, x=trail(z)*.56+side*(1.74+rnd()*.41);
+      clump(pick([4,6,7]),x,z,.29+rnd()*.44,.22+rnd()*.38,1.52);
+      gold.push([x,.39,z,.49]);
     }
   }
-  for (let i = 0; i < 3100; i++) {
-    const a = rand() * TAU, r = 13.7 + rand() * 19.3, x = Math.sin(a) * r, z = Math.cos(a) * r;
-    if (Math.min(Math.abs(x), Math.abs(z), Math.abs(r - 16.25), Math.abs(r - 19.8)) < 1.1) continue;
-    const h = rand() * .24 + .09;
-    for (let n = 0; n < 3; n++) {
-      put('leaf', pick(p.leaves), x + n * .038, .11 + h * .43, z, .031, h * .61, .038, [rand() - .5, a, .56 - .56 * n]);
+  // Keep the palace reflection unobstructed down the middle of the lake.
+  for (const bearing of [-2.36,-1.73,-1.19,-.33,.4,.94,1.72,2.65]) {
+    for (let j = 0; j < 14; j++) {
+      const a = bearing + (rnd()-.5)*.24, r = 9.65 + rnd()*2.17;
+      const x = Math.sin(a)*r, z = Math.cos(a)*r, w = .17 + rnd()*.6;
+      spray(3,x,.024 + j*.001,z,w,w*.84,rnd()*TAU,.51);
+      if (j%5 === 1) {
+        spray(6,x,.032,z,w*.46,w*.39,-a,1.5);
+        gold.push([x,.13,z,w]);
+      }
     }
-    if (rand() < .2) {
-      rod([x, .1, z], [x, h + .21, z], .009, p.leaves[0]);
-      put('clump', pick(p.bloom), x, h + .21, z, .066, .063, .064);
-    }
-    if (r > 20.8 && rand() < .24 && Math.min(Math.abs(x), Math.abs(z)) > 2.74)
-      put('clump', pick(p.leaves), x, .3, z, .6 + rand(), .43 + rand() * .68, .64 + rand(), rand() * TAU);
   }
-  const group = artist.finish('Seasons');
-  group.add(halos(glow, '#f7c2ef', .6));
+  const group = new T.Group();
+  group.add(wood.finish(), leaves.finish(), halos(purple,'#bd81ff',.39), halos(gold,'#ffd494',.5));
   return group;
 }

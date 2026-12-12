@@ -230,6 +230,7 @@ async function launch() {
       walked = all().filter(eligible);
       scene = createSanctuary(land, {
         records: walked,
+        filters: $('.filters'),
         onRead: (key) =>
           read(
             key,
@@ -312,7 +313,11 @@ async function launch() {
     room.reset();
     $('#media-clue').value = '';
     rescope();
-    void show(view);
+    if (view === 'walk' && scene) {
+      walked = scoped.filter(eligible);
+      coverage();
+      scene.update(walked);
+    } else void show(view);
   }
   $('#area').onchange = $('#keepsakes').onchange = changeScope;
   for (const button of document.querySelectorAll('[data-view]'))
@@ -383,7 +388,7 @@ async function launch() {
   }
   $('#loading').remove();
   $('main').hidden = false;
-  const initial = params.get('view');
+  const initial = params.get('view') ?? (sample ? document.documentElement.dataset.start : undefined);
 
   await show(
     ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'

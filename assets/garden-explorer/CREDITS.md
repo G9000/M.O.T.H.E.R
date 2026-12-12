@@ -1,6 +1,6 @@
 # Memory Garden
 
-The reading room, lake illustration and walkable environment are original work for M.O.T.H.E.R. The walk generates its landscape, buildings and plants locally. Record appearances use the Garden seed.
+The reading room, lake illustration and walkable environment are original work for M.O.T.H.E.R. The Lantern Keeper generates its character, landscape, buildings, plants and optional chimes locally. Record appearances use the Garden seed.
 
 The 3D view uses three.js. See THIRD-PARTY-NOTICES.md for dependencies and their licences.
 

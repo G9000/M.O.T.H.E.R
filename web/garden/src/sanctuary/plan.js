@@ -5,11 +5,11 @@ import { chapterEventDate } from '../garden/chapters.js';
 export const SHORE = 12;
 export const BATCH = 96;
 export const PLACES = {
-  lake: { name: 'Reflection lake', eye: [0, 2.6, 14], aim: [0, 2.7, -20], angle: -.645 },
-  glass: { name: 'Glasshouse', eye: [0, 2.3, -12.6], aim: [0, 5.2, -27], angle: Math.PI },
-  books: { name: 'Library', eye: [12.6, 2, 0], aim: [25, 3.5, 0], angle: Math.PI / 2 },
-  tree: { name: 'Wisteria tree', eye: [-12.6, 1.8, 0], aim: [-25, 5, 0], angle: -Math.PI / 2 },
-  lights: { name: 'Lantern path', eye: [0, 1.85, 25], aim: [0, 1.2, 12], angle: .42 },
+  lake: { name: 'Reflection Lake', eye: [0, 2.6, 15], aim: [0, 2.7, -20], angle: -.645 },
+  glass: { name: 'Glasshouse', eye: [0, 2.3, -15.4], aim: [0, 5.2, -27], angle: Math.PI },
+  books: { name: 'Library', eye: [15.4, 2, 0], aim: [25, 3.5, 0], angle: Math.PI / 2 },
+  tree: { name: 'Wisteria Tree', eye: [-15.4, 1.8, 0], aim: [-25, 5, 0], angle: -Math.PI / 2 },
+  lights: { name: 'Lantern Path', eye: [0, 1.85, 25], aim: [0, 1.2, 12], angle: .42 },
 };
 
 export function locationOf(r) {

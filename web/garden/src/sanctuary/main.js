@@ -4,51 +4,8 @@ import { SEASONS } from './grove.js';
 import { LIGHTS } from './light.js';
 import { createWorld } from './world.js';
 
-const controls = `
-  <canvas class="sg-view" tabindex="0" aria-label="Walk the Garden. Drag to look around. Move with W A S D or the arrows. E selects a flower ahead."></canvas>
-  <div class="sg-nav">
-    <button data-action="exit">‹ Reading room</button>
-    <select aria-label="Visit landmark" data-ui="landmark"></select>
-    <select aria-label="Time of day" data-ui="light"></select>
-    <select aria-label="Season" data-ui="season"></select>
-    <button data-action="gallery">Gallery</button>
-  </div>
-  <div class="sg-find" hidden>
-    <div class="sg-row"><strong>Memory beds</strong><button data-action="close" aria-label="Close memory beds">×</button></div>
-    <label>Location <select data-ui="place"></select></label>
-    <label>Kind <select data-ui="kind"></select></label>
-    <label>Order by <select data-ui="basis"><option value="recorded">Recorded date</option><option value="event">Event date</option></select></label>
-    <label>Month <select data-ui="date"></select></label>
-    <label><input type="checkbox" data-ui="pinned"> Pinned only</label>
-    <div class="sg-row">
-      <button data-action="back" aria-label="Previous flower bed">‹</button>
-      <span data-ui="total" role="status"></span>
-      <button data-action="more" aria-label="Next flower bed">›</button>
-    </div>
-    <div class="sg-list" data-ui="list" aria-label="Visit a record"></div>
-  </div>
-  <div class="sg-caption" aria-live="polite" hidden>
-    <div class="sg-row"><strong data-ui="title"></strong><button data-action="deselect" aria-label="Close flower">×</button></div>
-    <div data-ui="species"></div>
-    <div class="sg-row">
-      <button data-action="prev" aria-label="Previous memory">‹</button>
-      <button data-action="read">Read</button>
-      <button data-action="inspect">Inspect</button>
-      <button data-action="pair" hidden>Companion</button>
-      <button data-action="next" aria-label="Next memory">›</button>
-    </div>
-  </div>
-  <div class="sg-footer">
-    <button data-action="find" aria-expanded="false">Memory beds</button>
-    <div class="sg-hint" data-ui="hint" role="status">Drag to look · WASD to walk · Select a flower to read</div>
-    <div class="sg-pad" role="group" aria-label="Walk controls">
-      <button aria-label="Turn left" data-key="left">↶</button>
-      <button aria-label="Step forward" data-key="w">↑</button>
-      <button aria-label="Step back" data-key="s">↓</button>
-      <button aria-label="Turn right" data-key="right">↷</button>
-    </div>
-  </div>
-`;
+import { controls } from './hud.js';
+import { bearing, closest, landmarks } from './journey.js';
 
 function setOptions(select, items) {
   const prior = select.value;
@@ -56,9 +13,9 @@ function setOptions(select, items) {
   if (items.some(([value]) => value === prior)) select.value = prior;
 }
 
-const directions = { a: 'a', d: 'd', w: 'w', s: 's', arrowup: 'w', arrowdown: 's', arrowright: 'right', arrowleft: 'left' };
+const directions = { shift: 'shift', a: 'a', d: 'd', w: 'w', s: 's', arrowup: 'w', arrowdown: 's', arrowright: 'right', arrowleft: 'left' };
 
-export function createSanctuary(root, { records = [], onRead, onExit, onGallery }) {
+export function createSanctuary(root, { records = [], onRead, onExit, onGallery, filters }) {
   const stage = document.createElement('div');
   stage.className = 'sg-walk';
   stage.innerHTML = controls;
@@ -70,28 +27,95 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
   const controller = new AbortController(), { signal } = controller;
   const listeners = (target, type, cb) => target.addEventListener(type, cb, { signal });
   const places = Object.entries(PLACES).map(([key, value]) => [key, value.name]);
-  setOptions(ui('landmark'), [['', 'Visit landmark'], ...places]);
-  ui('landmark').options[0].disabled = true;
-  ui('landmark').value = 'lake';
+  const previousParent = filters?.parentNode;
+  const sibling = filters?.nextSibling;
+  if (filters) ui('scope').append(filters);
   setOptions(ui('place'), [['', 'All locations'], ...places]);
   setOptions(ui('light'), LIGHTS.map(t => [t, t]));
   setOptions(ui('season'), SEASONS.map(s => [s, s]));
-  ui('light').value = 'Dusk';
+  ui('light').value = 'Night';
   ui('season').value = 'Summer';
   action('gallery').hidden = !onGallery;
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
+  const panels = { find: drawer, menu: select('.sg-menu'), map: select('.sg-travel') };
+  let panel = '', timeout, audio;
   const hint = () => {
-    ui('hint').textContent = inspecting ? 'Drag to rotate the specimen' :
-      active ? 'Enter to read · Esc to close' : 'Drag to look · WASD to walk · Select a flower to read';
+    clearTimeout(timeout);
+    ui('hint').textContent = '';
+    select('.sg-quest').hidden = inspecting && !panel;
+    select('.sg-footer').hidden = !!panel || !!active;
   };
-  const toggleDrawer = open => {
-    drawer.hidden = !open;
-    action('find').setAttribute('aria-expanded', String(open));
-    card.hidden = open || !active;
-    if (open) action('close').focus({ preventScroll: true });
+  const notify = text => {
+    clearTimeout(timeout);
+    ui('hint').textContent = text;
+    timeout = setTimeout(hint, 3200);
+  };
+  function chime(n) {
+    if (!ui('sound').checked) return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state === 'suspended') void audio.resume();
+      const scale = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      const notes = n === landmarks.length ? scale : [scale[n-1], scale[n-1]*1.5];
+      notes.forEach((frequency, i) => {
+        const t = audio.currentTime + i * .13;
+        const bell = audio.createOscillator(), envelope = audio.createGain();
+        bell.frequency.value = frequency;
+        envelope.gain.setValueAtTime(.001, t);
+        envelope.gain.exponentialRampToValueAtTime(.064, t + .025);
+        envelope.gain.exponentialRampToValueAtTime(.0001, t + 1.67);
+        bell.connect(envelope).connect(audio.destination);
+        bell.start(t);
+        bell.stop(t + 1.7);
+      });
+    } catch {
+      ui('sound').checked = false;
+      notify('Chimes are unavailable on this device.');
+    }
+  }
+  function guide(quest, flower) {
+    const { player, lit, posts } = quest;
+    const next = quest.next();
+    const region = PLACES[closest(player, posts, Infinity).key].name;
+    if (ui('region').textContent !== region) ui('region').textContent = region;
+    const goal = next ? 'Light the lanterns  ·  ' + lit.size + ' / ' + posts.length : 'Northern lights awakened';
+    if (ui('goal').textContent !== goal) {
+      ui('goal').textContent = goal;
+      select('.sg-gems').querySelectorAll('i').forEach((gem,i) => gem.classList.toggle('lit',i < lit.size));
+      action('restart').hidden = action('aurora').hidden = !!next;
+    }
+    const azimuth = bearing(player, next);
+    ui('needle').setAttribute('transform', 'rotate(' + (azimuth + player.yaw) * 180 / Math.PI + ' 40 40)');
+    const label = quest.nearby() ? 'Light lantern' : flower ? 'Visit memory' : '';
+    action('interact').hidden = !label;
+    if (ui('use').textContent !== label) ui('use').textContent = label;
+  }
+  function openPanel(name = '') {
+    panel = name;
+    for (const [key, el] of Object.entries(panels)) {
+      el.hidden = key !== name;
+      action(key).setAttribute('aria-expanded', String(key === name));
+    }
+    card.hidden = !!name || !active;
+    hint();
+    world.pause(!!name);
+    if (name === 'map') {
+      const { player, lit } = world.quest;
+      const next = world.quest.next();
+      ui('route').textContent = next ? 'Nearest unlit lantern · ' + PLACES[next.key].name + ' · ' +
+        Math.ceil(Math.hypot(next.x - player.x, next.z - player.z)) + ' m' : 'All five lanterns are lit.';
+      ui('here').setAttribute('transform', 'translate(' + player.x + ' ' + player.z + ') rotate(' + -player.yaw * 180 / Math.PI + ')');
+      for (const b of panels.map.querySelectorAll('[data-place]')) {
+        b.classList.toggle('lit', lit.has(b.dataset.place));
+        b.setAttribute('aria-label', PLACES[b.dataset.place].name + (lit.has(b.dataset.place) ? ', lit' : ', unlit'));
+      }
+    }
+    canvas.tabIndex = name ? -1 : 0;
+    if (name) panels[name].querySelector('button').focus({ preventScroll: true });
     else toCanvas();
-  };
+  }
+  const togglePanel = name => openPanel(panel === name ? '' : name);
   function deselect() {
     active = null;
     inspecting = partner = false;
@@ -103,8 +127,9 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
     const { record, place, appearance, companion } = active;
     const specimen = partner ? companion.form : appearance.form;
     const date = eventOn(record);
+    ui('region').textContent = PLACES[place].name;
     ui('title').textContent = record.title || 'Untitled record';
-    ui('species').textContent = PLACES[place].name + ' · ' + specimen + (date ? ' · Event ' + date : ' · Saved ' + (recordedOn(record) || 'date unknown'));
+    ui('species').textContent = (inspecting ? 'Drag to rotate · ' : '') + PLACES[place].name + ' · ' + specimen + (date ? ' · Event ' + date : ' · Saved ' + (recordedOn(record) || 'date unknown'));
     action('inspect').textContent = inspecting ? 'Back' : 'Inspect';
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
@@ -115,10 +140,9 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
     if (!stop) return;
     active = stop;
     inspecting = partner = false;
-    ui('landmark').value = '';
     world.choose(stop);
     showCard();
-    toggleDrawer(false);
+    openPanel();
   }
   function drawRecords() {
     deselect();
@@ -127,7 +151,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
     const number = choices.length;
     const shown = number ? (start + 1) + '–' + (start + stops.length) + ' of ' + number : 'No matching memories';
     ui('total').textContent = shown;
-    action('find').textContent = 'Memory beds · ' + number;
+    action('find').title = 'Memory beds · ' + number + ' · L';
     action('back').disabled = page === 0;
     action('more').disabled = start + stops.length >= number;
     ui('list').replaceChildren(...stops.map((stop, i) => {
@@ -161,7 +185,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
         world.orbit(active, partner);
       }
       showCard();
-      card.hidden = !drawer.hidden;
+      card.hidden = !!panel;
     }
   }
   function refreshDates() {
@@ -217,6 +241,9 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
   }
   function destroy() {
     if (signal.aborted) return;
+    clearTimeout(timeout);
+    if (filters) previousParent.insertBefore(filters, sibling);
+    void audio?.close();
     controller.abort();
     world?.dispose();
     stage.remove();
@@ -227,13 +254,16 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
   try {
     world = createWorld(canvas, {
       signal, onPick: choose,
-      onMove() {
-        if (ui('landmark').value) ui('landmark').value = '';
-        if (active) deselect();
-      },
-      onEmpty() {
-        if (!drawer.hidden) toggleDrawer(false);
-        else if (!active) ui('hint').textContent = 'Choose Memory beds to visit a flower.';
+      onMove() { if (active) deselect(); },
+      onGuide: guide,
+      onLight(post, quest) {
+        const complete = quest.lit.size === landmarks.length;
+        if (complete) {
+          ui('light').value = 'Night';
+          world.showLight('Night');
+        }
+        notify(complete ? 'All five alight. See the northern lights at Reflection Lake!' : PLACES[post.key].name + '  ·  Lantern lit');
+        chime(quest.lit.size);
       },
     });
     update(records);
@@ -255,8 +285,26 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
     prev: () => turn(-1), next: () => turn(1),
     back: () => { page--; drawRecords(); },
     more: () => { page++; drawRecords(); },
-    find: () => toggleDrawer(drawer.hidden),
-    close: () => toggleDrawer(false),
+    find: () => togglePanel('find'),
+    map: () => togglePanel('map'),
+    guide: () => togglePanel('map'),
+    menu: () => togglePanel('menu'),
+    close: () => openPanel(), fold: () => openPanel(), resume: () => openPanel(),
+    interact: () => { world.center(); toCanvas(); },
+    jump: () => { world.jump(); toCanvas(); },
+    aurora: () => {
+      ui('light').value = 'Night';
+      world.showLight('Night');
+      deselect();
+      world.go('lake');
+      openPanel();
+    },
+    restart: () => {
+      world.quest.lit.clear();
+      deselect();
+      world.go('lake');
+      openPanel();
+    },
     deselect: () => { deselect(); toCanvas(); },
   };
   for (const [name, fn] of Object.entries(actions)) listeners(action(name), 'click', fn);
@@ -264,15 +312,20 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
     const button = e.target.closest('[data-index]');
     if (button) choose(stops[Number(button.dataset.index)]);
   });
-  listeners(ui('landmark'), 'change', () => {
-    if (!ui('landmark').value) return;
+  listeners(panels.map, 'click', e => {
+    const button = e.target.closest('[data-place]');
+    if (!button) return;
     deselect();
-    world.go(ui('landmark').value);
-    toggleDrawer(false);
+    world.go(button.dataset.place);
+    openPanel();
+    if (!world.quest.lit.has(button.dataset.place) && !world.quest.nearby())
+      notify('Walk toward the blue light');
   });
+  listeners(ui('sound'), 'change', () => chime(1));
   listeners(ui('light'), 'change', () => world.showLight(ui('light').value));
   listeners(ui('season'), 'change', () => world.showSeason(ui('season').value));
   listeners(drawer, 'change', e => {
+    if (filters?.contains(e.target)) return;
     if (e.target === ui('basis')) refreshDates();
     page = 0;
     rebuild();
@@ -280,16 +333,21 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery 
   listeners(stage, 'keydown', e => {
     if (stage.closest('[inert], [hidden], [aria-hidden="true"]') || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'Escape') {
-      if (!drawer.hidden) toggleDrawer(false);
+      if (panel) openPanel();
       else if (inspecting) inspect();
       else if (active) actions.deselect();
-      else actions.exit();
-    } else if (e.target === canvas) {
+      else actions.menu();
+    } else if (panel && !e.repeat && ((panel === 'map' && e.key.toLowerCase() === 'm') ||
+        (panel === 'find' && e.key.toLowerCase() === 'l' && e.target.tagName === 'BUTTON'))) {
+      openPanel();
+    } else if (e.target === canvas && !panel) {
       const key = e.key.toLowerCase();
       if (inspecting && ['arrowleft', 'arrowright'].includes(key))
         world.orbit(active, partner, key === 'arrowleft' ? -.17 : .17);
       else if (Object.hasOwn(directions, key)) world.keys.add(directions[key]);
       else if (!e.repeat && (key === 'enter' || key === 'r' || key === 'e')) active ? read() : world.center();
+      else if (!e.repeat && key === 'm') actions.map();
+      else if (!e.repeat && key === ' ') world.jump();
       else if (!e.repeat && key === 'l') actions.find();
       else return;
     } else return;

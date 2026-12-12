@@ -1,81 +1,13 @@
-import * as T from 'three';
 import { TAU, atelier, halos, random } from './shapes.js';
+import { glasshouse } from './building-observatory.js';
 
-const brass = '#b78655', edge = '#674449', ivory = '#fce1a4', slate = '#514167';
+const brass = '#b78655', edge = '#473145', ivory = '#ffdfa0', slate = '#405a7a';
 const pick = (a, rand) => a[Math.floor(rand() * a.length)];
-
-function glasshouse() {
-  const { put, rod, finish } = atelier();
-  const windows = ['#ffcc88', '#ffdaa2', '#fff1cf', '#edaa7c'];
-  const rand = random(53);
-  const radius = 5, height = 6;
-  const ring = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
-  const arc = (angle, step) => {
-    const f = step / 12;
-    return ring(angle, radius * (1 - Math.pow(f, 2.3)) ** .68, height + 5.25 * f);
-  };
-  put('disc', edge, 0, .3, 0, 5.4, .6, 5.4);
-  for (let i = 0; i < 32; i++) {
-    const a = i * TAU / 32, b = (i + 1) * TAU / 32, m = (a + b) / 2;
-    const [x, , z] = ring(m, 4.95, height);
-    // Amber panes behind muntins. Recess the doors into two taller arches.
-    const door = i === 0 || i === 31;
-    put('box', door ? '#ca8763' : pick(windows, rand), x, 3.23, z, .975, 5.45, .06, m, false);
-    rod(ring(a, 5, .62), ring(a, 5, 6.24), .068, edge);
-    for (const y of [1, 3.85, 5.92, 6.17]) rod(ring(a, 5.04, y), ring(b, 5.04, y), .076, brass);
-    rod(ring(a, 5.08, 3.85), ring(m, 5.08, 5.12), .033, edge);
-    rod(ring(m, 5.08, 5.12), ring(b, 5.08, 3.85), .033, edge);
-    for (let n = 0; n < 12; n++) {
-      rod(arc(a, n), arc(a, n + 1), .048, brass);
-      if (n % 3 === 0) rod(arc(a, n), arc(b, n), .072, edge);
-    }
-    if (i % 2 === 0) put('round', ivory, ...ring(a, 5, 6.2), .08, .17, .08, 0, false);
-  }
-  put('disc', edge, 0, 11.16, 0, 1.28, .25, 1.28);
-  put('disc', ivory, 0, 11.68, 0, .92, 1, .92, 0, false);
-  for (let i = 0; i < 8; i++) {
-    const a = i * TAU / 8;
-    rod(ring(a, .96, 11.22), ring(a, .96, 12.2), .082, edge);
-  }
-  put('spire', slate, 0, 12.97, 0, 1.5, 1.8, 1.5);
-  put('post', brass, 0, 13.9, 0, .04, 1.72, .04);
-  put('round', ivory, 0, 14.37, 0, .21, .21, .21, 0, false);
-  for (const sign of [-1, 1]) {
-    put('box', '#8c6062', sign * 7.6, .45, 0, 6.6, .9, 5);
-    put('box', '#e5ac79', sign * 7.6, 2.45, 0, 6.6, 3.1, 4.86, 0, false);
-    for (const side of [-1, 1])
-      put('box', '#7b5e73', sign * 7.5, 4.5, side * 1.25, 7.3, .15, 3.16, [side * .49, 0, 0]);
-    for (let i = 0; i < 9; i++) {
-      const x = sign * (4.5 + i * .8);
-      if (i < 8) put('box', pick(windows, rand), x + sign * .4, 2.29, 2.48, .78, 2.8, .07, 0, false);
-      put('box', edge, x, 2.1, 2.55, .1, 3.92, .1);
-      rod([x, 3.79, 2.66], [x, 5.25, 0], .047, brass);
-      put('spire', brass, x, 4.14, 2.55, .098, .56, .098);
-    }
-    for (const y of [1.12, 3.08, 3.82]) put('box', edge, sign * 7.69, y, 2.56, 6.7, .095, .14);
-  }
-  for (let i = 0; i < 4; i++) put('box', '#deb68d', 0, .16 + i * .085, 5.95 - i * .23, 4 - i * .3, .18, .28);
-
-  const group = finish('Glasshouse');
-  // A fluted dome made of glass that catches the same light as the windows.
-  const dome = new T.LatheGeometry(Array.from({ length: 13 }, (_, i) => {
-    const [, y, z] = arc(0, i);
-    return new T.Vector2(Math.max(0, z - .055), y);
-  }), 32);
-  const tint = new T.MeshPhongMaterial({
-    color: '#c58986', emissive: '#8e4c42', shininess: 56, specular: '#ffe7b1',
-    side: T.DoubleSide, transparent: true, opacity: .81, depthWrite: false,
-  });
-  group.add(new T.Mesh(dome, tint));
-  group.add(halos([[0, 14.37, .15, 2], [0, 3, 5.5, 13], [-7, 3, 3, 7], [7, 3, 3, 7]], '#ffb354', .45));
-  group.position.z = -27.8;
-  return group;
-}
 
 function library() {
   const { put, rod, finish } = atelier(), rand = random(172);
   const books = ['#ca7466', '#789998', '#9a6777', '#db9d55', '#afc5aa', '#75618e', '#ac504e'];
-  put('box', '#6f4a51', 0, 3.18, 0, 14, 6.3, 5);
+  put('box', '#65445a', 0, 3.18, 0, 14, 6.3, 5);
   put('box', '#352841', 0, 2.98, 2.57, 13.75, 5.58, .3);
   for (const sign of [-1, 1]) {
     put('box', slate, 0, 6.8, sign * 1.58, 15.7, .35, 3.87, [sign * .46, 0, 0]);
@@ -102,7 +34,7 @@ function library() {
       put('box', '#b67854', center, 4.64, 2.96, 1.8, .09, .52);
     }
   }
-  put('box', '#ddb37a', 0, 2.55, 2.79, 2.18, 4.3, .2, 0, false);
+  put('box', '#edaa55', 0, 2.55, 2.79, 2.18, 4.3, .2, 0, false);
   for (const x of [-.8, -.4, 0, .4, .8]) put('box', '#895953', x, 2.5, 2.93, .08, 4.68, .14);
   for (const y of [.61, 1.1, 3.75, 4.19]) put('box', '#895953', 0, y, 3.03, 2.21, .09, .1);
   put('round', '#743b50', 0, 6, 3.63, 1.54, 1.54, .18);
@@ -114,6 +46,8 @@ function library() {
   rod([0, 6, 3.93], [.7, 6.3, 3.93], .033, edge);
   rod([0, 6, 3.93], [-.76, 6.55, 3.93], .033, edge);
   const group = finish('Library');
+  group.add(halos([[0, 5.91, 4, 5], [0, 2.47, 3.27, 4.75],
+    ...[-5.94,-4.1,-2.2,2.2,4.1,5.94].map(x => [x,5.21,3.28,3.9])], '#ffb551', .35));
   group.position.x = 26.5;
   group.rotation.y = -Math.PI / 2;
   return group;
@@ -121,35 +55,55 @@ function library() {
 
 function lamps() {
   const { put, rod, finish } = atelier(), glow = [];
-  const lamp = (x, z, height) => {
-    put('disc', edge, x, .27, z, .28, .25, .28);
-    put('post', edge, x, height / 2, z, .074, height, .074);
-    put('spire', brass, x, height + .51, z, .34, .44, .34);
-    put('box', ivory, x, height, z, .34, .53, .34, 0, false);
-    for (const i of [-1, 1]) for (const j of [-1, 1])
-      put('box', brass, x + i * .18, height, z + j * .18, .028, .65, .028);
-    put('box', brass, x, height - .32, z, .46, .095, .46);
-    glow.push([x, height, z, 2.52]);
+  const lamp = (x, z, height, scale = 1) => {
+    const ring = (y, radius, depth, color, lit=true) =>
+      put('post',color,x,y,z,radius*scale,depth*scale,radius*scale,0,lit);
+    const metal = '#284058';
+    ring(.2,.255,.22,metal);
+    ring(.34,.215,.055,brass);
+    put('limb',metal,x,.51,z,.158*scale,.42,.158*scale);
+    put('post',metal,x,height/2,z,.065*scale,height,.065*scale);
+    for (const y of [.7, height-.55*scale, height-.42*scale]) ring(y,.09,.046,brass);
+    ring(height-.36*scale,.244,.105,metal);
+    ring(height-.319*scale,.23,.037,'#d4984d',false);
+    put('disc','#ffb349',x,height,z,.178*scale,.604*scale,.178*scale,0,false);
+    put('round','#fff0ad',x,height,z,.202*scale,.29*scale,.202*scale,0,false);
+    const side = (a,y,r) => [x + Math.sin(a)*r*scale,height+y*scale,z + Math.cos(a)*r*scale];
+    for(let i=0;i<6;i++) {
+      const a = (i+.5)*TAU/6;
+      rod(side(a,-.32,.179),side(a,.34,.255),.024*scale,brass);
+      rod(side(a,.31,.25),side(a,.58,.025),.016*scale,brass);
+    }
+    ring(height+.327*scale,.279,.083,metal);
+    ring(height+.306*scale,.28,.024,brass);
+    put('spire',metal,x,height+.5*scale,z,.3*scale,.295*scale,.3*scale);
+    put('post',brass,x,height+.664*scale,z,.028,.25*scale,.028);
+    put('round',brass,x,height+.762*scale,z,.052,.081,.052);
+    glow.push([x,height,z,2.58*scale]);
   };
   for (let i = 0; i < 16; i++) {
-    const a = (i + .5) / 16 * TAU;
-    lamp(Math.sin(a) * 12.22, Math.cos(a) * 12.22, 1.38);
+    const a = (i+.5)/16*TAU + (i===0 ? .096 : i===15 ? -.096 : 0);
+    lamp(Math.sin(a)*12.22,Math.cos(a)*12.22,1.38,.71);
   }
-  for (const sign of [-1, 1]) {
-    for (let i = 0; i < 6; i++) lamp(sign * 1.92, 16 + i * 2.8, 2.23 + i * .18);
-    // Lanterns strung along the footpath.
-    let a = [sign * 1.92, 2.33, 16];
+  for (const sign of [-1,1]) {
+    const x = sign*2.1;
+    lamp(x,13.5,2.16,.86);
+    lamp(x,16.8,2.39,.88);
+    for(let i=1;i<=5;i++) lamp(x,16.8+i*2.8,2.39+i*.15);
+    // Strings begin behind the entrance view to keep a clear path to the lake.
+    let previous = [x, 2.68, 16.8];
     for (let i = 1; i <= 25; i++) {
-      const p = [sign * 1.92, 2.33 + i * .036 - Math.abs(Math.sin(i * Math.PI / 5)) * .42, 16 + i * .56];
-      rod(a, p, .018, edge); a = p;
-      if (i % 5) {
-        put('round', ivory, ...p, .079, .14, .079, 0, false);
-        glow.push([...p, .81]);
+      const p = [x, 2.68 + i*.03 - Math.abs(Math.sin(i*Math.PI/5))*.45, 16.8 + i*.56];
+      rod(previous,p,.016,edge);
+      previous = p;
+      if (i%5) {
+        put('round',ivory,...p,.069,.126,.069,0,false);
+        glow.push([...p,.79]);
       }
     }
   }
   const group = finish('Lanterns');
-  group.add(halos(glow, '#febe70', .83));
+  group.add(halos(glow,'#ff992e',.83));
   return group;
 }
 
