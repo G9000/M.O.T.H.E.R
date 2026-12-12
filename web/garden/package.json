@@ -13,6 +13,7 @@
     "check": "npm test && npm run check:assets"
   },
   "dependencies": {
+    "@babylonjs/core": "9.39.0",
     "three": "0.186.1"
   },
   "devDependencies": {

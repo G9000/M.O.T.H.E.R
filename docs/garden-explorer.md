@@ -58,13 +58,13 @@ Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reade
 
 Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
 
-The lantern path holds pins. Saved reflections sit by Reflection lake. The library gathers working records, the wisteria shelters artifacts and visible keepsakes, and the glasshouse holds other memories. A record's ID determines its appearance across visits. Changing the season or light leaves the account unchanged.
+Walk in first person with **WASD**. Drag or use the arrow keys to look around. The wheel adjusts the field of view. Hold **Shift** for a brisker pace. On touchscreens, use the arrows to move and swipe to look around. You can cross the arched footbridge or follow the gravel paths around the pond, even in an empty Garden.
 
-In **The Lantern Keeper**, follow the compass needle to five floating lights around Reflection Lake. Light each one with **E** or the on-screen action to reveal the northern lights. **M** opens the travel map. Each location has a short approach after arrival. **Escape** closes the current panel or opens the game menu. Use it to change seasons, choose a time of day, turn on synthesized chimes, or go back to the reading room. After the fifth light you can also return to the lake to view the aurora or play again.
+**Escape** closes the current panel or opens the garden menu. From there you can return to the entrance, move between banks, change the light, or visit the reading room and gallery.
 
-The quest is optional and lasts for the current visit. Leaving the walk or reloading resets it. It works with an empty Garden and makes no changes to memories, pins or other owner data.
+The book button or **L** opens Memories. Cherry walk holds pinned accounts. The lily pond holds saved reflections, the east bank holds work, and the fern grove holds artifacts and visible keepsakes. Other memories grow in the north garden. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
-Move with WASD, arrow keys or the touch pad. Drag to look, scroll to zoom, hold **Shift** to sprint and press **Space** to jump. Select a flower or stone, or press **E** beside one. **Enter** reads it. **Inspect** and **Companion** show the plant close up. Use **L** or the book button for the keyboard-accessible **Memory beds** list, with up to 96 records per page, area and keepsake controls, filters for landmark, month, kind and pins, and separate event and recorded dates.
+Select a flower or stone in the garden or choose a record in the list. **Read** opens the original account. **Inspect** provides a close view of the specimen. Drag to rotate it and use **Companion** to see its partner.
 
 ## Timeline
 
@@ -120,13 +120,15 @@ For a read-only preview against a compatible running owner, `node web/garden/pre
 
 ## Trying it without real data
 
-Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**. Run `npm run sample -- <new-file.html>` to create a standalone file with the same invented data and network requests disabled. Production builds exclude the demo.
+Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**. Run `npm run sample -- <new-file.html> --walk` to open directly in the garden. Omit `--walk` to create a standalone file with the same invented data and network requests disabled. Production builds exclude the demo.
 
 For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
 
 ## What is ours and what is borrowed
 
-The illustration in `src/garden/lake.js` and generated landscape in `src/sanctuary/` are original Garden art. The walk uses three.js and the existing Garden appearance seeds. The previous Painted Valley implementation by @blendi on Patch remains historical source with its attribution. Its drawing code, worker, models, textures and recordings are excluded from the embedded app and standalone sample. The new walk has no recorded soundscape.
+The reading room illustration lives in `src/garden/lake.js`. The first-person walk in `src/pond/` loads Babylon.js and its art on demand. The bridge, trees, lilies, water and memory specimens are generated locally. The packaged plant, stone and bench models, ground textures and sky come from [Poly Haven](https://polyhaven.com/license). See [Garden credits](../web/garden/GARDEN-CREDITS.md) for the individual CC0 sources. No model or texture requests leave the device.
+
+The older Three.js walk and the historical Painted Valley implementation by @blendi on Patch remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
 
 ## Rebuilding the page
 

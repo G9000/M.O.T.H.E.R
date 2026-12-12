@@ -221,10 +221,10 @@ async function launch() {
   }
   async function startWalk(token, id) {
     const land = $('#landscape');
-    land.textContent = 'Opening the garden walk…';
+    land.textContent = 'Opening your garden…';
     try {
       if (params.has('nowebgl')) throw Error();
-      const { createSanctuary } = await import('../sanctuary/main.js');
+      const { createSanctuary } = await import('../pond/main.js');
       if (token !== page) return;
       land.replaceChildren();
       walked = all().filter(eligible);
@@ -242,6 +242,7 @@ async function launch() {
       });
       if (id && !scene.focus(id)) notice('The selected record is outside this walk.');
     } catch (error) {
+      if (import.meta.env.DEV) console.error(error);
       if (token !== page) return;
       await show('read');
       notice(
