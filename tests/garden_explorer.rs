@@ -222,7 +222,8 @@ fn engineering_logs_do_not_crowd_out_personal_stories_or_change_the_archive() {
     let call = |tool, args| garden.store.v1_call(&garden.auth, tool, args).unwrap();
     let overview = call("mother_get_context", json!({}));
     assert_eq!(overview["records"].as_array().unwrap().len(), 2);
-    assert_eq!(overview["pinned"], json!([]));
+    assert_eq!(overview["pinned"][0]["id"], id(&log));
+    assert_eq!(overview["pinnedSummary"]["inactive"], 0);
     assert_eq!(call("mother_list_tags", json!({}))["total"], 0);
     assert_eq!(
         call("mother_find_moment", json!({"clue":"compiler"}))["records"]
@@ -251,6 +252,46 @@ fn engineering_logs_do_not_crowd_out_personal_stories_or_change_the_archive() {
         garden.store.v1_garden_reader(id(&log)).unwrap()["revision"],
         1
     );
+}
+
+#[test]
+fn reading_filters_only_change_previews_not_inventory_pins_or_unsettled_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let log = garden.write(None, memory("GitHub deployment failed", "CI failed."));
+    garden.call("mother_pin_record", json!({"id":id(&log),"pinned":true}));
+    let task = garden.write(
+        None,
+        json!({"kind":"task","title":"Fix GitHub deployment","content":"Check CI.","status":"blocked"}),
+    );
+    let action = garden.write(
+        None,
+        json!({"kind":"action","title":"Restart MCP bridge","content":"Awaiting a reply.",
+            "status":"pending","destination":"synthetic destination"}),
+    );
+    let context = |args| {
+        garden
+            .store
+            .v1_call(&garden.auth, "mother_get_context", args)
+            .unwrap()
+    };
+    let targeted = context(json!({"query":"GitHub"}));
+    assert_eq!(targeted["inventory"]["totalRecords"], 3);
+    assert_eq!(targeted["selection"]["matchingRecords"], 2);
+    assert_eq!(targeted["unsettledWorkSummary"]["total"], 2);
+    assert_eq!(find(&targeted, id(&log))["title"], log["title"]);
+    for query in [json!({}), json!({"kind":"memory","query":"GitHub"})] {
+        let filtered = context(query);
+        assert_eq!(filtered["records"], json!([]));
+        assert_eq!(filtered["pagination"]["matchingRecords"], 0);
+        assert_eq!(filtered["inventory"], targeted["inventory"]);
+        assert_eq!(filtered["pinned"][0]["id"], id(&log));
+        assert_eq!(filtered["unsettledWorkSummary"]["total"], 2);
+        let work = filtered["unsettledWork"].as_array().unwrap();
+        for record in [&task, &action] {
+            assert!(work.iter().any(|item| item["id"] == id(record)));
+        }
+    }
 }
 
 #[test]

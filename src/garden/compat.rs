@@ -1803,12 +1803,7 @@ fn context(
             "The balanced overview is a single page. Use order \"recent\" or \"created\" to paginate.",
         ));
     }
-    let mut all = summary_review::records(tx, visible)?;
-    // Leave targeted project lookups and explicit handoff requests available.
-    if kind == Some("memory") || (q.is_none() && kind.is_none()) {
-        let area = memory_controls::owner_areas(tx)?;
-        all.retain(|r| engineering::show(r, area(r)));
-    }
+    let all = summary_review::records(tx, visible)?;
     let mut by_kind = counts();
     let mut recallable_kind = counts();
     let mut recallable_total = 0;
@@ -1901,12 +1896,20 @@ fn context(
             None => alias.map(|_| json!("query phrase")),
         }
     };
+    // The Garden reading preference limits previews. Inventory, pins and unsettled
+    // work always use the full set visible to this client and profile.
+    let reading_areas = (kind == Some("memory") || (q.is_none() && kind.is_none()))
+        .then(|| memory_controls::owner_areas(tx))
+        .transpose()?;
     let mut matching = all
         .iter()
         .filter(|r| {
             recallable(r)
                 && filters.matches(r)
                 && kind.is_none_or(|k| r["kind"] == k)
+                && reading_areas
+                    .as_ref()
+                    .is_none_or(|area| engineering::show(r, area(r)))
                 && (q.is_none() || query_reason(r).is_some())
                 && since
                     .as_deref()

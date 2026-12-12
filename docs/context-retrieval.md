@@ -4,7 +4,9 @@
 
 Use [mother_query](memory-query.md) to ask a question about memories, follow a visible reference or compare evidence across two event periods. Check `v1.memoryQuery` before use.
 
-The [Garden reading filter](garden-explorer.md#browse-personal-and-work-records) keeps likely engineering logs out of the default context overview, memory-only context and search, tag suggestions, moment lookup and ordinary memory recall. This includes the default memory questions in `mother_query`. A scoped grant still limits every lookup. For an intentional engineering handoff use `mother_project_resume`, a targeted `mother_search_context` without a memory-only filter, or `mother_get_context` with `{"kind":"checkpoint"}`. Direct record access, explicit working and decision spaces, assignments and unsettled actions remain available under the existing rules.
+The [Garden reading filter](garden-explorer.md#browse-personal-and-work-records) keeps likely engineering logs out of default and memory-only context previews, memory-only search, tag suggestions, moment lookup and ordinary memory recall. This includes the default memory questions in `mother_query`. In `mother_get_context`, the filter applies before paging. Inventory, eligible pins, assignments and unsettled work still cover all records visible under the existing access and profile rules.
+
+For an intentional engineering handoff use `mother_project_resume`, a targeted `mother_search_context` without a memory-only filter, or `mother_get_context` with `{"kind":"checkpoint"}`. Direct record access and explicit working and decision spaces remain available under the existing rules.
 
 ## Resuming a project
 
