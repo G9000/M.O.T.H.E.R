@@ -13,9 +13,17 @@ The checks used invented data. The native build started from `8010d56` plus the 
 | MOT-32 · Preservation | The native release executable backed up and verified the synthetic store. The browser inspection module, run under Node with File inputs from the same bundle, matched all 3,142 rows, seven chunks and 2,868,774 bytes. Tests reject tampering, mismatched identity and invalid inventories. No personal backup or restore was attempted. |
 | MOT-33 · Personal and work | Native and browser tests cover explicit labels, unclassified and revision changes, indirect source references, keepsake handling and stale searches. On the synthetic running owner, marking a record as a keepsake removed it from the walk. Including keepsakes made it visible again and the release operation succeeded. |
 
+## Final first-person walk
+
+The initial build at `3dc7fab` passed 91 frontend tests and included 11 embedded files totaling 762,944 bytes. The original runtime had 25 files totaling 5,226,022 bytes.
+
+The Babylon.js walk at `1e4adb0` passed 127 frontend tests. Rebuilding reproduced all 11 embedded files, now totaling 5,235,191 bytes including the local models and textures. The 3D module loads only on entering the walk. These sizes describe the files on disk. Loading time was not measured.
+
+Browser checks with fictional records covered gaze and pointer highlighting, the illuminated reader, camera rotation and zoom, daylight, sunset and moonrise, illustrated navigation across the 96-record page boundary, title filtering and opening a sample photo. The reader also fit a 320-pixel browser viewport.
+
 ## Reproduce
 
-In `web/garden`, use the pinned Node version and `npm ci --ignore-scripts`. Run `npm run build` and `npm run check`. All 91 tests passed and the second build matched the embedded files. The committed runtime inventory changed from 25 files totaling 5,226,022 bytes to 11 files totaling 762,944 bytes. The 3D module loads only on entering the walk. This measures file size, without claiming a latency improvement.
+In `web/garden`, use the pinned Node version and `npm ci --ignore-scripts`. Run `npm run build` and `npm run check`.
 
 At the repository root with an owner-private synthetic temporary directory, run the following checks.
 
