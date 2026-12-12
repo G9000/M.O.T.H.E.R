@@ -68,6 +68,19 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `name_only` | Only a possible name matched in a longer question. |
 | `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
 | `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
+| `missing_attribute` | The experimental multilingual check found a shared topic without the requested property, time of day or action. |
+| `fragment_only` | The experimental multilingual check found disconnected words or incomplete character matches. |
+
+The experimental E5 configuration reports `search.evidencePolicy` as
+`multilingual-v2`. It checks some direct property and timing questions in
+the same clause, and limits when one sentence can carry a subject into
+the next. For some naming and location questions it checks a matching
+owner, object and predicate in short plain text. An exact basic katakana
+transcription can resolve a missing subject when the heading and statement
+both confirm it. The resulting byte range belongs to the current revision's
+content. These checks are limited by vocabulary, grammar and possible
+ambiguities. The default profile and literal fallback use the existing
+rules. If a cursor predates a policy change, restart the search.
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 

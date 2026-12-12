@@ -2,11 +2,14 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [frozen comparison](memory-recall-followup.md)
-recovered 29 of 34 missing candidates. Only one additional question gained
-usable evidence. On [independent questions](memory-recall-blind-results.md)
-both profiles returned the same evidence sets and both failed qualification.
-The baseline and initial diagnostics follow.
+**Keep MiniLM as the default.** The [latest comparison](memory-recall-gap.md)
+keeps the new evidence checks in the experimental E5 path. We rejected a
+ranking change that lost two previously passing questions. On the
+[second independent batch](blind-memory-v2-results.md), both tested
+configurations selected unrelated sources for every unsupported question.
+Neither qualified. The [previous comparison](memory-recall-followup.md)
+and [first independent batch](memory-recall-blind-results.md) remain
+available. The original baseline and diagnostics follow.
 
 ## Evaluation rules · MOT-43
 
