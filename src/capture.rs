@@ -7,7 +7,7 @@ mod submission;
 mod suggest;
 
 pub(crate) use people::person;
-pub(crate) use selected::{Space, projection, saved, search_content};
+pub(crate) use selected::{Saved, Space, projection, saved, search_content};
 
 /// Prepare only the caller-selected evidence. Submission still goes through
 /// mother_propose_memory with its usual workspace, destination and scope checks.

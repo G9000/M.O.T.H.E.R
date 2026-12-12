@@ -81,6 +81,7 @@ pub fn known_tools() -> &'static BTreeMap<String, bool> {
             include_str!("../../contracts/mcp-tools.json"),
             include_str!("../../contracts/project-tools.json"),
             include_str!("../../contracts/memory-space-tools.json"),
+            include_str!("../../contracts/memory-query-tool.json"),
             include_str!("../../contracts/read-original-tool.json"),
             include_str!("../../contracts/capabilities-tool.json"),
             include_str!("../../contracts/memory-controls-tools.json"),
@@ -853,6 +854,7 @@ fn check_expect(at: &str, case: &Case, index: &GardenIndex, problems: &mut Vec<S
                         | "mother_read_original"
                         | "mother_get_context"
                         | "mother_search_context"
+                        | "mother_query"
                         | "mother_find_moment"
                         | "mother_recall_memories"
                 )

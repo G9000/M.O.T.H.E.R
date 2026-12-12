@@ -1,5 +1,7 @@
 import './panels.css';
 import './home.css';
+import './ask.css';
+import { createAsk } from './ask.js';
 import { loadSnapshot, fetchSnapshot, fetchReading, attachmentListing, attachmentBlob } from './session.js';
 import { createReader, fromSnapshot } from './reader.js';
 import { createChapters } from './chapters.js';
@@ -8,18 +10,17 @@ import { createWalks } from './walks.js';
 import { describe, createViewer } from './media.js';
 import { eligible, inArea, readingInArea, scopedMedia } from './browse.js';
 import { readingRoom } from './room.js';
-import { paintLake } from './lake.js';
 import { mountCollection } from './collection.js';
 
 const $ = (selector) => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
 function lighting(morning) {
   document.documentElement.dataset.light = morning ? 'morning' : 'dusk';
-  $('#light span:last-child').textContent = morning ? 'Morning' : 'Dusk';
-  $('#theme').textContent = morning ? 'Switch to dusk' : 'Switch to morning';
-  paintLake($('#lake canvas'), morning);
+  const label = morning ? 'Switch to dark mode' : 'Switch to light mode';
+  $('#theme').textContent = $('#light').title = label;
+  $('#light').setAttribute('aria-label', label);
 }
-lighting(matchMedia('(prefers-color-scheme: light)').matches);
+lighting(false);
 $('#light').onclick = $('#theme').onclick = () => {
   lighting(document.documentElement.dataset.light !== 'morning');
   $('.tools').open = false;
@@ -43,7 +44,8 @@ async function launch() {
   }
   if (!snapshot.demo) listing = await attachmentListing();
   const home = $('#home'),
-    scope = () => ({ area: $('#area').value, includeKeepsakes: $('#keepsakes').checked });
+    scope = () => ({ area: $('#area').value, includeKeepsakes: view !== 'ask' && $('#keepsakes').checked });
+  $('[data-view="ask"]').hidden = !snapshot.liveRevision;
   const viewer = createViewer($('#viewer'));
   const state = {},
     editorSets = new Map();
@@ -63,8 +65,9 @@ async function launch() {
     media = scopedMedia(listing, scoped.filter(eligible), scope());
   }
   rescope();
-  const all = () => [...new Map([...scoped, ...room.rows].map((r) => [r.id, r])).values()];
-  const get = (id) => room.byId(id) ?? scoped.find((r) => r.id === id);
+  const all = () => view === 'ask' ? scoped : [...new Map([...scoped, ...room.rows].map((r) => [r.id, r])).values()];
+  const get = (id) => view === 'ask' ? ask.byId(id) ?? scoped.find((r) => r.id === id) :
+    room.byId(id) ?? scoped.find((r) => r.id === id);
   async function getFull(id) {
     if (snapshot.demo) {
       const row = get(id);
@@ -120,6 +123,8 @@ async function launch() {
     getFull,
     changed: coverage,
   });
+  const ask = createAsk($('#ask'), { snapshot: () => snapshot, scope, read });
+  const areaLabel = $('#area').closest('label');
   function notice(message = '') {
     $('#notice').hidden = !message;
     $('#notice').textContent = message;
@@ -127,6 +132,7 @@ async function launch() {
   function coverage() {
     const label = snapshot.demo ? 'Sample Garden' : snapshot.liveRevision ? 'Live Garden' : 'Offline snapshot';
     const recent = snapshot.records.length + ' of ' + snapshot.total + ' records in snapshot';
+    if (view === 'ask') return;
     $('#coverage').textContent =
       label +
       '  ·  ' +
@@ -267,21 +273,37 @@ async function launch() {
       }
       editors = null;
     }
+    const switchingAsk = (view === 'ask') !== (next === 'ask');
     view = next;
+    if (switchingAsk) {
+      if (view === 'ask') {
+        $('#ask-scope').append(areaLabel);
+      } else {
+        $('.filters').prepend(areaLabel);
+      }
+      rescope();
+    }
+    home.toggleAttribute('data-asking', view === 'ask');
+    $('#keepsakes').closest('label').hidden = view === 'ask';
     $('.tools').open = false;
     for (const button of document.querySelectorAll('button[data-view]'))
       button.setAttribute('aria-pressed', String(button.dataset.view === next));
     for (const [section, name] of Object.entries({
       room: 'read',
+      ask: 'ask',
       landscape: 'walk',
       gallery: 'gallery',
       library: 'library',
     }))
       $('#' + section).hidden = view !== name;
     $('#collection').hidden = !['timeline', 'letters', 'preservation'].includes(view);
-    $('#lake').hidden = view !== 'read';
     notice();
     coverage();
+    if (view === 'ask') {
+      ask.recent();
+      if (matchMedia('(pointer: fine)').matches) ask.focus();
+      return;
+    }
     if (view === 'read') {
       if (!room.rows.length) await room.query();
       return;
@@ -312,6 +334,7 @@ async function launch() {
     });
   }
   function changeScope() {
+    ask.clear();
     room.reset();
     $('#media-clue').value = '';
     rescope();
@@ -330,7 +353,7 @@ async function launch() {
     if (e.key === 'Escape') $('.tools').open = false;
     if (
       !home.inert &&
-      view === 'read' &&
+      (view === 'read' || view === 'ask') &&
       e.key === '/' &&
       !e.ctrlKey &&
       !e.metaKey &&
@@ -338,7 +361,8 @@ async function launch() {
       !e.target.closest('input,textarea,select,[contenteditable]')
     ) {
       e.preventDefault();
-      $('#clue').focus();
+      if (view === 'ask') ask.focus();
+      else $('#clue').focus();
     }
   });
   document.addEventListener('click', (e) => {
@@ -368,6 +392,7 @@ async function launch() {
       mustRefresh = false;
       snapshot = next;
       listing = mediaNext;
+      ask.clear();
       rescope();
       notice();
       const focus = document.activeElement?.closest('#matches button')?.dataset.id;
@@ -393,7 +418,8 @@ async function launch() {
   const initial = params.get('view') ?? (sample ? document.documentElement.dataset.start : undefined);
 
   await show(
-    ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
+    (!initial || initial === 'ask') && snapshot.liveRevision ? 'ask' :
+      ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
   );
   if (snapshot.liveRevision) setInterval(refresh, 5000);
 }

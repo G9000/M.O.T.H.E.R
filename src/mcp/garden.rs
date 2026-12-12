@@ -170,6 +170,7 @@ fn dispatch(
         value["v1"]["memoryControls"] = json!(1);
         if v1_enabled {
             value["v1"]["memorySpaces"] = json!(1);
+            value["v1"]["memoryQuery"] = json!(1);
             value["v1"]["relationshipPreview"] = json!(store.can_prepare_relationship(&auth));
         }
         if let Err(error) = store.require_unscoped_memory_path(&auth) {
@@ -205,6 +206,9 @@ fn dispatch(
         }
         if name == "mother_search_context" {
             return search.search(store, &auth, args);
+        }
+        if name == "mother_query" {
+            return search.query(store, &auth, args);
         }
         if name == "mother_get_context" {
             return store.v1_context(&auth, args, recall_profiles);

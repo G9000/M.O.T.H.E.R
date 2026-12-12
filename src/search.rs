@@ -1,9 +1,9 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
 pub(crate) mod cache;
 mod evidence;
+pub(crate) mod question;
 pub(crate) mod terms;
 use crate::{
-    access::ClientAccess,
     contracts::{self, Kind},
     embedding::{MODEL_ID, PROFILE},
     error::{Result, invalid},
@@ -44,6 +44,7 @@ impl Mode {
 }
 #[derive(Debug)]
 pub(crate) struct Query {
+    pub(crate) plan: Option<question::Plan>,
     pub(crate) text: String,
     pub(crate) kind: Option<String>,
     pub(crate) limit: usize,
@@ -105,6 +106,7 @@ impl Query {
             _ => return Err(invalid("Unknown search mode")),
         };
         Ok(Self {
+            plan: None,
             text,
             kind,
             limit,
@@ -123,12 +125,15 @@ impl Query {
             })
     }
     pub(crate) fn includes(&self, r: &Record) -> bool {
+        self.includes_value(&r.value)
+    }
+    pub(crate) fn includes_value(&self, value: &Value) -> bool {
         // Stored and bound times share one fixed-width UTC form, so text order is time order.
-        let updated = r.value["updatedAt"].as_str().unwrap_or_default();
+        let updated = value["updatedAt"].as_str().unwrap_or_default();
         self.kind
             .as_ref()
-            .is_none_or(|k| r.value["kind"].as_str() == Some(k))
-            && self.filters.matches(&r.value)
+            .is_none_or(|k| value["kind"].as_str() == Some(k))
+            && self.filters.matches(value)
             && self
                 .updated_since
                 .as_deref()
@@ -150,12 +155,13 @@ pub(crate) struct Record {
     pub(crate) literal: bool,
     /// Contains the whole query as text.
     pub(crate) phrase: bool,
+    pub(crate) focused: bool,
     pub(crate) lexical: Option<crate::lexical::Match>,
     pub(crate) alias: Option<String>,
 }
 #[derive(Debug)]
 pub(crate) struct Snapshot {
-    pub(crate) access: ClientAccess,
+    pub(crate) access_binding: Value,
     pub(crate) records: Vec<Record>,
     pub(crate) base: Value,
     pub(crate) fingerprint: String,
@@ -227,6 +233,7 @@ impl Snapshot {
             let (la, lb) = (lexical(ra), lexical(rb));
             rb.phrase
                 .cmp(&ra.phrase)
+                .then_with(|| rb.focused.cmp(&ra.focused))
                 .then_with(|| rb.literal.cmp(&ra.literal))
                 .then_with(|| lb.0.cmp(&la.0))
                 .then_with(|| lb.1.total_cmp(&la.1))
@@ -307,11 +314,16 @@ impl Snapshot {
             }
         };
         self.rank(&mut hits, mode);
+        if let Some(plan) = &query.plan {
+            plan.arrange(&mut self, &mut hits);
+            self.base["plan"]["kind"] = json!(query.kind);
+            self.base["plan"]["filters"] = query.filters.describe();
+        }
         // Pages are offsets into one ranking; the stamp changes with records, grant,
         // index coverage and effective mode, and an outdated cursor is refused.
-        let binding = crate::pagination::binding(&json!([
+        let mut binding = crate::pagination::binding(&json!([
             self.base["workspace"]["generation"],
-            serde_json::to_value(&self.access)?,
+            self.access_binding,
             query.text,
             query.kind,
             query.filters.describe(),
@@ -319,6 +331,9 @@ impl Snapshot {
             query.updated_before,
             query.mode.name()
         ]));
+        if let Some(plan) = &query.plan {
+            binding = crate::pagination::binding(&json!(["mother_query-v1", binding, plan]));
+        }
         let stamp = crate::contracts::hash(&format!(
             "{}|{}|{}|{}|{}|{}",
             self.fingerprint,
@@ -335,32 +350,30 @@ impl Snapshot {
         let total = hits.len();
         let preview = query.view.preview_chars;
         let asks_when = query.mode == Mode::Hybrid && time_question(&query.text);
-        let records=hits.into_iter().skip(start).take(query.limit).map(|h|{
-            let r=&self.records[h.ordinal];let v=&r.value;let content=v["content"].as_str().unwrap_or_default();
-            let mut p=json!({"id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],"revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],"excerpt":crate::pagination::excerpt(content,preview),"truncated":content.encode_utf16().count()>preview});
-            let lexical = if r.literal && words {Some(if r.phrase {json!("query phrase")} else if let Some(name)=&r.alias {json!({"projectName":name})} else {json!({"queryWords":r.lexical.as_ref().map(|m|&m.words)})})} else {None};
-            p["recallReason"]=json!({"lexical":lexical,"semantic":h.span.is_some()});
-            if h.exact_identifier {
-                p["recallReason"]["exactIdentifier"] = json!(true);
-            }
-            if query.mode == Mode::Hybrid && let Some(reason) = r.lead_only(&query.text, asks_when) {
-                if matches!(reason, "meaning_only" | "name_only")
-                    && let Some(clue) = evidence::corroboration(r, &query.text) {
-                    p["recallReason"]["corroboration"] = clue;
-                } else {
-                    p["leadOnly"] = json!(reason);
+        let records = hits
+            .into_iter()
+            .skip(start)
+            .take(query.limit)
+            .map(|h| {
+                let r = &self.records[h.ordinal];
+                let mut p = h.preview(r, preview, words, query.plan.as_ref());
+                if h.exact_identifier {
+                    p["recallReason"]["exactIdentifier"] = json!(true);
                 }
-            }
-            if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
-                p["recallReason"]["possibleNameOnly"] = json!(true);
-            }
-            if let Some(basis)=v.get("basis") {p["basis"]=basis.clone();}
-            if let Some((embedding_start,embedding_end))=h.span {
-                let (start,end)=context_span(&r.text,embedding_start,embedding_end);
-                p["match"]=json!({"text":excerpt(&r.text[start..end]),"startByte":start,"endByte":end,"embeddingStartByte":embedding_start,"embeddingEndByte":embedding_end,"source":"title+newline+content","similarity":h.similarity,"truncated":r.text[start..end].encode_utf16().count()>400});
-            }
-            p
-        }).collect::<Vec<_>>();
+                if query.mode == Mode::Hybrid
+                    && let Some(reason) = r.lead_only(&query.text, asks_when)
+                {
+                    if matches!(reason, "meaning_only" | "name_only")
+                        && let Some(clue) = evidence::corroboration(r, &query.text)
+                    {
+                        p["recallReason"]["corroboration"] = clue;
+                    } else {
+                        p["leadOnly"] = json!(reason);
+                    }
+                }
+                p
+            })
+            .collect::<Vec<_>>();
         let end = (start + records.len()).min(total);
         if query.mode == Mode::Hybrid {
             metadata["answerEvidence"] = page_evidence(&records);
@@ -551,15 +564,84 @@ fn context_span(text: &str, start: usize, end: usize) -> (usize, usize) {
         expanded_start + offset + trimmed.len(),
     )
 }
-fn excerpt(content: &str) -> String {
-    crate::pagination::excerpt(content, 400)
-}
 #[derive(Debug)]
 struct Hit {
     ordinal: usize,
     exact_identifier: bool,
     similarity: Option<f32>,
     span: Option<(usize, usize)>,
+}
+impl Hit {
+    fn preview(
+        &self,
+        r: &Record,
+        limit: usize,
+        words: bool,
+        plan: Option<&question::Plan>,
+    ) -> Value {
+        let v = &r.value;
+        let raw = v["content"].as_str().unwrap_or_default();
+        let selected = plan.and_then(|_| crate::capture::saved(raw));
+        let projected = selected.is_some();
+        let content = crate::capture::projection(raw, selected);
+        let lexical = if !words || !r.literal {
+            Value::Null
+        } else if r.phrase {
+            json!("query phrase")
+        } else if let Some(name) = &r.alias {
+            json!({"projectName":name})
+        } else if let Some(m) = &r.lexical {
+            json!({"queryWords":m.words})
+        } else {
+            json!("focused phrase")
+        };
+        let mut card = json!({
+            "id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],
+            "revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],
+            "excerpt":crate::pagination::excerpt(&content,limit),"truncated":content.encode_utf16().count()>limit,
+            "recallReason":{"lexical":lexical,"semantic":self.span.is_some()}
+        });
+        if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
+            card["recallReason"]["possibleNameOnly"] = json!(true);
+        }
+        if let Some(basis) = v.get("basis") {
+            card["basis"] = basis.clone();
+        }
+        if plan.is_some() {
+            card["eventDate"] = v["eventDate"].clone();
+            card["memorySpace"] = v["memorySpace"].clone();
+            if let Some(period) = v.get("period") {
+                card["period"] = period.clone();
+            }
+            card["recallReason"]["focused"] = json!(r.focused);
+        }
+        if let Some((embedding_start, embedding_end)) = self.span {
+            // The encoder's byte offsets refer to the stored JSON. Never apply
+            // them to projected conversation text or show the JSON as evidence.
+            let (span, start, end, source) = if projected {
+                (
+                    content.as_ref(),
+                    0,
+                    content.len(),
+                    "selected-conversation-preview",
+                )
+            } else {
+                let (start, end) = context_span(&r.text, embedding_start, embedding_end);
+                (&r.text[start..end], start, end, "title+newline+content")
+            };
+            let max = if plan.is_some() { limit.min(400) } else { 400 };
+            card["match"] = json!({
+                "text":crate::pagination::excerpt(span,max),"startByte":start,"endByte":end,
+                "embeddingStartByte":embedding_start,"embeddingEndByte":embedding_end,
+                "source":source,"similarity":self.similarity,
+                "truncated":span.encode_utf16().count()>max
+            });
+            if projected {
+                card["match"]["embeddingSource"] = json!("title+newline+content");
+            }
+        }
+        card
+    }
 }
 #[derive(Debug, Default)]
 pub(crate) struct Progress {
@@ -571,7 +653,7 @@ pub(crate) fn semantic_response_validated(
     snapshot: Snapshot,
     query: &Query,
     cached: &HashMap<String, std::sync::Arc<Entry>>,
-    query_vector: &[f32],
+    query_vectors: &[Vec<f32>],
     progress: &Progress,
 ) -> Result<Value> {
     let mut hits = vec![];
@@ -598,9 +680,11 @@ pub(crate) fn semantic_response_validated(
                 partial += 1;
             }
             for v in &e.vectors {
-                let score: f32 = v.values.iter().zip(query_vector).map(|(a, b)| a * b).sum();
-                if best.as_ref().is_none_or(|(s, _, _)| score > *s) {
-                    best = Some((score, v.start, v.end));
+                for vector in query_vectors {
+                    let score: f32 = v.values.iter().zip(vector).map(|(a, b)| a * b).sum();
+                    if best.as_ref().is_none_or(|(s, _, _)| score > *s) {
+                        best = Some((score, v.start, v.end));
+                    }
                 }
             }
         }

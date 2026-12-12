@@ -1,4 +1,7 @@
 //! Optional learned v1 retrieval over native canonical records and disposable redb vectors.
+#[cfg(test)]
+#[path = "memory_query_tests.rs"]
+mod memory_query_tests;
 use super::{
     View, metadata, principal, recallable, recent, unavailable, unsettled, visible_records,
 };
@@ -8,6 +11,7 @@ use crate::{
     error::{Error, Result, invalid},
     garden::store::GardenStore,
     lexical,
+    memory_controls::Area,
     search::{
         self, Mode, Progress, Query, Record, Snapshot,
         cache::{self, Entry, Vector},
@@ -94,6 +98,14 @@ impl Encoder for LocalEmbedder {
         })
     }
 }
+/// Reapply the same authority on every read, including fallback and post-encoding checks.
+/// Only the in-process, authenticated Explorer route selects the owner view.
+#[derive(Clone, Copy)]
+enum Audience<'a> {
+    Client(&'a Auth),
+    Explorer(Option<Area>),
+}
+
 /// Reusable optional local model; loading verifies installed assets and never downloads anything.
 #[derive(Debug)]
 pub struct NativeSearch {
@@ -146,8 +158,31 @@ impl NativeSearch {
     /// Search with the pinned local model and a native derived cache.
     pub fn search(&self, store: &GardenStore, auth: &Auth, mut args: Value) -> Result<Value> {
         let auth = auth.with_conversation(&mut args)?;
-        let auth = &auth;
-        let query = Query::parse(args)?;
+        self.execute(store, Audience::Client(&auth), Query::parse(args)?)
+    }
+    /// Retrieve attributed evidence for a question, using only the current visible snapshot.
+    ///
+    /// # Errors
+    /// Returns authorization, invalid request, stale cursor and storage failures.
+    pub fn query(&self, store: &GardenStore, auth: &Auth, mut args: Value) -> Result<Value> {
+        let auth = auth.with_conversation(&mut args)?;
+        self.execute(store, Audience::Client(&auth), Query::question(args)?)
+    }
+    /// Query the live owner Garden with the same area exclusions as its reading room.
+    /// Never dispatch this owner-only method through the client or MCP routes.
+    ///
+    /// # Errors
+    /// Returns validation, stale cursor and storage failures.
+    pub fn owner_query(&self, store: &GardenStore, mut args: Value) -> Result<Value> {
+        let area = match args.as_object_mut().and_then(|map| map.remove("area")) {
+            None => None,
+            Some(Value::String(name)) if name == "all" => None,
+            Some(value @ Value::String(_)) => Some(serde_json::from_value::<Area>(value)?),
+            Some(_) => return Err(invalid("Expected a Garden area name")),
+        };
+        self.execute(store, Audience::Explorer(area), Query::question(args)?)
+    }
+    fn execute(&self, store: &GardenStore, auth: Audience<'_>, query: Query) -> Result<Value> {
         let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
             return snapshot.literal_response(&query, None);
@@ -293,7 +328,7 @@ impl NativeSearch {
         encoder: &dyn Encoder,
     ) -> Result<Value> {
         let auth = auth.with_conversation(&mut args)?;
-        let auth = &auth;
+        let auth = Audience::Client(&auth);
         let query = Query::parse(args)?;
         let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
@@ -416,48 +451,80 @@ fn write_usage(tx: &redb::WriteTransaction, scope: &str, usage: Usage) -> Result
     Ok(())
 }
 
-fn capture(store: &GardenStore, auth: &Auth, query: &Query, terms: &Terms) -> Result<Snapshot> {
+fn capture(
+    store: &GardenStore,
+    auth: Audience<'_>,
+    query: &Query,
+    terms: &Terms,
+) -> Result<Snapshot> {
     let tx = store.db.begin_read().map_err(unavailable)?;
     capture_in(&tx, store, auth, query, terms)
 }
 fn capture_in(
     tx: &impl View,
     store: &GardenStore,
-    auth: &Auth,
+    auth: Audience<'_>,
     query: &Query,
     terms: &Terms,
 ) -> Result<Snapshot> {
     let workspace = metadata(tx, "workspace")?;
-    let mut caller = principal(tx, auth, "read")?;
-    super::memory_controls::narrow(tx, auth, &mut caller)?;
-    let access = caller.access;
-    let persona = if access.mode == crate::access::AccessMode::Shared {
-        Value::Null
-    } else {
-        metadata(tx, "persona")?
-    };
     let mut fingerprint = Sha256::new();
-    for part in [
-        workspace.to_string(),
-        persona.to_string(),
-        serde_json::to_string(&access)?,
-        // Equal grants can see the same ranking, but a continuation belongs to the
-        // client whose previous page ended at that position, with any response budget.
-        serde_json::to_string(&auth.client_id)?,
-        serde_json::to_string(&auth.conversation_id)?,
-        super::memory_controls::stamp(tx, auth)?.to_string(),
-    ] {
-        fingerprint.update(part.as_bytes());
-    }
+    fingerprint.update(workspace.to_string().as_bytes());
     let settings = super::settings::Settings::load(tx)?;
+    let (access_binding, access, persona, values) = match auth {
+        Audience::Client(auth) => {
+            let mut caller = principal(tx, auth, "read")?;
+            super::memory_controls::narrow(tx, auth, &mut caller)?;
+            let access = caller.access;
+            let persona =
+                if query.plan.is_some() || access.mode == crate::access::AccessMode::Shared {
+                    Value::Null
+                } else {
+                    metadata(tx, "persona")?
+                };
+            for part in [
+                persona.to_string(),
+                serde_json::to_string(&access)?,
+                // Equal grants can see the same ranking, but a continuation belongs to the
+                // client whose previous page ended at that position, with any response budget.
+                serde_json::to_string(&auth.client_id)?,
+                serde_json::to_string(&auth.conversation_id)?,
+                super::memory_controls::stamp(tx, auth)?.to_string(),
+            ] {
+                fingerprint.update(part.as_bytes());
+            }
+            let values = visible_records(tx, &access, &settings)?
+                .into_iter()
+                .filter(recallable)
+                .collect::<Vec<_>>();
+            (
+                serde_json::to_value(&access)?,
+                access.metadata(),
+                persona,
+                values,
+            )
+        }
+        Audience::Explorer(wanted) => {
+            let area = super::memory_controls::owner_areas(tx)?;
+            let mut values = super::summary_review::records(tx, |_| true)?;
+            super::view::retain_browsable(&mut values, &area, wanted, &settings, false);
+            let access = json!({"mode":"owner","area":wanted.map_or(json!("all"),|a|json!(a))});
+            fingerprint.update(access.to_string().as_bytes());
+            (access.clone(), access, Value::Null, values)
+        }
+    };
     let query_name = super::settings::words(&query.text);
     let names = settings.names(&query_name);
     fingerprint.update(serde_json::to_string(&names)?.as_bytes());
     // Word statistics come only from the records this caller can read and recall.
-    let values = visible_records(tx, &access, &settings)?
-        .into_iter()
-        .filter(recallable)
-        .collect::<Vec<_>>();
+    let (values, date_coverage) = if let Some(plan) = &query.plan {
+        super::memory_query::select(query, plan, &settings, values)?
+    } else {
+        (values, None)
+    };
+    if let Some(coverage) = &date_coverage {
+        fingerprint.update(serde_json::to_vec(coverage)?);
+    }
     // Identity and text of each record; `title_len` splits the text back into its parts.
     let mut texts = Vec::with_capacity(values.len());
     for value in &values {
@@ -483,6 +550,13 @@ fn capture_in(
     drop(keys);
     let words = lexical::Query::new(&query.text);
     let statistics = lexical::Statistics::new(prepared.iter().map(|p| p.document.as_ref()), &words);
+    let focus = query
+        .plan
+        .as_ref()
+        .and_then(|p| p.focus.as_deref())
+        .map(|text| {
+            search::question::Focus::new(text, prepared.iter().map(|p| p.document.as_ref()))
+        });
     let mut records = Vec::with_capacity(values.len());
     // Hash the same JSON bytes in one pass per record, reusing the buffer.
     let mut buffer = Vec::new();
@@ -491,9 +565,13 @@ fn capture_in(
         buffer.clear();
         serde_json::to_writer(&mut buffer, &value)?;
         fingerprint.update(&buffer);
-        let phrase = lexical::contains_lowered(&prepared.lowered, &query.text);
-        let lexical = statistics.score(&prepared.document, &words);
-        let alias = (!phrase && lexical.is_none() && names.len() > 1)
+        let phrase = query.matches_phrase(&prepared.lowered);
+        let (focused, alternate) = focus
+            .as_ref()
+            .map(|f| f.score(&prepared))
+            .unwrap_or_default();
+        let lexical = statistics.score(&prepared.document, &words).or(alternate);
+        let alias = (!phrase && !focused && lexical.is_none() && names.len() > 1)
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
@@ -502,34 +580,49 @@ fn capture_in(
             revision,
             digest: prepared.digest,
             text,
-            literal: phrase || lexical.is_some() || alias.is_some(),
+            literal: phrase || focused || lexical.is_some() || alias.is_some(),
+            focused,
             value,
             phrase,
             lexical,
             alias,
         });
     }
-    let mut work = records
-        .iter()
-        .filter(|r| unsettled(&r.value))
-        .map(|r| &r.value)
-        .collect::<Vec<_>>();
-    work.sort_unstable_by(|a, b| recent(a, b));
-    let truncated = work.len() > 20;
-    work.truncate(20);
-    let work = work
-        .iter()
-        .map(|r| json!({"id":r["id"],"kind":r["kind"],"status":r["status"]}))
-        .collect::<Vec<_>>();
-    let mut base = json!({"workspace":workspace,"access":access.metadata(),"capturedAt":store.clock.now().to_rfc3339_opts(SecondsFormat::Millis,true),"records":[],"omitted":0,"unsettledWork":work,"unsettledWorkTruncated":truncated,"note":"Excerpts and similarity scores are navigation, not evidence of truth. Resolve full records before editing or acting. A handoff does not pause running jobs."});
-    if access.mode != crate::access::AccessMode::Shared && query.view.include_persona {
-        base["persona"] = persona;
-        base["contextSections"] = json!({"persona":"included","pinned":"not_applicable"});
-    } else if access.mode != crate::access::AccessMode::Shared {
-        base["contextSections"] = json!({"persona":"excluded","pinned":"not_applicable"});
+    let mut base = json!({"workspace":workspace,"access":access,
+        "capturedAt":store.clock.now().to_rfc3339_opts(SecondsFormat::Millis,true)});
+    if query.plan.is_some() {
+        if let Some(coverage) = date_coverage {
+            base["dateCoverage"] = coverage;
+        }
+        base["note"] = json!(
+            "Use mother_get_record with each id to verify the revision and sources. Missing event dates are unknown. Match counts describe accessible evidence only."
+        );
+    } else {
+        let mut work = records
+            .iter()
+            .filter(|r| unsettled(&r.value))
+            .map(|r| &r.value)
+            .collect::<Vec<_>>();
+        work.sort_unstable_by(|a, b| recent(a, b));
+        base["unsettledWorkTruncated"] = json!(work.len() > 20);
+        base["unsettledWork"] = Value::Array(
+            work.into_iter()
+                .take(20)
+                .map(|r| json!({"id":r["id"],"kind":r["kind"],"status":r["status"]}))
+                .collect(),
+        );
+        base["note"] = json!(
+            "Excerpts and similarity scores are navigation, not evidence of truth. Resolve full records before editing or acting. A handoff does not pause running jobs."
+        );
+        if access["mode"] != "shared" && query.view.include_persona {
+            base["persona"] = persona;
+            base["contextSections"] = json!({"persona":"included","pinned":"not_applicable"});
+        } else if access["mode"] != "shared" {
+            base["contextSections"] = json!({"persona":"excluded","pinned":"not_applicable"});
+        }
     }
     Ok(Snapshot {
-        access,
+        access_binding,
         records,
         base,
         fingerprint: format!("{:x}", fingerprint.finalize()),
@@ -537,7 +630,7 @@ fn capture_in(
 }
 fn fallback(
     store: &GardenStore,
-    auth: &Auth,
+    auth: Audience<'_>,
     query: &Query,
     terms: &Terms,
     reason: &str,
@@ -658,7 +751,7 @@ fn load_cached(
 fn run(
     search: &NativeSearch,
     store: &GardenStore,
-    auth: &Auth,
+    auth: Audience<'_>,
     query: &Query,
     initial: Snapshot,
     encoder: &dyn Encoder,
@@ -674,13 +767,21 @@ fn run(
         Ok(cached) => cached,
         Err(_) => return fallback(store, auth, query, terms, "cache_unavailable"),
     };
-    let vector = match encoder.query(&query.text).and_then(|v| {
-        validate_vector(&v, profile.dimensions)?;
-        Ok(v)
-    }) {
-        Ok(v) => v,
-        Err(_) => return fallback(store, auth, query, terms, "embedding_failed"),
-    };
+    let alternate = query
+        .plan
+        .as_ref()
+        .and_then(|p| p.focus.as_deref())
+        .filter(|s| *s != query.text);
+    let mut vectors = Vec::new();
+    for text in std::iter::once(query.text.as_str()).chain(alternate) {
+        match encoder.query(text).and_then(|v| {
+            validate_vector(&v, profile.dimensions)?;
+            Ok(v)
+        }) {
+            Ok(v) => vectors.push(v),
+            Err(_) => return fallback(store, auth, query, terms, "embedding_failed"),
+        }
+    }
     let mut staged = Vec::new();
     let mut progress = Progress::default();
     for r in &initial.records {
@@ -715,12 +816,17 @@ fn run(
         if validate_entry(&entry, &r.text, profile.dimensions).is_err() {
             return fallback(store, auth, query, terms, "embedding_failed");
         }
-        let Ok(bytes) = cache::encode(r.revision, &r.digest, &entry) else {
-            return fallback(store, auth, query, terms, "embedding_failed");
-        };
         progress.new_records += 1;
         progress.new_passages += entry.vectors.len();
         let entry = Arc::new(entry);
+        // A question can use the owner's index but never publishes missing rows.
+        if query.plan.is_some() {
+            cached.insert(r.id.clone(), entry);
+            continue;
+        }
+        let Ok(bytes) = cache::encode(r.revision, &r.digest, &entry) else {
+            return fallback(store, auth, query, terms, "embedding_failed");
+        };
         staged.push((
             r.id.clone(),
             r.revision,
@@ -812,8 +918,13 @@ fn run(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remember(&scope, limits.bytes, published);
+    let temporary = query.plan.as_ref().map(|_| std::mem::take(&mut progress));
     let mut response =
-        search::semantic_response_validated(current, query, &cached, &vector, &progress)?;
+        search::semantic_response_validated(current, query, &cached, &vectors, &progress)?;
+    if let Some(temporary) = temporary {
+        response["search"]["temporaryRecords"] = json!(temporary.new_records);
+        response["search"]["semanticPhrasings"] = json!(vectors.len());
+    }
     if response["search"]["semanticUsed"] == true {
         response["search"]["model"] = json!(if profile == crate::embedding::profile() {
             crate::embedding::MODEL_ID.to_owned()

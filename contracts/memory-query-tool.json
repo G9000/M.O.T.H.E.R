@@ -1,0 +1,52 @@
+{
+  "name": "mother_query",
+  "description": "Ask a question about accessible memories. Returns ranked excerpts with IDs, revisions, attribution, event dates, matching reasons and coverage. Verify evidence using mother_get_record. Defaults to kind memory. For decisions or checkpoints specify kind. Match people by name or follow one visible v1 reference in either direction with relatedTo. Event dates are calendar dates. Updated times describe edits. Compare two ordered, non-overlapping event windows to get interleaved evidence and match counts. Undated records are excluded from event windows. Repeat filters with pagination.nextCursor while hasMore.",
+  "annotations": {"readOnlyHint": true, "openWorldHint": false},
+  "inputSchema": {
+    "type": "object",
+    "required": ["question"],
+    "additionalProperties": false,
+    "$defs": {
+      "window": {
+        "type": "object",
+        "required": ["since", "before"],
+        "additionalProperties": false,
+        "properties": {
+          "since": {"type": "string", "format": "date", "description": "Inclusive date"},
+          "before": {"type": "string", "format": "date", "description": "Exclusive date"}
+        }
+      }
+    },
+    "properties": {
+      "question": {"type": "string", "minLength": 1, "maxLength": 200},
+      "kind": {"type": "string", "enum": ["memory", "decision", "checkpoint", "task", "action", "artifact"], "default": "memory"},
+      "space": {"type": "string", "enum": ["working", "person", "preference", "episode", "knowledge", "procedure", "decision", "reflection", "general"]},
+      "basis": {"type": "string", "enum": ["owner_statement", "source", "model_inference"]},
+      "actor": {"type": "string", "minLength": 1, "maxLength": 200},
+      "status": {"type": "string", "enum": ["active", "proposed", "confirmed", "todo", "doing", "blocked", "done", "pending", "succeeded", "failed", "unknown"]},
+      "person": {"type": "string", "minLength": 1, "maxLength": 100},
+      "relatedTo": {"type": "string", "format": "uuid"},
+      "eventSince": {"type": "string", "format": "date", "description": "Inclusive event date"},
+      "eventBefore": {"type": "string", "format": "date", "description": "Exclusive event date"},
+      "updatedSince": {"type": "string", "description": "Inclusive edit time, RFC 3339 or date at midnight UTC"},
+      "updatedBefore": {"type": "string", "description": "Exclusive edit time, RFC 3339 or date at midnight UTC"},
+      "compare": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["earlier", "later"],
+        "properties": {
+          "earlier": {"$ref": "#/$defs/window"},
+          "later": {"$ref": "#/$defs/window"}
+        }
+      },
+      "order": {"type": "string", "enum": ["relevance", "earliest", "latest"], "default": "relevance"},
+      "mode": {"type": "string", "enum": ["hybrid", "literal"], "default": "hybrid"},
+      "previewMaxChars": {"type": "integer", "minimum": 0, "maximum": 2000},
+      "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 6},
+      "cursor": {"type": "string", "maxLength": 2048},
+      "conversationId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
+    },
+    "if": {"required": ["compare"]},
+    "then": {"not": {"anyOf": [{"required": ["eventSince"]}, {"required": ["eventBefore"]}]}}
+  }
+}

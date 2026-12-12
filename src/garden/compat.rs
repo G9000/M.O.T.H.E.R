@@ -5,6 +5,8 @@ mod curation;
 pub(crate) mod learned;
 #[path = "memory_controls.rs"]
 pub mod memory_controls;
+#[path = "memory_query.rs"]
+mod memory_query;
 #[path = "moments.rs"]
 mod moments;
 #[path = "original.rs"]
@@ -587,11 +589,14 @@ impl GardenStore {
                 &crate::recall_profiles::RecallProfiles::default(),
             );
         }
-        if tool == "mother_search_context" {
+        if matches!(tool, "mother_search_context" | "mother_query") {
             static SEARCH: std::sync::OnceLock<learned::NativeSearch> = std::sync::OnceLock::new();
-            return SEARCH
-                .get_or_init(learned::NativeSearch::from_environment)
-                .search(self, auth, args);
+            let search = SEARCH.get_or_init(learned::NativeSearch::from_environment);
+            return if tool == "mother_query" {
+                search.query(self, auth, args)
+            } else {
+                search.search(self, auth, args)
+            };
         }
         if matches!(
             tool,

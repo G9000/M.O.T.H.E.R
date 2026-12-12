@@ -12,46 +12,142 @@
 <body>
   <div id="home">
     <header class="mast">
-      <div class="wordmark">
-        <svg aria-hidden="true" viewBox="0 0 50 40" width="42" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-          <path id="wing" d="M22 27C8 21 8 6 5 3C23 9 22 21 22 27ZM22 29Q4 24 2 17Q0 30 22 29ZM21 31Q12 38 6 32Q15 32 21 31Z"/>
-          <use href="#wing" transform="translate(50 0) scale(-1 1)"/>
-          <ellipse cx="25" cy="26" rx="3" ry="5" fill="currentColor"/>
+      <div class="wordmark" aria-label="M.O.T.H.E.R.">
+        <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
+          <ellipse cx="18" cy="18" rx="16" ry="6" transform="rotate(-42 18 18)"/>
+          <ellipse cx="18" cy="18" rx="16" ry="6" transform="rotate(42 18 18)"/>
+          <circle cx="18" cy="18" r="3" fill="currentColor"/><circle cx="29" cy="7" r="2" fill="currentColor"/>
         </svg>
-        <span>M.O.T.H.E.R.</span>
+        <span>MOTHER</span>
       </div>
       <nav aria-label="Garden views" class="views">
+        <button data-view="ask" aria-pressed="false" hidden>Map</button>
         <button data-view="read" aria-pressed="true">Reading room</button>
-        <button data-view="walk" aria-pressed="false">Garden walk</button>
         <button data-view="timeline" aria-pressed="false">Timeline</button>
-        <button data-view="letters" aria-pressed="false">Letters</button>
         <button data-view="library" aria-pressed="false">Library</button>
-        <button data-view="preservation" aria-pressed="false">Preservation</button>
+        <button data-view="walk" aria-pressed="false">Garden walk</button>
       </nav>
+      <button id="light" aria-label="Switch theme">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>
+        </svg>
+      </button>
       <details class="tools">
-        <summary>More</summary>
-        <div><button data-view="gallery">Photos &amp; recordings</button><span id="owner-links"></span>
-        <button id="theme">Switch to morning</button></div>
+        <summary aria-label="More views and settings"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="4" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="20" cy="12" r="1.7"/></svg></summary>
+        <div><button data-view="letters">Letters</button><button data-view="gallery">Photos &amp; recordings</button>
+        <button data-view="preservation">Preservation</button><span id="owner-links"></span>
+        <button id="theme">Switch theme</button></div>
       </details>
     </header>
-    <div id="lake">
-      <canvas width="2100" height="840" role="img" aria-label="The glasshouse across the lake, framed by wisteria"></canvas>
-      <button id="light"><span aria-hidden="true">◐</span> <span>Dusk</span></button>
-    </div>
     <p class="message" id="loading" role="status">Opening your Garden…</p>
     <noscript>Enable JavaScript to read your local Garden.</noscript>
     <main hidden>
-      <div class="filters">
+      <form class="filters" id="garden-scope">
         <label>Browse
-          <select id="area">
+          <select id="area" form="garden-scope">
             <option value="all">All areas</option><option value="personal">Personal</option><option value="work">Work</option>
             <option value="mixed">Mixed</option><option value="unclassified">Unclassified</option>
           </select>
         </label>
         <label><input type="checkbox" id="keepsakes"> Include keepsakes</label>
         <span id="coverage"></span>
-      </div>
+      </form>
       <p class="message" id="notice" role="status" hidden></p>
+      <section id="ask" aria-labelledby="ask-title" hidden>
+        <div class="atlas">
+          <div id="map-field" role="group" aria-label="Connected memories">
+            <canvas id="map-stars" aria-hidden="true"></canvas>
+            <canvas id="map-drawing" aria-hidden="true"></canvas>
+            <div id="map-nodes"></div>
+          </div>
+          <div class="map-heading">
+            <h1 id="ask-title">Memory map</h1>
+            <span id="map-count"></span>
+            <span id="map-hint">Drag orbs to arrange</span>
+          </div>
+          <div class="map-tools" role="group" aria-label="Arrange map">
+            <button id="map-undo" aria-label="Undo move" title="Undo move (Ctrl+Z)" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M4 11h11a6 6 0 0 1 6 6v2"/></svg>
+            </button>
+            <button id="map-reset" aria-label="Reset layout" title="Reset layout" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/></svg>
+            </button>
+            <button id="map-labels" aria-label="Memory labels" title="Hide memory labels" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 19 6-14 6 14M4 14h8M21 11v8m0-4a3.5 4 0 1 0-7 0 3.5 4 0 0 0 7 0"/></svg>
+            </button>
+          </div>
+          <div id="map-empty" hidden></div>
+          <div id="map-key"><span>Group</span><span hidden>Shared word</span><span hidden>Reference</span></div>
+          <div class="map-zoom" role="group" aria-label="Map controls">
+            <button id="map-less" aria-label="Zoom out" title="Zoom out">−</button>
+            <button id="map-fit" title="Fit map" aria-label="Fit map">100%</button>
+            <button id="map-plus" aria-label="Zoom in" title="Zoom in">+</button>
+            <button id="map-wide" aria-label="Expand map" aria-pressed="false" title="Expand map"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button>
+          </div>
+        </div>
+        <div class="ask-pane">
+        <h2>Ask your Garden</h2>
+        <form id="ask-form" autocomplete="off">
+          <div class="ask-input">
+            <label for="ask-question">
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input id="ask-question" name="question" type="search" aria-label="Ask a question" maxlength="200" placeholder="Search memories or ask a question" required spellcheck="false">
+            </label>
+            <button class="ask-submit" type="submit" aria-label="Search" title="Search (Enter)"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></button>
+          </div>
+          <div class="ask-controls">
+            <button id="ask-toggle" type="button" aria-expanded="false" aria-controls="ask-filters">
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 5h5m4 0h9M1 15h9m4 0h5"/><circle cx="8" cy="5" r="2"/><circle cx="12" cy="15" r="2"/></svg>
+              <span>Filters</span>
+            </button>
+            <span id="ask-scope"></span>
+            <button id="ask-reset" type="reset">Clear</button>
+          </div>
+          <div id="ask-filters" hidden>
+            <label>Event dates<select name="period"><option value="all">Any time</option><option value="range">Date range</option><option value="compare">Compare periods</option></select></label>
+            <label>Order results<select name="order"><option value="relevance">Best match</option><option value="earliest">Earliest first</option><option value="latest">Latest first</option></select></label>
+            <label>Record type<select name="kind"><option value="memory">Memories</option><option value="decision">Decisions</option><option value="checkpoint">Checkpoints</option><option value="task">Tasks</option><option value="action">Actions</option><option value="artifact">Artifacts</option></select></label>
+            <label>Perspective<select name="basis"><option value="">All perspectives</option><option value="owner_statement">My accounts</option><option value="model_inference">Assistant reflections</option><option value="source">Saved sources</option></select></label>
+            <label>Person<input name="person" maxlength="100" placeholder="A name in the story" spellcheck="false"></label>
+            <label>Matching<select name="mode"><option value="hybrid">Words and meaning</option><option value="literal">Words only</option></select></label>
+          </div>
+          <div id="ask-dates" hidden>
+            <fieldset><legend>Event dates</legend>
+              <label>From<input type="date" name="from" max="9999-12-30"></label>
+              <label>Through<input type="date" name="through" max="9999-12-30"></label>
+            </fieldset>
+            <fieldset hidden><legend>Later period</legend>
+              <label>From<input type="date" name="laterFrom" max="9999-12-30"></label>
+              <label>Through<input type="date" name="laterThrough" max="9999-12-30"></label>
+            </fieldset>
+          </div>
+        </form>
+        <div class="ask-scroll">
+        <div id="map-selection" hidden></div>
+        <div id="ask-start">
+          <div class="ask-switch" role="group" aria-label="Explore memories">
+            <button aria-pressed="true" aria-controls="ask-recent">Recent memories</button>
+            <button aria-pressed="false" aria-controls="ask-examples">Examples</button>
+          </div>
+          <div id="ask-recent"></div>
+          <div id="ask-examples" hidden>
+            <button>What did I want M.O.T.H.E.R to preserve?</button>
+            <button>Which ideas keep coming back?</button>
+            <button>What do I enjoy making?</button>
+          </div>
+        </div>
+        <p id="ask-status" role="status" aria-live="polite"></p>
+        <div id="ask-info"></div>
+        <div id="ask-results"></div>
+        <button id="ask-more" hidden>Show more</button>
+        </div>
+        <footer class="ask-foot">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="4" y="8" width="12" height="10" rx="2"/><path d="M6.5 8V6a3.5 3.5 0 0 1 7 0v2M10 12v2"/></svg>
+          Local · Keepsakes excluded
+          <span><kbd>/</kbd> Focus search</span>
+        </footer>
+        </div>
+      </section>
       <section id="room" aria-label="Reading room">
         <aside>
           <label class="find"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16L21 21"/></svg>

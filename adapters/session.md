@@ -17,4 +17,6 @@ Capabilities: read; memory:write; decision:write; task:write; checkpoint:write; 
 
 When available, use [memory spaces](../docs/memory-spaces.md) to browse working context, attributed names and linked media with `mother_recall_memories`. Check coverage and resolve full records. `mother_extract_memories` previews only selected passages. `mother_prepare_relationship` previews graph links after you verify identities, source revision and audience. Neither preview saves anything.
 
+When advertised, [mother_query](../docs/memory-query.md) accepts questions and explicit event-date windows. It defaults to memories. Check date coverage and resolve the cited records before explaining a change over time.
+
 For Claude Code, owners can opt into [SessionEnd capture and historical backfill](../docs/claude-code-capture.md) with a distinct read-and-propose client. Candidates remain in the owner review inbox.

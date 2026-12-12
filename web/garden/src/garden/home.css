@@ -1,12 +1,13 @@
 :root {
   color-scheme: dark;
-  --paper: #221f2a;
-  --ink: #f7efe6;
-  --soft: #c7b9ca;
-  --iris: #edbddf;
-  --tint: #392d3c;
-  --line: #493c4e;
-  --type: Georgia, 'Times New Roman', serif;
+  --paper: #101219;
+  --ink: #f2f4fa;
+  --soft: #a0a7ba;
+  --iris: #b5a4ff;
+  --tint: #1e212e;
+  --line: #272b38;
+  --type: var(--face);
+  --display: var(--face);
   --glass: var(--paper);
   --glass-strong: var(--paper);
   --hair: var(--soft);
@@ -19,12 +20,12 @@
 }
 :root[data-light='morning'] {
   color-scheme: light;
-  --paper: #fcf9f3;
-  --ink: #312638;
-  --soft: #705f74;
-  --iris: #794368;
-  --tint: #f1e8ed;
-  --line: #e3d9db;
+  --paper: #ffffff;
+  --ink: #212334;
+  --soft: #5a6276;
+  --iris: #5740b9;
+  --tint: #f1effc;
+  --line: #e2e4ec;
   --bad: #913656;
   --warn: #815625;
 }
@@ -69,7 +70,7 @@ button {
   background: none;
 }
 #home {
-  max-width: 1640px;
+  max-width: 100%;
   margin: auto;
 }
 .mast,
@@ -159,31 +160,6 @@ button {
 }
 #owner-links:empty {
   display: none;
-}
-#lake {
-  position: relative;
-  height: clamp(148px, 23vw, 360px);
-}
-#lake canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: cover;
-  object-position: center 49%;
-}
-#light {
-  position: absolute;
-  right: 3%;
-  bottom: 6%;
-  padding: 8px 17px;
-  border: 1px solid #fff8e688;
-  border-radius: 40px;
-  color: #fffaf1;
-  background: #302138d9;
-  font-size: 13px;
-}
-#light span:first-child {
-  margin-right: 6px;
 }
 .filters {
   padding: 12px 4%;

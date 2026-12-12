@@ -414,13 +414,17 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
-    assert_eq!(tools.len(), 26);
+    assert_eq!(tools.len(), 27);
     assert!(
         !tools
             .iter()
             .any(|t| t["name"] == "mother_prepare_relationship")
     );
-    for name in ["mother_extract_memories", "mother_recall_memories"] {
+    for name in [
+        "mother_extract_memories",
+        "mother_recall_memories",
+        "mother_query",
+    ] {
         assert!(
             tools
                 .iter()
@@ -473,6 +477,15 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     assert!(read_at >= discovered_at);
     assert!(activity_time(&row["lastHostRequestAt"]) >= read_at);
     assert_eq!(after_read["observedSince"], initial_trust["observedSince"]);
+    let queried = second.call(
+        "mother_query",
+        json!({"question":"What did I select for IPC continuity?","mode":"literal"}),
+    );
+    assert_eq!(queried["records"][0]["id"], record_id, "{queried}");
+    assert_eq!(
+        connection_check(&config)["hostActivity"]["lastRead"]["outcome"],
+        "record"
+    );
     assert_eq!(
         agent(&after_read, "attachment-client"),
         agent(&initial_trust, "attachment-client")
@@ -522,7 +535,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 25);
+    assert_eq!(catalog.len(), 26);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());

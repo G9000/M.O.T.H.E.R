@@ -26,6 +26,22 @@ With the owner stopped, run `mother garden explore --db <garden.redb>`. The comm
 
 Both modes require an existing native v1 view. Graph-only objects, inbox proposals, the persona and credentials stay outside the view. See [Garden service](garden-service.md) and [Living Memory Graph](living-memory-graph.md).
 
+## Ask your Garden
+
+The live Garden opens on **Map**. Each small dot is a record. Select one to see its title and connections, then choose **Open record** to read the account, revisions and sources. Select a large globe to browse its group. Drag a large orb to move the entire group. Drag a small dot or its label to reposition one memory. Drag the background to pan, scroll to zoom, or press the percentage to fit the map. **Reading room** remains available from the header or with `?view=read`.
+
+Select a globe and choose **Zoom to group** for a closer look. Use **Memory labels** to hide titles until you hover or select a dot. Use **Undo move** to step back or **Reset layout** to restore the original arrangement. With a point focused, press the arrow keys to move it, hold **Shift** for larger steps, or press **Ctrl+Z** to undo. **Escape** cancels a drag. Positions last only for the current result set and are never written to your records.
+
+**Recent memories** shows up to 24 eligible memories, newest save first, in the current area and perspective. Dotted lines group titles by repeated words or, where needed, by perspective or type. Dashed lines show shared title words across groups. Solid lines show saved references between visible records when the owner supplies them. Search results omit reference IDs. Grouping happens in this tab and writes nothing to the Garden.
+
+Type a question or phrase and press **Enter** to map the results. **Examples** offers searches to try. The list keeps all loaded results and the map shows the last 24 loaded. Close the reader to return to your results. Press **/** to focus search again.
+
+- Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective, or choose another record type such as **Decisions**. **Words only** turns off local similarity matching.
+- Under **Filters**, change **Any time** to **Date range** or **Compare periods**. The displayed start and end dates are inclusive. A record needs an event date to appear in either window. The date it was saved cannot establish when an event happened.
+- Search again after changing filters. **Show more** continues the current ranking. If the Garden changes between pages, run the search again.
+
+The [question engine](memory-query.md) finds relevant accounts. A match alone cannot establish a fact or explain what changed. Questions go to the running owner through an authenticated, same-origin `POST /api/garden/query`. They stay out of the address bar. Offline snapshots support the Reading room.
+
 ## Find a moment
 
 Press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows the matching words and, for live clues, a passage from the account. Use **Filters** to choose a kind or an exact writer ID. Reset filters to search across record kinds.
@@ -136,7 +152,7 @@ For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an ow
 
 ## What is ours and what is borrowed
 
-The reading room illustration lives in `src/garden/lake.js`. The first-person walk in `src/pond/` loads Babylon.js and its art on demand. The bridge, trees, lilies, water and memory specimens are generated locally. The packaged plant, stone and bench models, ground textures and sky come from [Poly Haven](https://polyhaven.com/license). See [Garden credits](../web/garden/GARDEN-CREDITS.md) for the individual CC0 sources. No model or texture requests leave the device.
+The map layout and drawing code live in `src/garden/constellation.js` and `src/garden/map.js`. The first-person walk in `src/pond/` loads Babylon.js and its art on demand. The bridge, trees, lilies, water and memory specimens are generated locally. The packaged plant, stone and bench models, ground textures and sky come from [Poly Haven](https://polyhaven.com/license). See [Garden credits](../web/garden/GARDEN-CREDITS.md) for the individual CC0 sources. No model or texture requests leave the device.
 
 The older Three.js walk and the historical Painted Valley implementation by @blendi on Patch remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
 

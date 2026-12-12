@@ -169,6 +169,30 @@ fn query(clue: &str, area: &str) -> Value {
 }
 
 #[test]
+fn recent_memories_use_save_dates_and_filter_before_paging() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let first = garden.write(None, memory("Pin", "Earlier"));
+    garden.call("mother_pin_record", json!({"id":id(&first),"pinned":true}));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let latest = garden.write(None, memory("Later", "Recent"));
+    let mut source = memory("Letter", "From a letter");
+    source["basis"] = json!("source");
+    garden.write(None, source);
+    assert_eq!(
+        garden.store.v1_garden_view(1).unwrap()["records"][0]["id"],
+        first["id"]
+    );
+    let mut q = json!({"clue":"","area":"all","includeKeepsakes":false,"offset":0,
+        "kind":"memory","basis":"owner_statement","order":"saved","limit":1});
+    let recent = garden.store.v1_garden_search(q.clone()).unwrap();
+    assert_eq!(recent["total"], 2);
+    assert_eq!(recent["records"][0]["id"], latest["id"]);
+    q["order"] = json!("unknown");
+    assert!(garden.store.v1_garden_search(q).is_err());
+}
+
+#[test]
 fn garden_search_reads_beyond_500_records_and_4000_utf16_units() {
     let dir = tempfile::tempdir().unwrap();
     let garden = Garden::new(&dir.path().join("garden.redb"));
@@ -355,6 +379,31 @@ fn garden_search_excludes_pending_retired_stale_and_out_of_area_records() {
     assert_eq!(search(query("", "personal"))["total"], 1);
     assert_eq!(search(query("", "mixed"))["total"], 0);
     assert_eq!(search(query("", "unclassified"))["total"], 0);
+    let engine = mother::garden::v1_search::NativeSearch::new(dir.path().join("missing-model"));
+    let ask = |area: &str| {
+        engine
+            .owner_query(&garden.store, json!({"question":"blue ticket","area":area}))
+            .unwrap()
+    };
+    let result = ask("work");
+    assert_eq!(result["search"]["reason"], "model_unavailable");
+    assert_eq!(result["pagination"]["matchingRecords"], 1);
+    assert_eq!(result["records"][0]["id"], job["id"]);
+    assert_eq!(ask("personal")["records"][0]["id"], home["id"]);
+    assert_eq!(ask("mixed")["records"], json!([]));
+    assert_eq!(ask("unclassified")["records"], json!([]));
+    assert_eq!(ask("all")["pagination"]["matchingRecords"], 3);
+    assert_eq!(
+        engine
+            .owner_query(
+                &garden.store,
+                json!({"question":"blue ticket","area":"work","relatedTo":id(&home)})
+            )
+            .unwrap_err()
+            .code(),
+        "NOT_FOUND"
+    );
+    assert_eq!(engine.write_transactions(), 0);
     let mut explicit = query("blue ticket", "unclassified");
     explicit["includeKeepsakes"] = json!(true);
     let page = search(explicit);
@@ -429,7 +478,18 @@ fn garden_search_hides_keepsake_derivatives_in_all_areas_including_source_urls()
     assert_eq!(preview["keepsakeSafe"], false);
     assert_eq!(preview["areaSafe"], true);
     garden.write(None, memory("Journey", "An independent trip."));
+    let engine = mother::garden::v1_search::NativeSearch::new(dir.path().join("missing-model"));
     for area in ["all", "unclassified"] {
+        let answer = engine
+            .owner_query(
+                &garden.store,
+                json!({"question":"journey","mode":"literal","area":area}),
+            )
+            .unwrap();
+        assert_eq!(answer["pagination"]["matchingRecords"], 1);
+        assert_eq!(answer["records"][0]["excerpt"], "An independent trip.");
+        assert!(!answer.to_string().contains(id(&keepsake)));
+        assert!(!answer.to_string().contains(id(&extract)));
         let mut scope = query("journey", area);
         let ordinary = garden.store.v1_garden_search(scope.clone()).unwrap();
         assert_eq!(ordinary["total"], 1);

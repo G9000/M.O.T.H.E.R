@@ -56,6 +56,25 @@ fn safe_ids(records: &[Value], eligible: impl Fn(&str, &Value) -> bool) -> BTree
     allowed
 }
 
+/// Both live search paths apply the owner's selection and dependent-record
+/// exclusions before any clue, name, date or semantic matching.
+pub(super) fn retain_browsable(
+    records: &mut Vec<Value>,
+    area: &impl Fn(&Value) -> Area,
+    wanted: Option<Area>,
+    settings: &super::settings::Settings,
+    include_keepsakes: bool,
+) {
+    let hidden = |id: &str| !include_keepsakes && settings.hidden(id);
+    if wanted.is_some() || records.iter().any(|r| r["id"].as_str().is_some_and(hidden)) {
+        let allowed = safe_ids(records, |id, r| {
+            !hidden(id) && wanted.is_none_or(|wanted| super::recallable(r) && area(r) == wanted)
+        });
+        records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
+    }
+    records.retain(super::recallable);
+}
+
 pub(super) struct BrowseSafety {
     keepsake_safe: BTreeSet<String>,
     area_safe: BTreeSet<String>,
@@ -89,6 +108,7 @@ impl BrowseSafety {
 
 struct Search<'a> {
     clue: &'a str,
+    by_save_date: bool,
     area: Option<Area>,
     include_keepsakes: bool,
     offset: usize,
@@ -151,9 +171,16 @@ impl<'a> Search<'a> {
                 "limit",
                 "kind",
                 "actor",
+                "basis",
+                "order",
             ],
         )?;
         let clue = string(request, "clue")?;
+        let by_save_date = match request.get("order") {
+            None => false,
+            Some(order) if order == "saved" && clue.trim().is_empty() => true,
+            _ => return Err(invalid("Saved order requires an empty clue")),
+        };
         if clue.len() > 320 {
             return Err(invalid("Use a clue up to 320 bytes."));
         }
@@ -176,6 +203,7 @@ impl<'a> Search<'a> {
             .unwrap_or(50) as usize;
         Ok(Self {
             clue,
+            by_save_date,
             area,
             include_keepsakes,
             kind,
@@ -192,17 +220,13 @@ impl<'a> Search<'a> {
         settings: &super::settings::Settings,
         pins: &HashMap<String, Value>,
     ) -> Result<(usize, Vec<Value>)> {
-        let hidden = |id: &str| !self.include_keepsakes && settings.hidden(id);
-        if self.area.is_some() || records.iter().any(|r| r["id"].as_str().is_some_and(hidden)) {
-            let allowed = safe_ids(&records, |id, r| {
-                !hidden(id)
-                    && self
-                        .area
-                        .is_none_or(|wanted| super::recallable(r) && area(r) == wanted)
-            });
-            records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
-        }
-        records.retain(super::recallable);
+        retain_browsable(
+            &mut records,
+            area,
+            self.area,
+            settings,
+            self.include_keepsakes,
+        );
 
         let phrase = self.clue.trim().to_lowercase();
         let normalized = super::settings::words(&phrase);
@@ -249,7 +273,16 @@ impl<'a> Search<'a> {
                 ranked.push((score, exact.or(first), r));
             }
         }
-        ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| recent(&a.2, &b.2)));
+        if self.by_save_date {
+            ranked.sort_by(|a, b| {
+                b.2["createdAt"]
+                    .as_str()
+                    .cmp(&a.2["createdAt"].as_str())
+                    .then_with(|| recent(&a.2, &b.2))
+            });
+        } else {
+            ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| recent(&a.2, &b.2)));
+        }
         let total = ranked.len();
         let mut page = Vec::new();
         for (_, at, mut record) in ranked.into_iter().skip(self.offset).take(self.limit) {

@@ -10,7 +10,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 
-fn space(record: &Value, explicit: Option<Space>) -> Space {
+pub(super) fn space(record: &Value, explicit: Option<Space>) -> Space {
     match (record["kind"].as_str(), record["status"].as_str()) {
         (Some("checkpoint"), Some("active"))
         | (Some("task"), Some("todo" | "doing" | "blocked"))
@@ -22,7 +22,7 @@ fn space(record: &Value, explicit: Option<Space>) -> Space {
     }
 }
 
-fn references(record: &Value) -> impl Iterator<Item = &str> {
+pub(super) fn references(record: &Value) -> impl Iterator<Item = &str> {
     record["references"]
         .as_array()
         .into_iter()
@@ -44,6 +44,20 @@ fn mentions_name(text: &str, name: &str) -> bool {
         !text[..offset].chars().next_back().is_some_and(part)
             && !suffix.chars().next().is_some_and(part)
     })
+}
+
+pub(super) fn matches_person(
+    record: &Value,
+    raw: &str,
+    saved: Option<&capture::Saved>,
+    name: &str,
+) -> bool {
+    record["kind"] == "memory"
+        && record["basis"] != "model_inference"
+        && match saved {
+            Some(s) => !s.has_corrections() && s.user_texts().any(|t| mentions_name(t, name)),
+            None => !raw.trim_start().starts_with(['{', '[']) && mentions_name(raw, name),
+        }
 }
 
 fn fill_preview(card: &mut Value, record: &Value, person: Option<&str>) -> Result<()> {
@@ -85,6 +99,16 @@ fn fill_preview(card: &mut Value, record: &Value, person: Option<&str>) -> Resul
     card["truncated"] = json!(preview.len() < content.len());
     card["excerpt"] = Value::String(preview);
     Ok(())
+}
+
+pub(super) fn person_name(raw: &str) -> Result<String> {
+    let name = raw.trim().to_lowercase();
+    if !name.chars().any(char::is_alphabetic) || name.chars().count() > 100 {
+        return Err(invalid(
+            "Expected a person name with a letter and at most 100 characters",
+        ));
+    }
+    Ok(name)
 }
 
 pub(super) fn recall(
@@ -138,17 +162,8 @@ pub(super) fn recall(
         .transpose()?;
     let person = args
         .get("person")
-        .map(|_| string(args, "person"))
-        .transpose()?
-        .map(|s| s.trim().to_lowercase());
-    if person
-        .as_ref()
-        .is_some_and(|s| !s.chars().any(char::is_alphabetic) || s.chars().count() > 100)
-    {
-        return Err(invalid(
-            "Expected a person name with a letter and at most 100 characters",
-        ));
-    }
+        .map(|_| person_name(string(args, "person")?))
+        .transpose()?;
     let query = args
         .get("query")
         .map(|_| contracts::normalize_search_query(string(args, "query")?))
@@ -190,17 +205,10 @@ pub(super) fn recall(
             {
                 continue;
             }
-            if let Some(name) = &person {
-                let mentioned = match &saved {
-                    Some(s) => {
-                        !s.has_corrections() && s.user_texts().any(|t| mentions_name(t, name))
-                    }
-                    None => !raw.trim_start().starts_with(['{', '[']) && mentions_name(raw, name),
-                };
-                if record["kind"] != "memory" || record["basis"] == "model_inference" || !mentioned
-                {
-                    continue;
-                }
+            if let Some(name) = &person
+                && !matches_person(record, raw, saved.as_ref(), name)
+            {
+                continue;
             }
             if let (Some(q), Some(terms)) = (&query, &terms) {
                 let title = string(record, "title")?;
