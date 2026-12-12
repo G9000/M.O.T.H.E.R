@@ -1,8 +1,10 @@
 const ignored = new Set('a an and are at by can day did do find for from i in it me moment my of on please recall remember show that the this to was we when where with you'.split(' '));
 const words = (s) => String(s ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
+export const clueWords = clue => [...new Set(words(clue).filter(word => !ignored.has(word)))];
+
 export function rankMoments(records, clue, includeKeepsakes = false) {
-  const terms = [...new Set(words(clue).filter((word) => !ignored.has(word)))];
+  const terms = clueWords(clue);
   return records.filter((r) => !r.sourceReview && (includeKeepsakes || !r.keepsake) && !['retracted', 'superseded', 'cancelled'].includes(r.status)).map((record) => {
     const title = new Set(words(record.title));
     const content = new Set(words(record.content));

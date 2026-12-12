@@ -17,8 +17,8 @@ const binaries = ['garden-build/release', 'release'].map(dir =>
   fileURLToPath(new URL('../../target/' + dir + '/' + executable, import.meta.url)));
 if (home) binaries.push(join(home, 'bin', executable));
 const binary = process.argv[3] || binaries.find(path => existsSync(path)) || executable;
-const mime = { html: 'text/html', js: 'text/javascript', jpg: 'image/jpeg', glb: 'model/gltf-binary', ogg: 'audio/ogg', json: 'application/json', md: 'text/plain', txt: 'text/plain' };
-const asset = /^\/(?:assets\/(?:index|bake\.worker)\.js|glasshouse-pool\.jpg|cherry-bough\.glb|textures\/Ground(?:048|103)_(?:Color|NormalGL)\.jpg|audio\/(?:manifest\.json|footstepOnGrass[1-5]Medium\.ogg)|(?:LICENSE|LICENSES\/CC0-1\.0)\.txt|(?:LICENCE-NOTES|CREDITS|THIRD-PARTY-NOTICES)\.md)$/;
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', md: 'text/plain' };
+const asset = /^\/(?:assets\/(?:(?:index|main)\.js|style\.css)|(?:CREDITS|THIRD-PARTY-NOTICES)\.md)$/;
 const readRoute = /^\/api\/(?:garden(?:\?since=[a-f0-9]{64}|\/records\/[a-zA-Z0-9_%.-]+)?|media(?:\/[a-f0-9]{64})?)$/;
 
 async function launch() {
@@ -48,14 +48,31 @@ async function launch() {
         const name = path === '/' ? 'index.html' : path.slice(1);
         const bytes = await readFile(new URL(name, assetRoot));
         res.writeHead(200, { 'Content-Type': mime[name.split('.').pop()] });
-        return res.end(bytes);
+        return res.end(name === 'index.html'
+          ? bytes.toString('utf8').replace('<html ', '<html data-readonly ')
+          : bytes);
       }
       const exchange = req.method === 'POST' && req.url === '/api/session' && req.headers.origin === local.origin;
-      if (!exchange && !(req.method === 'GET' && readRoute.test(req.url))) return refuse(404);
+      const search = req.method === 'POST' && req.url === '/api/garden/search' && req.headers.origin === local.origin;
+      if (!exchange && !search && !(req.method === 'GET' && readRoute.test(req.url))) return refuse(404);
       if (!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization || '')) return refuse(401);
+      const headers = { Authorization: req.headers.authorization, Origin: owner.origin };
+      let body;
+      if (search) {
+        if (req.headers['content-type'] !== 'application/json') return refuse(415);
+        headers['Content-Type'] = 'application/json';
+        const chunks = [];
+        let length = 0;
+        for await (const chunk of req) {
+          length += chunk.length;
+          if (length > 4096) return refuse(413);
+          chunks.push(chunk);
+        }
+        body = Buffer.concat(chunks);
+      }
       const upstream = await fetch(owner.origin + req.url, {
         method: req.method, redirect: 'error', signal: AbortSignal.timeout(60000),
-        headers: { Authorization: req.headers.authorization, Origin: owner.origin },
+        headers, body,
       });
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream' });
       if (upstream.body) await pipeline(Readable.fromWeb(upstream.body), res);

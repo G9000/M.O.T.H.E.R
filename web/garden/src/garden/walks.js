@@ -1,5 +1,7 @@
 import { attachmentBlob } from './session.js';
 import { describe } from './media.js';
+import { eligible } from './browse.js';
+import { accountPreview } from './chapters.js';
 
 const MAX_STOPS = 100;
 const validId = /^(?:[a-zA-Z0-9-]{1,80}|media:[0-9a-f]{64})$/;
@@ -23,6 +25,7 @@ export function createWalks(snapshot, read) {
   let walk = {name: '', stops: []};
   let at = 0;
   let panel;
+  let expanded = false;
   let catalog = new Map();
   let photoUrl;
   let viewing = false;
@@ -45,7 +48,7 @@ export function createWalks(snapshot, read) {
     for (const [id, item] of catalog) {
       if (!walk.stops.includes(id)) picker.add(new Option(item.title, id));
     }
-    if (catalog.has(prior)) picker.value = prior;
+    picker.value = catalog.has(prior) && !walk.stops.includes(prior) ? prior : '';
   }
   async function display() {
     release();
@@ -61,16 +64,16 @@ export function createWalks(snapshot, read) {
     if (!item) return;
     if (!item.photo) {
       const excerpt = document.createElement('p');
-      excerpt.textContent = item.content;
+      excerpt.textContent = accountPreview(item);
       const open = document.createElement('button');
       open.type = 'button';
       open.textContent = 'Open full record';
-      open.onclick = () => read(id, open, [id]);
+      open.onclick = () => {if (version === renderId && panel) read(id, open, [id]);};
       body.append(excerpt, open);
       return;
     }
     try {
-      const blob = await attachmentBlob(item.sha);
+      const blob = item.blob ?? await attachmentBlob(item.sha);
       if (version !== renderId) return;
       if (!blob) throw Error();
       const img = document.createElement('img');
@@ -96,15 +99,18 @@ export function createWalks(snapshot, read) {
     void display();
   }
   function update(records, photos) {
-    catalog = new Map(records.map(r => [r.id, r]));
+    catalog = new Map(records.filter(eligible).map(r => [r.id, r]));
     for (const photo of photos.filter(p => p.mediaType?.startsWith('image/'))) {
       const item = describe(photo);
+      item.blob = photo.blob;
       catalog.set(item.id, item);
     }
     render();
   }
   function mount(root) {
+    if (panel) unmount();
     panel = root;
+    panel.open = expanded;
     panel.innerHTML = `<summary>Curated walks</summary>
       <div data-editor>
         <label>Walk name<input data-name maxlength="80" placeholder="Name your walk"></label>
@@ -145,7 +151,7 @@ export function createWalks(snapshot, read) {
       switch (action) {
         case 'add': {
           const id = field('pick').value;
-          if (!id) return status('Choose a stop first.');
+          if (!catalog.has(id) || walk.stops.includes(id)) return status('Choose a stop first.');
           if (walk.stops.length >= MAX_STOPS) return status('A walk holds up to 100 stops.');
           fileRequest++;
           walk.stops.push(id); at = walk.stops.length - 1; break;
@@ -169,8 +175,9 @@ export function createWalks(snapshot, read) {
           const link = document.createElement('a');
           link.href = url;
           link.download = (name.replace(/[^\p{L}\p{N} -]/gu,'').trim() || 'garden') + '.walk.json';
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url),1000);
+          try {link.click();}
+          catch {return status('This walk could not be downloaded. Try saving it again.');}
+          finally {setTimeout(() => URL.revokeObjectURL(url),1000);}
           return status('Walk file ready to download.');
         }
         default: return;
@@ -181,5 +188,17 @@ export function createWalks(snapshot, read) {
     };
     render();
   }
-  return { mount, update, unmount() { fileRequest++; release(); panel = null; } };
+  function unmount() {
+    if (!panel) return;
+    expanded = panel.open;
+    fileRequest++;
+    release();
+    panel.onclick = null;
+    field('name').oninput = null;
+    field('order').onchange = null;
+    field('file').onchange = null;
+    panel.innerHTML = '';
+    panel = null;
+  }
+  return {mount, update, unmount};
 }

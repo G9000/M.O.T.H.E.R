@@ -1,253 +1,145 @@
-# Memory garden explorer
+# Memory Garden
 
-A way to walk through what M.O.T.H.E.R holds, with explicit owner curation in the live reader. The place is one painted hill with a great tree on its crown. A footpath leaves the tree and winds down the hill in a spiral, and **the path is time**: the newest record stands where the walk begins, and every step along the path is a step further back, to the first record beside the pool at the path's end.
-
-A wisteria arbor stands between the lantern ring and the first turn of the path. Above the ring, the old cherry spreads from eight buttress roots into a broad crown of flowering boughs. Five-petalled blossoms hang from the outer twigs. Choose **Blossom tree** beside **Walk the garden** for a view of the whole tree, or **Walk here** to stand under the branches. Select **Cherry blossoms** in the atlas to orbit the low, Blender-modeled branch at petal height. Water lilies float in the shallows beside the photo grove.
-
-![The central cherry tree with its broad flowering crown, hanging twigs and exposed roots](garden-blossom-tree.jpg)
-
-Choose **Bark close-up** in the atlas to examine the cherry's peeling grain, horizontal cork marks and lichen. Rotate the view or change the time of day to see the surface catch the light.
-
-![The same trunk before and after the bark texture update](garden-bark-detail.jpg)
-
-The cherry canopy carries clusters of five-petalled flowers on short spurs. In **Specimen lens**, look for a poppy's dark centre, feathered tulip petals, gold markings on irises and pale rings around foxglove spots. Seeds still determine individual colour variation.
-
-![The same cherry canopy, tulip, iris and daisy before and after the flower texture update](garden-petal-textures.jpg)
-
-A domed glasshouse rises from the pool. Its brass fanlights and tinted panes catch the daylight, and the glass takes on a warm glow at sunset. The pool reflects its dome and palms from the current viewing angle. The illustration on the loading screen and the Reading Path uses the same architectural model.
-
-Each record has a numeric garden seed derived from its ID. The seed chooses a daisy, tulip, poppy, bellflower, sunflower, rose, river stone or slate cairn. It also determines colour, proportions, orientation and petal curvature or stone markings. Two memories can take different forms. Editing a record or pinning it preserves its seed. Pinned specimens stand beside a lantern near the entrance.
-
-The same seed grows a companion beside each original specimen. Look for rounded heads of hydrangea, layered camellia blooms, winterberry branches, bearded irises, foxglove bells and lavender spikes. Each has three branching or flowering patterns and a seed-selected palette. Both plants lead to the same memory. The record card lets you inspect either one, and the reader's Archive shows both names and the seed. Map colours and filters indicate record kind.
-
-![Seed-grown hydrangea, camellia and winterberry above bearded iris, foxglove and lavender](garden-companions.jpg)
-
-Choose **Specimen lens** beside **Walk the garden** to inspect the actual plant or stone on the path. **Next** cycles through different families first. Use the rotation and time-of-day controls to see the petals and mineral grain under changing light. **Whole specimen** also shows the foliage and stem. The same lens opens from a record’s card.
-
-![The same poppy and river stone before and after the material update](garden-materials.jpg)
-
-![Six sample memory seeds rendered as two poppies, a bellflower, a river stone and two slate cairns](garden-seeds.png)
-
-Each record's flower stands in a small clump of smaller blooms of its own kind, away from the path, so the path runs between full borders. A flower stands taller the more often its record has been revised. Retracted, superseded and cancelled records are grey and low; tasks in progress or blocked, and actions pending or unknown, slowly pulse. A wooden signpost beside the path marks where each month begins, and the month you are walking through is shown at the bottom left. The path is as long as the records need, so the hill grows with the garden. The garden opens in the gold light of a summer evening and stays there; the lanterns' windows glow, and fireflies come out over the flowers as the sun goes down.
+Open the **Reading room** to look for an account. Choose **Walk there** to find its flower or stone beside the lake. Both views use the same record ID. Only the walk needs WebGL 2.
 
 ## Open it
 
-From the repository root, run `cargo garden` to open your existing Garden in the default browser. The command reuses a running Explorer or starts the owner for a configured, stopped Garden.
+From the repository root, `cargo garden` opens the configured Garden. It reuses a running Explorer or starts the owner for a configured, stopped Garden. When supplying both paths to the launcher, use the matching database and endpoint. The running owner verifies the pair.
 
-### Use explicit paths
-
-When you pass both paths to `cargo garden`, the running owner must verify the pair. If an older owner cannot verify it, restart that owner with an updated `mother` binary or use the endpoint directly as shown below.
-
-Add `--explore` to the owner service's startup command to keep the Garden open alongside your connected apps:
+To include the Explorer when starting the owner, use your existing paths.
 
 ```powershell
 mother garden service --db <garden.redb> --endpoint <service.json> --explore --open
 ```
 
-Use your existing database and endpoint paths. The service prints its usual endpoint descriptor, then a separate JSON line with the Garden URL. Once it is running, open or reopen the Garden at any time:
+To reopen the running owner's Garden, use the existing endpoint.
 
 ```powershell
 mother garden explore --endpoint <service.json> --open
 ```
 
-Leave out `--open` to print the URL. The browser gets read-only snapshots from the owner's existing database handle. It checks for changes every five seconds while the tab is visible and you are walking or free from an open panel. If growth needs a longer path, the page repaints the hill after you stop walking and restores your position when session storage is available. The live Garden shows up to 500 records, following the usual pinned-first ordering.
+Omit `--open` to print the private link. Use it on the same machine. The browser gets the frontend embedded in the running executable. Rebuilding the checkout leaves a running service unchanged.
 
-To see newly built artwork with your live records while an older owner is running, run `node web/garden/preview-live.mjs` from the repository with Node 22 or later. It opens the browser on loopback port 49568 with the graphics in `assets/garden-explorer` and reads from the running owner's Explorer. Leave the terminal open while walking. On Windows it uses the standard installed paths. For a custom installation, pass the endpoint path and executable path as its first and second arguments.
+### Offline snapshot
 
-The offline snapshot command is still available:
+With the owner stopped, run `mother garden explore --db <garden.redb>`. The command reads the snapshot, releases the database and serves the page until you press Ctrl+C. Open the printed link once or add `--open`. Repeat the command for a new snapshot. Use `--limit <1-2000>` to change the default 500-record limit.
 
-```
-mother garden explore --db <path to the garden database>
-```
-
-The command prints one line of JSON with a `url`, then keeps running until you press Ctrl+C. Open the link in a browser on the same machine. Add `--open` to have the default browser opened for you, and `--limit <1-2000>` to change how many records are shown (default 500: pinned records first, then the most recently updated).
-
-The offline command opens the database directly. Use it when the owner service is offline. It reads one snapshot and releases the file straight away. Run the command again to refresh an offline snapshot.
-
-The database must have the v1 view enabled (`garden compat-init`). Other graph-only objects, proposals waiting in the inbox, the owner persona and credentials are not part of the snapshot.
-
-Attached photos, recordings and videos from [visual memory](visual-memory.md) are shown in the photo grove. Stripped copies are preferred, and the gallery holds at most 256 MiB. To show originals with embedded location or device data, use the offline command with `--originals`. The offline command's JSON line reports `images` and `withheld`.
-
-Use the [Living Memory Graph](living-memory-graph.md) to follow directed relationships and review source evidence for an authorized graph representation of a memory.
-
-## Walking
-
-- Choose **Walk the garden**, or click the picture, to begin. The mouse looks, `W A S D` move, Shift runs, Space jumps. Esc gives the mouse back.
-- Look at a flower within a few steps and press `E`, or click, to open its card: text, status, handoff, next step and linked records. Linked records are buttons that take you to them. **Read this memory** on the card, or `R`, opens the reader (below).
-- Type in **Search the garden**, or press `/` to focus the search box. Every word must appear in a record's title, text, status or kind. Found flowers are lit and a soft light hangs over each, the rest fade and shrink back into the meadow, and Enter stands you beside each found flower in turn (Shift+Enter goes back). Esc clears the search.
-- A record's card shows the records it names and those that name it; threads of light run from its flower to theirs while the card is open.
-- Open **Filters** below the title to see the flower legend and counts. Select a kind to set it aside or bring it back. The harness menu keeps only records that harness wrote or revised, and "Set aside retired records" does what it says. Set-aside flowers stay where they are, faded.
-- The timeline at the bottom shows the garden as it stood on any day: later flowers are not yet grown. ▶ replays the garden growing to today.
-- The map at the bottom right (larger while you hover it) shows the contours of the hill, the pool, the path, each record and the direction you face. Click a dot to walk to that record.
-- **Garden atlas**, beneath the map, opens an aerial view sized to the current garden. Choose the arbor, blossom tree or glasshouse for a closer view. Rotate left or right, or select a time of day to change the garden light. **Walk here** moves you to the selected landmark, with the glasshouse viewed from the bank. **Back to walk** or Esc returns to your previous position.
-- **The photo grove:** each attached photo, recording and video stands on a wooden easel in a ring round the pool at the path's end, its picture facing the water. A video shows a frame from its first seconds, and a recording a painted stand-in. Look at one and press E, or click, to open the viewer: the item large, its captions, descriptions, OCR text or transcripts with who wrote them, its date, file and source, which copy is shown, and how many memories cite it. Audio and video play there. The arrow keys step through the grove, and Esc closes it. Search finds photos by their words too, the map shows them as small white squares, and the list has them at the top.
-- `L` opens the list of every record, grouped by kind; it follows the search. Choosing one stands you on the path beside its flower, and the **Read** button beside it opens the reader without moving you. The list works from the keyboard and needs no walking.
-- The panels hide while you walk with the mouse captured; Esc brings them back. The record count appears beneath the garden title while paused.
-- `T` and `1`–`4` change the time of day, `0` lets the evening pass on to sunset, and `,` and `.` nudge the hour; `P` turns the paint finish off and on.
-
-## The Reading Path
-
-The Reading Path lists every record of the snapshot as text, newest first, so you can read one after another without walking. Open it with **Reading Path** at the top right (the book icon on narrow screens). It covers the garden, which waits behind it; **Back to the garden** or Esc returns you where you were.
-
-- Records are grouped by month, or by kind with **By kind**, with pinned records first under *Kept close*. Each entry shows its kind, the date it was recorded, how it was captured, how many reflections name it and whether it is retired, then the opening of its text.
-- The search box finds records whose title, text, kind and status contain every word. The kind buttons set kinds aside, and **Set aside retired records** does what it says.
-- Choosing an entry opens it in the reader (below). **Later** and **Earlier** in the reader then step through the Reading Path as it is filtered. **Walk there** puts the path away and stands you by the flower.
-- From the keyboard: `/` goes to the search box, the down arrow goes from the search box to the first entry, up and down move between entries, Home and End go to the first and last, and Enter reads one. Closing the reader returns focus to the entry you opened. While the path is up, the garden behind it can't be reached and its walking keys do nothing.
-
-When the browser doesn't offer WebGL 2, the page opens as the Reading Path alone and says why. To choose that page on purpose, add `?view=read` before the `#` in the Garden link, or to the address of an open Garden tab, then reload. The page then draws no 3D garden at all. On its own, the Reading Path of a live Garden checks for changes every five seconds while the page is visible and no record is open, keeping your search and place. Over the garden it shows the snapshot it opened with, and the garden waits to refresh until it is closed.
+Both modes require an existing native v1 view. Graph-only objects, inbox proposals, the persona and credentials stay outside the view. See [Garden service](garden-service.md) and [Living Memory Graph](living-memory-graph.md).
 
 ## Find a moment
 
-In the Reading Path, select **Find a moment from a clue** and type words you remember. Results show the matching words and open in the reader with their accounts, explicit links and available media. The search covers records and text loaded in this view. Select **Include keepsakes** to search those as well. The reader shows an owner-supplied event date separately from the time the account was first saved.
+Press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows the matching words and, for live clues, a passage from the account. Use **Filters** to choose a kind or an exact writer ID. Reset filters to search across record kinds.
 
-## Curated walks
+- **Live Garden** reads eligible current titles and full content from the owner. It applies the selected area, keepsakes and record filters before pagination. Each meaningful clue word must match. Exact phrases, words in titles, pins and recency affect order. A blank clue browses all eligible records. A clue made only of ignored words returns no matches.
+- Search requests use an authenticated, same-origin `POST /api/garden/search` with a JSON body up to 4,096 bytes. Clues are limited to 320 UTF-8 bytes. The UI loads 50 results at a time. Each page reads the current store. Concurrent changes can shift page boundaries. Repeating the search refreshes the results.
+- **Show snapshot history** includes retired and review-needed rows in the selected snapshot. The clue searches the preview text, never old revision bodies. This mode and offline search may miss records and passages found by the live search. Errors are labeled separately from empty results.
+- The working snapshot holds up to 500 pinned and recent records by default, the first 4,000 UTF-16 units of each account and up to 20 revisions. The timeline, library, letters and preservation views describe that selection. The walk can also include loaded search hits. The reader fetches the full saved reading and up to 100 revisions by ID. The offline reading cache is capped at 64 MiB. Missing readings fall back to an explicitly partial preview.
+- The visible reading room and walk check the live snapshot about every five seconds. Open readers, media and editors keep their place. Save your files before reloading to pick up other changes.
 
-Open **Reading Path → Curated walks**. Enter a name, choose a record or photo, and select **Add stop**. The picker includes approved letters stored as records and available images from the media gallery. Select a stop in **Walking order** and use **Move up** or **Move down**. **Start walk** opens the first stop. Use **Next stop**, **Previous stop**, or **Open full record** while reading.
+Assistant retrieval is evaluated separately. See the [ranking experiment](garden-ranking-check.md) for the measurements behind keeping the existing similarity floor.
 
-**Save walk file** downloads a named `.walk.json` file. Reopen it with **Open walk file**, including after an owner restart changes the browser address. The file contains the walk name, workspace and generation, and ordered references. The Garden resolves the contents each time. Missing stops keep their place and appear as unavailable. Save before reloading or leaving the page.
+## Browse personal and work records
 
-## Life Chapters
+**Browse** follows the owner's explicit classification for the current record revision. Choose Personal, Work, Mixed or Unclassified. An absent or outdated classification stays unclassified. The page never guesses a category from the text. **Include keepsakes** starts off. The owner can enable it to inspect set-aside accounts.
 
-Open **Reading Path → Life Chapters** to gather accounts and letters into a named period. Set **From event date** and **Through event date**, then select **Add accounts in period**. Both dates are inclusive. **Include undated accounts** also gathers accounts whose event date is unknown. You can add any visible account individually or remove it from the chapter.
+The owner service checks references and record IDs in source addresses, including indirect dependencies beyond the current snapshot. Selected areas exclude records that depend on a different area or an unavailable current source. Hiding keepsakes also hides their dependent accounts. Linked readings, reflections and media follow the selection. Unlinked media has no area and appears only in All areas.
 
-The chapter orders accounts by event date, keeping the recording date and author visible separately. An owner-supplied date takes precedence over an explicit event date in a preserved selected conversation. Prose dates are left as written. Undated accounts appear in their own section, followed by saved references unavailable in the current view. **Open full account** uses the existing record reader.
-
-Approved photos, recordings and videos appear beside the accounts that cite them. **Open supporting account** returns to the evidence. Media loads when you choose to show it.
-
-**Save chapter file** downloads a `.chapter.json` file. **Open chapter file** restores the name, date range and chosen account IDs in the same Garden workspace and generation. The file resolves current accounts and media when reopened. It contains references, with record contents and media kept in the Garden. Save the file before leaving or reloading the page. A chapter can hold up to 100 accounts.
-
-## Weekly journal
-
-Open **Reading Path → Weekly journal**, choose **Week starting**, and select **Generate weekly draft**. The selected calendar date and the following six days are included. Drafting happens locally and on demand, using active memories and letters in the current Garden view. It does not schedule work or send records to an external model.
-
-The draft connects preserved accounts in event-date order with numbered source references. Explicit event dates follow Life Chapters precedence. Accounts without an event date are listed separately when saved during the week, using the browser time zone named in the draft. Saved assistant reflections have their own section; conversation passages retain both the speaker role and author. The draft identifies missing days, partial views, source limits and excerpts. Incomplete structured conversation text is omitted with an explanation. Sparse or empty weeks say when material is insufficient.
-
-Edit **Journal title** and **Journal draft**, then **Save journal file** to download a separate .journal.json artifact. Files include edited text, the week, time zone, edit-state and source IDs/revisions. Keep them private. **Open journal file** restores a file from the same Garden workspace and generation. Files are limited to 256 KiB, 64,000 body characters and 30 sources. **Open source [n]** opens its supporting account; revised or unavailable sources are labelled. A reopened draft retains its saved text even if sources have since changed.
-
-Edits survive Garden refreshes and closing/reopening Reading Path within the tab.
-New drafts and changes to an opened file show **Unsaved journal**. Replacing them
-with another week or a valid file asks for confirmation; Cancel keeps the current
-draft. Invalid files leave it unchanged. Opening a saved file establishes a clean
-baseline, even when that file contains earlier edits.
-
-**Save journal file** initiates a download; the page cannot confirm that it reached
-disk. Protection remains active until you reopen your downloaded copy. The page
-requests a browser warning before reload or navigation while a journal is unsaved,
-including when Reading Path is closed. These warnings require prior interaction
-and cannot protect against every mobile termination, crash or forced shutdown.
-Save and check your file before leaving. Journals are not automatically persisted
-in browser storage. Editing and file operations never change the source memories
-or write the journal into canonical recall.
+These are browsing controls within an owner-authorized page. They do not change the store, create separate workspaces or grant access to a harness. The owner snapshot can contain records outside the selected area. Keep the page private. Use **More → Agent trust** for app permissions.
 
 ## Reading a memory
 
-The reader opens one record over the garden, which stays exactly where it was. It shows three lenses over the same stored record. Switching lenses fetches nothing new and writes nothing.
+- **My memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. The saving time and event date are separate.
+- **Mother’s eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
+- **The archive** shows provenance, exact links, revisions, gaps, and the original record ID. Source addresses can be copied and are never opened automatically.
 
-- **Mother's Eyes** shows reflections that already exist: memories with basis `model_inference`, either the record itself or active ones whose stored `references` name it. Each one shows who wrote it, when, and its review status. **Owner-reviewed** means that revision was approved in the owner inbox, and the writer shown is the proposer. Anything else reads **Review status unavailable**: `active` does not mean approved. A reflection is shown because it names the record, not because it was chosen as the record's story. When none exists, the lens says so. Nothing is generated.
-- **My Memories** shows the record's own text, labelled by how it was captured. `owner_statement` reads **Account captured from a conversation**, credited to its writer. `source` reads as a summary from a source. Checkpoints, tasks and other working records read as **A working record, not a recollection**, with their next step, completed items and open questions. No stored field marks text as the owner's exact words, so nothing is presented as a quotation or a first-person diary. A reflection's own record says there is no account in the owner's words.
-- **The Archive** shows the record ID, kind, status, revision, last writer, basis, owner review, created and revised times, text length and completeness, source addresses (copied, never opened), the records it names and those that name it, and up to 100 revisions. An owner event date appears separately from the original recorded time; when absent, the Archive says the event date is not recorded. A reference to a record that is not available is shown as a gap, not as evidence that it never existed.
+Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reader tabs. Escape returns to the opener. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
 
-**How do we know?** at the foot of a lens goes to the Archive. **Linked records** lists only exact stored links. **Later** and **Earlier** step through records in garden order. **A−** and **A+** change the text size, and **Walk there** closes the reader and stands you by the flower. Esc closes the reader and returns focus to where you opened it. While it is open, focus stays inside it and the garden's walking keys do nothing. The tabs work with the arrow keys, Home and End.
+## Walking
 
-The browser remembers the last lens and text size. It never stores what a record says. The last lens is used again on opening, except Mother's Eyes when a record has no reflection: that record opens in My Memories.
+Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
 
-The reader asks the server for `GET /api/garden/records/<id>` under the same session, host and origin checks as the snapshot. It returns the record's full text (the snapshot carries only 4,000 characters), its provenance and links. Unknown, malformed and outside-the-snapshot IDs all answer 404. The live Garden reads each record when it is opened. The offline command reads every shown record's reading with the snapshot, up to 64 MiB, before releasing the database. If a reading can't be fetched, the reader shows the snapshot's preview and says it is partial. The snapshot itself now also carries each record's `basis` and `sources`.
+Walk in first person with **WASD** or select a destination on the path. The garden finds a route around the pond or over the footbridge. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
-Owner event dates are stored in recall settings separately from account text. Attached media appears through verified memory links and the owner session.
+Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to another bank, or open the reading room and gallery.
 
-To look at the reader with synthetic narrative fixtures:
+### Finding memories
 
-```
-MOTHER_READER_DEMO=<new file> cargo test --locked --test garden_reader demo -- --ignored
-```
+Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its gold marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
 
-then run `garden explore --db` on that file.
+Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. The illustrated flowers and arrows follow the walk's filters and date order across pages. Select a miniature to jump, or press left and right while reading the text. On the lens tabs those keys switch lenses instead. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
-Account text remains read-only in the Garden. The live reader provides explicit owner keepsake and event-date curation; pinning and handoffs stay with the existing owner tools.
+Drag across the flower to turn the camera and scroll over it to zoom. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 
-## Check connected apps
+Butterflies visit the bridge by day and fireflies appear along the banks at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
 
-Open **Agent trust** using the shield icon in the live Garden. The page shows the running owner service version, its source HEAD when available, and the SHA-256 checksum of the executable when available. The build can include local changes beyond that source commit. Copy the full checksum to compare it with another build.
+Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
-Each granted app shows its last observed request and last successful record read. Use **Refresh** to check again. These timestamps cover the current service run. When the service has observed no requests from an app, the page says **No activity observed since the owner service started**. A grant shows what an app may do, and a timestamp shows an observed event.
+The book button or **L** opens Memories. Search titles within the current selection. Cherry walk holds pinned accounts, the lily pond holds saved reflections, and the east bank holds work. The fern grove holds artifacts and visible keepsakes. Other memories grow in the north garden. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
-Under **Recall preview**, choose an app to see its last successfully observed context profile and refresh time, and its current recall scope. Enter a sample query or leave it empty for an overview. Run the preview with the app's observed profile, another loaded profile, or **No profile**. The preview reads through the app's current grant and applies its chosen profile and the Garden's keepsake exclusions, just as a host context read does. It shows the returned record excerpts and pinned context. An unavailable profile returns an error. Running the preview makes no changes and does not update the app's observed activity.
+## Timeline
 
-The same page manages attachment trust and shows recent attachment activity. The activity timestamps above each app's trust controls are separate from the attachment activity history. Offline snapshots do not show app activity or trust controls.
+The timeline groups active memories and artifacts by explicit event date. An owner-set date takes precedence over a preserved selected conversation's date. Undated records stay in their own group. Filter by year, chapter file, linked media, saved reflections or labels supplied in the source. The page recognizes explicit Person, Place, Subject and Topic lines and named conversation speakers. It does not infer relationships. Open an account to check the exact source.
 
-## Safety
+## Letters
 
-- The server listens on `127.0.0.1` only, on a random port, and serves files embedded in the executable. The page loads nothing from the network; a content security policy enforces that.
-- The page exchanges the token after the `#` for a browser session and removes it from the address bar. An offline link works once. A live link works until the owner service exits and is stored alongside the owner-private descriptor, so you can reopen the Garden. Keep the live link private.
-- Requests are refused unless they name the server's own local address, and requests from other origins are refused.
-- The server answers `GET` for the page files, snapshots, single-record readings and gallery, and `POST` for the one token exchange.
+Choose one to twelve accounts or stored reflections in the order you want, then select **Compose a letter**. The draft contains attributed excerpts, dates and supporting account references. Edit it locally and download a private text copy. Check the copy before marking it saved. No model is called and no letter is sent or written into recall. A revised source is flagged on reopening the view. A missing source sets the draft aside.
 
-## Limits
+## Library
 
-- The 3D garden needs WebGL 2 and a capable graphics card; without WebGL 2 the page opens as the Reading Path. It has been run on one machine only (an RTX 5090); its frame rate with the garden planted was not measured, and integrated graphics, phones, Safari and Firefox are untested. Adding `?quality=low` or `?quality=medium` to the address before the `#` draws less.
-- The page is about 2.6 MB and takes several seconds to paint the land and sky on first load.
-- Checked with a synthetic garden of 500 records. The record list, the card and standing beside a chosen flower were exercised; walking with the mouse captured was not driven by the automated check.
-- Records are ordered by when they were first created. Threads are drawn for the open record only, not for the whole garden at once. "Similar in meaning" links are still not drawn.
-- The card and snapshot show a long record's first 4,000 characters and its latest 20 revisions. The reader shows the whole record (up to 24,000 characters) and up to 100 revisions.
-- Sound is off until you turn it on with the speaker button by the search, or `M`. Footsteps are recordings. The rest is synthesized in the page, because the original ambience recordings can't be shipped (see `web/garden/MISSING_ASSETS.md`): wind in the grass that rises with the gusts, leaves under the trees, birdsong by day, water lapping near the pool and crickets as the light goes, each louder or quieter by where you stand and the hour. A soft chime sounds when a record or a photo opens. The same button or key turns it off again, and this browser remembers which. It was only checked by measuring the rendered signal, not by ear on other machines.
+Use **Library** to reopen or create portable files from this Garden generation. Drafts and open sections stay in this tab, separately for each area and keepsake setting. Save a copy before leaving. Chapter and walk files resolve their references in the current selection. Missing stops keep their position. Stale file loads cannot replace a newer edit.
 
-## Trying it without real data
+### Life Chapters
 
-To work on the page itself, run `npm run dev` in `web/garden` and open the address it prints: in the development server only, the page fills itself with invented records (`?records=<n>` changes how many). The production build never contains them.
+Choose an inclusive range and **Add accounts in period**, optionally including undated accounts. Add or remove individual records. Dated accounts precede undated and unavailable ones. **Save chapter file** downloads a `.chapter.json` with a name, range, workspace, generation and up to 100 record IDs. Open the same file from the timeline to focus on that chapter.
 
+### Weekly journal
 
-```
-MOTHER_EXPLORER_DEMO=<new file> cargo test --locked --test garden_explorer demo -- --ignored
-```
+Choose a starting day and generate a draft for that day and the following six. The draft separates saved reflections, dated accounts and undated accounts saved during the week. It labels incomplete material, sources and the browser time zone. Edit the title and body and save a private `.journal.json`. The limits are 256 KiB, 64,000 body characters and 30 sources.
 
-writes a synthetic garden to a new file (set `MOTHER_EXPLORER_DEMO_RECORDS` to change its size). Point `garden explore --db` at that file. Its records are all made within a second, so they share one month.
+Open the downloaded file to check the save. The unsaved journal warning stays active until the copy is reopened. Browser warnings cannot protect against every crash or forced shutdown. If a source leaves the view, the journal hides its text and retains edits in memory. An extra confirmation allows recovery to a private file.
 
-## What is ours and what is borrowed
+### Curated walks
 
-The way the place is drawn is borrowed from [Painted valley](https://patch.gg/blendi/painted-valley) by @blendi on Patch, release 1.1.1 (code MIT, art CC0), on three.js (MIT): the painted meadow and ground, the paint finish over the frame, trees, stones, water, and the sky with its clouds and far mountains. Those files are in `web/garden/src/lib/` and `web/garden/src/valley/`, with the licence files beside them; the same notices are embedded and served with the page. `LICENCE-NOTES.md` and `CREDITS.md` there are the original project's and still list parts this garden no longer ships.
+Name the walk and choose **Add stop** to include an account or media item. Adjust the order, then **Start walk**. **Save walk file** downloads a `.walk.json`. **Open walk file** resolves its ordered references in this workspace and generation.
 
-What that project was about is not here: its valley, village, farmland, river, wanderer and physics engine were removed. Ours are the land (`web/garden/src/valley/world.js`: the hill, the spiral path, the pool, the country round it), where trees, bushes and stones stand, the records and everything said about them (`web/garden/src/garden/garden.js`), the page (`web/garden/index.html`), and the hooks in `main.js`. The clouds and the mountain skyline are still the original project's shapes.
+## Photos and recordings
 
-## Rebuilding the page
+Choose **More → Photos & recordings** to search available filenames, captions and transcripts. Use the arrow keys to move between items and Escape to close the viewer. Gallery thumbnails load as needed. The gallery prefers stripped copies and has a 256 MiB ceiling. The offline `--originals` option may reveal location or device metadata. See [Visual memory](visual-memory.md).
 
-The built page in `assets/garden-explorer/` is committed, so building `mother` needs only Cargo. To change the page:
+## Preservation
 
-```
-cd web/garden
-npm ci --ignore-scripts
-npm test
-npm run build
-```
+Inspect review flags, missing references, withheld media, incomplete previews, missing dates and groups of identical complete text. Counts cover the selected snapshot. Review candidates individually. The page never merges, deletes or restores data.
 
-then rebuild `mother`. Node is needed for that step only; the executable needs no Node. The file names in `assets/garden-explorer/` are fixed and listed in `src/explorer.rs`; a new file must be added there to be served. The snapshot is `GardenStore::v1_garden_view` in `src/garden/compat_view.rs`.
-
-Use the exact Node version in `web/garden/.node-version`. The CI **Garden frontend**
-job installs from the lockfile with scripts disabled, runs every frontend test,
-and runs `npm run check:assets`. The existing Rust matrix remains independent;
-ordinary Cargo builds require no Node or npm installation.
-
-From `web/garden`, `npm run check` runs the same tests and asset check locally.
-The asset check snapshots the current `assets/garden-explorer` files, rebuilds
-them, and fails for changed, missing or added output. It leaves the rebuilt files
-in place for review; commit them alongside source changes, then rerun the check.
-CI compares against the committed assets from its clean checkout. Text CRLF/LF
-differences are normalized; binary media must match byte for byte. No generated
-asset is excluded from comparison.
-
-For event dates, evidence and historical comparisons in native Garden records, use the [Life Timeline](life-timeline.md).
-
-Chapter and walk drafts stay in memory when you close and reopen the Reading Path,
-including a chapter's period and **Include undated accounts** choice. A file that
-finishes loading after a newer selection, an edit, or closing the Reading Path
-cannot replace that newer work. Opening a chapter uses its exact saved references
-and resets **Include undated accounts**, which only controls the next gathering
-of accounts. Save a portable file before reloading or leaving the page; these
-drafts are not automatically written to disk or browser storage.
+Backup status starts unknown. Where the browser supports folder selection and Web Crypto, **Check folder locally** compares a selected bundle's workspace, generation, manifest, inventory, section counts, byte lengths, line counts and SHA-256 digests. It reads up to 4,096 chunks and 2 GiB on this device. No files are uploaded. Pasting the native verifier's short JSON report only compares identity and reported counts. Neither check establishes freshness, authenticity or a successful restore. Use [Garden backups](garden-backups.md) for native verification and recovery.
 
 ## Curate an account while reading
 
-In the live owner Garden, open an account from the 3D Garden or Reading Path. **Mark as keepsake** sets it aside from ordinary recall; **Release keepsake** makes it eligible again. The owner can still read keepsakes here. Choose **Event date** and **Save event date**, or **Clear event date** to remove the owner-supplied date. Clearing an override does not edit a date preserved inside a source conversation. The header always shows the original **Recorded** date and time separately from any owner event date.
+In a live reading, **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
 
-These controls save through the running owner service and survive reopening or reloading. Account text, authorship, sources, record revision and saved timestamps stay unchanged. Offline snapshots remain read-only. A stale account or curation revision is refused and refreshed before another choice. If the response is lost, use **Check save**: the browser retains and resends the exact operation, and the service returns its immutable receipt. Browser session storage must be available before sending an edit. Save receipts and curation revision counters are local to the current Garden generation; a backup carries the keepsake/date settings, and restore starts fresh counters under the new generation.
+These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 
-Verification for MOT-12 used synthetic records: all four changes survived page reload and reopening; full canonical readback remained identical. Transaction and HTTP tests cover stale/foreign requests, idempotency, source immutability, offline/session/origin barriers, bounded bodies and backup/restore.
+## Check connected apps
+
+Under **More → Agent trust**, check the owner's version, build identifier and executable checksum where available. A build may include local changes beyond its source commit. Refresh to see each app's last request and successful record read during this service run. Use **Recall preview** to inspect results under a grant and profile without changing observed activity. This page also manages attachment trust. **More → Attachment review** opens the separate owner review surface. These controls require the running owner with attachment support.
+
+## Local access
+
+The embedded server listens on loopback, checks Host and Origin and enforces a local content policy. The launch fragment is exchanged for a browser session and removed from the address bar. An offline launch link is single use. The live link works until the service exits. Protect it like any other private owner credential.
+
+For a read-only preview against a compatible running owner, `node web/garden/preview-live.mjs` serves the bundled page on loopback port 49568. It proxies the session exchange, reads and full-search requests only. Older owners may lack search and classification fields. The Windows defaults use the installed paths. Custom installs take endpoint and executable paths in that order. Close the preview when finished.
+
+## Trying it without real data
+
+Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**. Run `npm run sample -- <new-file.html> --walk` to open directly in the garden. Omit `--walk` to create a standalone file with the same invented data and network requests disabled. Production builds exclude the demo.
+
+For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
+
+## What is ours and what is borrowed
+
+The reading room illustration lives in `src/garden/lake.js`. The first-person walk in `src/pond/` loads Babylon.js and its art on demand. The bridge, trees, lilies, water and memory specimens are generated locally. The packaged plant, stone and bench models, ground textures and sky come from [Poly Haven](https://polyhaven.com/license). See [Garden credits](../web/garden/GARDEN-CREDITS.md) for the individual CC0 sources. No model or texture requests leave the device.
+
+The older Three.js walk and the historical Painted Valley implementation by @blendi on Patch remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
+
+## Rebuilding the page
+
+From `web/garden`, run `npm run build` then `npm run check`. The check tests the frontend, rebuilds the assets and fails on missing, added or changed output. Commit the rebuilt `assets/garden-explorer/` files alongside the source. Keep runtime file names in sync with the allowlist in `src/explorer.rs`. The executable embeds the page and needs only Cargo to build. See [Garden verification](garden-reborn-verification.md) for the acceptance evidence.

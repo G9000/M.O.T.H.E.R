@@ -1,4 +1,4 @@
-import { chapterEventDate } from './chapters.js';
+import { chapterEventDate, preservedText } from './chapters.js';
 
 const MAX_SOURCES = 30;
 const validId = /^[a-zA-Z0-9-]{1,80}$/;
@@ -23,21 +23,6 @@ function calendar(timeZone) {
 function recordedDay(record, formatter) {
   const date = new Date(record.createdAt);
   return Number.isFinite(date.getTime()) ? formatter.format(date) : '';
-}
-
-function preservedText(record) {
-  try {
-    const source = JSON.parse(record.content);
-    if (source?.format === 'mother.selected-conversation.v1' && Array.isArray(source.originals)) {
-      return source.originals.filter(p => typeof p.text === 'string').map(p =>
-        (typeof p.speaker === 'string' ? p.speaker : 'Unattributed role') +
-        (typeof p.author === 'string' ? ' · ' + p.author : '') +
-        ':\n' + p.text).join('\n\n');
-    }
-  } catch {
-    if (record.truncated && String(record.content).trimStart().startsWith('{')) return null;
-  }
-  return record.content ?? '';
 }
 
 /** Compose only from the accessible view. The artifact never changes its inputs. */

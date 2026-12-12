@@ -8,7 +8,7 @@
 //! its stored `references` name the record.
 use super::{
     PROPOSALS, View, excerpt, inbox, metadata, recent, unavailable,
-    view::{history, revisions},
+    view::{BrowseSafety, history, revisions},
 };
 use crate::{
     contracts::{self, string},
@@ -185,9 +185,21 @@ impl GardenStore {
         }
         let tx = self.db.begin_read().map_err(unavailable)?;
         let settings = super::settings::Settings::load(&tx)?;
+        let area = super::memory_controls::owner_areas(&tx)?;
+        let mut all = super::summary_review::records(&tx, |_| true)?;
+        let safety = BrowseSafety::new(&all, &settings, &area);
+        // Preserve the owner's selected browsing filters when following links or
+        // opening a reflection beyond the original snapshot.
+        let label = |r: &Value, mut preview: Value| {
+            let id = r["id"].as_str().unwrap_or_default();
+            preview["area"] = json!(area(r));
+            preview["keepsake"] = json!(settings.hidden(id));
+            safety.label(id, &mut preview);
+            preview
+        };
+        let brief = |r: &Value| label(r, brief(r));
         let workspace = metadata(&tx, "workspace")?;
         let generation = string(&workspace, "generation")?;
-        let mut all = super::summary_review::records(&tx, |_| true)?;
         all.sort_by(recent);
         let by_id: HashMap<&str, &Value> = all
             .iter()
@@ -217,6 +229,8 @@ impl GardenStore {
             found.iter().filter_map(|r| r["id"].as_str()).collect(),
         )?;
         let approvals = approvals(&tx)?;
+        let labeled_witness =
+            |r: &Value, relation: &str| label(r, witness(r, relation, &approvals));
 
         found
             .into_iter()
@@ -228,7 +242,7 @@ impl GardenStore {
 
                 let mut witnesses = Vec::new();
                 if is_reflection(r) {
-                    witnesses.push(witness(r, "self", &approvals));
+                    witnesses.push(labeled_witness(r, "self"));
                 }
                 let candidates: Vec<&&Value> = naming
                     .iter()
@@ -239,7 +253,7 @@ impl GardenStore {
                     candidates
                         .iter()
                         .take(MAX_REFLECTIONS)
-                        .map(|n| witness(n, "references", &approvals)),
+                        .map(|n| labeled_witness(n, "references")),
                 );
 
                 let lens = if witnesses.is_empty() { "owner" } else { "mother" };
@@ -260,7 +274,7 @@ impl GardenStore {
                 let (history, history_omitted) =
                     history(snapshots.remove(id), r, MAX_READER_REVISIONS);
 
-                let mut out = json!({
+                let mut out = label(r, json!({
                     "recordId": id,
                     "kind": r["kind"],
                     "status": r["status"],
@@ -270,7 +284,7 @@ impl GardenStore {
                     "basis": r.get("basis").filter(|v| v.is_string()).cloned().unwrap_or(Value::Null),
                     "createdAt": r["createdAt"],
                     "updatedAt": r["updatedAt"],
-                    "eventDate": settings.date(id), "keepsake":settings.hidden(id),
+                    "eventDate": settings.date(id),
                     "curation": super::curation::state(&tx,id)?,
                     "content": body,
                     "truncated": truncated,
@@ -286,7 +300,7 @@ impl GardenStore {
                     "historyOmitted": history_omitted,
                     "defaultLens": lens,
                     "readOnly": true,
-                });
+                }));
                 if let Some(review)=r.get("sourceReview"){out["sourceReview"]=review.clone();}
                 for key in [
                     "nextStep",

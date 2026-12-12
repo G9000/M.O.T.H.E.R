@@ -1,0 +1,404 @@
+import './panels.css';
+import './home.css';
+import { loadSnapshot, fetchSnapshot, fetchReading, attachmentListing, attachmentBlob } from './session.js';
+import { createReader, fromSnapshot } from './reader.js';
+import { createChapters } from './chapters.js';
+import { createJournal } from './journal-editor.js';
+import { createWalks } from './walks.js';
+import { describe, createViewer } from './media.js';
+import { eligible, inArea, readingInArea, scopedMedia } from './browse.js';
+import { readingRoom } from './room.js';
+import { paintLake } from './lake.js';
+import { mountCollection } from './collection.js';
+
+const $ = (selector) => document.querySelector(selector);
+const params = new URLSearchParams(location.search);
+function lighting(morning) {
+  document.documentElement.dataset.light = morning ? 'morning' : 'dusk';
+  $('#light span:last-child').textContent = morning ? 'Morning' : 'Dusk';
+  $('#theme').textContent = morning ? 'Switch to dusk' : 'Switch to morning';
+  paintLake($('#lake canvas'), morning);
+}
+lighting(matchMedia('(prefers-color-scheme: light)').matches);
+$('#light').onclick = $('#theme').onclick = () => {
+  lighting(document.documentElement.dataset.light !== 'morning');
+  $('.tools').open = false;
+};
+
+async function launch() {
+  const sample = import.meta.env.MODE === 'sample';
+  let snapshot = sample ? null : await loadSnapshot();
+  let listing = {};
+  if ((import.meta.env.DEV || sample) && !snapshot) {
+    const { demoSnapshot, demoMedia } = await import('./demo.js');
+    snapshot = { ...demoSnapshot(), demo: true };
+    const media = await demoMedia(4);
+    listing.images = media
+      .slice(0, snapshot.records.length)
+      .map(({ item, blob }, i) => ({ ...item, blob, memoryLinks: [{ memoryId: snapshot.records[i].id }] }));
+  }
+  if (!snapshot) {
+    $('#loading').textContent = 'This link expired or the Garden closed. Open a fresh Garden link on this computer.';
+    return;
+  }
+  if (!snapshot.demo) listing = await attachmentListing();
+  const home = $('#home'),
+    scope = () => ({ area: $('#area').value, includeKeepsakes: $('#keepsakes').checked });
+  const viewer = createViewer($('#viewer'));
+  const state = {},
+    editorSets = new Map();
+  let view,
+    scoped,
+    media,
+    collection,
+    editors,
+    scene,
+    page = 0,
+    mustRefresh = false,
+    refreshing = false;
+  let walked = [],
+    galleryRequest = 0;
+  function rescope() {
+    scoped = inArea(snapshot.records, scope());
+    media = scopedMedia(listing, scoped.filter(eligible), scope());
+  }
+  rescope();
+  const all = () => [...new Map([...scoped, ...room.rows].map((r) => [r.id, r])).values()];
+  const get = (id) => room.byId(id) ?? scoped.find((r) => r.id === id);
+  async function getFull(id) {
+    if (snapshot.demo) {
+      const row = get(id);
+      if (!row) return null;
+      const attachments = media.images
+        .filter((i) => i.memoryLinks.some((l) => l.memoryId === id))
+        .map((i) => ({
+          ...i,
+          acquisition: i.acquisitions[0],
+          link: i.memoryLinks[0],
+          sample: true,
+        }));
+      return { ...fromSnapshot(row, all()), partial: false, attachments, length: row.content.length };
+    }
+    const info = await fetchReading(id, listing);
+    if (!info) return null;
+    if (document.documentElement.hasAttribute('data-readonly')) delete info.curation;
+    const current = readingInArea(info, scope(), new Set(all().map((r) => r.id)));
+    return current || { filtered: true };
+  }
+  const reader = createReader($('#reader'), {
+    fetchReading: getFull,
+    snapshotOf: get,
+    all,
+    order: () => scoped.map((r) => r.id),
+    walk,
+    onDisplay(id) {
+      if (scene) $('#reader').toggleAttribute('data-flower', scene.reading(id));
+    },
+    onRender: (root, ids, at) => scene?.journal(root, ids, at),
+    onClose() {
+      scene?.reading(null);
+      $('#reader').removeAttribute('data-flower');
+      home.inert = false;
+      if (mustRefresh) void refresh();
+    },
+    onCurate() {
+      mustRefresh = true;
+      if (!reader.isOpen) void refresh();
+    },
+  });
+  function read(id, from = document.activeElement, order = null, lens) {
+    if (!get(id)) return;
+    home.inert = true;
+    reader.open(id, from, order, lens);
+  }
+  const room = readingRoom({
+    snapshot: () => snapshot,
+    records: () => scoped,
+    scope,
+    read,
+    walk,
+    getFull,
+    changed: coverage,
+  });
+  function notice(message = '') {
+    $('#notice').hidden = !message;
+    $('#notice').textContent = message;
+  }
+  function coverage() {
+    const label = snapshot.demo ? 'Sample Garden' : snapshot.liveRevision ? 'Live Garden' : 'Offline snapshot';
+    const recent = snapshot.records.length + ' of ' + snapshot.total + ' records in snapshot';
+    $('#coverage').textContent =
+      label +
+      '  ·  ' +
+      (view === 'read' && snapshot.liveRevision && !room.history ? 'Searching all eligible records' : recent);
+  }
+  function library() {
+    const key = JSON.stringify(scope());
+    const data = { ...snapshot, records: scoped };
+    if (!editorSets.has(key))
+      editorSets.set(key, {
+        chapters: createChapters(data, read),
+        walks: createWalks(data, read),
+        journal: createJournal(data, read),
+      });
+    editors = editorSets.get(key);
+    editors.chapters.update(scoped, media.images);
+    editors.walks.update(scoped, media.images);
+    editors.journal.update(data);
+    for (const [name, editor] of Object.entries(editors)) editor.mount($('.rp' + name));
+  }
+  const thumbnails = new Set();
+  const observer =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((changes) => {
+          for (const { target, isIntersecting } of changes) {
+            if (!isIntersecting) continue;
+            observer.unobserve(target);
+            void target.loadThumbnail();
+          }
+        })
+      : null;
+  function clearGallery() {
+    galleryRequest++;
+    observer?.disconnect();
+    for (const url of thumbnails) URL.revokeObjectURL(url);
+    thumbnails.clear();
+    $('#media-list').replaceChildren();
+  }
+  function gallery() {
+    clearGallery();
+    const request = galleryRequest;
+    const query = $('#media-clue').value.toLowerCase().trim();
+    const photos = media.images
+      .map((item) => ({ ...describe(item), item, load: async () => item.blob || attachmentBlob(item.sha256) }))
+      .filter((file) => file.text.includes(query));
+    const list = $('#media-list');
+    $('#media-notice').textContent =
+      photos.length +
+      ' items in this view' +
+      (media.withheld || media.truncated ? ' · Some media is withheld or outside this snapshot.' : '');
+    photos.forEach((file, index) => {
+      const entry = document.createElement('div');
+      const b = document.createElement('button');
+      b.textContent = file.title;
+      if (file.kind === 'image' && observer) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.loadThumbnail = async () => {
+          const blob = await file.load().catch(() => null);
+          if (!img.isConnected || galleryRequest !== request) return;
+          if (!blob) {
+            img.remove();
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          thumbnails.add(url);
+          img.src = url;
+        };
+        b.prepend(img);
+        observer.observe(img);
+      }
+      const meta = document.createElement('small');
+      meta.textContent = file.kind + ' · ' + file.variant;
+      entry.append(b, meta);
+      for (const link of file.item.memoryLinks) {
+        const r = get(link.memoryId);
+        if (!r) continue;
+        const source = document.createElement('button');
+        source.textContent = 'Read ' + r.title;
+        source.onclick = () => read(r.id, source);
+        entry.append(source);
+      }
+      b.onclick = () => {
+        home.inert = true;
+        viewer.open(photos, index, () => {
+          home.inert = false;
+          b.focus();
+        });
+        $('#viewer .v-close').focus();
+      };
+      list.append(entry);
+    });
+  }
+  $('#media-clue').oninput = gallery;
+  function walk(id) {
+    if (view === 'walk' && scene && scene.focus(id)) return;
+    void show('walk', id);
+  }
+  async function startWalk(token, id) {
+    const land = $('#landscape');
+    land.textContent = 'Opening your garden…';
+    try {
+      if (params.has('nowebgl')) throw Error();
+      const { createSanctuary } = await import('../pond/main.js');
+      if (token !== page) return;
+      land.replaceChildren();
+      walked = all().filter(eligible);
+      scene = createSanctuary(land, {
+        records: walked,
+        filters: $('.filters'),
+        onRead: (key, ids) => read(key, document.activeElement, ids),
+        onExit: () => show('read'),
+        onGallery: () => show('gallery'),
+      });
+      if (id && !scene.focus(id)) notice('The selected record is outside this walk.');
+    } catch (error) {
+      if (import.meta.env.DEV) console.error(error);
+      if (token !== page) return;
+      await show('read');
+      notice(
+        'The 3D walk could not open. You can still read and search here. Check WebGL 2 support before trying again.'
+      );
+    }
+  }
+  async function show(next, id) {
+    const token = ++page;
+    clearGallery();
+    collection?.destroy();
+    collection = null;
+    scene?.destroy();
+    scene = null;
+    walked = [];
+    $('#landscape').replaceChildren();
+    if (editors) {
+      for (const [name, editor] of Object.entries(editors)) {
+        editor.unmount();
+        $('.rp' + name).replaceChildren();
+      }
+      editors = null;
+    }
+    view = next;
+    $('.tools').open = false;
+    for (const button of document.querySelectorAll('button[data-view]'))
+      button.setAttribute('aria-pressed', String(button.dataset.view === next));
+    for (const [section, name] of Object.entries({
+      room: 'read',
+      landscape: 'walk',
+      gallery: 'gallery',
+      library: 'library',
+    }))
+      $('#' + section).hidden = view !== name;
+    $('#collection').hidden = !['timeline', 'letters', 'preservation'].includes(view);
+    $('#lake').hidden = view !== 'read';
+    notice();
+    coverage();
+    if (view === 'read') {
+      if (!room.rows.length) await room.query();
+      return;
+    }
+    if (view === 'walk') {
+      await startWalk(token, id);
+      return;
+    }
+    if (view === 'library') {
+      library();
+      return;
+    }
+    if (view === 'gallery') {
+      gallery();
+      return;
+    }
+    collection = mountCollection($('#collection'), {
+      view,
+      records: scoped,
+      read,
+      listing: media,
+      live: !!snapshot.liveRevision,
+      total: snapshot.total,
+      workspaceId: snapshot.workspaceId,
+      generation: snapshot.generation,
+      state,
+      ...scope(),
+    });
+  }
+  function changeScope() {
+    room.reset();
+    $('#media-clue').value = '';
+    rescope();
+    if (view === 'walk' && scene) {
+      walked = scoped.filter(eligible);
+      coverage();
+      scene.update(walked);
+    } else void show(view);
+  }
+  $('#area').onchange = $('#keepsakes').onchange = changeScope;
+  for (const button of document.querySelectorAll('[data-view]'))
+    button.onclick = () => {
+      if (view !== button.dataset.view) void show(button.dataset.view);
+    };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') $('.tools').open = false;
+    if (
+      !home.inert &&
+      view === 'read' &&
+      e.key === '/' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.target.closest('input,textarea,select,[contenteditable]')
+    ) {
+      e.preventDefault();
+      $('#clue').focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.tools')) $('.tools').open = false;
+    if (!e.target.closest('#filters')) $('#filters').open = false;
+  });
+  // Never replace an open draft, selected files, the active reader or a pending search on a poll.
+  async function refresh() {
+    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing) return;
+    if (!mustRefresh && view !== 'read' && view !== 'walk') return;
+    const epoch = page;
+    refreshing = true;
+    try {
+      // Curation of a live search hit beyond the snapshot may leave its digest unchanged.
+      const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision);
+      if (!next) throw Error();
+      if (next.unchanged) {
+        if ($('#notice').textContent.startsWith('Could not refresh.')) notice();
+        return;
+      }
+      const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
+      if (page !== epoch || reader.isOpen || viewer.isOpen) return;
+      if (next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation) {
+        notice('The Garden identity changed. Open a fresh owner link before continuing.');
+        return;
+      }
+      mustRefresh = false;
+      snapshot = next;
+      listing = mediaNext;
+      rescope();
+      notice();
+      const focus = document.activeElement?.closest('#matches button')?.dataset.id;
+      if (view === 'read') {
+        await room.query();
+        if (focus) $('#matches button[data-id="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
+      } else {
+        room.reset();
+        if (scene) {
+          walked = scoped.filter(eligible);
+          scene.update(walked);
+        } else await show(view);
+      }
+      coverage();
+    } catch {
+      notice('Could not refresh. Displaying the last available snapshot.');
+    } finally {
+      refreshing = false;
+    }
+  }
+  $('#loading').remove();
+  $('main').hidden = false;
+  const initial = params.get('view') ?? (sample ? document.documentElement.dataset.start : undefined);
+
+  await show(
+    ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
+  );
+  if (snapshot.liveRevision) setInterval(refresh, 5000);
+}
+launch().catch(() => {
+  const message = $('#loading') || $('#notice');
+  message.hidden = false;
+  message.textContent = 'The Garden could not finish opening. Reopen the local Garden link and try again.';
+});

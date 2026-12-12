@@ -397,6 +397,11 @@ enum Kind {
     Spaceless,
 }
 
+/// A clue may start inside a run of text in a script without word separators.
+pub(crate) fn spaceless(c: char) -> bool {
+    matches!(kind(c), Some(Kind::Cjk | Kind::Spaceless))
+}
+
 fn is_han(c: char) -> bool {
     matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}' | '々')
 }

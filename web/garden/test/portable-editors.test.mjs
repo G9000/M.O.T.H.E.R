@@ -44,15 +44,65 @@ function fixture(kind) {
     const done = load({size: 100, text: () => text});
     return {done, resolve: data => resolve(JSON.stringify(data)), reject};
   };
-  const editor = (kind === 'chapter' ? createChapters : createWalks)(identity, () => {});
+  const reads = [];
+  const editor = (kind === 'chapter' ? createChapters : createWalks)(identity, id => reads.push(id));
   editor.update(records, []); editor.mount(panel);
   const ids = () => kind === 'walk' ? field('order').children.map(option => option.value) :
     field('entries').children.map(card => card.children.find(el => el.tagName === 'h3').textContent);
-  return {editor, panel, field, edit, click, load, open, pending, ids,
+  return {editor, panel, field, edit, click, load, open, pending, ids, reads,
     status: () => panel.querySelector('[role=status]').textContent, download: () => download};
 }
 
 for (const kind of ['chapter', 'walk']) {
+  test(kind + ': remounts preserve selections and discard retired content, controls and reader links', async () => {
+    const f = fixture(kind);
+    await f.open(artifact(kind, 'Selections', ['first']));
+    if (kind === 'walk') f.click('start');
+    const shown = () => kind === 'walk' ? f.field('stop') : f.field('entries').children[0];
+    const open = shown().children.find(item => item.textContent?.startsWith('Open full'));
+    open.onclick(); assert.deepEqual(f.reads, ['first']);
+    const name = f.field('name'), file = f.field('file');
+    f.panel.open = true;
+    f.editor.unmount();
+    assert.equal(f.panel.onclick, null); assert.equal(name.oninput, null); assert.equal(file.onchange, null);
+    const other = (kind === 'chapter' ? createChapters : createWalks)(identity, () => {});
+    other.mount(f.panel);
+    assert.equal(f.panel.open, false); assert.equal(f.field('name').value, '');
+    other.unmount();
+    const retired = [{...records[0], status:'retracted'}, {...records[1], sourceReview:{state:'needs_review'}}, records[2]];
+    f.editor.update(retired, []); f.editor.mount(f.panel);
+    assert.equal(f.panel.open, true);
+    assert.equal(f.field('name').value, 'Selections');
+    assert.match(JSON.stringify(shown()), /Unavailable/);
+    assert.doesNotMatch(JSON.stringify(shown()), /Original first/);
+    assert.deepEqual(f.field('pick').children.map(option => option.value), ['', 'third']);
+    open.onclick(); assert.deepEqual(f.reads, ['first']);
+    f.editor.update(records, []);
+    assert.match(JSON.stringify(shown()), /Original first/);
+    f.editor.unmount();
+  });
+
+  test(kind + ': sample photo previews use their local blob and release it on unmount', async () => {
+    const f = fixture(kind);
+    const photo = {sha256:'a'.repeat(64), mediaType:'image/png', blob:new Blob(['sample']),
+      acquisitions:[{originalFilename:'sample.png'}], memoryLinks:[{memoryId:'first'}]};
+    f.editor.update(records, [photo]);
+    await f.open(artifact(kind, 'Camera', [kind === 'chapter' ? 'first' : 'media:' + photo.sha256]));
+    let preview;
+    if (kind === 'chapter') {
+      preview = f.field('entries').children[0].children.find(node => node.tagName === 'figure');
+      await preview.children.find(node => node.textContent === 'Show photo').onclick();
+    } else {
+      f.click('start');
+      preview = f.field('stop');
+    }
+    const image = preview.children.find(node => node.tagName === 'img');
+    assert.equal(image.alt, 'sample.png');
+    assert.equal(await (await fetch(image.src)).text(), 'sample');
+    f.editor.unmount();
+    await assert.rejects(fetch(image.src));
+  });
+
   test(kind + ': newest file wins; stale success or failure cannot change status or newer input', async () => {
     const f = fixture(kind);
     for (const failure of [false, true]) {
