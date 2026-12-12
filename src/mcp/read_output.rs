@@ -343,7 +343,9 @@ fn repaginate(value: &mut Value, dropped: usize) -> Option<()> {
 pub(super) fn is_read(name: &str) -> bool {
     matches!(
         name,
-        "mother_find_moment"
+        "mother_list_tags"
+            | "mother_search_tags"
+            | "mother_find_moment"
             | "mother_recall_memories"
             | "mother_extract_memories"
             | "mother_prepare_relationship"

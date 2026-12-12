@@ -18,6 +18,7 @@
       }
     },
     "properties": {
+      "tags": {"type":"array","maxItems":16,"items":{"type":"string","minLength":1,"maxLength":96},"description":"Free-form memory tags. Use existing names from mother_search_tags when suitable. Filters require all listed tags."},
       "question": {"type": "string", "minLength": 1, "maxLength": 200},
       "kind": {"type": "string", "enum": ["memory", "decision", "checkpoint", "task", "action", "artifact"], "default": "memory"},
       "space": {"type": "string", "enum": ["working", "person", "preference", "episode", "knowledge", "procedure", "decision", "reflection", "general"]},

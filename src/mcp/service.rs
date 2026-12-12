@@ -130,7 +130,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
 }
 impl ServerHandler for Bridge {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(Implementation::new("mother-garden",env!("CARGO_PKG_VERSION"))).with_instructions("M.O.T.H.E.R shared garden through its local owner service. Your harness retains its memory, intelligence, permissions and instruction hierarchy. Read authorized shared context, resolve complete records, and publish only selected attributed content. Pending proposals remain outside canonical recall until local owner approval. MCP cannot grant, approve, migrate, activate or launch. Preserve operation UUIDs after uncertain results and reconcile receipts; this bridge never retries a mutation automatically. Attachment proposals require a dedicated owner grant. Use advertised attachment tools, retain the operation UUID, and require a verified receipt before reporting success. If the host cannot supply original bytes, use the owner file handoff.")
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(Implementation::new("mother-garden",env!("CARGO_PKG_VERSION"))).with_instructions("M.O.T.H.E.R shared garden through its local owner service. When memoryTags is advertised, search existing tags before saving a memory, reuse suitable names and keep dates and categories out of narrative titles. Your harness retains its memory, intelligence, permissions and instruction hierarchy. Read authorized shared context, resolve complete records, and publish only selected attributed content. Pending proposals remain outside canonical recall until local owner approval. MCP cannot grant, approve, migrate, activate or launch. Preserve operation UUIDs after uncertain results and reconcile receipts; this bridge never retries a mutation automatically. Attachment proposals require a dedicated owner grant. Use advertised attachment tools, retain the operation UUID, and require a verified receipt before reporting success. If the host cannot supply original bytes, use the owner file handoff.")
     }
     async fn list_tools(
         &self,
@@ -341,6 +341,38 @@ impl Owner {
         }
         if available["v1"]["momentLookup"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_find_moment");
+        }
+        if available["v1"]["memoryTags"] != 1 {
+            tools.retain(|t| {
+                !matches!(
+                    t.name.as_ref(),
+                    "mother_list_tags"
+                        | "mother_search_tags"
+                        | "mother_create_tag"
+                        | "mother_tag_record"
+                        | "mother_merge_tags"
+                )
+            });
+            for tool in &mut tools {
+                let schema = std::sync::Arc::make_mut(&mut tool.input_schema);
+                if let Some(props) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+                    props.remove("tags");
+                    if let Some(variants) = props
+                        .get_mut("record")
+                        .and_then(|r| r.get_mut("oneOf"))
+                        .and_then(Value::as_array_mut)
+                    {
+                        for variant in variants {
+                            if let Some(fields) =
+                                variant.get_mut("properties").and_then(Value::as_object_mut)
+                            {
+                                fields.remove("tags");
+                                fields.remove("tagAliases");
+                            }
+                        }
+                    }
+                }
+            }
         }
         if available["v1"]["memoryQuery"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_query");

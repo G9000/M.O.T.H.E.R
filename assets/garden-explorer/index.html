@@ -151,7 +151,8 @@
       <section id="room" aria-label="Reading room">
         <aside>
           <label class="find"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16L21 21"/></svg>
-          <input type="search" id="clue" autocomplete="off" spellcheck="false" aria-label="Find a moment from a clue" placeholder="What do you remember?"><kbd>/</kbd></label>
+          <input type="search" id="clue" autocomplete="off" spellcheck="false" aria-label="Find a moment by words or #tags" placeholder="Search memories or #tags"><kbd>/</kbd></label>
+          <div class="memory-tags" id="tag-suggestions" aria-label="Matching tags in this snapshot"></div>
           <div class="toolsline">
             <span id="count" role="status"></span>
             <details id="filters"><summary>Filters</summary>
@@ -172,6 +173,7 @@
             <div class="caption" id="category"></div>
             <h1 id="name"></h1>
             <div class="meta" id="dates"></div>
+            <div class="memory-tags" id="room-tags" aria-label="Memory tags"></div>
             <div class="lenses" role="group" aria-label="Perspective">
               <button data-lens="owner" aria-pressed="true">My memories</button>
               <button data-lens="mother" aria-pressed="false">Mother’s eyes</button>

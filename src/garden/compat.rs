@@ -7,6 +7,8 @@ pub(crate) mod learned;
 pub mod memory_controls;
 #[path = "memory_query.rs"]
 mod memory_query;
+#[path = "memory_tags.rs"]
+mod memory_tags;
 #[path = "moments.rs"]
 mod moments;
 #[path = "original.rs"]
@@ -598,14 +600,20 @@ impl GardenStore {
                 search.search(self, auth, args)
             };
         }
-        if matches!(
+        let tag_edit = matches!(
             tool,
-            "mother_write_record"
-                | "mother_checkpoint"
-                | "mother_propose_memory"
-                | "mother_pin_record"
-                | "mother_assign_task"
-        ) {
+            "mother_create_tag" | "mother_tag_record" | "mother_merge_tags"
+        );
+        if tag_edit
+            || matches!(
+                tool,
+                "mother_write_record"
+                    | "mother_checkpoint"
+                    | "mother_propose_memory"
+                    | "mother_pin_record"
+                    | "mother_assign_task"
+            )
+        {
             let mut tx = self.db.begin_write().map_err(unavailable)?;
             tx.set_durability(Durability::Immediate)
                 .map_err(unavailable)?;
@@ -624,10 +632,13 @@ impl GardenStore {
             let destination = memory_controls::require_save(
                 &tx,
                 auth,
-                tool == "mother_propose_memory",
+                tag_edit || tool == "mother_propose_memory",
                 requested_destination.as_ref(),
             )?;
             memory_controls::validate_write_target(&tx, auth, &args)?;
+            if tag_edit {
+                args = memory_tags::proposal(&tx, auth, tool, args)?;
+            }
             memory_controls::bind_operation(&tx, auth, &args, destination.as_ref())?;
             let operation_key = key(&args, &auth.client_id)?;
             let replay = tx.get(OPERATIONS, &operation_key)?.is_some()
@@ -641,7 +652,10 @@ impl GardenStore {
                     principal(&tx, auth, &input.kind.scope())?;
                     write_transaction(&tx, &auth.client_id, &input, self.clock.as_ref(), false)?
                 }
-                "mother_propose_memory" => {
+                "mother_propose_memory"
+                | "mother_create_tag"
+                | "mother_tag_record"
+                | "mother_merge_tags" => {
                     let result = propose(&tx, auth, args, self.clock.as_ref())?;
                     if let Some(id) = result["proposal"]["id"]
                         .as_str()
@@ -669,6 +683,9 @@ impl GardenStore {
         let mut p = principal(&tx, auth, "read")?;
         memory_controls::narrow(&tx, auth, &mut p)?;
         let mut result = match tool {
+            "mother_list_tags" | "mother_search_tags" => {
+                memory_tags::catalog(&tx, &p.access, tool, &args)?
+            }
             "mother_extract_memories" => {
                 crate::capture::extract(&args, &metadata(&tx, "workspace")?)?
             }
@@ -974,6 +991,12 @@ fn write_transaction(
     }
     let stamp = time.to_rfc3339_opts(SecondsFormat::Millis, true);
     let mut r = v["record"].clone();
+    if !review
+        && r.get("tags").is_none()
+        && let Some(prev) = &previous
+    {
+        crate::tags::copy(prev, &mut r);
+    }
     r["id"] = previous
         .as_ref()
         .map_or_else(|| json!(Uuid::new_v4().to_string()), |p| p["id"].clone());
@@ -989,6 +1012,9 @@ fn write_transaction(
         .map_or_else(|| json!(stamp), |p| p["createdAt"].clone());
     r["updatedAt"] = json!(stamp);
     let receipt = json!({"operationId":v["operationId"],"generation":v["generation"],"committedAt":stamp,"record":r});
+    if let Some(previous) = previous.as_ref() {
+        memory_controls::preserve_tag_area(tx, previous, &r)?;
+    }
     put(tx, RECORDS, string(&r, "id")?, &r)?;
     put(
         tx,
@@ -1629,6 +1655,7 @@ fn excerpt(content: &str, max: usize) -> String {
 fn preview(r: &Value, max: usize) -> Value {
     let content = r["content"].as_str().unwrap_or_default();
     let mut p = json!({"id":r["id"],"kind":r["kind"],"title":r["title"],"status":r["status"],"revision":r["revision"],"actor":r["actor"],"createdAt":r["createdAt"],"updatedAt":r["updatedAt"],"excerpt":excerpt(content,max),"truncated":content.encode_utf16().count()>max});
+    crate::tags::copy(r, &mut p);
     if let Some(basis) = r.get("basis") {
         p["basis"] = basis.clone();
     }
@@ -1694,6 +1721,7 @@ fn context(
             "updatedSince",
             "updatedBefore",
             "profile",
+            "tags",
             "actor",
             "status",
             "basis",
@@ -1995,8 +2023,11 @@ fn context(
         increment(&mut returned, k, 1);
         increment(&mut omitted, k, -1);
     }
-    let selection = json!({"query":q,"kind":kind,"actor":filters.actor,"status":filters.status,"basis":filters.basis,"updatedSince":since,"updatedBefore":before,"order":order.name(),"previewMaxChars":view.preview_chars,"matchingRecords":total,"returnedRecords":records.len(),"omittedRecords":total-records.len(),"returnedByKind":returned,"omittedByKind":omitted});
+    let mut selection = json!({"query":q,"kind":kind,"actor":filters.actor,"status":filters.status,"basis":filters.basis,"updatedSince":since,"updatedBefore":before,"order":order.name(),"previewMaxChars":view.preview_chars,"matchingRecords":total,"returnedRecords":records.len(),"omittedRecords":total-records.len(),"returnedByKind":returned,"omittedByKind":omitted});
     let work_summary = json!({"total":work_total,"returned":work.len(),"omitted":work_total-work.len(),"scope":"Workspace-wide tasks in doing/blocked and actions in pending/unknown. Checkpoint next steps and open questions are not counted as unsettled task/action records."});
+    if query.get("tags").is_some() {
+        selection["tags"] = filters.describe()["tags"].clone();
+    }
     let mut result = json!({"workspace":workspace,"access":access.metadata(),"capturedAt":clock.now().to_rfc3339_opts(SecondsFormat::Millis,true),"inventory":inventory,"selection":selection,"summary":summary,"omitted":total-records.len(),"records":records,"unsettledWork":work,"unsettledWorkSummary":work_summary,"unsettledWorkTruncated":work_total>20,"pagination":pagination,"note":"Inventory counts cover all canonical record categories, independently of this request's query/kind filters and preview limit. Zero memory-category records is not an empty workspace when other categories contain records. Unreviewed inbox proposals are excluded. Excerpts are navigation, not complete records; retrieve IDs before relying on details or editing. Unsettled work counts only the task/action states described in unsettledWorkSummary. A handoff does not pause running jobs."});
     pins.sort_by(|a, b| {
         a["pinnedAt"]
@@ -2429,7 +2460,7 @@ fn propose(
     raw: Value,
     clock: &dyn super::Clock,
 ) -> Result<Value> {
-    let v = crate::inbox::parse_proposal(raw)?;
+    let mut v = crate::inbox::parse_proposal(raw)?;
     let kind = Kind::parse(string(&v["record"], "kind")?)?;
     let mut p = match principal(tx, auth, "context:propose") {
         Ok(p) => p,
@@ -2442,6 +2473,18 @@ fn propose(
         p.access.require(id)?;
     }
     p.access.references(&v["record"])?;
+    // An older client editing the prose should not silently drop tags.
+    if v["record"].get("tags").is_none()
+        && let Some(id) = v["id"].as_str()
+    {
+        let prior = tx.get(INBOX_OPERATIONS, &key(&v, &auth.client_id)?)?;
+        let before = if let Some(op) = prior {
+            op["receipt"]["proposal"]["before"].clone()
+        } else {
+            record(tx, id)?
+        };
+        crate::tags::copy(&before, &mut v["record"]);
+    }
     if let Some(mut r) = prior(tx, &auth.client_id, &v, "v1_propose")? {
         if evidence_read_blocked(tx, &r["proposal"], true)? {
             redact_gardening_proposal(&mut r["proposal"]);
@@ -2654,6 +2697,8 @@ fn history(tx: &redb::ReadTransaction, args: Value) -> Result<Value> {
                     "title",
                     "content",
                     "status",
+                    "tags",
+                    "tagAliases",
                     "references",
                     "sources",
                     "basis",

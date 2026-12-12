@@ -483,6 +483,19 @@ pub(super) fn require_save(
     Ok(Some(target.clone()))
 }
 
+pub(super) fn preserve_tag_area(
+    tx: &redb::WriteTransaction,
+    before: &Value,
+    after: &Value,
+) -> Result<()> {
+    if crate::tags::only_change(before, after)
+        && let Some(destination) = classified(&load(tx)?, before)
+    {
+        classify_saved(tx, after, destination)?;
+    }
+    Ok(())
+}
+
 pub(super) fn classify_saved(
     tx: &redb::WriteTransaction,
     record: &Value,

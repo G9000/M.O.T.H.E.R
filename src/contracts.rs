@@ -266,13 +266,14 @@ pub(crate) fn normalize_draft(mut v: Value) -> Result<Value> {
         "sources",
     ];
     match kind {
-        Kind::Memory => allowed.push("basis"),
+        Kind::Memory => allowed.extend(["basis", "tags", "tagAliases"]),
         Kind::Checkpoint => allowed.extend(["nextStep", "completed", "openQuestions"]),
         Kind::Artifact => allowed.push("mediaType"),
         Kind::Action => allowed.push("destination"),
         _ => {}
     }
     strict(&v, &allowed)?;
+    crate::tags::normalize(&mut v)?;
     text(&mut v, "title", 1, 240, true)?;
     text(&mut v, "content", 1, 12000, true)?;
     let states: &[&str] = match kind {

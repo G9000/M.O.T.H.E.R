@@ -504,6 +504,11 @@ pub(crate) fn append_record(lines: &mut Vec<String>, record: &Value) {
     }
     lines.push(value(record, "title").into());
     diff::append_content(lines, value(record, "content"));
+    for key in ["tags", "tagAliases"] {
+        if let Some(v) = record.get(key) {
+            lines.push(format!("{key}: {v}"));
+        }
+    }
     if let Some(sources) = record["sources"].as_array() {
         for source in sources {
             lines.push(format!(

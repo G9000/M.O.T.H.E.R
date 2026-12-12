@@ -687,6 +687,9 @@ fn known_tools_are_exactly_what_the_server_advertises_to_a_context_client() {
             "mother_pin_record",
             "mother_assign_task",
             "mother_propose_memory",
+            "mother_create_tag",
+            "mother_tag_record",
+            "mother_merge_tags",
         ])
     );
 

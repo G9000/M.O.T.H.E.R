@@ -33,6 +33,7 @@ impl Query {
             "limit",
             "mode",
             "actor",
+            "tags",
             "basis",
             "status",
             "updatedSince",

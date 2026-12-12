@@ -34,6 +34,7 @@ fn missing() -> Error {
 
 /// Who wrote a revision and whether the owner approved it, as far as stored evidence shows.
 struct Provenance {
+    written_at: Value,
     writer: Value,
     review: &'static str,
     attribution: Value,
@@ -55,26 +56,51 @@ fn approvals(tx: &redb::ReadTransaction) -> Result<HashMap<(String, u64), Value>
 }
 
 fn provenance(record: &Value, approvals: &HashMap<(String, u64), Value>) -> Provenance {
-    let actor = &record["actor"];
-    let approved = record["id"]
+    // A tag curator did not write the underlying prose. Follow only verified,
+    // consecutive approvals with identical text and basis.
+    let mut original = record;
+    while let Some((id, rev)) = original["id"].as_str().zip(original["revision"].as_u64()) {
+        let Some(p) = approvals.get(&(id.to_owned(), rev)) else {
+            break;
+        };
+        let prior = &p["before"];
+        if original["actor"] != inbox::OWNER_ACTOR
+            || prior["id"] != id
+            || prior["revision"].as_u64().and_then(|n| n.checked_add(1)) != Some(rev)
+            || !crate::tags::only_change(prior, original)
+        {
+            break;
+        }
+        original = prior;
+    }
+    let actor = &original["actor"];
+    let approved = original["id"]
         .as_str()
-        .zip(record["revision"].as_u64())
+        .zip(original["revision"].as_u64())
         .and_then(|(id, revision)| approvals.get(&(id.to_owned(), revision)));
+    let written_at = original["updatedAt"].clone();
     match approved {
         Some(p) if *actor == inbox::OWNER_ACTOR => Provenance {
+            written_at,
             writer: p["actor"].clone(),
             review: "reviewed",
             attribution: p["source"].clone(),
         },
         // Approved by the owner, but the proposal that carried the writer is no longer kept.
         None if *actor == inbox::OWNER_ACTOR => Provenance {
+            written_at,
             writer: Value::Null,
             review: "reviewed",
             attribution: Value::Null,
         },
         _ => Provenance {
+            written_at,
             writer: actor.clone(),
-            review: "unknown",
+            review: if original["revision"] == record["revision"] {
+                "unknown"
+            } else {
+                "reviewed"
+            },
             attribution: Value::Null,
         },
     }
@@ -130,7 +156,7 @@ fn witness(reflection: &Value, relation: &str, approvals: &HashMap<(String, u64)
         "relation": relation,
         "writer": who.writer,
         "attribution": who.attribution,
-        "writtenAt": reflection["updatedAt"],
+        "writtenAt": who.written_at,
         "firstWrittenAt": reflection["createdAt"],
         "reviewStatus": who.review,
         "status": reflection["status"],
@@ -301,6 +327,7 @@ impl GardenStore {
                     "defaultLens": lens,
                     "readOnly": true,
                 }));
+                crate::tags::copy(r,&mut out);
                 if let Some(review)=r.get("sourceReview"){out["sourceReview"]=review.clone();}
                 for key in [
                     "nextStep",

@@ -69,12 +69,12 @@ export async function fetchSnapshot(since) {
 }
 
 // Keep private search text out of URLs, history and referrers.
-export async function searchGarden({clue, area, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
+export async function searchGarden({clue, tags, area, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
   if (!session) throw Error('Reopen the live Garden to search.');
   const res = await fetch('./api/garden/search', {
     method: 'POST', signal,
     headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
-    body: JSON.stringify({clue,area,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
+    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
   });
   if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
     'Full search is unavailable. Check the connection to the running owner.');

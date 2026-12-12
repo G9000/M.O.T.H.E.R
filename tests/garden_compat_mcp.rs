@@ -146,12 +146,56 @@ fn configured(
     (config, workspace, generation)
 }
 #[test]
+fn tag_tools_propose_without_replacing_the_memory_over_stdio() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::connect(&config);
+    let request = json!({
+        "workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),
+        "expectedRevision":0,"record":{"kind":"memory","title":"Lanterns","content":"A workshop",
+        "status":"active","basis":"owner_statement","tags":["craft","night"]}
+    });
+    let saved = client.call("mother_write_record", request);
+    let id = &saved["record"]["id"];
+    for (name, mut args) in [
+        (
+            "mother_create_tag",
+            json!({"tag":"community","aliases":["neighbors"]}),
+        ),
+        (
+            "mother_tag_record",
+            json!({"add":["workshop"],"remove":["night"]}),
+        ),
+        (
+            "mother_merge_tags",
+            json!({"from":"craft","into":"workshop"}),
+        ),
+    ] {
+        args["workspaceId"] = json!(workspace);
+        args["generation"] = json!(generation);
+        args["operationId"] = json!(uuid::Uuid::new_v4().to_string());
+        args["id"] = id.clone();
+        args["expectedRevision"] = json!(1);
+        let result = client.call(name, args.clone());
+        assert_eq!(result["proposal"]["status"], "pending");
+        assert_eq!(result["proposal"]["targetId"], *id);
+        assert_eq!(result["proposal"]["record"]["content"], "A workshop");
+        assert_eq!(client.call(name, args), result);
+    }
+    assert_eq!(client.call("mother_list_tags", json!({}))["total"], 2);
+    assert_eq!(
+        client.call("mother_get_record", json!({"id":id})),
+        saved["record"]
+    );
+}
+
+#[test]
 fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let dir = tempfile::tempdir().unwrap();
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 28);
+    assert_eq!(tools.len(), 33);
     assert!(
         tools
             .iter()
@@ -174,7 +218,7 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let (config, _, _) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 25);
     assert!(
         !tools
             .iter()
@@ -278,7 +322,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let (config, workspace, generation) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 25);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {
@@ -292,8 +336,13 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let cap = client.call("mother_get_capabilities", json!({}));
     assert_eq!(cap["v1"]["available"], true);
     assert_eq!(cap["workspace"]["workspaceId"], workspace);
-    let write = json!({"workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"Synthetic v1","content":"Native legacy content","status":"active","basis":"owner_statement"}});
+    let write = json!({"workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"Synthetic v1","tags":["Field notes"],"content":"Native legacy content","status":"active","basis":"owner_statement"}});
     let receipt = client.call("mother_write_record", write);
+    assert_eq!(cap["v1"]["memoryTags"], 1);
+    assert_eq!(
+        client.call("mother_search_tags", json!({"query":"field"}))["tags"][0]["tag"],
+        "field-notes"
+    );
     assert_eq!(
         client.call("mother_get_record", json!({"id":receipt["record"]["id"]}))["title"],
         "Synthetic v1"

@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub const MAX_VIEW_RECORDS: usize = 2_000;
 const MAX_VIEW_REVISIONS: usize = 20;
 const MAX_VIEW_CONTENT: usize = 4_000;
-const CHANGED: [&str; 11] = [
+const CHANGED: [&str; 13] = [
+    "tags",
+    "tagAliases",
     "title",
     "content",
     "status",
@@ -171,6 +173,7 @@ impl<'a> Search<'a> {
                 "limit",
                 "kind",
                 "actor",
+                "tags",
                 "basis",
                 "order",
             ],
@@ -373,6 +376,7 @@ impl GardenStore {
                     "references": r.get("references").cloned().unwrap_or_else(|| json!([])),
                     "sources": r.get("sources").cloned().unwrap_or_else(|| json!([])),
                 });
+                crate::tags::copy(&r, &mut out);
                 if let Some(safety) = &safety {
                     safety.label(id, &mut out);
                     let (history, omitted) = history(snapshots.remove(id), &r, MAX_VIEW_REVISIONS);

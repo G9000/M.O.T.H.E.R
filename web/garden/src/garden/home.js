@@ -93,6 +93,12 @@ async function launch() {
     snapshotOf: get,
     all,
     order: () => scoped.map((r) => r.id),
+    onTag(tag) {
+      room.reset();
+      $('#clue').value = '#' + tag;
+      void show('read');
+      $('#clue').focus();
+    },
     walk,
     onDisplay(id) {
       if (scene) $('#reader').toggleAttribute('data-flower', scene.reading(id));

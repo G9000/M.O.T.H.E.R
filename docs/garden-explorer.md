@@ -64,9 +64,13 @@ These are browsing controls within an owner-authorized page. They do not change 
 
 ## Reading a memory
 
+In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. **The Archive** shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
+
 - **My memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. The saving time and event date are separate.
 - **Mother’s eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
 - **The archive** shows provenance, exact links, revisions, gaps, and the original record ID. Source addresses can be copied and are never opened automatically.
+
+Mother’s Eyes keeps your paragraph breaks and adds reading breaks to long, single-block reflections where the browser can identify sentences. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
 
 Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reader tabs. Escape returns to the opener. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
 
@@ -130,7 +134,7 @@ Backup status starts unknown. Where the browser supports folder selection and We
 
 ## Curate an account while reading
 
-In a live reading, **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
+In a live reading, expand **Keepsake & event date** beside the recorded date. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
 
 These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 

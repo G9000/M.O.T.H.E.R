@@ -45,6 +45,7 @@ const BASES: &[&str] = &["owner_statement", "source", "model_inference"];
 /// Server-side record filters shared by context and search.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Filters {
+    tags: std::collections::BTreeSet<String>,
     pub(crate) actor: Option<String>,
     pub(crate) status: Option<String>,
     pub(crate) basis: Option<String>,
@@ -80,18 +81,24 @@ impl Filters {
             ));
         }
         Ok(Self {
+            tags: crate::tags::names(v, "tags")?,
             actor: actor.map(str::to_owned),
             status: status.map(str::to_owned),
             basis: basis.map(str::to_owned),
         })
     }
     pub(crate) fn any(&self) -> bool {
-        self.actor.is_some() || self.status.is_some() || self.basis.is_some()
+        !self.tags.is_empty()
+            || self.actor.is_some()
+            || self.status.is_some()
+            || self.basis.is_some()
     }
     pub(crate) fn matches(&self, r: &Value) -> bool {
-        self.actor
-            .as_deref()
-            .is_none_or(|a| r["actor"].as_str() == Some(a))
+        crate::tags::matches(r, &self.tags)
+            && self
+                .actor
+                .as_deref()
+                .is_none_or(|a| r["actor"].as_str() == Some(a))
             && self
                 .status
                 .as_deref()
@@ -102,7 +109,11 @@ impl Filters {
                 .is_none_or(|b| r["basis"].as_str() == Some(b))
     }
     pub(crate) fn describe(&self) -> Value {
-        json!({"actor":self.actor,"status":self.status,"basis":self.basis})
+        let mut value = json!({"actor":self.actor,"status":self.status,"basis":self.basis});
+        if !self.tags.is_empty() {
+            value["tags"] = json!(self.tags);
+        }
+        value
     }
 }
 

@@ -21,3 +21,4 @@ pub mod recall_profiles;
 pub mod recall_status;
 pub mod search;
 pub mod service;
+mod tags;

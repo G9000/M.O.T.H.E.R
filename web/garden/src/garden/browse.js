@@ -71,10 +71,46 @@ export function scopedMedia(listing, records, scope) {
   return { ...listing, images, unavailableMemories: (listing.unavailableMemories ?? []).filter((id) => ids.has(id)) };
 }
 
+// Only standalone hashtags are filters. A word like C# remains ordinary prose.
+export function splitClue(input) {
+  const tags = new Set();
+  const words = [];
+  for (const word of input.trim().split(/\s+/)) {
+    if (/^#[\p{L}\p{N}\p{M}_.+&'-]+$/u.test(word)) tags.add(word.slice(1).toLowerCase());
+    else words.push(word);
+  }
+  return { clue: words.join(' '), tags: [...tags] };
+}
+
+function hasTags(record, tags) {
+  return !tags?.length || tags.every(tag =>
+    record.tags?.includes(tag) || record.tagAliases?.some(pair => pair.alias === tag));
+}
+
+// The caller supplies only the current area's visible snapshot. Keep aliases
+// local to the memory that supplied them and suggest the canonical spelling.
+export function tagSuggestions(records, input) {
+  const match = /(?:^|\s)#([^\s#]*)$/u.exec(input);
+  if (!match) return [];
+  const prefix = match[1].toLowerCase();
+  const selected = new Set(splitClue(input.slice(0, match.index)).tags);
+  const counts = new Map();
+  for (const record of records) {
+    if (!eligible(record)) continue;
+    for (const tag of record.tags ?? []) {
+      if (selected.has(tag)) continue;
+      if (tag.includes(prefix) || record.tagAliases?.some(pair => pair.tag === tag && pair.alias.includes(prefix))) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+  }
+  return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b)).slice(0, 6);
+}
+
 export function snapshotPage(records, params) {
   const { kind, actor, clue, history, offset, limit } = params;
   const matches = records.filter(
-    (r) => (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
+    (r) => hasTags(r, params.tags) && (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
   );
   const terms = clueWords(clue);
   let found = matches;
@@ -117,7 +153,7 @@ export function searchPages(request) {
         page.shown !== page.records.length ||
         (page.records.length > 0 && page.offset + page.shown > page.total) ||
         (page.nextOffset === null) !== page.offset + page.shown >= page.total ||
-        !page.records.every((r) => visible(r, params) && eligible(r)) ||
+        !page.records.every((r) => visible(r, params) && eligible(r) && hasTags(r, params.tags)) ||
         !(
           page.nextOffset === null ||
           (page.nextOffset === params.offset + page.records.length && page.nextOffset > params.offset)

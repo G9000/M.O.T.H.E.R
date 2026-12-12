@@ -82,7 +82,7 @@ test('curation settlement refreshes recovery controls after navigating to anothe
         querySelector(selector) {
           if (selector !== '.rcuration') return {focus() {}};
           return {set outerHTML(html) {
-            root.innerHTML = root.innerHTML.replace(/<section class="rcuration"[\s\S]*?<\/section>/, html);
+            root.innerHTML = root.innerHTML.replace(/<details class="rcuration"[\s\S]*?<\/details>/, html);
           }};
         },
         addEventListener(name, handler) { handlers[name] = handler; },
@@ -108,6 +108,7 @@ test('curation settlement refreshes recovery controls after navigating to anothe
       if (succeeds) {
         assert.doesNotMatch(root.innerHTML, /data-curate="check"|data-curate="keepsake" disabled/);
       } else {
+        assert.match(root.innerHTML, /<details class="rcuration" open>/);
         assert.match(root.innerHTML, /data-curate="check"\s*>Check save/);
         assert.match(root.innerHTML, /data-curate="keepsake" disabled/);
       }

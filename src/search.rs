@@ -69,6 +69,7 @@ impl Query {
                 "updatedBefore",
                 "actor",
                 "status",
+                "tags",
                 "basis",
                 "cursor",
                 "includePersona",
@@ -604,6 +605,7 @@ impl Hit {
         if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
             card["recallReason"]["possibleNameOnly"] = json!(true);
         }
+        crate::tags::copy(v, &mut card);
         if let Some(basis) = v.get("basis") {
             card["basis"] = basis.clone();
         }

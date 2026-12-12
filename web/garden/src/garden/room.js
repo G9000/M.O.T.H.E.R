@@ -1,8 +1,8 @@
-import { eligible, searchPages, snapshotPage } from './browse.js';
+import { eligible, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
 import { chapterEventDate } from './chapters.js';
 import { specimen } from './lake.js';
-import { fromSnapshot } from './reader.js';
+import { fromSnapshot, letter, readingTitle } from './reader.js';
 
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 function event(record) {
@@ -39,6 +39,18 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   const ids = () => rows.map((r) => r.id);
   const live = () => Boolean(snapshot().liveRevision && !$('#history').checked);
   const authors = new Set();
+  function suggest() {
+    $('#tag-suggestions').replaceChildren(...tagSuggestions(records(), search.value).map(tag => {
+      const button = document.createElement('button');
+      button.textContent = '#' + tag;
+      button.onclick = () => {
+        search.value = search.value.slice(0, search.value.lastIndexOf('#')) + '#' + tag + ' ';
+        search.focus();
+        void query(false, null);
+      };
+      return button;
+    }));
+  }
   function authorsList() {
     const names = new Set(
       records()
@@ -59,9 +71,12 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     if (!row || !reading) return;
     const data = reading;
     const capture = event(row);
+    const witness = lens === 'mother' ? data.witnessAccounts[0] : null;
+    const reflection = witness && letter(witness.text);
     article.hidden = false;
     $('#empty').hidden = true;
     $('#category').textContent = [
+      reflection?.heading ? 'Highly private' : null,
       row.keepsake ? 'Keepsake' : row.pinned ? 'Pinned' : null,
       kindName[row.kind],
       row.area || 'unclassified',
@@ -69,7 +84,17 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     ]
       .filter(Boolean)
       .join('   /   ');
-    $('#name').textContent = row.title;
+    $('#name').textContent = lens === 'archive' ? row.title : readingTitle(row);
+    $('#room-tags').replaceChildren(...(data.tags ?? []).map(tag => {
+      const button = document.createElement('button');
+      button.textContent = '#' + tag;
+      button.onclick = () => {
+        search.value = '#' + tag;
+        void query(false, null);
+        search.focus();
+      };
+      return button;
+    }));
     $('#dates').textContent = (capture ? 'Happened ' + capture : 'Event date unknown') + '   ·   Saved ' + saved(row);
     for (const b of article.querySelectorAll('[data-lens]'))
       b.setAttribute('aria-pressed', String(lens === b.dataset.lens));
@@ -88,15 +113,14 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
         data.references.length +
         ' source references';
     } else if (lens === 'mother') {
-      const w = data.witnessAccounts[0];
-      text = w
-        ? preview(w.text)
+      text = reflection
+        ? preview(reflection.paragraphs.join('\n\n'))
         : data.partial
           ? 'No reflection in this preview.'
           : 'No saved reflection for this account.';
-      source = w
+      source = witness
         ? 'Saved assistant interpretation · ' +
-          (w.writer || 'Writer unknown') +
+          (witness.writer || 'Writer unknown') +
           (data.witnessAccounts.length > 1 ? ' · ' + data.witnessAccounts.length + ' reflections in full record' : '')
         : 'Reflections appear only when explicitly linked to this account.';
     } else if (row.basis === 'model_inference') {
@@ -112,6 +136,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       text = preview(data.content);
       source = label + ' · ' + row.actor;
     }
+    $('#passage').classList.toggle('rletter', Boolean(reflection));
     $('#passage').textContent = text;
     $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
     $('#why').hidden = !row.matchedWords?.length;
@@ -130,7 +155,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
-    for (const field of ['category', 'name', 'dates', 'passage', 'source', 'why']) $('#' + field).replaceChildren();
+    for (const field of ['category', 'name', 'dates', 'room-tags', 'passage', 'source', 'why']) $('#' + field).replaceChildren();
   }
   async function choose(id, move = false) {
     const row = byId(id);
@@ -171,7 +196,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     specimen(icon, row.id);
     const title = document.createElement('b'),
       meta = document.createElement('small');
-    title.textContent = row.title;
+    title.textContent = readingTitle(row);
     meta.textContent = [
       row.keepsake ? 'Keepsake' : row.pinned ? 'Pinned' : kindName[row.kind],
       event(row) || 'Saved ' + saved(row),
@@ -186,12 +211,13 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   }
   async function query(append = false, keepId = selected) {
     clearTimeout(timer);
+    suggest();
     const ticket = ++queryVersion;
     pages.cancel();
     authorsList();
     const params = {
       ...scope(),
-      clue: search.value.trim(),
+      ...splitClue(search.value),
       actor: $('#actor').value.trim(),
       kind: $('#kind').value,
       history: $('#history').checked,
@@ -211,6 +237,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     $('#count').textContent = 'Searching…';
     try {
       if (new TextEncoder().encode(params.clue).length > 320) throw Error('Shorten your clue to 320 bytes or less.');
+      if (params.tags.length > 16 || params.tags.some(tag => tag.length > 48)) throw Error('Use up to 16 tags of 48 characters each.');
       const page = live() ? await pages.run(params, snapshot()) : snapshotPage(records(), params);
       if (!page || ticket !== queryVersion) return;
       const seen = new Set(ids());
@@ -250,6 +277,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     queryVersion++;
     pages.cancel();
     clearTimeout(timer);
+    $('#tag-suggestions').replaceChildren();
     rows = [];
     results.replaceChildren();
     $('#more').hidden = true;
@@ -311,6 +339,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     $('#kind').value = '';
     $('#history').checked = false;
     search.value = '';
+    $('#tag-suggestions').replaceChildren();
     selected = null;
     pages.cancel();
     queryVersion++;

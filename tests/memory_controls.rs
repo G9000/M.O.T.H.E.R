@@ -515,3 +515,37 @@ fn exclusion_follows_chains_of_references_and_source_links() {
         assert!(f.read("mother_get_record", json!({"id":id(link)})).is_err());
     }
 }
+
+#[test]
+fn tag_vocabulary_obeys_conversation_scope_and_approved_edits_keep_area() {
+    let f = Fixture::new();
+    let mut personal = f.request("At home", "Personal notes");
+    personal["record"]["tags"] = json!(["private-marker"]);
+    let home = f
+        .store
+        .v1_call(&f.writer, "mother_write_record", personal)
+        .unwrap();
+    f.classify(&home["record"], json!({"area":"personal"}));
+    let entry = f.write("At work", "Team notes");
+    let id = &entry["record"]["id"];
+    f.classify(&entry["record"], work());
+    f.choose("work", "off");
+    assert_eq!(
+        f.read("mother_search_tags", json!({"query":"private"}))
+            .unwrap()["total"],
+        0
+    );
+    let args = json!({"workspaceId":f.workspace,"generation":f.generation,"operationId":Uuid::new_v4().to_string(),
+        "expectedRevision":1,"id":id,"add":["team"]});
+    assert!(f.read("mother_tag_record", args.clone()).is_err());
+    let p = f
+        .store
+        .v1_call(&f.writer, "mother_tag_record", args)
+        .unwrap();
+    assert_eq!(f.read("mother_list_tags", json!({})).unwrap()["total"], 0);
+    f.store.v1_review_proposal(json!({"workspaceId":f.workspace,"generation":f.generation,"operationId":Uuid::new_v4().to_string(),
+        "expectedRevision":1,"proposalId":p["proposal"]["id"],"action":"save"})).unwrap();
+    let visible = f.read("mother_list_tags", json!({})).unwrap();
+    assert_eq!(visible["total"], 1);
+    assert_eq!(visible["tags"][0]["tag"], "team");
+}

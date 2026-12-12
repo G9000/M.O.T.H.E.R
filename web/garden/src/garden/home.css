@@ -318,6 +318,13 @@ button {
   font-size: 13px;
   color: var(--soft);
 }
+#room .letter h1 {
+  font: 400 clamp(26px, 3vw, 38px)/1.22 Georgia, serif;
+  letter-spacing: normal;
+}
+#passage.rletter {
+  font-family: Georgia, serif;
+}
 .lenses {
   gap: clamp(13px, 2.7vw, 33px);
   border-bottom: 1px solid var(--line);

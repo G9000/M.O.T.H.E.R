@@ -53,6 +53,33 @@ const keep = (key, value) => {
 };
 
 const reflection = (r) => r.kind === 'memory' && r.basis === 'model_inference';
+const letterTitle = (title) => title?.replace(/^Witness\s*\|\s*/i, '') || title;
+export const readingTitle = (record) => reflection(record) ? letterTitle(record.title) : record.title;
+
+// Older letters sometimes carry this exact dateline in the body. Keep its privacy
+// marking visible and preserve the literal text in the source disclosure.
+export function letter(text = '') {
+  const heading = text.match(/^HIGHLY PRIVATE, RETROSPECTIVE ASSISTANT REFLECTION, WRITTEN \d{4}-\d{2}-\d{2}\.(?=\s)/)?.[0];
+  const body = heading ? text.slice(heading.length).trimStart() : text;
+  const paragraphs = body.split(/\r?\n(?:[ \t]*\r?\n)+/);
+  if (paragraphs.length === 1 && body.length > 420 && !/[\r\n]/.test(body) && Intl.Segmenter) {
+    // Only reflow dense, single-block reflections. Preserve authored line breaks,
+    // quotations, caveats and the order of every sentence.
+    const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(body);
+    let block = '';
+    paragraphs.length = 0;
+    for (const { segment } of sentences) {
+      if (block.length >= 180 || (block && block.length + segment.length > 320)) {
+        paragraphs.push(block);
+        block = '';
+      }
+      block += segment;
+    }
+    if (block) paragraphs.push(block);
+  }
+  return { heading, paragraphs };
+}
+
 function formOf(r) {
   if (r.kind !== 'memory') return 'working_record';
   return { owner_statement: 'captured_paraphrase', source: 'source_summary', model_inference: 'interpretation' }[r.basis] ?? 'unlabelled';
@@ -89,6 +116,8 @@ export function fromSnapshot(src, all) {
     kind: src.kind,
     status: src.status,
     title: src.title,
+    tags: src.tags,
+    tagAliases: src.tagAliases,
     revision: src.revision,
     actor: src.actor,
     basis: src.basis ?? null,
@@ -96,6 +125,7 @@ export function fromSnapshot(src, all) {
     updatedAt: src.updatedAt,
     eventDate: src.eventDate ?? null,
     sourceReview: src.sourceReview ?? null,
+    keepsake: src.keepsake === true,
     content: src.content,
     truncated: src.truncated,
     length: null,
@@ -122,7 +152,7 @@ export function fromSnapshot(src, all) {
  * @param order () => record IDs in reading order, newest first; one open may bring its own order instead
  * @param walk (id) => stands the walker beside that record's flower; left out where there is no garden to walk
  */
-export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate, onDisplay, onRender }) {
+export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate, onDisplay, onRender, onTag }) {
   let current = null;
   const curation = createCuration({ send: saveCuration });
   let curationNotice = '';
@@ -152,10 +182,15 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const retired = RETIRED[r.status];
     return `
       <header class="rhead">
-        <p class="rkind">${esc(KIND[r.kind] ?? r.kind)}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</p>
-        <h2 id="reader-title" tabindex="-1">${esc(r.title)}</h2>
+        <p class="rkind">${esc(KIND[r.kind] ?? r.kind)}${r.keepsake ? ' · Keepsake' : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</p>
+        <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
         ${r.sourceReview?.state === 'needs_review' ? '<p class="rlabel">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
-        <p class="rdate">${r.eventDate?.value ? `Event ${esc(r.eventDate.value)} · ` : ''}Recorded ${stamp(r.createdAt)}${r.updatedAt && r.updatedAt !== r.createdAt ? ` · last revised ${date(r.updatedAt)}` : ''}</p>
+        <div class="rbyline">
+          <p class="rdate">${r.eventDate?.value ? `Event ${esc(r.eventDate.value)} · ` : ''}Recorded ${stamp(r.createdAt)}${r.updatedAt && r.updatedAt !== r.createdAt ? ` · last revised ${date(r.updatedAt)}` : ''}</p>
+          ${curationForm(r)}
+        </div>
+        ${r.tags?.length ? `<div class="memory-tags" aria-label="Memory tags">${r.tags.map(tag =>
+          onTag ? `<button data-tag="${esc(tag)}">#${esc(tag)}</button>` : `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
       </header>`;
   }
 
@@ -164,7 +199,9 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const notice = message ? `<p class="rnote" role="status">${esc(message)}</p>` : '';
     if (!r.curation?.editable || r.loading || r.partial) return notice;
     const disabled = curation.busy || curation.pending ? 'disabled' : '';
-    return `<section class="rcuration" aria-label="Curate this account">
+    return `<details class="rcuration" ${message ? 'open' : ''}>
+      <summary>Keepsake &amp; event date</summary>
+      <div class="rcuration-fields">
       <p class="rmeta">${r.keepsake ? 'Keepsake: set aside from ordinary recall, still available here.' : 'This account is available for ordinary recall.'}</p>
       <button data-curate="keepsake" ${disabled}>${r.keepsake ? 'Release keepsake' : 'Mark as keepsake'}</button>
       <label>Event date <input type="date" data-curation-date value="${esc(r.eventDate?.value || '')}" ${disabled}></label>
@@ -172,7 +209,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       <button data-curate="clear" ${disabled || (!r.eventDate?.value ? 'disabled' : '')}>Clear event date</button>
       ${curation.pending ? `<button data-curate="check" ${curation.busy ? 'disabled' : ''}>Check save</button>` : ''}
       ${notice}
-    </section>`;
+      </div>
+    </details>`;
   }
 
   async function curate(action) {
@@ -229,19 +267,26 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         </div>`;
     return (
       r.witnessAccounts
-        .map(
-          (w) => `
+        .map((w) => {
+          const { heading, paragraphs } = letter(w.text);
+          return `
         <article class="rwitness">
-          <p class="rlabel">Mother's interpretation</p>
-          ${w.relation === 'self' ? '' : `<h3>${esc(w.title)}</h3>`}
-          ${prose(w.text)}
+          ${w.relation === 'self' ? '' : `<h3>${esc(letterTitle(w.title))}</h3>`}
+          <p class="rlabel">${heading ? '<span class="rprivate">Highly private</span> ' : ''}${w.relation === 'self' ? 'A reflection' : 'A linked reflection'} by ${writer(w.writer)}</p>
+          <div class="rtext rletter">${paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}</div>
           ${w.truncated ? '<p class="rnote">Only the beginning of this reflection is shown.</p>' : ''}
-          <p class="rmeta">Written by ${writer(w.writer)} · ${date(w.writtenAt)} · ${w.reviewStatus === 'reviewed' ? '<span class="rok">Owner-reviewed</span>' : 'Review status unavailable'}</p>
-          ${w.attribution ? `<p class="rmeta">Source given: ${esc(w.attribution)}</p>` : ''}
-          <p class="rmeta">${w.relation === 'self' ? 'This record is itself a reflection.' : 'Shown because this reflection names this memory among its references. It was not chosen as the memory’s story.'}</p>
-          ${cite(w.references.filter((id) => id !== r.recordId))}
-        </article>`,
-        )
+          <p class="rmeta">${date(w.writtenAt)} · ${w.reviewStatus === 'reviewed' ? '<span class="rok">Owner-reviewed</span>' : 'Review status unavailable'}</p>
+          <details class="roriginal">
+            <summary>${w.truncated ? 'Original excerpt' : 'Original reflection'} &amp; sources</summary>
+            <h3>${esc(w.title)}</h3>
+            ${prose(w.text)}
+            ${w.attribution ? `<p class="rmeta">Source given: ${esc(w.attribution)}</p>` : ''}
+            ${w.relation === 'self' ? '' : '<p class="rmeta">This reflection cites the memory you opened.</p>'}
+            ${cite(w.references.filter((id) => id !== r.recordId))}
+            ${w.sources?.length ? `<ul class="rlist">${w.sources.map(s => `<li>${esc(s.label)} · <code>${esc(s.uri)}</code></li>`).join('')}</ul>` : ''}
+          </details>
+        </article>`;
+        })
         .join('') + (r.witnessOmitted ? `<p class="rnote">${r.witnessOmitted} more ${r.witnessOmitted === 1 ? 'reflection names' : 'reflections name'} this memory. They are listed in the Archive.</p>` : '')
     );
   }
@@ -250,7 +295,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const a = r.account;
     const approved = a.reviewStatus === 'reviewed' ? ' You approved it in your review inbox.' : '';
     const lines = {
-      captured_paraphrase: ['Account captured from a conversation', `Written down by ${writer(a.writer)} from something you said. The wording is theirs, not a quotation of you.${approved}`],
+      captured_paraphrase: ['Paraphrased from your conversation', `Written down by ${writer(a.writer)} from something you said.${approved}`],
       source_summary: ['Summary recorded from a source', `Written by ${writer(a.writer)} from a source, not in your words.${approved}`],
       unlabelled: ['How this account was captured is not recorded', `Written by ${writer(a.writer)}.${approved}`],
       working_record: ['A working record, not a recollection', `Written by ${writer(a.writer)}.${approved}`],
@@ -269,9 +314,9 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (r.kind !== 'memory') facts.push(['Status', esc(r.status)]);
     return `
       <p class="rlabel">${label}</p>
-      <p class="rmeta">${detail}</p>
       ${prose(r.content)}
       ${completeness(r)}
+      <p class="rmeta">${detail}</p>
       ${facts.length ? `<dl class="rfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
   }
 
@@ -289,6 +334,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       <dl class="rfacts">
         ${row('Record ID', `<code>${esc(r.recordId)}</code> ${copy(r.recordId, 'record ID')}`)}
         ${row('Kind', esc(r.kind))}
+        ${r.tagAliases?.length ? row('Tag aliases', r.tagAliases.map(({alias, tag}) => `#${esc(alias)} → #${esc(tag)}`).join('<br>')) : ''}
         ${row('Garden appearance', `${esc(appearance.form)} with ${esc(companionAppearance(appearance.seed).form)} · Seed <code>${appearance.seed}</code> ${copy(appearance.seed, 'garden seed')}`)}
         ${row('Status', esc(r.status))}
         ${row('Revision', esc(r.revision))}
@@ -391,7 +437,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
           </div>
         </div>
         ${header(r)}
-        ${curationForm(r)}
         ${r.loading ? '<p class="rnote" role="status">Reading the full record…</p>' : r.partial ? '<p class="rnote" role="status">Showing what this garden snapshot holds. The full record could not be read just now.</p>' : ''}
         ${tabs(active)}
         <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${attachments(r)}</div>
@@ -478,7 +523,10 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (e.target === root) return close();
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
-    if (t.dataset.curate) void curate(t.dataset.curate);
+    if (t.dataset.tag && onTag) {
+      close();
+      onTag(t.dataset.tag);
+    } else if (t.dataset.curate) void curate(t.dataset.curate);
     else if (t.dataset.attachment !== undefined) void openAttachment(t);
     else if (t.dataset.close !== undefined) close();
     else if (t.dataset.lens) {
@@ -530,7 +578,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     }
     if (e.key === 'Tab') {
       // focus stays in the reader while it is open
-      const stops = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"], [href]')].filter((el) => el.offsetParent !== null);
+      const stops = [...root.querySelectorAll('summary, button:not([disabled]), input:not([disabled]), [tabindex="0"], [href]')].filter((el) => el.offsetParent !== null);
       if (!stops.length) return;
       const first = stops[0];
       const last = stops[stops.length - 1];

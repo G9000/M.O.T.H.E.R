@@ -21,6 +21,8 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
         ("kind", "Kind"),
         ("status", "Status"),
         ("basis", "Basis"),
+        ("tags", "Tags"),
+        ("tagAliases", "Tag aliases"),
         ("references", "Related records"),
         ("sources", "Source links"),
     ] {
@@ -33,6 +35,10 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
         }
         match key {
             "references" | "sources" => append_link_changes(lines, key, &before[key], &after[key]),
+            "tags" | "tagAliases" => lines.push(format!(
+                "{label} changed from {} to {}",
+                before[key], after[key]
+            )),
             "content" => {
                 // Full text follows in the two snapshots. For long passages, show where
                 // the change begins instead of repeating the start of each document.

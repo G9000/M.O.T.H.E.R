@@ -414,13 +414,15 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
-    assert_eq!(tools.len(), 27);
+    assert_eq!(tools.len(), 32);
     assert!(
         !tools
             .iter()
             .any(|t| t["name"] == "mother_prepare_relationship")
     );
     for name in [
+        "mother_list_tags",
+        "mother_search_tags",
         "mother_extract_memories",
         "mother_recall_memories",
         "mother_query",
@@ -449,9 +451,13 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         expected_schema.as_object_mut().unwrap().remove("$schema");
         assert_eq!(schema, expected_schema);
     }
-    let request = json!({"workspaceId":ws,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"IPC continuity","content":"Synthetic selected memory","status":"active","basis":"owner_statement"}});
+    let request = json!({"workspaceId":ws,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"IPC continuity","tags":["IPC"],"content":"Synthetic selected memory","status":"active","basis":"owner_statement"}});
     let receipt = first.call("mother_write_record", request.clone());
     assert_eq!(second.call("mother_write_record", request), receipt);
+    assert_eq!(
+        second.call("mother_list_tags", json!({}))["tags"][0]["tag"],
+        "ipc"
+    );
     let missing = first.rpc(
         "tools/call",
         json!({"name":"mother_get_record","arguments":{"id":uuid::Uuid::new_v4().to_string()}}),
@@ -535,7 +541,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 26);
+    assert_eq!(catalog.len(), 31);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());

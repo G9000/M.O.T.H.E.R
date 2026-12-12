@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inArea, readingInArea, scopedMedia, searchPages, snapshotPage } from '../src/garden/browse.js';
+import { inArea, readingInArea, scopedMedia, searchPages, snapshotPage, splitClue, tagSuggestions } from '../src/garden/browse.js';
 
 const record = (id, fields = {}) => ({
   id,
@@ -176,4 +176,16 @@ test('live clue goes only in the JSON body, with blank optional filters omitted'
   assert.equal(init.headers['Content-Type'], 'application/json');
   assert.equal(init.signal, signal);
   assert.deepEqual(JSON.parse(init.body), params);
+});
+
+test('tag filters intersect aliases and ordinary clues without treating C# as a tag', () => {
+  assert.deepEqual(splitClue('C# #Night-Sky #NIGHT-sky #星'), {clue:'C#',tags:['night-sky','星']});
+  const tagged = record('a', {tags:['night-sky','family'], tagAliases:[{alias:'stars',tag:'night-sky'}]});
+  const others = [record('b', {tags:['family']}), record('c')];
+  assert.deepEqual(tagSuggestions([tagged, ...others], '#sta'), ['night-sky']);
+  assert.deepEqual(tagSuggestions([tagged, record('hidden', {tags:['hidden'],status:'retracted'})], '#family #'), ['night-sky']);
+  for (const input of ['#stars #family', 'pier #stars #family']) {
+    const page = snapshotPage([tagged, ...others], {...params, ...splitClue(input)});
+    assert.deepEqual(page.records.map(r => r.id), ['a']);
+  }
 });
