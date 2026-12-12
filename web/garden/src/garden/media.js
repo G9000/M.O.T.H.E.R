@@ -58,20 +58,43 @@ export function createViewer(root, signal) {
   const media = root.querySelector('.v-media');
   const text = root.querySelector('.v-text');
 
+  let request = 0;
+  let transientUrl;
+  function clearFrame() {
+    request++;
+    for (const el of media.querySelectorAll('audio, video')) el.pause();
+    media.replaceChildren();
+    if (transientUrl) URL.revokeObjectURL(transientUrl);
+    transientUrl = null;
+  }
   function show(i) {
     at = (i + list.length) % list.length;
     const p = list[at];
-    media.innerHTML = '';
-    if (p.url) {
+    clearFrame();
+    const ticket = request;
+    function display(url) {
       const el = document.createElement(p.kind === 'image' ? 'img' : p.kind);
-      el.src = p.url;
+      el.src = url;
       if (p.kind === 'image') el.alt = p.title;
       else {
         el.controls = true;
         el.autoplay = true;
       }
-      media.append(el);
-    } else media.innerHTML = '<p class="v-missing">This item could not be shown.</p>';
+      media.replaceChildren(el);
+    }
+    const unavailable = () => {
+      if (request === ticket) media.innerHTML = '<p class="v-missing">This item could not be shown.</p>';
+    };
+    if (p.url) display(p.url);
+    else if (p.load) {
+      media.textContent = 'Opening…';
+      p.load().then(blob => {
+        if (request !== ticket) return;
+        if (!blob) return unavailable();
+        transientUrl = URL.createObjectURL(blob);
+        display(transientUrl);
+      }).catch(unavailable);
+    } else unavailable();
     const when = p.at ? new Date(p.at).toLocaleDateString(undefined, DAY) : '';
     text.innerHTML = `
       <span class="v-kind">${esc(p.kind === 'image' ? 'Photo' : p.kind === 'audio' ? 'Recording' : 'Video')}${p.origin ? ` · ${esc(p.origin)}` : ''}</span>
@@ -89,9 +112,12 @@ export function createViewer(root, signal) {
   }
   function close() {
     if (root.hidden) return;
-    for (const el of media.querySelectorAll('audio, video')) el.pause();
+    clearFrame();
     root.hidden = true;
+    text.replaceChildren();
+    list = [];
     onClose();
+    onClose = () => {};
   }
   root.addEventListener('click', (e) => {
     const step = e.target.closest('[data-step]');

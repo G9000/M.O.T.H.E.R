@@ -161,3 +161,46 @@ test('a changed Garden generation never resolves the old draft against restored 
  assert.match(f.field('status').textContent,/identity changed/i);
  f.editor.unmount();
 });
+
+test('a source leaving a view hides quotations and titles while retaining private edits and their warning',async()=>{
+ const f=fixture();f.edit('week','2026-09-01');f.click('generate');
+ f.edit('title','Private title');f.edit('body','Private edits');
+ const oldSource=f.field('sources').children[0].children[1];
+ const oldFile=f.field('file'), oldBody=f.field('body');
+ f.panel.open=true;
+ f.editor.unmount();
+ assert.equal(f.panel.onclick,null);assert.equal(oldFile.onchange,null);assert.equal(oldBody.oninput,null);
+ const other=editorModule.createJournal({...snapshot,records:[]},()=>assert.fail('No source in this area'));
+ other.mount(f.panel);
+ assert.equal(f.panel.open,false);
+ assert.equal(f.field('body').value,'');assert.equal(f.leave(),true);
+ other.unmount();
+ f.editor.update({...snapshot,records:[]});
+ f.editor.mount(f.panel);
+ assert.equal(f.panel.open,true);
+ oldSource.onclick();assert.deepEqual(f.reads,[]);
+ assert.equal(f.field('title').value,'');assert.equal(f.field('body').value,'');
+ assert.equal(f.field('body').disabled,true);
+ assert.doesNotMatch(JSON.stringify(f.field('sources').children),/The opening/);
+ assert.match(f.field('attribution').textContent,/hidden/);
+ f.answer(false);f.click('save');assert.equal(f.download(),undefined);
+ f.answer(true);f.click('save');assert.equal(JSON.parse(await f.download()).body,'Private edits');
+ assert.equal(f.listeners.size,1);
+ f.editor.update(snapshot);
+ assert.equal(f.field('title').value,'Private title');assert.equal(f.field('body').value,'Private edits');
+ assert.equal(f.field('body').disabled,false);
+ f.editor.update({...snapshot,records:[{...record,sourceReview:{state:'needs_review'}}]});
+ assert.equal(f.field('body').value,'');
+ f.editor.unmount();
+});
+
+test('opening a private journal with omitted sources never prints its saved name or body',async()=>{
+ const f=fixture();
+ const saved={...draftJournal(snapshot,'2026-09-01'),title:'Hidden name',body:'Hidden body'};
+ f.editor.update({...snapshot,records:[]});
+ await f.load(JSON.stringify(saved));
+ for (const name of ['body','title','status','sources']) assert.doesNotMatch(JSON.stringify(f.field(name)),/Hidden|The opening/);
+ f.editor.update(snapshot);
+ assert.equal(f.field('body').value,saved.body);assert.equal(f.leave(),false);
+ f.editor.unmount();
+});

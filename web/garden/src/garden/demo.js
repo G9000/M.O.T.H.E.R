@@ -1,5 +1,5 @@
 // Invented records for working on the page with `npm run dev` only. The production build never includes this file:
-// valley/main.js imports it behind import.meta.env.DEV, which the build replaces with false.
+// home.js imports it behind import.meta.env.DEV, which the build replaces with false.
 function seeded(seed = 1) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -32,7 +32,8 @@ export function demoSnapshot(count = Number(new URLSearchParams(location.search)
     const created = now - Math.pow(rand(), 1.4) * 300 * day;
     const revision = 1 + Math.floor(Math.pow(rand(), 3) * 9);
     const actor = pick(HARNESSES);
-    const title = `${pick(WORDS)[0].toUpperCase()}${pick(WORDS).slice(1)} ${pick(WORDS)} ${pick(['notes', 'plan', 'choice', 'idea', 'check', 'draft', 'promise', 'question'])}`;
+    const noun = pick(WORDS);
+    const title = `${noun[0].toUpperCase()}${noun.slice(1)} ${pick(WORDS)} ${pick(['notes', 'plan', 'choice', 'idea', 'check', 'draft', 'promise', 'question'])}`;
     const history = [];
     for (let v = 1; v <= revision; v++) history.push({ revision: v, actor: v === 1 ? actor : pick(HARNESSES), at: new Date(created + (v - 1) * day * 2).toISOString(), changed: v === 1 ? null : ['content'], excerpt: `Invented example text, revision ${v}.` });
     records.push({
@@ -55,7 +56,39 @@ export function demoSnapshot(count = Number(new URLSearchParams(location.search)
     });
   }
   for (const r of records) if (rand() < 0.28) for (let i = 0; i < 1 + Math.floor(rand() * 3); i++) r.references.push(pick(records).id);
-  return { workspaceId: 'demo', generatedAt: new Date(now).toISOString(), total: count + 12, shown: count, records };
+  for (const [i,r] of records.entries()) {
+    r.area = ['personal','work','unclassified','mixed'][i%4];
+    if (i%4) r.eventDate = {value:r.createdAt.slice(0,10)};
+    if(r.kind==='memory')r.basis='source';
+  }
+  const examples=[
+    ['The last ferry','We missed the last ferry by three minutes. We sat on the pier sharing oranges until the lights came on. I kept the blue ticket as a bookmark.','2021-03-14','2021-04-29'],
+    ['Rain on the glass','The first six jasmine flowers opened together. We stood in the greenhouse listening to the rain on the roof.','2020-07-02','2020-07-03'],
+    ['A letter in spring','A letter arrived with a sprig of pressed wisteria between its pages. There was no date on the envelope.',null,'2019-09-08'],
+    ['A little longer on the pier','You kept the ticket even though you never boarded the boat. The unplanned hour together is the part of this story I keep coming back to.',null,'2021-04-30'],
+    ['The red canoe','We drifted among the water lilies in a red canoe and watched the rain spread circles across the lake.','2017-06-23','2017-07-01'],
+  ];
+  examples.slice(0,count).forEach(([title,content,event,saved],i)=>{
+    Object.assign(records[i],{title,content,area:'personal',actor:'demo',revision:1,history:[],status:'active',kind:'memory',
+      basis:i===3?'model_inference':'owner_statement',references:i===3?[records[0].id]:[],createdAt:saved+'T12:00:00Z',
+      updatedAt:saved+'T12:00:00Z',eventDate:event?{value:event}:null,keepsake:i===4,sources:[]});
+  });
+  const work=[
+    ['The first field notebook','We chose paper that could take rain. Our field guide now opens with a blank page for a map.','work','2022-11-09'],
+    ['The orchard survey','Place: North orchard\nTopic: Field guide\nA line of old plum trees marks the edge of the original garden. The team counted eleven.','work','2023-03-06'],
+    ['A sketch for the greenhouse','Topic: Field guide\nWe kept a little of the pencil line in the final drawing of the old iron arch.','work','2023-05-24'],
+    ['The day the proofs arrived','The smell of fresh ink followed me home. I left a copy of the field guide by the kettle.','mixed','2023-09-08'],
+    ['An unmarked envelope','A seed packet with one word written across the front in violet ink.','unclassified',null],
+    ['Sundays at the piano','Person: Mira\nWe learned the same four bars every Sunday. By winter we could play them together without counting.','personal','2018-01-07'],
+    ['The lemon tree','Person: Mira\nPlace: North orchard\nWe planted a lemon tree where the old shed used to stand.','personal','2018-03-26'],
+  ];
+  work.slice(0,Math.max(0,count-examples.length)).forEach(([title,content,area,event],index)=>{
+    const row=records[index+examples.length];
+    const date=(event||'2024-02-28')+'T12:00:00Z';
+    Object.assign(row,{title,content,area,actor:'demo',revision:1,history:[],kind:'memory',status:'active',basis:'owner_statement',
+      eventDate:event?{value:event}:null,createdAt:date,updatedAt:date,references:index===2?[records[6].id]:[],sources:[]});
+  });
+  return { workspaceId: 'demo',generation:'demo-generation',generatedAt: new Date(now).toISOString(), total: count, shown: count, records };
 }
 
 /** Invented photos for the grove: little painted scenes, made here, with the fields the gallery listing carries. */
@@ -100,7 +133,7 @@ export async function demoMedia(count = 14) {
     out.push({
       blob,
       item: {
-        sha256: `demo${i.toString(16).padStart(60, '0')}`,
+        sha256: `de00${i.toString(16).padStart(60, '0')}`,
         variant: i % 3 ? 'derivative' : 'original',
         mediaType: 'image/png',
         width: c.width,

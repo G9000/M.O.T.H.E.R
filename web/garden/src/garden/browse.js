@@ -1,0 +1,134 @@
+// Owner-side presentation filters. The owner service and each harness grant remain authoritative.
+import { rankMoments, clueWords } from './moments.js';
+
+export function eligible(record) {
+  return (
+    !['superseded', 'retracted', 'cancelled'].includes(record.status) && record.sourceReview?.state !== 'needs_review'
+  );
+}
+export function visible(record, { area, includeKeepsakes }) {
+  return (
+    (area === 'all' || (record.area === area && record.areaSafe !== false)) &&
+    (includeKeepsakes || (!record.keepsake && record.keepsakeSafe !== false))
+  );
+}
+
+// A scoped snapshot cannot establish the classification of an omitted source.
+// Hold dependent records back until the live search confirms them.
+export function inArea(records, scope) {
+  const rows = records.filter((record) => visible(record, scope));
+  // The native projection inspects dependencies against the entire store before paging.
+  if (
+    rows.every(
+      (r) => (scope.area === 'all' || r.areaSafe === true) && (scope.includeKeepsakes || r.keepsakeSafe === true)
+    )
+  )
+    return rows;
+  const allowed = new Set(rows.map((r) => r.id));
+  const dependents = new Map();
+  const remove = [];
+  for (const row of rows) {
+    const sources = row.sources?.length ? JSON.stringify(row.sources) : '';
+    const dependencies = new Set(row.references ?? []);
+    if (sources) for (const r of records) if (sources.includes(r.id)) dependencies.add(r.id);
+    for (const ref of dependencies) {
+      if (!allowed.has(ref)) remove.push(row.id);
+      if (!dependents.has(ref)) dependents.set(ref, []);
+      dependents.get(ref).push(row.id);
+    }
+  }
+  for (const id of remove) if (allowed.delete(id)) remove.push(...(dependents.get(id) ?? []));
+  return rows.filter((r) => allowed.has(r.id));
+}
+
+export function readingInArea(reading, scope, allowedIds) {
+  if (!reading || !visible(reading, scope)) return null;
+  const unrestricted = scope.area === 'all' && scope.includeKeepsakes;
+  const allowed = (row) =>
+    visible(row, scope) &&
+    (allowedIds.has(row.recordId ?? row.id) ||
+      ((scope.area === 'all' || row.areaSafe === true) && (scope.includeKeepsakes || row.keepsakeSafe === true)));
+  const links = (rows) => rows.filter((row) => (row.available === false ? unrestricted : allowed(row)));
+  const witnesses = reading.witnessAccounts.filter(allowed);
+  return {
+    ...reading,
+    references: links(reading.references),
+    referencedBy: links(reading.referencedBy),
+    witnessAccounts: witnesses,
+    defaultLens: witnesses.length ? reading.defaultLens : 'owner',
+  };
+}
+
+export function scopedMedia(listing, records, scope) {
+  const ids = new Set(records.map((r) => r.id));
+  const images = (listing.images ?? []).flatMap((item) => {
+    const links = item.memoryLinks ?? [];
+    const matched = links.filter((link) => ids.has(link.memoryId));
+    if (!matched.length && (links.length || scope.area !== 'all' || (item.uses && !scope.includeKeepsakes)))
+      return [];
+    return [{ ...item, memoryLinks: matched, uses: matched.length || item.uses }];
+  });
+  return { ...listing, images, unavailableMemories: (listing.unavailableMemories ?? []).filter((id) => ids.has(id)) };
+}
+
+export function snapshotPage(records, params) {
+  const { kind, actor, clue, history, offset, limit } = params;
+  const matches = records.filter(
+    (r) => (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
+  );
+  const terms = clueWords(clue);
+  let found = matches;
+  if (clue.trim()) {
+    if (!terms.length) found = [];
+    else if (history)
+      found = matches.filter((r) => terms.every((t) => (r.title + ' ' + r.content).toLowerCase().includes(t)));
+    else
+      found = rankMoments(matches, clue, params.includeKeepsakes)
+        .filter((h) => h.matched.length === terms.length)
+        .map((h) => ({ ...h.record, matchedWords: h.matched }));
+  }
+  const end = offset + limit;
+  return { records: found.slice(offset, end), total: found.length, nextOffset: end < found.length ? end : null };
+}
+
+// Only the latest request may replace the current list, including after clearing the search.
+export function searchPages(request) {
+  let token = 0,
+    controller;
+  function cancel() {
+    token++;
+    controller?.abort();
+  }
+  async function run(params, snapshot) {
+    cancel();
+    const own = token;
+    controller = new AbortController();
+    try {
+      const page = await request(params, controller.signal);
+      if (own !== token) return null;
+      if (
+        page.workspaceId !== snapshot.workspaceId ||
+        page.generation !== snapshot.generation ||
+        page.offset !== params.offset ||
+        !Array.isArray(page.records) ||
+        !Number.isSafeInteger(page.total) ||
+        page.total < 0 ||
+        page.records.length > params.limit ||
+        page.shown !== page.records.length ||
+        (page.records.length > 0 && page.offset + page.shown > page.total) ||
+        (page.nextOffset === null) !== page.offset + page.shown >= page.total ||
+        !page.records.every((r) => visible(r, params) && eligible(r)) ||
+        !(
+          page.nextOffset === null ||
+          (page.nextOffset === params.offset + page.records.length && page.nextOffset > params.offset)
+        )
+      )
+        throw Error('The Garden changed. Reopen the Garden to check the current results.');
+      return page;
+    } catch (error) {
+      if (own !== token) return null;
+      throw error;
+    }
+  }
+  return { run, cancel };
+}

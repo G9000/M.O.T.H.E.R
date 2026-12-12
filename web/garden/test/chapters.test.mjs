@@ -41,6 +41,15 @@ test('event dates are explicit and valid, with owner dates taking precedence', (
   assert.equal(chapters.chapterEventDate({...accounts[2], eventDate: {value: '2026-09-07'}}).value, '2026-09-07');
 });
 
+test('truncated conversations retain their projected date without exposing raw JSON', () => {
+  const partial = {truncated:true, capturedEventDate:'2026-09-02', content:'{"format":"mother.selected-conversation.v1","originals":['};
+  assert.deepEqual(chapters.chapterEventDate(partial), {value:'2026-09-02', source:'selected conversation'});
+  assert.deepEqual(chapters.chapterEventDate({...partial,eventDate:{value:'2026-09-08'}}), {value:'2026-09-08',source:'owner'});
+  assert.equal(chapters.chapterEventDate({...partial,capturedEventDate:'2026-02-29'}), null);
+  assert.match(chapters.accountPreview(partial), /Open the full account/);
+  assert.match(chapters.accountPreview(accounts[2]), /user · River/);
+});
+
 test('portable chapter files validate identity, dates and account references', () => {
   assert.equal(typeof chapters.parseChapter, 'function', 'Life Chapters must reopen portable files');
   assert.deepEqual(chapters.parseChapter(JSON.stringify(saved), 'garden', 'one'), saved);

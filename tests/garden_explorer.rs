@@ -651,6 +651,23 @@ fn live_explorer_observes_writes_through_the_same_running_owner() {
     assert_eq!(after["records"][0]["id"], written["record"]["id"]);
     assert_ne!(after["liveRevision"], initial["liveRevision"]);
     let written_id = written["record"]["id"].as_str().unwrap();
+    let search = |clue: &str| {
+        let body = query(clue, "all").to_string();
+        parse(http(
+            port,
+            &format!(
+                "POST /api/garden/search HTTP/1.1\r\nHost: {authority}\r\nOrigin: {address}\r\nAuthorization: Bearer {session}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        ))
+    };
+    let results = search("synthetic open");
+    assert_eq!(results["records"][0]["id"], written_id);
+    assert_eq!(
+        results["records"][0]["matchedWords"],
+        json!(["synthetic", "open"])
+    );
+    assert_eq!(search("synthetic inaccessible")["total"], 0);
     let reading = parse(get(&format!("/api/garden/records/{written_id}"), session));
     assert_eq!(reading["content"], "Written while the view is open.");
     assert_eq!(reading["account"]["form"], "captured_paraphrase");
