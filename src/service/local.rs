@@ -293,12 +293,33 @@ impl LocalClient {
     /// # Errors
     /// Rejects a stale workspace generation, invalid credential or unavailable owner.
     pub fn new(config: ServiceClientConfig) -> Result<Self> {
+        Self::connect_with_capabilities(config).map(|(client, _)| client)
+    }
+    /// Connect once and return the capabilities authenticated by that exact owner.
+    /// # Errors
+    /// Rejects a stale workspace generation, invalid credential or unavailable owner.
+    pub fn connect_with_capabilities(config: ServiceClientConfig) -> Result<(Self, Value)> {
         config.validate()?;
         let info = descriptor(&config.endpoint_path)?;
         bind_identity(&info, &config)?;
+        Self::authenticate(config, info)
+    }
+    fn authenticate(config: ServiceClientConfig, info: ServiceInfo) -> Result<(Self, Value)> {
         let client = Self { config, info };
-        client.call("mother_get_capabilities", &json!({}))?;
-        Ok(client)
+        let capabilities = client.call_at(&client.info, "mother_get_capabilities", &json!({}))?;
+        Ok((client, capabilities))
+    }
+    /// Authenticate a replacement owner before using its capabilities. A matching
+    /// descriptor needs no handshake here. Each subsequent call still checks authority.
+    /// # Errors
+    /// Rejects inaccessible endpoints, changed workspaces or generations, and invalid grants.
+    pub fn reconnect_if_changed(&self) -> Result<Option<(Self, Value)>> {
+        let info = descriptor(&self.config.endpoint_path)?;
+        bind_identity(&info, &self.config)?;
+        if info.service_id == self.info.service_id {
+            return Ok(None);
+        }
+        Self::authenticate(self.config.clone(), info).map(Some)
     }
     /// Return the validated initial public endpoint identity.
     pub fn info(&self) -> &ServiceInfo {
@@ -327,6 +348,9 @@ impl LocalClient {
                 "The owner service restarted. Reopen the connection to check its current capabilities.",
             ));
         }
+        self.call_at(&info, name, arguments)
+    }
+    fn call_at(&self, info: &ServiceInfo, name: &str, arguments: &Value) -> Result<Value> {
         let request = Request {
             version: 1,
             service_id: info.service_id.clone(),
@@ -336,7 +360,7 @@ impl LocalClient {
             method: name.to_owned(),
             arguments: arguments.clone(),
         };
-        let mut stream = connect(&info)?;
+        let mut stream = connect(info)?;
         let hello = Hello {
             version: 1,
             client_id: self.config.client_id.clone(),

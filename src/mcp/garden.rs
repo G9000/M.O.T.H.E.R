@@ -289,25 +289,19 @@ pub(super) fn advertised_tools(v1_enabled: bool) -> Result<Vec<Tool>> {
             _ => return Err(input_error()),
         });
     }
-    let mut discovery: Value =
-        serde_json::from_str(include_str!("../../contracts/capabilities-tool.json"))?;
-    discovery["description"] = json!(
-        "Discover the explicitly configured graph-only prototype, supported tools and current workspace identity. No persona, v1 compatibility or migration is installed by this connection."
-    );
-    if v1_enabled {
-        discovery["description"] = json!(
-            "Discover the configured native Garden runtime, optional v1 compatibility, independent graph tools and authenticated workspace identity. Each tool requires its own current grant."
-        );
-    }
-    available.push(discovery);
-    let mut tools: Vec<Tool> = serde_json::from_value(Value::Array(available))?;
-    if v1_enabled {
-        tools.extend(
-            super::advertised_tools()?
-                .into_iter()
-                .filter(|tool| tool.name != "mother_get_capabilities"),
-        );
-    }
+    // Large graph descriptors can fill multiple pages before shared context appears.
+    let mut tools = if v1_enabled {
+        context_catalog(
+            "Discover the configured native Garden runtime, optional v1 compatibility, independent graph tools and authenticated workspace identity. Each tool requires its own current grant.",
+        )?
+    } else {
+        let mut discovery: Tool =
+            serde_json::from_str(include_str!("../../contracts/capabilities-tool.json"))?;
+        discovery.description = Some("Discover the explicitly configured graph-only prototype, supported tools and current workspace identity. No persona, v1 compatibility or migration is installed by this connection.".into());
+        vec![discovery]
+    };
+    let graph: Vec<Tool> = serde_json::from_value(Value::Array(available))?;
+    tools.extend(graph);
     Ok(tools)
 }
 
@@ -325,13 +319,26 @@ pub(super) fn with_media(mut tools: Vec<Tool>, granted: &[&str]) -> Result<Vec<T
     Ok(tools)
 }
 pub(super) fn advertised_context_tools() -> Result<Vec<Tool>> {
+    context_catalog(
+        "Discover native shared context under the current credential. Graph tools require an independent graph grant; reconnect after owner changes the granted surface.",
+    )
+}
+
+fn context_catalog(description: &'static str) -> Result<Vec<Tool>> {
     let mut tools = super::advertised_tools()?;
-    if let Some(capabilities) = tools
-        .iter_mut()
-        .find(|tool| tool.name == "mother_get_capabilities")
-    {
-        capabilities.description = Some("Discover native shared context under the current credential. Graph tools require an independent graph grant; reconnect after owner changes the granted surface.".into());
-    }
+    // Stable groups keep recalls and their receipt/proposal paths on the first
+    // page while preserving the checked-in order within each group.
+    tools.sort_by_key(|tool| match tool.name.as_ref() {
+        "mother_get_capabilities" => 0,
+        _ if tool.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true) => 1,
+        "mother_write_record" | "mother_checkpoint" | "mother_propose_memory" => 2,
+        _ => 3,
+    });
+    let capabilities = tools
+        .first_mut()
+        .filter(|tool| tool.name == "mother_get_capabilities")
+        .ok_or_else(input_error)?;
+    capabilities.description = Some(description.into());
     Ok(tools)
 }
 

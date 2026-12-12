@@ -11,7 +11,7 @@ fn proposal() -> Value {
 fn press(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
-fn render(inbox: &Inbox, width: u16, height: u16) -> String {
+fn render(inbox: &mut Inbox, width: u16, height: u16) -> String {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|f| inbox.render(f, f.area())).unwrap();
     terminal
@@ -26,7 +26,7 @@ fn render(inbox: &Inbox, width: u16, height: u16) -> String {
 fn review_shows_attribution_before_after_and_confirmation_is_explicit() {
     let mut inbox = Inbox::empty(PathBuf::from("unused"));
     inbox.open_proposal(proposal());
-    let output = render(&inbox, 100, 30);
+    let output = render(&mut inbox, 100, 30);
     assert!(output.contains("synthetic-chatgpt"));
     assert!(output.contains("Synthetic conversation"));
     assert!(output.contains("Before"));
@@ -74,7 +74,7 @@ fn edit_returns_to_review_without_saving_and_retains_status_basis() {
     assert_eq!(inbox.candidate["content"], "Black tea");
     assert_eq!(inbox.candidate["basis"], "owner_statement");
     assert!(inbox.pending.is_none());
-    assert!(render(&inbox, 100, 30).contains("Edited"));
+    assert!(render(&mut inbox, 100, 30).contains("Edited"));
 }
 #[test]
 fn long_review_can_scroll_to_tail_and_never_renders_control_sequences() {
@@ -85,11 +85,11 @@ fn long_review_can_scroll_to_tail_and_never_renders_control_sequences() {
     ));
     let mut inbox = Inbox::empty(PathBuf::from("unused"));
     inbox.open_proposal(p);
-    assert!(!render(&inbox, 80, 24).contains("FINAL-MARKER"));
+    assert!(!render(&mut inbox, 80, 24).contains("FINAL-MARKER"));
     for _ in 0..85 {
         inbox.input(press(KeyCode::Down)).unwrap();
     }
-    let output = render(&inbox, 80, 24);
+    let output = render(&mut inbox, 80, 24);
     assert!(output.contains("FINAL-MARKER"));
     assert!(!output.contains('\u{1b}'));
 }
@@ -191,7 +191,7 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
     assert_eq!(record["content"], "Black tea — owner edited");
     assert_eq!(record["actor"], "@owner-review");
 
-    let receipt_screen = render(&inbox, 100, 16);
+    let receipt_screen = render(&mut inbox, 100, 16);
     let receipt = inbox.last_save.clone().unwrap();
     assert!(receipt_screen.contains(record["id"].as_str().unwrap()));
     assert!(receipt_screen.contains(receipt["operationId"].as_str().unwrap()));
@@ -215,7 +215,7 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
 
     inbox.input(press(KeyCode::Enter)).unwrap();
     assert_eq!(inbox.page, InboxPage::SavedRevision);
-    let snapshot = render(&inbox, 100, 26);
+    let snapshot = render(&mut inbox, 100, 26);
     assert!(
         snapshot.contains(record["content"].as_str().unwrap()),
         "{snapshot}"
@@ -226,7 +226,7 @@ fn owner_controller_edits_then_saves_to_shared_store_only_after_confirmation() {
     assert_eq!(inbox.page, InboxPage::SaveReceipt);
     inbox.input(press(KeyCode::Esc)).unwrap();
     assert_eq!(inbox.page, InboxPage::List);
-    assert!(render(&inbox, 100, 16).contains("last save receipt"));
+    assert!(render(&mut inbox, 100, 16).contains("last save receipt"));
     inbox.input(press(KeyCode::Char('v'))).unwrap();
     assert_eq!(inbox.page, InboxPage::SaveReceipt);
 }
@@ -289,7 +289,7 @@ fn focused_editor_field_remains_visible_with_multiline_wide_title_at_minimum_siz
     inbox.input(press(KeyCode::Char('e'))).unwrap();
     for field in [1, 2, 3] {
         inbox.editor.as_mut().unwrap().selected = field;
-        let output = render(&inbox, 72, 14);
+        let output = render(&mut inbox, 72, 14);
         let expected = match field {
             1 => "Green tea",
             2 => "active",
@@ -298,6 +298,11 @@ fn focused_editor_field_remains_visible_with_multiline_wide_title_at_minimum_siz
         assert!(
             output.contains(expected),
             "Focused field {field} is hidden at minimum size"
+        );
+        let short = render(&mut inbox, 40, 6);
+        assert!(
+            short.contains(expected),
+            "Focused field {field} hidden after resize: {short}"
         );
     }
 }
@@ -314,7 +319,7 @@ fn before_review_includes_record_identity_and_author() {
     p["currentRecord"] = before;
     let mut inbox = Inbox::empty(PathBuf::from("unused"));
     inbox.open_proposal(p);
-    let output = render(&inbox, 100, 36);
+    let output = render(&mut inbox, 100, 36);
     assert!(output.contains("33333333-3333-4333-8333-333333333333"));
     assert!(output.contains("synthetic-hermes"));
 }
@@ -330,7 +335,7 @@ fn literal_cursor_marker_in_content_does_not_hide_actual_edit_position() {
     inbox.open_proposal(p);
     inbox.input(press(KeyCode::Char('e'))).unwrap();
     inbox.input(press(KeyCode::Tab)).unwrap();
-    assert!(render(&inbox, 72, 14).contains("CURSOR-END"));
+    assert!(render(&mut inbox, 72, 14).contains("CURSOR-END"));
 }
 #[test]
 fn inbox_selection_stays_visible_when_other_titles_are_multiline() {
@@ -341,7 +346,62 @@ fn inbox_selection_stays_visible_when_other_titles_are_multiline() {
         json!({"title":"Selected proposal","actor":"test"}),
     ];
     inbox.selected = 2;
-    assert!(render(&inbox, 72, 14).contains("> Selected proposal"));
+    assert!(render(&mut inbox, 72, 14).contains("> Selected proposal"));
+}
+
+#[test]
+fn compact_list_shows_the_selected_row_status_and_shortcuts_after_a_save() {
+    let mut inbox = Inbox::empty(PathBuf::from("unused"));
+    inbox.items = (0..30)
+        .map(|i| json!({"title":format!("Note {i}"), "actor":"agent"}))
+        .collect();
+    inbox.message = "Refresh failed\u{1b}[2J".into();
+    inbox.last_save = Some(json!({}));
+    inbox.input(press(KeyCode::End)).unwrap();
+    let screen = render(&mut inbox, 48, 8);
+    for label in ["> Note 29", "Refresh failed", "Enter", "v ", "Esc"] {
+        assert!(screen.contains(label), "missing {label}: {screen}");
+    }
+    assert!(!screen.contains('\u{1b}'));
+    inbox.input(press(KeyCode::PageUp)).unwrap();
+    assert!((1..29).contains(&inbox.selected));
+    inbox.input(press(KeyCode::Home)).unwrap();
+    assert_eq!(inbox.selected, 0);
+}
+
+#[test]
+fn review_keeps_controls_visible_and_clamps_scrolling_to_the_last_line() {
+    let mut inbox = Inbox::empty(PathBuf::from("unused"));
+    let mut p = proposal();
+    p["record"]["content"] = json!(format!("{}\nTAIL", "line\n".repeat(60)));
+    inbox.open_proposal(p);
+    inbox.input(press(KeyCode::End)).unwrap();
+    let screen = render(&mut inbox, 72, 12);
+    for label in ["TAIL", "s save", "e edit", "d dismiss", "Esc"] {
+        assert!(screen.contains(label), "missing {label}: {screen}");
+    }
+    for _ in 0..50 {
+        inbox.input(press(KeyCode::PageDown)).unwrap();
+    }
+    assert!(render(&mut inbox, 54, 10).contains("TAIL"));
+    inbox.input(press(KeyCode::Home)).unwrap();
+    assert!(render(&mut inbox, 54, 10).contains("synthetic-chatgpt"));
+}
+
+#[test]
+fn already_resolved_canonical_proposals_are_read_only() {
+    let mut inbox = Inbox::empty(PathBuf::from("unused"));
+    let mut p = proposal();
+    p["status"] = json!("saved");
+    inbox.open_proposal(p);
+    for action in ['s', 'd', 'e'] {
+        inbox.input(press(KeyCode::Char(action))).unwrap();
+        assert_eq!(inbox.page, InboxPage::Review);
+        assert!(inbox.pending.is_none());
+    }
+    let screen = render(&mut inbox, 80, 12);
+    assert!(screen.contains("resolved"));
+    assert!(!screen.contains("d dismiss"));
 }
 
 #[test]
@@ -367,7 +427,7 @@ fn explicit_native_inbox_reuses_review_flow_without_opening_sqlite() {
     assert_eq!(inbox.items.len(), 1);
     inbox.input(press(KeyCode::Enter)).unwrap();
     assert_eq!(inbox.proposal["id"], proposal["proposal"]["id"]);
-    assert!(render(&inbox, 100, 30).contains("synthetic"));
+    assert!(render(&mut inbox, 100, 30).contains("synthetic"));
     inbox.input(press(KeyCode::Char('s'))).unwrap();
     assert_eq!(inbox.page, InboxPage::ConfirmSave);
     assert!(inbox.pending.is_none());

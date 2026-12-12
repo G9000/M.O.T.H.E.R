@@ -3,14 +3,10 @@ mod diff;
 #[cfg(test)]
 mod tests;
 
+use super::{Viewport, panel};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use mother::{error::Result, garden::store::GardenStore};
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::{Color, Style},
-    widgets::{Block, Borders, Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -35,7 +31,7 @@ pub(super) struct Inbox {
     proposal: Value,
     candidate: Value,
     editor: Option<Editor>,
-    scroll: u16,
+    view: Viewport,
     // Retain the exact request after uncertain I/O. Enter retries it explicitly.
     pending: Option<Value>,
     // The write receipt contains the immutable canonical record as committed.
@@ -54,11 +50,10 @@ impl Inbox {
             proposal: Value::Null,
             candidate: Value::Null,
             editor: None,
-            scroll: 0,
+            view: Viewport::default(),
             pending: None,
             last_save: None,
-            message: "Ask a connected agent to keep what matters, then review its proposals here."
-                .into(),
+            message: "Proposals stay outside shared recall until saved.".into(),
         }
     }
     pub(super) fn open_native(path: PathBuf) -> Result<Self> {
@@ -90,11 +85,16 @@ impl Inbox {
         self.candidate = proposal["record"].clone();
         self.proposal = proposal;
         self.page = InboxPage::Review;
-        self.scroll = 0;
+        self.view.top = 0;
         self.editor = None;
-        self.message =
-            "Review source and changes. Save publishes to shared context; Dismiss keeps them out."
-                .into();
+        self.message = if self.proposal["status"] != "pending" {
+            "Already resolved. Return to the inbox."
+        } else if self.stale() {
+            "Conflict. Request a fresh proposal or dismiss this one."
+        } else {
+            "Check the source and changes before sharing."
+        }
+        .into();
     }
     fn stale(&self) -> bool {
         self.proposal["conflict"] == true
@@ -126,7 +126,7 @@ impl Inbox {
                 let outcome = if receipt["status"] == "saved" {
                     self.last_save = Some(receipt);
                     self.page = InboxPage::SaveReceipt;
-                    self.scroll = 0;
+                    self.view.top = 0;
                     "Saved to shared memory."
                 } else {
                     "Dismissed. Shared memory was not changed."
@@ -150,31 +150,25 @@ impl Inbox {
         }
         Ok(())
     }
-    /// Returns true when the owner leaves this inbox for the home screen.
+    /// Returns true when the owner leaves this inbox.
     pub(super) fn input(&mut self, key: KeyEvent) -> Result<bool> {
         if matches!(
             self.page,
-            InboxPage::Review | InboxPage::SaveReceipt | InboxPage::SavedRevision
-        ) {
-            match key.code {
-                KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
-                KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
-                KeyCode::PageDown => self.scroll = self.scroll.saturating_add(10),
-                KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
-                KeyCode::Home => self.scroll = 0,
-                _ => {}
-            }
+            InboxPage::Review
+                | InboxPage::SaveReceipt
+                | InboxPage::SavedRevision
+                | InboxPage::ConfirmSave
+                | InboxPage::ConfirmDismiss
+        ) && self.pending.is_none()
+        {
+            self.view.scroll(key.code);
         }
         match self.page {
             InboxPage::List => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(true),
                 KeyCode::Char('v') if self.last_save.is_some() => {
                     self.page = InboxPage::SaveReceipt;
-                    self.scroll = 0;
-                }
-                KeyCode::Up => self.selected = self.selected.saturating_sub(1),
-                KeyCode::Down => {
-                    self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1))
+                    self.view.top = 0;
                 }
                 KeyCode::Char('r') => {
                     self.reload()?;
@@ -186,12 +180,17 @@ impl Inbox {
                         self.open_proposal(proposal);
                     }
                 }
-                _ => {}
+                code => {
+                    self.selected =
+                        self.view
+                            .navigate(code, self.selected, self.items.len().saturating_sub(1))
+                }
             },
             InboxPage::Review => match key.code {
                 KeyCode::Esc => {
                     self.reload()?;
                     self.page = InboxPage::List;
+                    self.message = "Proposals stay outside shared recall until saved.".into();
                 }
                 KeyCode::Char('r') => {
                     let id = self.proposal["id"].as_str().unwrap_or_default();
@@ -199,7 +198,16 @@ impl Inbox {
                     // Keep the owner's unsaved edit. Refresh only current-state evidence.
                     self.proposal = current;
                     self.reload()?;
-                    self.message = "Current state refreshed; your candidate edit is kept.".into();
+                    self.view.top = 0;
+                    self.message = if self.proposal["status"] != "pending" {
+                        "Already resolved. Return to the inbox."
+                    } else {
+                        "Current state refreshed. Your candidate edit is kept."
+                    }
+                    .into();
+                }
+                KeyCode::Char('s' | 'd' | 'e') if self.proposal["status"] != "pending" => {
+                    self.message = "Already resolved. Return to the inbox.".into();
                 }
                 KeyCode::Char('e') => {
                     self.editor = Some(Editor::new(&self.candidate));
@@ -208,14 +216,15 @@ impl Inbox {
                 KeyCode::Char('s') => {
                     if self.stale() {
                         self.message="The target or workspace changed. Request a fresh proposal; this one can still be dismissed.".into();
-                    } else if self.proposal["status"] != "pending" {
-                        self.message =
-                            "This proposal was already resolved. Return to the inbox.".into();
                     } else {
                         self.page = InboxPage::ConfirmSave;
+                        self.view.top = 0;
                     }
                 }
-                KeyCode::Char('d') => self.page = InboxPage::ConfirmDismiss,
+                KeyCode::Char('d') => {
+                    self.page = InboxPage::ConfirmDismiss;
+                    self.view.top = 0;
+                }
                 _ => {}
             },
             InboxPage::Edit => {
@@ -229,15 +238,19 @@ impl Inbox {
                         self.candidate = editor.draft(&self.candidate);
                     }
                     self.page = InboxPage::Review;
-                    self.scroll = 0;
+                    self.view.top = 0;
                     self.message = "Edited candidate. Review it, then press s to save.".into();
                 } else if let Some(editor) = self.editor.as_mut() {
                     editor.input(key);
                 }
             }
             InboxPage::ConfirmSave | InboxPage::ConfirmDismiss => match key.code {
-                KeyCode::Esc if self.pending.is_none() => self.page = InboxPage::Review,
+                KeyCode::Esc if self.pending.is_none() => {
+                    self.page = InboxPage::Review;
+                    self.view.top = 0;
+                }
                 KeyCode::Enter => {
+                    self.view.top = 0;
                     let action = if self.page == InboxPage::ConfirmSave {
                         "save"
                     } else {
@@ -250,17 +263,17 @@ impl Inbox {
             InboxPage::SaveReceipt => match key.code {
                 KeyCode::Enter => {
                     self.page = InboxPage::SavedRevision;
-                    self.scroll = 0;
+                    self.view.top = 0;
                 }
                 KeyCode::Esc => {
                     self.page = InboxPage::List;
-                    self.scroll = 0;
+                    self.view.top = 0;
                 }
                 _ => {}
             },
             InboxPage::SavedRevision if key.code == KeyCode::Esc => {
                 self.page = InboxPage::SaveReceipt;
-                self.scroll = 0;
+                self.view.top = 0;
             }
             InboxPage::SavedRevision => {}
         }
@@ -273,53 +286,88 @@ impl Inbox {
             editor.insert(text);
         }
     }
-    pub(super) fn render(&self, frame: &mut Frame, area: Rect) {
-        let title = match self.page {
-            InboxPage::List => " Memory Inbox · waiting for you ",
-            InboxPage::Edit => " Edit candidate · not saved ",
-            InboxPage::SaveReceipt => " Save receipt ",
-            InboxPage::SavedRevision => " Saved revision ",
-            _ => " Review memory ",
-        };
-        let block = Block::default()
-            .title(title)
-            .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Rgb(188, 160, 215)));
-        let (body, scroll) = match self.page {
-            InboxPage::List => {
-                let mut lines = vec![
-                    "Proposals stay out of shared recall until you Save.".into(),
-                    String::new(),
-                ];
-                if self.last_save.is_some() {
-                    lines.push("v  Open the last save receipt".into());
-                }
-                if self.items.is_empty() {
-                    lines.push(
-                        "Nothing waiting. In a connected chat, ask: keep what matters.".into(),
-                    );
-                }
-                let visible = usize::from(area.height.saturating_sub(6)).max(1);
-                let start = self.selected.saturating_sub(visible - 1);
-                for (i, p) in self.items.iter().enumerate().skip(start).take(visible) {
-                    lines.push(fit_line(
-                        &format!(
-                            "{} {}  ·  {}",
-                            if i == self.selected { ">" } else { " " },
-                            value(p, "title"),
-                            value(p, "actor")
-                        ),
-                        usize::from(area.width.saturating_sub(2)),
-                    ));
-                }
-                if self.omitted > 0 {
-                    lines.push(format!(
-                        "{} more pending. Resolve these and refresh to continue.",
-                        self.omitted
-                    ));
-                }
-                (lines.join("\n"), 0)
+    pub(super) fn render(&mut self, frame: &mut Frame, area: Rect) {
+        if self.page == InboxPage::List {
+            let count = self.items.len();
+            let position = (self.selected + 1).min(count);
+            let mut title = format!("Memory Inbox · {position}/{count}");
+            if self.omitted > 0 {
+                title.push_str(&format!(" · {} more pending", self.omitted));
             }
+            let keys = match (self.last_save.is_some(), area.width >= 72) {
+                (true, true) => {
+                    "↑↓ select   Enter review   v last save receipt   r refresh   Esc exit"
+                }
+                (false, true) => "↑↓ select   PgUp/PgDn jump   Enter review   r refresh   Esc exit",
+                (true, false) => "Enter review  v receipt  r refresh  Esc exit",
+                (false, false) => "↑↓ select  Enter review  r refresh  Esc exit",
+            };
+            let content = panel(frame, area, &title, keys, &self.message);
+            let rows = self
+                .items
+                .iter()
+                .map(|p| format!("{}  ·  {}", value(p, "title"), value(p, "actor")));
+            self.view.list(
+                frame,
+                content,
+                self.selected,
+                rows,
+                "Nothing waiting for review.",
+            );
+            return;
+        }
+        if self.pending.is_some() {
+            let content = panel(
+                frame,
+                area,
+                "Result uncertain",
+                "Enter reconcile same operation",
+                "",
+            );
+            self.view.top = 0;
+            self.view.text(frame, content, &self.message);
+            return;
+        }
+        let (title, keys, status) = match self.page {
+            InboxPage::Review if self.proposal["status"] != "pending" => (
+                "Review memory · resolved",
+                "↑↓ scroll   r refresh   Esc inbox",
+                self.message.as_str(),
+            ),
+            InboxPage::Review if self.stale() => (
+                "Review memory · conflict",
+                "d dismiss   r refresh   Esc inbox",
+                self.message.as_str(),
+            ),
+            InboxPage::Review => (
+                "Review memory",
+                "s save  e edit  d dismiss  r refresh  Esc inbox  ↑↓ scroll  Home/End",
+                self.message.as_str(),
+            ),
+            InboxPage::Edit => (
+                "Edit candidate · local",
+                "Tab field  Ctrl+S review  Esc cancel  ←→ change  Ctrl+U clear",
+                "",
+            ),
+            InboxPage::SaveReceipt => (
+                "Save receipt",
+                "Enter saved revision   Esc inbox   ↑↓ scroll",
+                self.message.as_str(),
+            ),
+            InboxPage::SavedRevision => {
+                ("Saved revision", "Esc receipt   ↑↓ scroll   Home/End", "")
+            }
+            InboxPage::ConfirmSave => ("Confirm save", "Enter save   Esc cancel   ↑↓ scroll", ""),
+            InboxPage::ConfirmDismiss => (
+                "Confirm dismissal",
+                "Enter dismiss   Esc cancel   ↑↓ scroll",
+                "",
+            ),
+            InboxPage::List => unreachable!(),
+        };
+        let content = panel(frame, area, title, keys, status);
+        let body = match self.page {
+            InboxPage::List => unreachable!(),
             InboxPage::Review => {
                 let mut lines = vec![
                     format!("From: {}", value(&self.proposal, "actor")),
@@ -367,16 +415,17 @@ impl Inbox {
                     lines.push("Original proposal before your edits".into());
                     append_record(&mut lines, &self.proposal["record"]);
                 }
-                (lines.join("\n"), self.scroll)
+                lines.join("\n")
             }
             InboxPage::Edit => {
                 let body = self.editor.as_ref().map_or_else(String::new, |e| {
                     e.display(
-                        usize::from(area.width.saturating_sub(2)).max(1),
-                        usize::from(area.height.saturating_sub(2)).max(2),
+                        usize::from(content.width).max(1),
+                        usize::from(content.height).max(2),
                     )
                 });
-                (body, 0)
+                frame.render_widget(Paragraph::new(sanitize(&body)), content);
+                return;
             }
             InboxPage::SaveReceipt | InboxPage::SavedRevision => {
                 let result = self
@@ -387,8 +436,6 @@ impl Inbox {
                 let record = &receipt["record"];
                 let mut lines = Vec::new();
                 if self.page == InboxPage::SavedRevision {
-                    lines.push("Esc  Back to receipt    Up/Down  Scroll".into());
-                    lines.push(String::new());
                     append_record(&mut lines, record);
                 } else {
                     lines.extend([
@@ -399,14 +446,9 @@ impl Inbox {
                         format!("Committed  {}", value(receipt, "committedAt")),
                         format!("Proposal   {}", value(result, "proposalId")),
                         format!("Generation {}", value(receipt, "generation")),
-                        String::new(),
-                        "Enter  Open this saved revision    Esc  Return to inbox".into(),
                     ]);
                 }
-                (lines.join("\n"), self.scroll)
-            }
-            InboxPage::ConfirmSave | InboxPage::ConfirmDismiss if self.pending.is_some() => {
-                (self.message.clone(), 0)
+                lines.join("\n")
             }
             InboxPage::ConfirmSave | InboxPage::ConfirmDismiss => {
                 let verb = if self.page == InboxPage::ConfirmSave {
@@ -414,27 +456,18 @@ impl Inbox {
                 } else {
                     "Dismiss this proposal?"
                 };
-                (
-                    format!(
-                        "{verb}\n\n{}\n\n{}\n\nEnter confirms this one item. Esc returns to review.",
-                        value(&self.candidate, "title"),
-                        if self.page == InboxPage::ConfirmSave {
-                            "Other connected harnesses can retrieve the approved record."
-                        } else {
-                            "The proposal stays in audit history. It will not become active context."
-                        }
-                    ),
-                    0,
+                format!(
+                    "{verb}\n\n{}\n\n{}\n\nEnter confirms this one item. Esc returns to review.",
+                    value(&self.candidate, "title"),
+                    if self.page == InboxPage::ConfirmSave {
+                        "Other connected harnesses can retrieve the approved record."
+                    } else {
+                        "The proposal stays in audit history. It will not become active context."
+                    }
                 )
             }
         };
-        frame.render_widget(
-            Paragraph::new(sanitize(&body))
-                .wrap(Wrap { trim: false })
-                .scroll((scroll, 0))
-                .block(block),
-            area,
-        );
+        self.view.text(frame, content, &body);
     }
 }
 fn value<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -637,14 +670,22 @@ impl Editor {
     }
     fn display(&self, width: usize, height: usize) -> String {
         let labels = ["Title", "Content", "Status", "Basis"];
-        let mut lines = vec![fit_line(
-            "Edits stay local until you review and Save.",
-            width,
-        )];
-        // One line per inactive field leaves a bounded viewport for the active field.
-        let available = height.saturating_sub(self.count() + 1).max(1);
+        // On a short terminal, prioritize the focused field over inactive previews.
+        let compact = height < self.count() + 2;
+        let mut lines = Vec::new();
+        if !compact {
+            lines.push(fit_line(
+                "Edits stay local until you review and Save.",
+                width,
+            ));
+        }
+        let reserved = if compact { 1 } else { self.count() + 1 };
+        let available = height.saturating_sub(reserved).max(1);
         for (i, label) in labels.iter().enumerate().take(self.count()) {
             if i != self.selected {
+                if compact {
+                    continue;
+                }
                 let preview = if i == 1 {
                     format!("{} characters", self.fields[i].chars().count())
                 } else {
@@ -670,42 +711,49 @@ impl Editor {
     }
 }
 
-fn fit_line(text: &str, width: usize) -> String {
+pub(super) fn fit_line(text: &str, width: usize) -> String {
     let plain = sanitize(text).replace('\n', " ");
-    if ratatui::text::Span::raw(&plain).width() <= width {
+    if Span::raw(&plain).width() <= width {
         return plain;
     }
     let mut out = String::new();
     let mut used = 0;
-    for c in plain.chars() {
-        let size = ratatui::text::Span::raw(c.to_string()).width();
+    for grapheme in Span::raw(&plain).styled_graphemes(Style::default()) {
+        let size = Span::raw(grapheme.symbol).width();
         if used + size >= width {
             break;
         }
-        out.push(c);
+        out.push_str(grapheme.symbol);
         used += size;
     }
     out.push('\u{2026}');
     out
 }
 pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
-    let mut lines = vec![String::new()];
-    let mut used = 0;
-    for c in text.chars() {
-        if c == '\n' {
-            lines.push(String::new());
-            used = 0;
+    let mut lines = Vec::new();
+    for source in text.split('\n') {
+        // Large graph proposals are mostly JSON. ASCII boundaries are cell boundaries.
+        if !source.is_empty() && source.is_ascii() {
+            for start in (0..source.len()).step_by(width.max(1)) {
+                lines.push(
+                    source[start..start.saturating_add(width.max(1)).min(source.len())].to_owned(),
+                );
+            }
             continue;
         }
-        let size = ratatui::text::Span::raw(c.to_string()).width();
-        if used + size > width {
-            lines.push(String::new());
-            used = 0;
+        let mut line = String::new();
+        let mut used = 0;
+        for grapheme in Span::raw(source).styled_graphemes(Style::default()) {
+            let size = Span::raw(grapheme.symbol).width();
+            if used + size > width && used > 0 {
+                lines.push(line);
+                line = String::new();
+                used = 0;
+            }
+            line.push_str(grapheme.symbol);
+            used += size;
         }
-        if let Some(line) = lines.last_mut() {
-            line.push(c);
-        }
-        used += size;
+        lines.push(line);
     }
     lines
 }

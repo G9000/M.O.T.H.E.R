@@ -232,6 +232,132 @@ fn service_child() {
 }
 
 #[test]
+fn connections_check_each_private_config_without_recording_host_activity() {
+    let fixture = Fixture::new();
+    let _owner = fixture.start();
+    let root = fixture.endpoint.parent().unwrap();
+    let config = root.join("a.service.json");
+    std::fs::write(&config, serde_json::to_vec(&fixture.config).unwrap()).unwrap();
+    std::fs::write(root.join("not-a-credential.json"), b"{}").unwrap();
+    std::fs::write(root.join("backup.service.json.old"), b"{}").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_mother"))
+            .args(["garden", "connections"])
+            .args(args)
+            .output()
+            .unwrap();
+        let raw = String::from_utf8(output.stdout).unwrap();
+        let err = String::from_utf8(output.stderr).unwrap();
+        for secret in [
+            &fixture.config.token,
+            &root.display().to_string(),
+            "sensitive-name",
+        ] {
+            assert!(!raw.contains(secret) && !err.contains(secret));
+        }
+        let report: Value =
+            serde_json::from_str(&raw).unwrap_or_else(|_| panic!("missing report: {err}"));
+        (output.status.success(), report)
+    };
+    let args = ["--dir", root.to_str().unwrap()];
+    let (ok, report) = run(&args);
+    assert!(ok, "{report}");
+    assert_eq!(report["total"], 1);
+    assert_eq!(report["ready"], 1);
+    let first = &report["connections"][0];
+    assert_eq!(first["client"], "service-test");
+    assert_eq!(first["probe"], "empty");
+    assert_eq!(first["hostActivity"], json!({}));
+    assert!(first["elapsedMs"].is_number());
+
+    let bad = root.join("sensitive-name.service.json");
+    std::fs::write(&bad, b"invalid data").unwrap();
+    let (ok, report) = run(&args);
+    assert!(!ok);
+    assert_eq!(report["total"], 2);
+    assert_eq!(report["ready"], 1);
+    assert_eq!(report["connections"][1]["stage"], "configuration");
+    assert_eq!(report["connections"][1]["error"], "INVALID_INPUT");
+    assert_eq!(report["connections"][1]["slot"], 2);
+    let client = LocalClient::new(fixture.config.clone()).unwrap();
+    assert_eq!(
+        client.call("local_bridge_activity", &json!({})).unwrap(),
+        json!({})
+    );
+    client
+        .call("local_bridge_observe", &json!({"event":"too_large"}))
+        .unwrap();
+    let (ok, report) = run(&["--config", config.to_str().unwrap(), "--json"]);
+    assert!(ok);
+    assert_eq!(
+        report["connections"][0]["hostActivity"]["lastRead"]["outcome"],
+        "too_large"
+    );
+    assert!(
+        report["connections"][0]["nextStep"]
+            .as_str()
+            .unwrap()
+            .contains("smaller")
+    );
+    let other = root.join("other.service.json");
+    let mut stale = fixture.config.clone();
+    stale.generation = Uuid::new_v4().to_string();
+    std::fs::write(&other, serde_json::to_vec(&stale).unwrap()).unwrap();
+    let (ok, report) = run(&[
+        "--config",
+        other.to_str().unwrap(),
+        "--config",
+        config.to_str().unwrap(),
+    ]);
+    assert!(!ok);
+    assert_eq!(report["ready"], 1);
+    assert_eq!(report["total"], 2);
+    assert_eq!(report["connections"][0]["stage"], "owner_connection");
+    assert_eq!(report["connections"][0]["error"], "GENERATION_MISMATCH");
+    assert_eq!(report["connections"][1]["stage"], "complete");
+
+    // Never treat a second link to a private credential as an independent agent.
+    std::fs::hard_link(&config, root.join("alias.service.json")).unwrap();
+    let (ok, report) = run(&args);
+    assert!(!ok);
+    assert_eq!(report["connections"][0]["error"], "MIGRATION_FENCED");
+    assert_eq!(report["connections"][1]["error"], "MIGRATION_FENCED");
+    assert_eq!(report["ready"], 0);
+
+    let (ok, report) = run(&["--config", config.to_str().unwrap()]);
+    assert!(!ok);
+    assert_eq!(report["connections"][0]["error"], "MIGRATION_FENCED");
+}
+
+#[cfg(unix)]
+#[test]
+fn explicit_read_only_config_need_not_live_in_the_runtime_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let _owner = fixture.start();
+    let clients = fixture.endpoint.with_file_name("clients");
+    std::fs::create_dir(&clients).unwrap();
+    std::fs::set_permissions(&clients, std::fs::Permissions::from_mode(0o750)).unwrap();
+    let config = clients.join("host.service.json");
+    serde_json::to_writer(
+        mother::config::create_private_file(&config).unwrap(),
+        &fixture.config,
+    )
+    .unwrap();
+    assert!(mother::config::service_config_paths(&clients).is_err());
+    let single = Command::new(env!("CARGO_BIN_EXE_mother"))
+        .args(["garden", "connection-check", "--config"])
+        .arg(&config)
+        .output()
+        .unwrap();
+    assert!(single.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&single.stdout).unwrap()["stage"],
+        "complete"
+    );
+}
+
+#[test]
 fn two_real_clients_share_one_writer_and_durable_retry_survives_owner_restart() {
     let fixture = Fixture::new();
     let owner = fixture.start();

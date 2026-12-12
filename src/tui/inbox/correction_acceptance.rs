@@ -58,7 +58,7 @@ fn owner_compares_original_sources_and_links_then_dismisses_or_follows_a_saved_r
     let mut inbox = Inbox::open_native(path.clone()).unwrap();
     inbox.input(press(KeyCode::Enter)).unwrap();
     assert_eq!(inbox.page, InboxPage::Review);
-    let review = render(&inbox, 150, 90);
+    let review = render(&mut inbox, 150, 90);
     for text in [
         "minutes-writer",
         "synthetic-chatgpt",
@@ -93,11 +93,11 @@ fn owner_compares_original_sources_and_links_then_dismisses_or_follows_a_saved_r
     inbox.input(press(KeyCode::Char('s'))).unwrap();
     inbox.input(press(KeyCode::Enter)).unwrap();
     assert_eq!(inbox.page, InboxPage::SaveReceipt);
-    let receipt = render(&inbox, 150, 30);
+    let receipt = render(&mut inbox, 150, 30);
     assert!(receipt.contains(original["id"].as_str().unwrap()));
     inbox.input(press(KeyCode::Enter)).unwrap();
     assert_eq!(inbox.page, InboxPage::SavedRevision);
-    let saved = render(&inbox, 150, 70);
+    let saved = render(&mut inbox, 150, 70);
     for text in [
         "Revised announcement",
         "Rehearsal is on Thursday.",

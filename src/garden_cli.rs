@@ -79,6 +79,8 @@ pub(crate) enum GardenCommand {
         #[arg(long)]
         config: PathBuf,
     },
+    /// Check agent connections side by side (interactive on a terminal, JSON when piped).
+    Connections(crate::connection_check::Connections),
     /// Browse a bounded, authorized graph neighborhood.
     Relationships(crate::relationships::Browse),
     /// Browse dated claims and compare what the authorized garden knew.
@@ -433,6 +435,7 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
             GardenStore::open_active(absolute(&db)?)?.set_event_date(&record, date.as_deref())?,
         ),
         GardenCommand::ConnectionCheck { config } => crate::connection_check::run(&config),
+        GardenCommand::Connections(args) => crate::connection_check::connections(args),
         GardenCommand::Relationships(args) => crate::relationships::browse(args),
         GardenCommand::Timeline(args) => crate::timeline::run(args),
         GardenCommand::SuggestLink(args) => crate::relationships::suggest(args),

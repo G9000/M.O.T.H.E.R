@@ -1,5 +1,80 @@
 use super::*;
 
+fn render(inbox: &mut Inbox, width: u16, height: u16) -> String {
+    let mut terminal =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal
+        .draw(|frame| inbox.render(frame, frame.area()))
+        .unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
+}
+
+#[test]
+fn compact_graph_list_keeps_page_actions_and_selected_status_visible() {
+    let mut inbox = fixture();
+    inbox.page = Page::List;
+    inbox.items = (0..100).map(|i| json!({"id":format!("id-{i:03}"),"status":"pending","proposer":"agent","itemCount":1})).collect();
+    inbox
+        .input(KeyEvent::new(KeyCode::End, KeyModifiers::NONE))
+        .unwrap();
+    let screen = render(&mut inbox, 54, 8);
+    for label in ["> id-099", "pending", "n next", "p prev", "Enter", "Esc"] {
+        assert!(screen.contains(label), "missing {label}: {screen}");
+    }
+    inbox
+        .input(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE))
+        .unwrap();
+    assert!((1..99).contains(&inbox.selected));
+}
+
+#[test]
+fn graph_editor_follows_the_actual_cursor_and_displays_validation_errors() {
+    let mut inbox = fixture();
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    inbox.input(key(KeyCode::Char('e'))).unwrap();
+    inbox.paste(&format!("{}\nTAIL", "literal ▏ marker\n".repeat(50)));
+    assert!(render(&mut inbox, 60, 10).contains("TAIL▏"));
+    inbox
+        .input(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+        .unwrap();
+    let screen = render(&mut inbox, 60, 10);
+    assert!(screen.contains("Invalid item-array JSON"), "{screen}");
+    assert!(screen.contains("Ctrl+S"));
+    inbox.input(key(KeyCode::Home)).unwrap();
+    assert!(render(&mut inbox, 60, 10).contains("▏["));
+    inbox.input(key(KeyCode::Esc)).unwrap();
+    assert!(!render(&mut inbox, 60, 10).contains("Invalid item-array JSON"));
+}
+
+#[test]
+fn uncertainty_remains_visible_after_scrolling_deep_into_a_graph_confirmation() {
+    let mut inbox = fixture();
+    inbox.page = Page::ConfirmApprove;
+    for _ in 0..50 {
+        inbox
+            .input(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE))
+            .unwrap();
+    }
+    inbox.prepare_request("approve").unwrap();
+    inbox.finish(Err(GardenError {
+        code: GardenErrorCode::StoreUnavailable,
+        message: "synthetic response lost".into(),
+        restart_required: false,
+    }));
+    let screen = render(&mut inbox, 60, 10);
+    assert!(
+        screen.contains("Result uncertain") && screen.contains("Enter"),
+        "{screen}"
+    );
+    assert!(!screen.contains("Esc returns"));
+}
+
 #[test]
 fn pagination_hints_are_visible_before_rows_on_the_first_viewport() {
     let mut inbox = fixture();
@@ -66,7 +141,7 @@ fn owner_can_traverse_a_full_terminal_page_and_return_without_rebasing() {
     assert!(inbox.next_page());
     assert_eq!(inbox.page_cursor.as_deref(), Some(cursor.as_str()));
     inbox.items = vec![json!({"id":"later-pending","status":"pending"})];
-    assert!(inbox.body().contains("later-pending"));
+    assert!(render(&mut inbox, 100, 18).contains("later-pending"));
     assert!(inbox.previous_page());
     assert!(inbox.page_cursor.is_none());
     inbox.next_cursor = Some(cursor);
@@ -105,7 +180,7 @@ fn list_exposes_next_previous_and_reset_navigation_after_full_terminal_page() {
     inbox.items = (0..100)
         .map(|i| json!({"id":format!("closed-{i}"),"status":"dismissed"}))
         .collect();
-    let body = inbox.body();
+    let body = render(&mut inbox, 100, 18);
     assert!(body.contains("n next page"));
     assert!(body.contains("p previous page"));
     assert!(body.contains("r first page"));
@@ -331,9 +406,24 @@ fn pending_attachment_asks_for_the_original_file_instead_of_approving() {
     assert!(body.contains(&target) && body.contains("A synthetic harbour"));
     assert!(body.contains("C:/synthetic/harbour.png"));
     assert!(body.contains("location/device metadata: yes"));
+    let screen = render(&mut inbox, 54, 8);
+    assert!(
+        screen.contains("Strip metadata") && screen.contains("Skip description"),
+        "{screen}"
+    );
     inbox.input(key(KeyCode::Char('x'))).unwrap();
     assert!(inbox.body().contains("attributed interpretation: yes"));
+    inbox.input(key(KeyCode::Char('s'))).unwrap();
+    let screen = render(&mut inbox, 54, 8);
+    assert!(
+        screen.contains("Keep metadata") && screen.contains("Keep description"),
+        "{screen}"
+    );
     inbox.input(key(KeyCode::Esc)).unwrap();
     assert_eq!(inbox.page, Page::Review);
     assert!(inbox.pending.is_none(), "no review request was prepared");
+    inbox.input(key(KeyCode::Char('f'))).unwrap();
+    assert!(inbox.strip_metadata);
+    assert!(!inbox.accept_description);
+    assert!(inbox.attach_path.is_empty());
 }

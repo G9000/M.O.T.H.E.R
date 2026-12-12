@@ -1,6 +1,7 @@
 [
   {
     "name": "mother_project_resume",
+    "annotations": {"readOnlyHint": true, "openWorldHint": false},
     "description": "Resume a named project across harnesses. Matches the project name and owner-registered aliases in visible titles or text. Returns the latest confirmed decision, active checkpoint, open task and up to three new-to-you or revised records, each with its source ID. Null means no matching evidence. Before contains an authorized earlier revision when available. After presenting changes, pass their seen values to mother_mark_project_seen. Repeat for remaining changes.",
     "inputSchema": {
       "type": "object",
@@ -86,6 +87,7 @@
   },
   {
     "name": "mother_find_moment",
+    "annotations": {"readOnlyHint": true, "openWorldHint": false},
     "description": "Find up to three visible accounts from distinctive words. Check matched words, dates and linked IDs. Approved photo, video and audio handles require media access. Use includeKeepsakes only on explicit request.",
     "inputSchema": {
       "type": "object",

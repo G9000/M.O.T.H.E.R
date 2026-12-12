@@ -183,6 +183,103 @@ impl Harness {
 }
 
 #[test]
+fn bridge_waits_for_a_late_owner_and_refreshes_its_catalog_after_restart() {
+    let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let db = dir.path().join("garden.redb");
+    let endpoint = dir.path().join("service.json");
+    let config = dir.path().join("bridge.private.json");
+    let workspace_id = Uuid::new_v4().to_string();
+    let generation = Uuid::new_v4().to_string();
+    let store = GardenStore::initialize(&db, &workspace_id, &generation).unwrap();
+    let auth = store
+        .grant(
+            "late-owner",
+            &["garden:read".into()],
+            &ClientAccess::default(),
+            &GardenAccess::All {},
+        )
+        .unwrap();
+    drop(store);
+    let credential = ServiceClientConfig {
+        version: 3,
+        backend: "garden_service".into(),
+        endpoint_path: endpoint.clone(),
+        workspace_id,
+        generation,
+        client_id: auth.client_id,
+        token: auth.token,
+        conversation_id: None,
+    };
+    serde_json::to_writer(
+        mother::config::create_private_file(&config).unwrap(),
+        &credential,
+    )
+    .unwrap();
+    let start = || {
+        Process(
+            Command::new(env!("CARGO_BIN_EXE_mother"))
+                .args(["garden", "service", "--db"])
+                .arg(&db)
+                .arg("--endpoint")
+                .arg(&endpoint)
+                .env("MOTHER_HOME", dir.path())
+                .env("MOTHER_MODEL_DIR", dir.path().join("missing-model"))
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let (mut bridge, owner) = thread::scope(|scope| {
+        let bridge = scope.spawn(|| Harness::new(&config));
+        // Simulate two independent sign-in jobs, with the harness launching first.
+        thread::sleep(Duration::from_millis(350));
+        let owner = start();
+        (
+            bridge.join().expect("the bridge must survive a late owner"),
+            owner,
+        )
+    });
+    let lists_context = |bridge: &mut Harness| {
+        discovery::collect(|params| bridge.rpc("tools/list", params))
+            .iter()
+            .any(|tool| tool["name"] == "mother_get_context")
+    };
+    assert!(!lists_context(&mut bridge));
+    drop(owner);
+    let unavailable = bridge.rpc(
+        "tools/call",
+        json!({"name":"mother_get_capabilities","arguments":{}}),
+    );
+    let error = &unavailable["result"]["structuredContent"]["error"];
+    assert_eq!(error["code"], "STORE_UNAVAILABLE");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("Retry this read")
+    );
+    let store = GardenStore::open(&db).unwrap();
+    store.v1_initialize("Synthetic persona").unwrap();
+    drop(store);
+    let _owner = start();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while mother::service::LocalClient::new(credential.clone()).is_err() {
+        assert!(Instant::now() < deadline, "replacement owner did not start");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let capabilities = bridge.call("mother_get_capabilities", json!({}));
+    assert_eq!(capabilities["v1"]["available"], true);
+    assert!(lists_context(&mut bridge), "stale bridge catalog");
+}
+
+#[test]
 fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let dir = tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     #[cfg(unix)]

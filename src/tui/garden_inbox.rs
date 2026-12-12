@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests;
 
+use super::{Viewport, panel, sanitize, wrap_cells};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use mother::{
     error::{Error, Result},
@@ -18,11 +19,7 @@ use mother::{
         store::GardenStore,
     },
 };
-use ratatui::{
-    Frame,
-    layout::Rect,
-    widgets::{Block, Borders, Paragraph, Wrap},
-};
+use ratatui::{Frame, layout::Rect};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -51,7 +48,8 @@ pub(super) struct Inbox {
     candidate: Value,
     editor: String,
     cursor: usize,
-    scroll: u16,
+    view: Viewport,
+    follow_cursor: bool,
     pending: Option<Value>,
     blocked: bool,
     message: String,
@@ -76,7 +74,8 @@ impl Inbox {
             candidate: Value::Null,
             editor: String::new(),
             cursor: 0,
-            scroll: 0,
+            view: Viewport::default(),
+            follow_cursor: false,
             pending: None,
             blocked: false,
             message: "Graph proposals stay outside canonical recall until approved.".into(),
@@ -115,7 +114,7 @@ impl Inbox {
         self.cursor_history.push(self.page_cursor.take());
         self.page_cursor = Some(next);
         self.selected = 0;
-        self.scroll = 0;
+        self.view.top = 0;
         true
     }
     fn previous_page(&mut self) -> bool {
@@ -124,7 +123,7 @@ impl Inbox {
         };
         self.page_cursor = previous;
         self.selected = 0;
-        self.scroll = 0;
+        self.view.top = 0;
         true
     }
     fn reset_page(&mut self) {
@@ -132,7 +131,7 @@ impl Inbox {
         self.next_cursor = None;
         self.cursor_history.clear();
         self.selected = 0;
-        self.scroll = 0;
+        self.view.top = 0;
     }
     fn open_proposal(&mut self, proposal: Value) {
         self.candidate = proposal["request"]["items"].clone();
@@ -141,7 +140,7 @@ impl Inbox {
             || proposal["generation"] != self.workspace["generation"];
         self.proposal = proposal;
         self.page = Page::Review;
-        self.scroll = 0;
+        self.view.top = 0;
         self.message =
             "Review every original and reviewed item, evidence and revision before approval."
                 .into();
@@ -331,14 +330,11 @@ impl Inbox {
         match self.page {
             Page::List => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(true),
-                KeyCode::Up => self.selected = self.selected.saturating_sub(1),
-                KeyCode::Down => {
-                    self.selected = (self.selected + 1).min(self.items.len().saturating_sub(1))
-                }
                 KeyCode::Char('r') => {
                     let list = self.read_page(None)?;
                     self.reset_page();
                     self.install_page(list);
+                    self.message = "Inbox refreshed.".into();
                 }
                 KeyCode::Char('n') => {
                     if let Some(cursor) = self.next_cursor.as_deref() {
@@ -366,19 +362,27 @@ impl Inbox {
                         self.open_proposal(proposal);
                     }
                 }
-                _ => {}
+                code => {
+                    self.selected =
+                        self.view
+                            .navigate(code, self.selected, self.items.len().saturating_sub(1))
+                }
             },
             Page::Review => match key.code {
                 KeyCode::Esc => {
                     self.reload()?;
                     self.page = Page::List;
-                    self.scroll = 0;
+                    self.message =
+                        "Graph proposals stay outside canonical recall until approved.".into();
+                    self.view.top = 0;
                 }
-                KeyCode::Char('e') if !self.blocked => {
+                KeyCode::Char('e') if !self.blocked && self.pending_attachment().is_none() => {
                     self.editor = serde_json::to_string_pretty(&self.candidate)?;
                     self.cursor = self.editor.len();
                     self.page = Page::Edit;
-                    self.scroll = 0;
+                    self.follow_cursor = true;
+                    self.message = "Keep original item keys, targets and revisions.".into();
+                    self.view.top = 0;
                 }
                 KeyCode::Char('a') if !self.blocked && self.pending_attachment().is_some() => {
                     self.message =
@@ -392,30 +396,36 @@ impl Inbox {
                 {
                     self.editor.clear();
                     self.cursor = 0;
+                    self.attach_path.clear();
+                    self.strip_metadata = true;
+                    self.accept_description = false;
+                    self.follow_cursor = true;
+                    self.message = "Choose the original image on this computer.".into();
                     self.load_target_media();
                     self.page = Page::AttachPath;
-                    self.scroll = 0;
+                    self.view.top = 0;
                 }
                 KeyCode::Char('a') if !self.blocked => match self.validate_candidate() {
                     Ok(()) => {
                         self.page = Page::ConfirmApprove;
-                        self.scroll = 0;
+                        self.view.top = 0;
                     }
                     Err(error) => self.message = error.to_string(),
                 },
                 KeyCode::Char('d') if self.proposal["status"] == "pending" => {
                     self.page = Page::ConfirmDismiss;
-                    self.scroll = 0;
+                    self.view.top = 0;
                 }
                 KeyCode::Char('r') => {
                     self.message="Return to the inbox and reopen to inspect current state. Existing proposals and expected revisions are never rebased.".into();
                 }
-                _ => self.scroll_key(key.code),
+                _ => self.view.scroll(key.code),
             },
             Page::Edit => match key.code {
                 KeyCode::Esc => {
                     self.page = Page::Review;
-                    self.scroll = 0;
+                    self.message = "Discarded editor changes.".into();
+                    self.view.top = 0;
                 }
                 KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     match serde_json::from_str::<Value>(&self.editor) {
@@ -426,7 +436,7 @@ impl Inbox {
                                 self.message = error.to_string();
                             } else {
                                 self.page = Page::Review;
-                                self.scroll = 0;
+                                self.view.top = 0;
                                 self.message="Owner changes remain local. Review the complete batch before approval.".into();
                             }
                         }
@@ -438,12 +448,14 @@ impl Inbox {
             Page::AttachPath => match key.code {
                 KeyCode::Esc => {
                     self.page = Page::Review;
-                    self.scroll = 0;
+                    self.message = "Image selection cancelled.".into();
+                    self.view.top = 0;
                 }
                 KeyCode::Enter if !self.editor.trim().is_empty() => {
                     self.attach_path = self.editor.trim().to_owned();
                     self.page = Page::ConfirmAttach;
-                    self.scroll = 0;
+                    self.message.clear();
+                    self.view.top = 0;
                 }
                 KeyCode::Enter => {}
                 _ => self.edit(key),
@@ -451,35 +463,35 @@ impl Inbox {
             Page::ConfirmAttach => match key.code {
                 KeyCode::Esc => {
                     self.page = Page::Review;
-                    self.scroll = 0;
+                    self.message = "Image selection cancelled.".into();
+                    self.view.top = 0;
                 }
                 KeyCode::Char('x') => self.accept_description = !self.accept_description,
                 KeyCode::Char('s') => self.strip_metadata = !self.strip_metadata,
                 KeyCode::Enter => self.commit_attachment(),
-                _ => self.scroll_key(key.code),
+                _ => self.view.scroll(key.code),
             },
             Page::ConfirmApprove | Page::ConfirmDismiss => match key.code {
                 KeyCode::Esc => {
                     self.page = Page::Review;
-                    self.scroll = 0;
+                    self.view.top = 0;
                 }
                 KeyCode::Enter => self.commit(),
-                _ => self.scroll_key(key.code),
+                _ => self.view.scroll(key.code),
             },
         }
         Ok(false)
     }
-    fn scroll_key(&mut self, code: KeyCode) {
-        match code {
-            KeyCode::Down => self.scroll = self.scroll.saturating_add(1),
-            KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
-            KeyCode::PageDown => self.scroll = self.scroll.saturating_add(10),
-            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(10),
-            KeyCode::Home => self.scroll = 0,
-            _ => {}
-        }
-    }
     fn edit(&mut self, key: KeyEvent) {
+        if matches!(
+            key.code,
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+        ) {
+            self.follow_cursor = false;
+            self.view.scroll(key.code);
+            return;
+        }
+        self.follow_cursor = true;
         let previous = self.editor[..self.cursor]
             .char_indices()
             .last()
@@ -512,7 +524,7 @@ impl Inbox {
             KeyCode::Delete if self.cursor < self.editor.len() => {
                 self.editor.replace_range(self.cursor..next, "");
             }
-            _ => self.scroll_key(key.code),
+            _ => {}
         }
     }
     fn insert(&mut self, text: &str) {
@@ -526,45 +538,15 @@ impl Inbox {
     }
     pub(super) fn paste(&mut self, text: &str) {
         if matches!(self.page, Page::Edit | Page::AttachPath) && self.pending.is_none() {
+            self.follow_cursor = true;
             self.insert(text);
         }
     }
     fn body(&self) -> String {
-        let mut lines = vec![self.message.clone(), String::new()];
-        if self.page == Page::List {
-            lines.push("Graph review inbox. Unreviewed proposals are excluded from recall.".into());
-            lines.push(format!(
-                "Page {}   {} other proposals outside this page   next: {}",
-                self.cursor_history.len() + 1,
-                self.omitted,
-                if self.next_cursor.is_some() {
-                    "available"
-                } else {
-                    "none"
-                }
-            ));
-            lines.push("↑↓ select   Enter review   n next page   p previous page   r first page / refresh   Esc exit".into());
-            for (i, item) in self.items.iter().enumerate() {
-                lines.push(format!(
-                    "{} {}  {}  items:{}  proposer:{}",
-                    if i == self.selected { ">" } else { " " },
-                    item["id"].as_str().unwrap_or("(missing ID)"),
-                    item["status"].as_str().unwrap_or("unknown"),
-                    item["itemCount"].as_u64().unwrap_or(0),
-                    item["proposer"].as_str().unwrap_or("unknown")
-                ));
-            }
-            return lines.join("\n");
-        }
-        lines.push("Local edits/discard never erase shared evidence. Shared changes require an explicit retract or supersede, preserving history.".into());
         if self.page == Page::Edit {
-            lines.push("Edit the bounded item-array JSON. Keep all original keys, targets and expected revisions; add distinct item keys.".into());
-            lines.push("Ctrl+S review   Ctrl+U clear   arrows move/scroll   Home/End start/end   Esc discard edit".into());
-            let mut editor = self.editor.clone();
-            editor.insert(self.cursor, '▏');
-            lines.push(editor);
-            return lines.join("\n");
+            return "Edit the JSON array. Give added items distinct keys. Home and End move to the start and end.".into();
         }
+        let mut lines = Vec::new();
         if matches!(self.page, Page::AttachPath | Page::ConfirmAttach) {
             let pending = self.pending_attachment().cloned().unwrap_or(Value::Null);
             lines.push(format!(
@@ -582,9 +564,6 @@ impl Inbox {
             lines.extend(self.target_media.iter().cloned());
             if self.page == Page::AttachPath {
                 lines.push("Type or paste the path of the original file on this computer. Enter continues; Esc returns.".into());
-                let mut editor = self.editor.clone();
-                editor.insert(self.cursor, '▏');
-                lines.push(editor);
             } else {
                 lines.push(format!("File: {}", self.attach_path));
                 lines.push(format!(
@@ -595,10 +574,13 @@ impl Inbox {
                     "x  keep the proposer's description as an attributed interpretation: {}",
                     if self.accept_description { "yes" } else { "no" }
                 ));
-                lines.push("Enter stores the original unchanged, links it and approves in one transaction; Esc returns.".into());
+                lines.push("Enter stores and links the image with the selected options, then approves in one transaction. Esc returns.".into());
             }
             return lines.join("\n");
         }
+        lines.push(
+            "Shared changes require an explicit retract or supersede to preserve history.".into(),
+        );
         if self.page == Page::ConfirmApprove {
             lines.push("Confirm approval of ALL reviewed items below: Enter approves atomically; Esc returns.".into());
         } else if self.page == Page::ConfirmDismiss {
@@ -658,32 +640,123 @@ impl Inbox {
         }
         lines.join("\n")
     }
-    pub(super) fn render(&self, frame: &mut Frame, area: Rect) {
-        let body = self
-            .body()
-            .chars()
-            .filter(|c| !c.is_control() || *c == '\n')
-            .collect::<String>();
-        let scroll = if self.page == Page::List {
-            u16::try_from(
-                self.selected
-                    .saturating_sub(usize::from(area.height.saturating_sub(8))),
-            )
-            .unwrap_or(u16::MAX)
-        } else {
-            self.scroll
+    pub(super) fn render(&mut self, frame: &mut Frame, area: Rect) {
+        if self.page == Page::List {
+            let count = self.items.len();
+            let title = format!(
+                "Garden inbox · Page {} · {}/{} · {} outside · next {}",
+                self.cursor_history.len() + 1,
+                (self.selected + 1).min(count),
+                count,
+                self.omitted,
+                if self.next_cursor.is_some() {
+                    "available"
+                } else {
+                    "none"
+                }
+            );
+            let keys = if area.width >= 90 {
+                "↑↓ select   Enter review   n next page   p previous page   r first page / refresh   Esc exit"
+            } else {
+                "Enter review  n next  p prev  r first  Esc exit"
+            };
+            let content = panel(frame, area, &title, keys, &self.message);
+            let rows = self.items.iter().map(|item| {
+                let id = item["id"].as_str().unwrap_or("(missing ID)");
+                let id = super::inbox::fit_line(id, if area.width < 78 { 12 } else { 36 });
+                format!(
+                    "{}  {}  items:{}  {}",
+                    id,
+                    item["status"].as_str().unwrap_or("unknown"),
+                    item["itemCount"].as_u64().unwrap_or(0),
+                    item["proposer"].as_str().unwrap_or("unknown")
+                )
+            });
+            self.view.list(
+                frame,
+                content,
+                self.selected,
+                rows,
+                "No proposals on this page.",
+            );
+            return;
+        }
+        if self.pending.is_some() {
+            let content = panel(
+                frame,
+                area,
+                "Result uncertain",
+                "Enter reconcile same operation",
+                "",
+            );
+            self.view.top = 0;
+            self.view.text(frame, content, &self.message);
+            return;
+        }
+        let (title, keys) = match self.page {
+            Page::Review if self.proposal["status"] != "pending" => (
+                "Graph review · resolved",
+                "Esc inbox  ↑↓ scroll  PgUp/PgDn  Home/End",
+            ),
+            Page::Review if self.blocked => (
+                "Graph review · blocked",
+                "d dismiss  Esc inbox  ↑↓ scroll  Home/End",
+            ),
+            Page::Review if self.pending_attachment().is_some() => (
+                "Graph review · image",
+                "f attach  d dismiss  Esc inbox  ↑↓ scroll  Home/End",
+            ),
+            Page::Review => (
+                "Graph review",
+                "a approve  e edit  d dismiss  Esc inbox  ↑↓ scroll  PgUp/PgDn  Home/End",
+            ),
+            Page::ConfirmApprove => (
+                "Confirm batch approval",
+                "Enter approve all  Esc cancel  ↑↓ scroll  Home/End",
+            ),
+            Page::ConfirmDismiss => (
+                "Confirm dismissal",
+                "Enter dismiss  Esc cancel  ↑↓ scroll  Home/End",
+            ),
+            Page::Edit => (
+                "Edit graph items · local",
+                "Ctrl+S review  Esc discard  ←→ move  ↑↓ scroll  Ctrl+U clear",
+            ),
+            Page::AttachPath => (
+                "Image path",
+                "Enter continue  Esc cancel  ←→ move  ↑↓ scroll",
+            ),
+            Page::ConfirmAttach => ("Confirm image", "Enter approve  Esc cancel  ↑↓ scroll"),
+            Page::List => unreachable!(),
         };
-        let paragraph = Paragraph::new(body).scroll((scroll, 0)).block(
-            Block::default()
-                .title(" Garden owner inbox ")
-                .borders(Borders::ALL),
-        );
-        let paragraph = if self.page == Page::List {
-            paragraph
+        let options;
+        let status = if self.page == Page::ConfirmAttach {
+            let metadata = if self.strip_metadata { "Strip" } else { "Keep" };
+            let description = if self.accept_description {
+                "Keep"
+            } else {
+                "Skip"
+            };
+            options = format!("s {metadata} metadata   x {description} description");
+            &options
         } else {
-            paragraph.wrap(Wrap { trim: false })
+            &self.message
         };
-        frame.render_widget(paragraph, area);
+        let content = panel(frame, area, title, keys, status);
+        let mut body = self.body();
+        if matches!(self.page, Page::Edit | Page::AttachPath) {
+            body.push('\n');
+            body.push_str(&self.editor[..self.cursor]);
+            body.push('▏');
+            if self.follow_cursor {
+                let width = usize::from(content.width).max(1);
+                let cursor_row = wrap_cells(&sanitize(&body), width).len() - 1;
+                let last = cursor_row.saturating_sub(usize::from(content.height.saturating_sub(1)));
+                self.view.top = self.view.top.clamp(last, cursor_row);
+            }
+            body.push_str(&self.editor[self.cursor..]);
+        }
+        self.view.text(frame, content, &body);
     }
     pub(super) fn report(&mut self, error: Error) {
         self.message = error.to_string();

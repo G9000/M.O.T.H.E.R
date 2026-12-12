@@ -66,6 +66,12 @@ Repeat with a separate owner-issued grant and output file for each harness. `ser
 
 The service configuration requires `version: 3`, `backend: "garden_service"`, `endpointPath`, `workspaceId`, `generation`, `clientId` and `token`. Its optional `conversationId` binds this connection to the owner's active conversation and prevents tool arguments from selecting a different conversation. `service-config` preserves this binding from the direct native configuration. See [memory controls](memory-controls.md) before configuring it; unknown or inactive conversations never fall back to unrestricted context. Other unknown fields and formats fail closed. The endpoint descriptor contains public identity and address only. Keep both credential files private; debug formatting redacts their tokens.
 
+### Startup and owner restarts
+
+When a host starts first, its stdio bridge gives the initial capability read a three-second retry window for a missing endpoint descriptor, an unavailable or busy owner, or an owner restart. In-flight IPC deadlines still apply. Invalid credentials, malformed descriptors and workspace or generation mismatches fail immediately.
+
+A running bridge checks the owner identity before handling a request. If the owner has restarted in the same workspace and generation, the bridge authenticates again with the existing credential and rebuilds its tool list. A change during a request can still interrupt it. No host request is replayed. Reconcile uncertain writes with the original operation UUID. Refresh cached tools in the host after a catalog change. Use [connection checks](health.md) to compare local reads with observed host requests.
+
 ## Upgrade an existing owner and verify recall
 
 1. Build the release executable while the existing owner is running. Identify the executable used by the owner and by each harness bridge, the existing database and endpoint, and the launch options you need to preserve. Keep the previous executable available until a connected host verifies the upgrade.
@@ -79,13 +85,17 @@ If capabilities still show an older version, check the executable paths used by 
 
 Before sending a bearer token, the client sends a fresh challenge. The owner proves possession of that client's current stored key using HMAC-SHA256, bound to the challenge, client, service, address and workspace generation. The client verifies the proof in constant time. A redirected endpoint or replayed proof receives no bearer token. Current credentials, workspace generation and the actual tool's scope are checked again for each domain call; a successful transport handshake grants no additional scope.
 
-Native discovery uses the current credential's surface. A credential with `read,media:attach` also receives the [attachment proposal tools](media-bridge.md). A credential with any explicit graph scope receives graph tools and, when initialized, the v1 tools. A credential with context scopes alone receives the twelve v1/context tools, including capability discovery, with unchanged v1 schemas. `garden.available` and `availableTools` describe current graph authority; `definedTools` retains the graph definitions. Each call still checks its own current scope. Native search reuses the local search implementation. IPC exposes no grant, approval, import, restore, migration, launch or shutdown operation. Stop the service before separate owner CLI operations that need the database, then restart it afterward. Owner review remains explicit; pending proposals stay outside canonical recall.
+Native discovery uses the current credential's surface. A credential with `read,media:attach` also receives the [attachment proposal tools](media-bridge.md). A credential with any explicit graph scope receives graph tools and, when initialized, the v1 tools. A credential with context scopes alone receives the v1 context tools, including capability discovery. `garden.available` and `availableTools` describe current graph authority. `definedTools` retains the graph definitions. Each call still checks its own current scope. Native search reuses the local search implementation. IPC exposes no grant, approval, import, restore, migration, launch or shutdown operation. Stop the service before separate owner CLI operations that need the database, then restart it afterward. Owner review remains explicit. Pending proposals stay outside canonical recall.
 
 Native `tools/list` discovery uses pages with at most 48 KiB of serialized result
-data, including the next cursor. Clients must follow `nextCursor` to collect the
-complete catalog; malformed or stale catalog cursors require restarting discovery.
-The same pagination applies to direct native MCP. Context-only discovery fits
-one page; graph catalogs remain paginated. Graph metadata includes explicit MCP
+data, including the next cursor. The first page starts with `mother_get_capabilities`.
+With v1 enabled, core recall tools, checkpointing and proposal tools appear before
+the larger graph descriptors. Project briefs, moment lookup and paged originals
+carry read-only hints. Marking a project as seen still requires a separate call.
+Follow `nextCursor` until it is absent, even on a context-only connection.
+The same pagination applies to direct native MCP. If discovery reports a stale
+cursor after a catalog change, start again without a cursor and replace the cached
+catalog only after collecting every page. Graph metadata includes explicit MCP
 object roots while preserving canonical references and constraints. Native
 context-only AnimaOS integration passes the actual executable fixture. The
 separate additive AnimaOS worktree also admits all seven exact graph schemas
@@ -93,7 +103,7 @@ with separately bounded local-reference traversal, and exercises them through
 its real tool executor and native bridge. Ordinary payload limits remain in
 force, so use bounded batches and pages. This is synthetic local qualification,
 as recorded in the [G9 assessment](benchmarks/garden-acceptance.md). Restart and
-review the bridge after owner grant or catalog changes; discovery never grants
+review the bridge after owner grant or catalog changes. Discovery never grants
 permission or revives an earlier approval.
 
 Each local IPC JSON frame is limited to 4 MiB; descriptor and configuration reads are limited to 16 KiB. Server frame and acknowledgement phases have fixed 500 ms deadlines, and peer handling uses no unbounded worker pool. Client connection waiting is limited to 500 ms, owner-proof waiting to two seconds and domain-response waiting to thirty seconds. These are phase deadlines, not a promise that an admitted operation is cancelled when a client stops waiting.

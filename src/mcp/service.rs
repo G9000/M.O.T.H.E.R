@@ -2,7 +2,9 @@
 use super::{UNCONFIRMED, garden, input_error};
 use mother::{
     error::{Error, Result},
-    service::{LocalClient, load_service_config},
+    service::{
+        LocalClient, ServiceClientConfig, attachment::AttachmentClient, load_service_config,
+    },
 };
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
@@ -13,17 +15,85 @@ use rmcp::{
     service::RequestContext,
 };
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{
+    io::ErrorKind,
+    path::Path,
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
 
 #[derive(Debug, Clone)]
 struct Bridge {
+    owner: Arc<Mutex<Owner>>,
+}
+
+#[derive(Debug, Clone)]
+struct Owner {
     client: LocalClient,
-    tools: Vec<Tool>,
+    tools: Arc<[Tool]>,
     observes: bool,
     observes_context_refresh: bool,
     accepts_read_budget: bool,
     accepts_memory_controls: bool,
 }
+
+impl AttachmentClient for Owner {
+    fn request(&self, method: &str, args: &Value) -> Result<Value> {
+        self.client.call_on_original_instance(method, args)
+    }
+}
+
+impl Bridge {
+    /// Refresh capabilities before dispatch, never by repeating a submitted request.
+    /// Don't hold the cache lock across I/O or allow a late refresh to overwrite a newer one.
+    async fn current_owner(&self) -> Result<Owner> {
+        let cache = Arc::clone(&self.owner);
+        tokio::task::spawn_blocking(move || {
+            let locked = || {
+                cache
+                    .lock()
+                    .map_err(|_| Error::domain("STORE_UNAVAILABLE", UNCONFIRMED))
+            };
+            let current = locked()?.clone();
+            let Some((client, capabilities)) = current.client.reconnect_if_changed()? else {
+                return Ok(current);
+            };
+            let replacement = Owner::new(client, &capabilities)?;
+            let mut saved = locked()?;
+            if saved.client.info().service_id == current.client.info().service_id {
+                *saved = replacement.clone();
+            }
+            Ok(replacement)
+        })
+        .await
+        .map_err(|_| Error::domain("STORE_UNAVAILABLE", UNCONFIRMED))?
+    }
+}
+
+fn tool_error(name: &str, error: Error) -> CallToolResult {
+    let code = error.code();
+    let message = match code {
+        "STORE_UNAVAILABLE"
+            if super::read_output::is_read(name)
+                || matches!(
+                    name,
+                    "mother_read_original"
+                        | "mother_get_memory_controls"
+                        | "mother_garden_media_get"
+                        | "mother_media_attachment_status"
+                ) =>
+        {
+            "Local owner unavailable. Retry this read once the owner is ready.".to_owned()
+        }
+        "STORE_UNAVAILABLE" => UNCONFIRMED.to_owned(),
+        _ => error.to_string(),
+    };
+    CallToolResult::structured_error(
+        json!({"error":{"code":code,"message":message,"restartRequired":matches!(code,"RESTART_REQUIRED" | "OWNER_CHANGED")}}),
+    )
+}
+
 // Only successful record-bearing results count as a read of an actual record.
 fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
     let value = reply.structured_content.as_ref()?;
@@ -66,17 +136,26 @@ impl ServerHandler for Bridge {
         request: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<ListToolsResult, ErrorData> {
-        let client = self.client.clone();
-        let observes = self.observes;
-        let mut page = super::attachment::list_tools(&self.tools, request, move || {
-            let caps = client.call("mother_get_capabilities", &json!({}))?;
+        let owner = self.current_owner().await.map_err(|error| {
+            ErrorData::internal_error(
+                "Cannot verify the current local owner.",
+                Some(json!({"code": error.code()})),
+            )
+        })?;
+        let client = owner.client;
+        let observes = owner.observes;
+        let mut page = super::attachment::list_tools(&owner.tools, request, move || {
+            let caps = client.call_on_original_instance("mother_get_capabilities", &json!({}))?;
             if observes {
-                let _ = client.call("local_bridge_observe", &json!({"event":"connected"}));
+                let _ = client.call_on_original_instance(
+                    "local_bridge_observe",
+                    &json!({"event":"connected"}),
+                );
             }
             Ok(caps["mediaAttachmentBridge"]["available"] == true)
         })
         .await?;
-        if !self.accepts_memory_controls {
+        if !owner.accepts_memory_controls {
             remove_memory_controls_from_catalog(&mut page.tools);
         }
         Ok(page)
@@ -86,64 +165,73 @@ impl ServerHandler for Bridge {
         request: CallToolRequestParams,
         _: RequestContext<RoleServer>,
     ) -> std::result::Result<CallToolResponse, ErrorData> {
-        if !self.tools.iter().any(|tool| tool.name == request.name)
+        let owner = match self.current_owner().await {
+            Ok(owner) => owner,
+            Err(error) => return Ok(tool_error(&request.name, error).into()),
+        };
+        if !owner.tools.iter().any(|tool| tool.name == request.name)
             && !super::attachment::is_tool(&request.name)
         {
             return Err(ErrorData::invalid_params("Unknown tool name.", None));
         }
-        let client = self.client.clone();
+        let session = owner.clone();
         let name = request.name.clone();
-        let accepts_read_budget = self.accepts_read_budget;
-        let accepts_memory_controls = self.accepts_memory_controls;
         let result = tokio::task::spawn_blocking(move || {
             let args = Value::Object(request.arguments.unwrap_or_default());
-            if !accepts_memory_controls
+            if !session.accepts_memory_controls
                 && (args.get("conversationId").is_some() || args.get("destination").is_some())
             {
                 return Err(Error::domain("UNSUPPORTED_VERSION", "This owner service does not support conversation memory controls. Upgrade the owner and reconnect before using them; no unrestricted request was sent."));
             }
             let budget = super::read_budget(&request.name, &args)?;
-            if budget.is_some() && !accepts_read_budget {
+            if budget.is_some() && !session.accepts_read_budget {
                 return Err(Error::domain("UNSUPPORTED_VERSION", "This owner service does not support explicit recall budgets. Upgrade the owner and reconnect."));
             }
             let value = if super::attachment::is_tool(&request.name) {
-                super::attachment::call(&client, &request.name, args)
+                super::attachment::call(&session, &request.name, args)
             } else {
-                client.call(&request.name, &args)
+                session.client.call_on_original_instance(&request.name, &args)
             }?;
             Ok((value, budget))
         })
         .await;
         let reply = match result {
             Ok(Ok((value, budget))) => super::read_output::result_with_budget(&name, value, budget),
-            other => {
-                let error = match other {
-                    Ok(Err(error)) => error,
-                    _ => Error::domain("STORE_UNAVAILABLE", UNCONFIRMED),
-                };
-                let message = if error.code() == "STORE_UNAVAILABLE" {
-                    UNCONFIRMED.to_owned()
-                } else {
-                    error.to_string()
-                };
-                CallToolResult::structured_error(
-                    json!({"error":{"code":error.code(),"message":message,"restartRequired":error.code()=="RESTART_REQUIRED"}}),
-                )
+            // An extra observation would wait on the same broken connection or
+            // add load to an owner that has already declined this request.
+            Ok(Err(error))
+                if matches!(
+                    error.code(),
+                    "STORE_UNAVAILABLE"
+                        | "OWNER_BUSY"
+                        | "OWNER_CHANGED"
+                        | "RESTART_REQUIRED"
+                        | "UNAUTHORIZED"
+                ) =>
+            {
+                return Ok(tool_error(&name, error).into());
+            }
+            Ok(Err(error)) => tool_error(&name, error),
+            Err(_) => {
+                return Ok(
+                    tool_error(&name, Error::domain("STORE_UNAVAILABLE", UNCONFIRMED)).into(),
+                );
             }
         };
-        if self.observes {
+        if owner.observes {
             let event = read_event(&name, &reply).unwrap_or("request");
             let mut observation = json!({"event": event});
-            if self.observes_context_refresh
+            if owner.observes_context_refresh
                 && name == "mother_get_context"
                 && matches!(event, "record" | "empty")
                 && let Some(context) = &reply.structured_content
             {
                 observation["contextProfile"] = context["selection"]["profile"].clone();
             }
-            let client = self.client.clone();
             let _ = tokio::task::spawn_blocking(move || {
-                client.call("local_bridge_observe", &observation)
+                owner
+                    .client
+                    .call_on_original_instance("local_bridge_observe", &observation)
             })
             .await;
         }
@@ -187,11 +275,47 @@ fn remove_memory_controls_from_catalog(tools: &mut [Tool]) {
     }
 }
 
-pub(super) async fn serve(path: &Path) -> Result<()> {
-    let path = path.to_owned();
-    let bridge = tokio::task::spawn_blocking(move || -> Result<Bridge> {
-        let client = LocalClient::new(load_service_config(&path)?)?;
-        let available = client.call("mother_get_capabilities", &json!({}))?;
+fn transient_startup_error(error: &Error) -> bool {
+    match error {
+        Error::Io(error) => error.kind() == ErrorKind::NotFound,
+        Error::Domain { code, .. } => {
+            matches!(
+                *code,
+                "STORE_UNAVAILABLE" | "OWNER_BUSY" | "RESTART_REQUIRED"
+            )
+        }
+        Error::Json(_) => false,
+    }
+}
+
+/// Hosts can start before the owner publishes or replaces its descriptor at sign-in.
+/// Retry only the initial capability read, never a host request. Each in-flight
+/// handshake retains the ordinary IPC deadlines.
+fn connect_at_startup(config: ServiceClientConfig) -> Result<(LocalClient, Value)> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut wait = Duration::from_millis(50);
+    loop {
+        match LocalClient::connect_with_capabilities(config.clone()) {
+            Err(error) if transient_startup_error(&error) => {
+                if Instant::now() + wait >= deadline {
+                    if error.code() == "OWNER_BUSY" {
+                        return Err(error);
+                    }
+                    return Err(Error::domain(
+                        "STORE_UNAVAILABLE",
+                        "Local owner did not become ready. Check the owner service and reconnect the host.",
+                    ));
+                }
+                thread::sleep(wait);
+                wait = (wait * 2).min(Duration::from_millis(400));
+            }
+            result => return result,
+        }
+    }
+}
+
+impl Owner {
+    fn new(client: LocalClient, available: &Value) -> Result<Self> {
         let enabled = available["v1"]["available"]
             .as_bool()
             .ok_or_else(input_error)?;
@@ -245,13 +369,24 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
                 )
             });
         }
-        Ok(Bridge {
+        Ok(Self {
             client,
-            tools,
+            tools: tools.into(),
             observes: available["bridgeObservations"] == 1,
             observes_context_refresh: available["contextRefreshObservations"] == 1,
             accepts_read_budget,
             accepts_memory_controls,
+        })
+    }
+}
+
+pub(super) async fn serve(path: &Path) -> Result<()> {
+    let path = path.to_owned();
+    let bridge = tokio::task::spawn_blocking(move || -> Result<Bridge> {
+        let (client, available) = connect_at_startup(load_service_config(&path)?)?;
+        let owner = Owner::new(client, &available)?;
+        Ok(Bridge {
+            owner: Arc::new(Mutex::new(owner)),
         })
     })
     .await
@@ -269,6 +404,58 @@ pub(super) async fn serve(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outages_keep_mutations_unconfirmed_and_do_not_expose_transport_details() {
+        for name in [
+            "mother_write_record",
+            "mother_checkpoint",
+            "mother_garden_apply",
+            "unknown",
+        ] {
+            let error = tool_error(name, Error::domain("STORE_UNAVAILABLE", "private detail"));
+            assert_eq!(
+                error.structured_content.unwrap()["error"]["message"],
+                UNCONFIRMED
+            );
+        }
+        let read = tool_error(
+            "mother_get_context",
+            Error::domain("STORE_UNAVAILABLE", "private detail"),
+        );
+        let value = read.structured_content.unwrap();
+        assert!(!value.to_string().contains("private detail"));
+        assert!(
+            value["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Retry this read")
+        );
+    }
+
+    #[test]
+    fn startup_never_waits_on_identity_or_policy_errors() {
+        for code in [
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "GENERATION_MISMATCH",
+            "WORKSPACE_MISMATCH",
+            "MIGRATION_FENCED",
+            "INVALID_INPUT",
+            "UNSUPPORTED_VERSION",
+        ] {
+            assert!(!transient_startup_error(&Error::domain(code, "")), "{code}");
+        }
+        assert!(!transient_startup_error(&Error::Io(
+            ErrorKind::PermissionDenied.into()
+        )));
+        assert!(transient_startup_error(&Error::Io(
+            ErrorKind::NotFound.into()
+        )));
+        for code in ["STORE_UNAVAILABLE", "OWNER_BUSY", "RESTART_REQUIRED"] {
+            assert!(transient_startup_error(&Error::domain(code, "")), "{code}");
+        }
+    }
 
     #[test]
     fn older_owner_catalog_omits_unsupported_memory_controls_but_keeps_read_filters() {

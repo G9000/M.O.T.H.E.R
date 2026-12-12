@@ -16,7 +16,7 @@ fn fits(value: &impl serde::Serialize, budget: usize) -> bool {
 fn size_error() -> CallToolResult {
     CallToolResult::structured_error(json!({"error":{
         "code":"READ_RESULT_TOO_LARGE",
-        "message":"Read result exceeds the MCP response budget. Use a smaller targeted query; use owner inspection/export for an oversized full record or required context. Persona, pinned/assigned context and canonical records were not silently truncated. No memory was changed.",
+        "message":"Read exceeds the MCP response budget. Narrow the query or shorten the previews. When advertised, use maxResponseBytes for context or search, or mother_read_original to page through a current record or persona. Otherwise use local owner inspection. No memory was changed.",
         "restartRequired":false
     }}))
 }
@@ -264,6 +264,11 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
         // Budget notes and re-minted cursors take bytes too: drop further records until the
         // finished response fits.
         let finished = loop {
+            // Dropping every match would rewind the cursor to the same position.
+            // Try the next layout, preserving genuinely empty domain pages.
+            if kept == 0 && requested > 0 {
+                break None;
+            }
             let mut done = candidate.clone();
             let mut budget = pinned_budget.clone();
             budget["maxBytes"] = json!(PREVIEW_BYTES);
@@ -335,7 +340,7 @@ fn repaginate(value: &mut Value, dropped: usize) -> Option<()> {
     Some(())
 }
 
-fn is_read(name: &str) -> bool {
+pub(super) fn is_read(name: &str) -> bool {
     matches!(
         name,
         "mother_find_moment"
@@ -873,6 +878,12 @@ mod tests {
             reply["structuredContent"]["error"]["code"],
             "READ_RESULT_TOO_LARGE"
         );
+        assert!(
+            reply["structuredContent"]["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("mother_read_original")
+        );
         assert!(serde_json::to_vec(&reply).unwrap().len() < 2048);
     }
 
@@ -933,6 +944,27 @@ mod tests {
         assert!(!overview["records"].as_array().unwrap().is_empty());
         assert_eq!(overview["responseBudget"]["personaOmitted"], false);
         assert_eq!(overview["pagination"]["order"], "balanced");
+
+        // Required assignment metadata fits alone but leaves no space for the
+        // first compact card. Dropping it would rewind the cursor to its start.
+        let mut crowded = store
+            .v1_call(
+                &auth,
+                "mother_get_context",
+                json!({"order":"created","limit":1,"includePersona":false,"includePinned":false,"previewMaxChars":0}),
+            )
+            .unwrap();
+        assert_eq!(crowded["pagination"]["hasMore"], true);
+        crowded["records"][0]["title"] = json!("頁".repeat(240));
+        let padding = BUDGET - serde_json::to_vec(&crowded).unwrap().len() + 128;
+        crowded["assignedToYou"] = json!([{"excerpt":"x".repeat(padding)}]);
+        let error = result("mother_get_context", crowded);
+        assert_eq!(error.is_error, Some(true));
+        assert_eq!(
+            error.structured_content.unwrap()["error"]["code"],
+            "READ_RESULT_TOO_LARGE"
+        );
+
         // Full enumeration through budget-trimmed pages: re-minted cursors lose nothing.
         for args in [
             json!({"kind":"memory","order":"created","limit":100}),

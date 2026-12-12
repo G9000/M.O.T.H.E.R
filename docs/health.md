@@ -1,4 +1,22 @@
-# Verify a local connection
+# Verify agent connections
+
+## Check several credentials
+
+```powershell
+mother garden connections
+mother garden connections --dir "C:\private-data\mother" --json
+mother garden connections --config "C:\private-data\mother\codex.service.json" --config "C:\private-data\mother\chatgpt.service.json"
+```
+
+Use this command while the owner service runs. By default it lists up to 128 `*.service.json` entries directly inside the data directory's `native-runtime` folder, sorted by path. Larger directories require an explicit selection. `--dir` selects another private directory. Directory discovery rejects linked files and untrusted directories. A missing directory or empty selection is an error.
+
+Repeated `--config` arguments select files in the supplied order. The checker rejects file aliases and uses the same credential loader as `mcp --config`, so a harness can keep its existing filename and location. Only select owner-issued files you trust. The endpoint, workspace, generation and credential checks apply to every connection.
+
+An interactive terminal opens the [connections view](terminal.md). Piping the output or adding `--json` returns `total`, `ready` and a `connections` array. `slot` is the one-based position in that selection, so even an unreadable file can be identified without printing a path. Up to two probes run at once. Each credential gets a separate result and `elapsedMs`. The report exits nonzero if any local check fails. An empty authorized result counts as a working local read. The owner must remain the same throughout a probe.
+
+The local check does not count as host activity. For an agent with **No request**, check its configured executable and service file, then open the existing connection in the host. For **Request only**, ask the agent for one authorized record. Check the host's reply. For ChatGPT, also check the [remote connection and cached tools](chatgpt.md). A record reply observed before a later failure stays visible as a separate timestamp.
+
+## Check one credential
 
 Run `mother garden connection-check --config <host-service-config.json>` with the same service credential as the host. The report includes the check time, the stage reached, whether the owner authenticated, the result of a one-record probe and a next step. A failed probe exits nonzero. The report omits record contents, credentials and private paths.
 

@@ -6,6 +6,46 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+
+/// List the flat set of service credentials in an existing owner-private directory.
+/// The caller must validate each file with [`check_private_output`] before opening it.
+///
+/// # Errors
+/// Rejects relative or untrusted directories, read errors and oversized batches.
+pub fn service_config_paths(directory: &Path) -> Result<Vec<PathBuf>> {
+    if !directory.is_absolute() {
+        return Err(invalid("Expected an absolute service directory"));
+    }
+    crate::private_paths::owner_directory(directory)?;
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .as_encoded_bytes()
+            .ends_with(b".service.json")
+        {
+            paths.push(entry.path());
+            if paths.len() > 128 {
+                return Err(invalid(
+                    "Select at most 128 service configurations with --config.",
+                ));
+            }
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+/// Reject file aliases for an explicitly selected credential without imposing
+/// the runtime directory's output permissions on a host's input directory.
+///
+/// # Errors
+/// Fails if an existing file is a link, a special file or cannot be inspected.
+pub fn check_credential_input(path: &Path) -> Result<()> {
+    crate::private_paths::single_link(path)
+}
+
 /// Verify a credential output resides inside an owner-private directory.
 ///
 /// # Errors

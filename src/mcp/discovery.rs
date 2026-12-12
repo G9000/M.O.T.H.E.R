@@ -23,33 +23,6 @@ pub(super) fn list_tools(
         ErrorData::internal_error("Native discovery catalog cannot be encoded.", None)
     })?;
     let hash = format!("{:x}", Sha256::digest(catalog));
-    let cursor = |offset| format!("g1:{hash}:{offset}");
-    let mut pages = Vec::new();
-    let mut start = 0;
-    while start < tools.len() {
-        let mut accepted = None;
-        for end in start + 1..=tools.len() {
-            let mut page = ListToolsResult::with_all_items(tools[start..end].to_vec());
-            page.next_cursor = (end < tools.len()).then(|| cursor(end));
-            let size = serde_json::to_vec(&page)
-                .map_err(|_| {
-                    ErrorData::internal_error("Native discovery page cannot be encoded.", None)
-                })?
-                .len();
-            if size > PAGE_BYTES {
-                break;
-            }
-            accepted = Some((end, page));
-        }
-        let (end, page) = accepted.ok_or_else(|| {
-            ErrorData::internal_error(
-                "A native discovery descriptor exceeds the page budget.",
-                None,
-            )
-        })?;
-        pages.push((start, page));
-        start = end;
-    }
     let offset = match request.and_then(|request| request.cursor) {
         None => 0,
         Some(value) => {
@@ -75,21 +48,140 @@ pub(super) fn list_tools(
     if tools.is_empty() {
         return Ok(ListToolsResult::with_all_items(Vec::new()));
     }
-    pages
-        .into_iter()
-        .find_map(|(start, page)| (start == offset).then_some(page))
-        .ok_or_else(invalid_cursor)
+    // Measure the SDK envelope, descriptor bytes and array commas separately.
+    // Validate every page, but clone only the requested slice. Serializing each
+    // growing prefix repeatedly made discovery quadratic for larger catalogs.
+    let mut envelope = ListToolsResult::with_all_items(Vec::new());
+    let mut start = 0;
+    let mut body_bytes = 0;
+    let mut requested_end = None;
+    let cursor = |end| (end < tools.len()).then(|| format!("g1:{hash}:{end}"));
+    let encoding_error =
+        |_| ErrorData::internal_error("Native discovery page cannot be encoded.", None);
+    for (index, tool) in tools.iter().enumerate() {
+        let end = index + 1;
+        envelope.next_cursor = cursor(end);
+        let overhead = serde_json::to_vec(&envelope).map_err(encoding_error)?.len();
+        let bytes = serde_json::to_vec(tool).map_err(encoding_error)?.len();
+        if bytes + overhead > PAGE_BYTES {
+            return Err(ErrorData::internal_error(
+                "A native discovery descriptor exceeds the page budget.",
+                None,
+            ));
+        }
+        let appended = body_bytes + usize::from(index > start) + bytes;
+        if appended + overhead > PAGE_BYTES {
+            if offset == start {
+                requested_end = Some(index);
+            }
+            start = index;
+            body_bytes = bytes;
+        } else {
+            body_bytes = appended;
+        }
+    }
+    let end = if start == offset {
+        tools.len()
+    } else {
+        requested_end.ok_or_else(invalid_cursor)?
+    };
+    let mut page = ListToolsResult::with_all_items(tools[offset..end].to_vec());
+    page.next_cursor = cursor(end);
+    Ok(page)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp::garden;
     use serde_json::{Value, json};
 
     #[test]
+    fn first_page_exposes_authorized_recall_even_with_graph_descriptors() {
+        for tools in [
+            garden::advertised_tools(true).unwrap(),
+            garden::advertised_context_tools().unwrap(),
+        ] {
+            let first = list_tools(&tools, None).unwrap();
+            assert_eq!(first.tools[0].name, "mother_get_capabilities");
+            for name in [
+                "mother_get_context",
+                "mother_search_context",
+                "mother_get_record",
+                "mother_get_receipt",
+                "mother_project_resume",
+                "mother_read_original",
+                "mother_find_moment",
+                "mother_recall_memories",
+            ] {
+                let tool = first
+                    .tools
+                    .iter()
+                    .find(|t| t.name == name)
+                    .unwrap_or_else(|| panic!("missing {name} on the first page"));
+                assert_eq!(
+                    serde_json::to_value(tool).unwrap()["annotations"]["readOnlyHint"],
+                    true,
+                    "{name}"
+                );
+            }
+            for name in [
+                "mother_checkpoint",
+                "mother_propose_memory",
+                "mother_write_record",
+            ] {
+                assert!(first.tools.iter().any(|t| t.name == name), "{name}");
+            }
+            let mark = tools
+                .iter()
+                .find(|t| t.name == "mother_mark_project_seen")
+                .unwrap();
+            assert_ne!(
+                serde_json::to_value(mark).unwrap()["annotations"]["readOnlyHint"],
+                true
+            );
+        }
+        let graph = garden::advertised_tools(false).unwrap();
+        assert_eq!(
+            list_tools(&graph, None).unwrap().tools[0].name,
+            "mother_get_capabilities"
+        );
+        assert!(!graph.iter().any(|t| t.name == "mother_get_context"));
+    }
+
+    #[test]
+    fn rebuilt_catalog_resumes_the_same_cursor_unless_the_surface_changed() {
+        let full = garden::advertised_tools(true).unwrap();
+        let cursor = list_tools(&full, None).unwrap().next_cursor.unwrap();
+        let next = Some(PaginatedRequestParams::default().with_cursor(Some(cursor)));
+        let fresh = garden::advertised_tools(true).unwrap();
+        let expected = list_tools(&full, next.clone()).unwrap();
+        let resumed = list_tools(&fresh, next.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(expected).unwrap(),
+            serde_json::to_value(resumed).unwrap()
+        );
+        assert!(list_tools(&garden::advertised_context_tools().unwrap(), next).is_err());
+    }
+
+    #[test]
     fn real_native_catalogs_complete_in_bounded_pages_without_schema_changes() {
-        for v1 in [false, true] {
-            let expected = crate::mcp::garden::advertised_tools(v1).unwrap();
+        let context = garden::advertised_context_tools().unwrap();
+        let graph = garden::advertised_tools(false).unwrap();
+        let combined = garden::advertised_tools(true).unwrap();
+        let mut all_grants = garden::with_media(
+            combined.clone(),
+            &["mother_garden_media_list", "mother_garden_media_get"],
+        )
+        .unwrap();
+        garden::add_relationship_preview(&mut all_grants).unwrap();
+        for contract in [
+            include_str!("../../contracts/media-attachment-tools.json"),
+            include_str!("../../contracts/media-host-file-tools.json"),
+        ] {
+            all_grants.extend(serde_json::from_str::<Vec<Tool>>(contract).unwrap());
+        }
+        for expected in [context, graph, combined, all_grants] {
             let mut request = None;
             let mut all = Vec::new();
             let mut pages = 0;
@@ -116,16 +208,32 @@ mod tests {
                     "current native catalog must fit the admitted host page count"
                 );
             }
-            assert!(pages > 1);
-            println!(
-                "native discovery v1={v1}: {pages} pages, {} tools",
-                all.len()
-            );
+            if expected.iter().any(|tool| tool.name == "mother_garden_get") {
+                assert!(pages > 1);
+            }
+            println!("native discovery: {pages} pages, {} tools", all.len());
             assert_eq!(
                 serde_json::to_value(all).unwrap(),
                 serde_json::to_value(expected).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn exact_wire_limit_counts_escaped_text_commas_and_continuation() {
+        let mut tools = garden::advertised_context_tools().unwrap();
+        tools.truncate(3);
+        let prefix = "記憶 \"\n";
+        tools[0].description = Some(prefix.into());
+        let mut page = ListToolsResult::with_all_items(tools[..2].to_vec());
+        page.next_cursor = Some(format!("g1:{}:2", "a".repeat(64)));
+        let padding = PAGE_BYTES - serde_json::to_vec(&page).unwrap().len();
+        tools[0].description = Some(format!("{prefix}{}", "x".repeat(padding)).into());
+        let full = list_tools(&tools, None).unwrap();
+        assert_eq!(full.tools.len(), 2);
+        assert_eq!(serde_json::to_vec(&full).unwrap().len(), PAGE_BYTES);
+        tools[0].description = Some(format!("{prefix}{}", "x".repeat(padding + 1)).into());
+        assert_eq!(list_tools(&tools, None).unwrap().tools.len(), 1);
     }
 
     #[test]
