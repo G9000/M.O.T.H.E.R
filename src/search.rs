@@ -1,5 +1,7 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
+mod attribute;
 pub(crate) mod cache;
+mod claims;
 mod evidence;
 pub(crate) mod question;
 mod rerank;
@@ -381,12 +383,27 @@ impl Snapshot {
                     p["recallReason"]["exactIdentifier"] = json!(true);
                 }
                 if query.mode == Mode::Hybrid
-                    && let Some(reason) = r.lead_only(&query.text, asks_when, multilingual)
+                    && let Some(reason) = r.lead_only(&query.text, asks_when, multilingual, h.span)
                 {
-                    if matches!(reason, "meaning_only" | "name_only")
-                        && let Some(clue) =
-                            evidence::corroboration(r, &query.text, h.span, multilingual)
-                    {
+                    let clue = match reason {
+                        "meaning_only" | "name_only" => {
+                            evidence::corroboration(r, &query.text, h.span, multilingual).or_else(
+                                || {
+                                    multilingual
+                                        .then(|| claims::corroborate(r, &query.text))
+                                        .flatten()
+                                },
+                            )
+                        }
+                        "missing_name"
+                            if multilingual
+                                && !r.lexical.as_ref().is_some_and(|m| m.missing_name) =>
+                        {
+                            claims::corroborate(r, &query.text)
+                        }
+                        _ => None,
+                    };
+                    if let Some(clue) = clue {
                         p["recallReason"]["corroboration"] = clue;
                     } else {
                         p["leadOnly"] = json!(reason);
@@ -424,10 +441,14 @@ impl Record {
         question: &str,
         asks_when: bool,
         multilingual: bool,
+        span: Option<(usize, usize)>,
     ) -> Option<&'static str> {
         if !self.phrase && self.alias.is_none() {
             if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
                 return Some(reason);
+            }
+            if multilingual && attribute::unsupported(self, question, span) {
+                return Some("missing_attribute");
             }
             match &self.lexical {
                 None => return Some("meaning_only"),

@@ -99,6 +99,90 @@ fn e5_screen_reads_direct_clock_claims_and_rejects_uncertainty_and_competing_det
 }
 
 #[test]
+fn e5_reconciles_an_exact_transcription_only_when_both_object_and_attribute_match() {
+    let q = "ナオミの犬の名前は何ですか？";
+    let note = "Naomi’s dog is named Pebble.";
+    let e5 = crate::embedding::e5_profile();
+    let ask = |body| screen("Naomi’s notes", body, q, &e5);
+    let page = ask(note);
+    assert_eq!(
+        page["records"][0]["recallReason"]["corroboration"],
+        json!({"kind":"name","source":"content","startByte":0,"endByte":note.len()})
+    );
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!(["ref"]));
+    for body in [
+        "Naomi’s cat is named Pebble.",
+        "Naomi’s dog lives nearby.",
+        "Naomi’s dog is not called Pebble.",
+        "Naomi’s dog is called Pebble. Naomi’s dog is named Sky.",
+        "Nao’s dog is named Pebble.",
+        r#"{"content":"Naomi’s dog is named Pebble."}"#,
+    ] {
+        assert_eq!(
+            ask(body)["search"]["answerEvidence"]["ids"],
+            json!([]),
+            "{body}"
+        );
+    }
+    let mini = screen("Naomi’s notes", note, q, &crate::embedding::profile());
+    assert_eq!(mini["search"]["answerEvidence"]["ids"], json!([]));
+}
+
+#[test]
+fn e5_does_not_substitute_a_shared_object_for_a_requested_action() {
+    let ask = |note| {
+        screen(
+            "リナの自転車",
+            note,
+            "リナの自転車はどこで購入しましたか？",
+            &crate::embedding::e5_profile(),
+        )
+    };
+    assert_eq!(
+        ask("リナの自転車は駅で保管しています。")["search"]["answerEvidence"]["ids"],
+        json!([])
+    );
+    assert_eq!(
+        ask("リナの自転車は東京で購入しました。")["search"]["answerEvidence"]["ids"],
+        json!(["ref"])
+    );
+}
+
+#[test]
+fn e5_does_not_borrow_the_event_or_attribute_from_another_subject() {
+    let ask = |body, q| screen("Nora Vale", body, q, &crate::embedding::e5_profile());
+    for (q, note) in [
+        (
+            "When does Nora Vale arrive?",
+            "Nora Vale is away. The courier arrives on June 9.",
+        ),
+        (
+            "What time does Nora Vale open?",
+            "Nora Vale is on leave. The kiosk opens at 10:30.",
+        ),
+        (
+            "What is Nora's studio address?",
+            "Nora's studio rent is high. Lin has a new address.",
+        ),
+        (
+            "What time is Nora's appointment?",
+            "Nora's appointment on Monday is cancelled.",
+        ),
+    ] {
+        assert_eq!(
+            ask(note, q)["search"]["answerEvidence"]["ids"],
+            json!([]),
+            "{q}"
+        );
+    }
+    let q = "What time is Nora's appointment?";
+    assert_eq!(
+        ask("Nora's appointment is at 18:15.", q)["search"]["answerEvidence"]["ids"],
+        json!(["ref"])
+    );
+}
+
+#[test]
 fn e5_lexical_screen_keeps_fragmentary_matches_as_leads() {
     for (q, weak, reason, strong) in [
         (

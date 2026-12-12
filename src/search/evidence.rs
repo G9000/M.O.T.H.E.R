@@ -7,7 +7,25 @@ use serde_json::{Value, json};
 const MAX_BYTES: usize = 2048;
 const HEADER_BYTES: usize = 64;
 const BREAKS: [char; 7] = ['.', '!', '?', '。', '！', '？', '\n'];
-pub(super) const MULTILINGUAL: &str = "multilingual-v1";
+pub(super) const MULTILINGUAL: &str = "multilingual-v2";
+
+// Some combining vowels in Thai and Lao have the Unicode Alphabetic
+// property. A trigram starting there still starts inside a syllable.
+fn dependent(c: char) -> bool {
+    matches!(c, '\u{e31}'|'\u{e34}'..='\u{e3a}'|'\u{e47}'..='\u{e4e}'
+        |'\u{eb1}'|'\u{eb4}'..='\u{ebc}'|'\u{ec8}'..='\u{ece}')
+        || crate::lexical::spaceless(c) && !c.is_alphanumeric()
+}
+
+#[test]
+fn dependent_vowels_are_not_independent_initials() {
+    for mark in ['\u{e34}', '\u{e37}', '\u{eb1}', '\u{ec8}'] {
+        assert!(dependent(mark));
+    }
+    for base in ['ย', 'ร', 'ແ', '花', '한'] {
+        assert!(!dependent(base));
+    }
+}
 
 /// Reject lexical coincidences without changing eligibility. Adjacent
 /// character groups can overlap unrelated subjects in unsegmented text.
@@ -40,9 +58,23 @@ pub(super) fn incomplete_match(
         return None;
     }
     let lexical = record.lexical.as_ref()?;
-    // An incidental reference to a different owner can match one sentence
-    // while the requested fact matches another. For an explicit possessive
-    // absent from the title, require the matched words together in a claim.
+    // A Japanese verbal noun after the interrogative specifies the
+    // requested action. A different action on the same object won't do.
+    if let Some((_, predicate)) = question
+        .split_once("どこで")
+        .or_else(|| question.split_once("いつ"))
+        && let Some((action, _)) = predicate
+            .split_once('し')
+            .or_else(|| predicate.split_once("する"))
+            .or_else(|| predicate.split_once("され"))
+        && action.chars().count() >= 2
+        && action.chars().all(|c| matches!(c, '一'..='鿿'))
+        && !body().contains(action)
+    {
+        return Some("missing_attribute");
+    }
+    // If the title omits the named owner, require the owner and the fact
+    // in one claim to avoid matching unrelated sentences.
     if !lexical.possible_name_only
         && !lexical.missing_name
         && let Some((left, _)) = question
@@ -87,9 +119,7 @@ pub(super) fn incomplete_match(
     let complete = lexical
         .words
         .iter()
-        .filter(|word| {
-            !word.starts_with(|c: char| crate::lexical::spaceless(c) && !c.is_alphanumeric())
-        })
+        .filter(|word| !word.starts_with(dependent))
         .count();
     (complete < lexical.words.len().min(crate::lexical::MINIMUM_UNITS)).then_some("fragment_only")
 }
@@ -184,6 +214,10 @@ fn event(question: &str, sentence: &str, direct: bool, multilingual: bool) -> Op
             return None;
         }
         predicate
+    } else if multilingual {
+        // A definite article does not carry the previous subject past a
+        // new noun. Require the event itself immediately after it.
+        words(&text).nth(1)?
     } else {
         text.as_str()
     };
@@ -267,7 +301,7 @@ fn direct_clock(text: &str, predicate: &str) -> bool {
         && matches!(minute.parse::<u8>(), Ok(0..=59))
 }
 
-fn uncertain(text: &str) -> bool {
+pub(super) fn uncertain(text: &str) -> bool {
     has(
         text,
         "not never cancelled canceled no denied annulé annulée cancelado cancelada
@@ -277,9 +311,8 @@ fn uncertain(text: &str) -> bool {
     ) || text.contains(['?', '？'])
 }
 
-// A German possessive and the following compound noun are both capitalized.
-// Require the owner and a shared noun stem in the title, then an explicit
-// deadline in the owner's statement. Never use the document timestamp.
+// German possessives and compounds both look like names. Match the title
+// and require an explicit deadline in the statement itself.
 fn deadline(question: &str, title: &str, body: &str, multilingual: bool) -> bool {
     if !question.starts_with("Wann ") {
         return false;
