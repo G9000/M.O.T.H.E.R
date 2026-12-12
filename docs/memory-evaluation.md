@@ -1,5 +1,8 @@
 # Memory evaluation
 
+See the [12 December scorecard](memory-scorecard.md) for the latest
+open-split results, remaining misses and reproducible commands.
+
 This evaluation measures Mother's local capture preview and retrieval before and
 after a change. It uses synthetic passages and fresh synthetic Gardens.
 The default run needs no AnimaOS runtime, provider key, network
@@ -41,7 +44,8 @@ Both original file digests remain in their respective reports. When both runs
 include the capture lane, the comparison checks its fixture digest and each
 preview's pass and hard failure status. A historical baseline with capture
 marked `not_run` compares retrieval alone and sets `comparison.captureCompared`
-to false. The candidate still runs the capture checks.
+to false. `comparison.challengeCompared` separately indicates whether both
+reports included the same challenge fixture. The candidate always runs both.
 
 Each search row has an `observation` array in result order. Each entry records
 whether the hit matched lexically (`word`), the reason (`lexical`), a
@@ -79,6 +83,12 @@ is null when nothing is proposed. The evaluator checks the speaker, author and
 UTF-8 offsets against the input. An exclusion failure or unsupported source is a
 hard failure. Extra and missing drafts count against quality. Random operation
 IDs and conversation text are excluded from the capture results.
+
+`lanes.captureQuality.challenge` scores [22 additional cases](../evals/capture-v1/challenge.json)
+separately. They include direct requests about another person, list items,
+quoted examples, conditional preferences, sensitive data and withdrawals.
+Both suites contribute to the hard and quality gates. Extra drafts and missed
+facts cost quality even when the quoted source is exact.
 
 Run `cargo test --locked --test capture_suggest` for the focused
 checks, including multi-turn correction links, ambiguous titles, duplicate
@@ -138,8 +148,10 @@ category separately from search latency.
 The default lane deliberately selects absent assets, ignoring `MOTHER_MODEL_DIR`. Hybrid
 and semantic requests must report literal fallback, `semanticUsed: false` and
 `model_unavailable`. Their identical results are not three retrieval capabilities.
-Learned retrieval is `not_run` in this lane; the opt-in model lane runs it. No keyword translation
-table, synthetic encoder, hidden prewarming or retry-until-success is used here.
+Learned retrieval is `not_run` in this lane. The opt-in model lane runs it.
+The hybrid evidence check uses small multilingual vocabularies on the returned
+page, including after literal fallback. It never rewrites the queries or
+assigns a synthetic vector. Neither run uses hidden prewarming or retries.
 
 AnimaOS answer/tool-use and physical restart remain separate `not_run`
 lanes. These API checks do not establish correct model tool selection, additive

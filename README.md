@@ -52,7 +52,7 @@
 </p>
 
 <p align="center">
-  <sub><a href="docs/design.md">Design</a> &middot; <a href="docs/validation.md">Validation</a> &middot; <a href="docs/CHANGELOG.md">Changes</a></sub>
+  <sub><a href="docs/design.md">Design</a> &middot; <a href="docs/memory-scorecard.md">Memory scores</a> &middot; <a href="docs/validation.md">Validation</a> &middot; <a href="docs/CHANGELOG.md">Changes</a></sub>
 </p>
 
 <hr>
