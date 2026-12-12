@@ -310,6 +310,10 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
 
 /// Keep cursors truthful when records were dropped after the domain chose the page.
 fn repaginate(value: &mut Value, dropped: usize) -> Option<()> {
+    if value["search"]["answerEvidence"].is_object() {
+        value["search"]["answerEvidence"] =
+            mother::search::page_evidence(value["records"].as_array()?);
+    }
     let Some(pagination) = value.get_mut("pagination").filter(|p| p.is_object()) else {
         return Some(());
     };

@@ -234,6 +234,22 @@ fn check_quality(report: &serde_json::Value) {
     assert!(empty >= 10);
     assert_eq!(dev["noEvidenceEmptyRate"], empty as f64 / 14.0);
     assert_eq!(dev["rankingScored"], 68);
+    let hybrid = report["summaries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| {
+            row["mode"] == "hybrid"
+                && row["pass"] == "first_pass"
+                && row["dimension"] == "split"
+                && row["label"] == "dev"
+        })
+        .unwrap();
+    let evidence = &hybrid["answerEvidence"];
+    assert_eq!(evidence["rankingScored"], hybrid["rankingScored"]);
+    assert_eq!(evidence["noEvidenceScored"], 14);
+    assert_eq!(evidence["emptyAtRetrieval"], hybrid["noEvidenceEmpty"]);
+    assert_eq!(evidence["emptyAtCheck"].as_u64().unwrap() + empty, 14);
     for row in report["results"]
         .as_array()
         .unwrap()
@@ -389,6 +405,24 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     assert_eq!(evaluation::exit_code(&second, false), 1);
     second["provenance"]["compiledInputSha256"]["capture_cases"] = serde_json::Value::Null;
     assert!(evaluation::compare::against(&mut second, &first).is_err());
+    // Neither the original rankings nor the original gates change here.
+    // The evidence-only comparison must still notice both kinds of loss.
+    let mut changed = first.clone();
+    for row in changed["results"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .filter(|r| r["mode"] == "hybrid" && r["pass"] == "first_pass")
+    {
+        if row["id"] == "unknown-fact" {
+            row["search"]["answerEvidence"]["ids"] = serde_json::json!(["pet"]);
+        }
+        if row["id"] == "pet-literal" {
+            row["evidenceRanking"]["recall"] = serde_json::json!(0.0);
+        }
+    }
+    evaluation::compare::against(&mut changed, &first).unwrap();
+    assert_eq!(changed["comparison"]["regressions"], 2);
     first["gates"]["hardGatesPass"] = serde_json::json!(false);
     assert_eq!(evaluation::exit_code(&first, false), 2);
 }

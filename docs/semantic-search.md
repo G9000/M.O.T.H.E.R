@@ -35,7 +35,22 @@ With an available model, hybrid preserves the literal order of whole-phrase matc
 
 Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and reports `search.identifierRequiresText`. This also affects standalone hyphenated words. Use a full question or explicit semantic mode for a paraphrase. Semantic mode with a usable index orders by similarity alone. The 0.35 cosine floor remains a heuristic. Literal mode never invokes a model.
 
-Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match. When the only matched words are a contiguous capitalized sequence from a longer query, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
+Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match. When the only matched words are an adjacent sequence capitalized in the question or the source, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
+
+### Answer evidence on a hybrid page
+
+Every request for hybrid search, including a fallback to literal retrieval, returns the original ranked `records` and a narrower `search.answerEvidence.ids` list in the same order. Resolve each listed ID with `mother_get_record` and verify the detail against its current revision. The check uses local text clues. It cannot establish truth, identity or entailment.
+
+An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `evidence_check` when every hit is a lead. Otherwise the field is null. Pagination and MCP byte limits apply to both lists. A later page can still have evidence. Explicit literal and semantic requests return ordinary search results without the extra check.
+
+| `records[].leadOnly` | Why the source needs a follow-up |
+| --- | --- |
+| `meaning_only` | Similarity alone can be high for an unrelated fact. |
+| `name_only` | Only a possible name matched in a longer question. |
+| `missing_name` | None of the capitalized content words after the first word matched. |
+| `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
+
+For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 

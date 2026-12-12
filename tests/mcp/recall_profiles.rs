@@ -18,6 +18,7 @@ use uuid::Uuid;
 fn traverse_with_budget(
     client: &mut Client,
     tool: &str,
+    mode: &str,
     budget: usize,
     expected: &BTreeSet<String>,
     decision_id: &str,
@@ -38,7 +39,7 @@ fn traverse_with_budget(
     if tool == "mother_get_context" {
         args["profile"] = json!("all");
     } else {
-        args["mode"] = json!("literal");
+        args["mode"] = json!(mode);
     }
     let mut seen = BTreeSet::new();
     for page_number in 1..=expected.len() {
@@ -68,6 +69,13 @@ fn traverse_with_budget(
             );
         }
         let results = page["records"].as_array().unwrap();
+        if tool == "mother_search_context" && mode == "hybrid" {
+            let ids: Vec<_> = results.iter().map(|r| &r["id"]).collect();
+            assert_eq!(
+                page["search"]["answerEvidence"],
+                json!({"ids":ids,"abstainedAt":null})
+            );
+        }
         assert!(
             !results.is_empty(),
             "{tool} returned an empty matching page"
@@ -146,7 +154,7 @@ fn explicit_wire_budget_keeps_project_decision_and_support_resolvable_across_cli
     drop(store);
     let verify = |client: &mut Client, budget: usize, expected: &BTreeSet<String>| {
         for tool in ["mother_get_context", "mother_search_context"] {
-            traverse_with_budget(client, tool, budget, expected, id);
+            traverse_with_budget(client, tool, "literal", budget, expected, id);
         }
         let original = client.call("mother_get_record", json!({"id":id}));
         assert_eq!(original["content"], text);
@@ -167,6 +175,16 @@ fn explicit_wire_budget_keeps_project_decision_and_support_resolvable_across_cli
     {
         let mut direct = fixture.direct(owner.clone());
         verify(&mut direct, 4096, &authorized);
+        // The direct fixture pins an absent model. The bridge inherits the
+        // owner's model directory so its transport checks stay literal.
+        traverse_with_budget(
+            &mut direct,
+            "mother_search_context",
+            "hybrid",
+            4096,
+            &authorized,
+            id,
+        );
         assert_eq!(
             read_original_pages(&mut direct, json!({"source":"persona"})),
             *persona

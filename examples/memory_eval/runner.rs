@@ -54,6 +54,8 @@ pub struct ResultRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observation: Option<Value>,
     pub ranking: Option<Ranking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_ranking: Option<Ranking>,
     pub search: Value,
     pub coverage: Value,
     pub response_bytes: usize,
@@ -125,6 +127,7 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         revisions: json!({}),
         observation: None,
         ranking: None,
+        evidence_ranking: None,
         search: Value::Null,
         coverage: Value::Null,
         response_bytes: 0,
@@ -196,6 +199,7 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
                         "word": !record["recallReason"]["lexical"].is_null(),
                         "possibleNameOnly": record["recallReason"]["possibleNameOnly"] == true,
                         "lexical": record["recallReason"]["lexical"],
+                        "leadOnly": record["leadOnly"],
                         "score": record["match"]["similarity"]
                     })
                 })
@@ -296,6 +300,30 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         }
     }
     if input.operation == "search" {
+        if mode == "hybrid" {
+            // Check the actual API selection against the returned page. Unknown,
+            // repeated, off-page or reordered IDs must never count as abstention.
+            let evidence = &mut row.search["answerEvidence"];
+            let ids: Vec<_> = records
+                .iter()
+                .filter(|r| r.get("leadOnly").is_none())
+                .map(|r| &r["id"])
+                .collect();
+            let stage = match (records.is_empty(), ids.is_empty()) {
+                (true, _) => json!("retrieval"),
+                (false, true) => json!("evidence_check"),
+                _ => Value::Null,
+            };
+            if evidence["ids"] != json!(ids) || evidence.get("abstainedAt") != Some(&stage) {
+                row.failures
+                    .push("Inconsistent answer evidence or abstention stage".into());
+            } else {
+                // Use fixture aliases here too so fresh-store runs are comparable.
+                let sources: Vec<_> = ids.iter().filter_map(|id| f.alias(id.as_str()?)).collect();
+                row.evidence_ranking = metrics::rank(&sources, &case.relevant, k);
+                evidence["ids"] = json!(sources);
+            }
+        }
         if !row.search.is_object()
             || !row.search["semanticUsed"].is_boolean()
             || !value["omitted"].is_u64()

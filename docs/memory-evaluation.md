@@ -52,6 +52,16 @@ questions with no evidence separately under `noEvidenceAttempted`,
 scored questions as its denominator and is null when none were scored.
 Permissions, pending proposals and retractions have separate hard checks.
 
+For hybrid requests, `search.answerEvidence.ids` uses fixture aliases for
+the sources to verify on this page. The evaluator checks the ordered subset
+against the hit flags and checks `abstainedAt` against the actual page. It
+scores that subset separately in `evidenceRanking`, without refilling the top
+five. Abstentions on answerable questions receive zero. In the summaries,
+`answerEvidence.emptyAtRetrieval` and `emptyAtCheck` partition successful
+abstentions on unsupported questions. The original candidate metrics and
+gates remain in force. With a baseline that includes the check, comparisons
+also flag lost abstentions or drops in evidence recall, reciprocal rank or nDCG.
+
 ## What is evaluated
 
 The current suite is [version 3](#suite-version-3-6-december-2026). The default
@@ -799,6 +809,43 @@ matches. Filtering those groups outright would also remove useful evidence.
 Two answerable cases had relevant name-only matches and ten had relevant
 results in pages containing only meaning matches. A reader still needs to
 verify the requested fact against the current record.
+
+## Hybrid answer evidence, 12 December 2026
+
+Compared with `624bf2d` on the same local MiniLM assets, both passes retained
+the ranked candidates. All 21 unsupported questions still returned leads.
+The [evidence check](semantic-search.md#answer-evidence-on-a-hybrid-page)
+returned an empty ID list for all 21. With the model absent, retrieval itself
+was empty for 15 and the check abstained on the remaining six. Neither run
+used the final holdout.
+
+| MiniLM hybrid, first pass | Candidate Recall@5 | Candidate MRR@5 | Evidence Recall@5 | Evidence MRR@5 | Unsupported with empty evidence |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| dev | 0.691 | 0.636 | 0.559 | 0.544 | 14/14 |
+| seen | 0.705 | 0.682 | 0.591 | 0.591 | 7/7 |
+
+Fourteen answerable questions lost a relevant ID from the narrower list.
+Each had one required source, so evidence recall and reciprocal rank fell
+to zero. The original rank below gives the reciprocal-rank denominator.
+
+| Cases | Original ranks | What the full source adds |
+| --- | --- | --- |
+| `move-cross-en`, `velo-cross-en` | 1, 1 | Only the names matched. Spanish and French text give a move date and shop hours. |
+| `bakery-paraphrase`, `move-paraphrase` | 1, 2 | Opening hours and a move date use different wording from the question. |
+| `garden-paraphrase`, `garden-mixed`, `bookclub-mixed` | 1, 4, 2 | The Chinese plot and crop details and Korean meeting location survived through semantic matching alone. |
+| `shedkey-distractor`, `parking-distractor` | 2, 2 | A different record shared more words. The right sources paraphrase a hiding place and a permit deadline. |
+| `food-mixed`, `tea-paraphrase`, `tea-cross-en`, `marathon-paraphrase` | 1, 1, 2, 2 | The Chinese and Korean sources give a drink, opening hours, a specialty and a target duration through meaning alone. |
+| `hike-paraphrase` | 1 | A route is described as a ridge trail. |
+
+Across the 108 answerable quality questions, MiniLM found a relevant source
+for 74. The narrower list kept one for 60. The split averages above also
+include four answerable contract checks. Two quality questions had only
+irrelevant IDs in the narrower list. In `chor-cross-ja`, one shared Japanese
+character pair and the word for weekday brought in a violin lesson.
+In `parking-distractor`, the German permit terms matched the wrong person's
+parking note. Always verify the subject and requested detail in the source.
+The model run retains the four explicit semantic failures described above.
+These checks measure synthetic source selection only.
 
 ## Memory spaces and relationship previews
 

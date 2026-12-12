@@ -108,19 +108,47 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
                 better.push("hardFailure");
             }
         }
-        if new["status"] != "error" && (!old["ranking"].is_null() || !new["ranking"].is_null()) {
-            for metric in ["recall", "reciprocalRank", "ndcg"] {
+        // Historical reports only measured candidate retrieval. Once a baseline
+        // includes the evidence check, compare its selection independently.
+        let evidence = old["search"]["answerEvidence"].is_object();
+        if evidence && new["status"] != "error" && old["expected"]["empty"] == true {
+            let empty = |row: &Value| {
+                row["search"]["answerEvidence"]["ids"]
+                    .as_array()
+                    .map(Vec::is_empty)
+                    .ok_or_else(|| format!("Missing evidence IDs for {key:?}"))
+            };
+            match (empty(old)?, empty(new)?) {
+                (true, false) => worse.push("abstention"),
+                (false, true) => better.push("abstention"),
+                _ => {}
+            }
+        }
+        for (field, labels) in [
+            ("ranking", ["recall", "reciprocalRank", "ndcg"]),
+            (
+                "evidenceRanking",
+                ["evidenceRecall", "evidenceReciprocalRank", "evidenceNdcg"],
+            ),
+        ] {
+            if new["status"] == "error"
+                || (field == "evidenceRanking" && !evidence)
+                || (old[field].is_null() && new[field].is_null())
+            {
+                continue;
+            }
+            for (metric, label) in ["recall", "reciprocalRank", "ndcg"].into_iter().zip(labels) {
                 let score = |row: &Value| {
-                    row["ranking"][metric]
+                    row[field][metric]
                         .as_f64()
                         .filter(|v| (0.0..=1.0).contains(v))
                         .ok_or_else(|| format!("Invalid {metric} for {key:?}"))
                 };
                 let delta = score(new)? - score(old)?;
                 if delta < -1e-12 {
-                    worse.push(metric);
+                    worse.push(label);
                 } else if delta > 1e-12 {
-                    better.push(metric);
+                    better.push(label);
                 }
             }
         }
@@ -129,7 +157,9 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
             let (lane, mode, pass, id) = key;
             changes.push(json!({
                 "lane":lane, "mode":mode, "pass":pass, "id":id, "split":new["split"],
-                "worse":worse, "better":better, "before":old["actual"], "after":new["actual"]
+                "worse":worse, "better":better, "before":old["actual"], "after":new["actual"],
+                "evidenceBefore":old["search"]["answerEvidence"]["ids"],
+                "evidenceAfter":new["search"]["answerEvidence"]["ids"]
             }));
         }
     }

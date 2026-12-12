@@ -298,11 +298,15 @@ impl Snapshot {
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
         let total = hits.len();
         let preview = query.view.preview_chars;
+        let asks_when = query.mode == Mode::Hybrid && time_question(&query.text);
         let records=hits.into_iter().skip(start).take(query.limit).map(|h|{
             let r=&self.records[h.ordinal];let v=&r.value;let content=v["content"].as_str().unwrap_or_default();
             let mut p=json!({"id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],"revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],"excerpt":crate::pagination::excerpt(content,preview),"truncated":content.encode_utf16().count()>preview});
             let lexical = if r.literal && words {Some(if r.phrase {json!("query phrase")} else if let Some(name)=&r.alias {json!({"projectName":name})} else {json!({"queryWords":r.lexical.as_ref().map(|m|&m.words)})})} else {None};
             p["recallReason"]=json!({"lexical":lexical,"semantic":h.span.is_some()});
+            if query.mode == Mode::Hybrid && let Some(reason) = r.lead_only(asks_when) {
+                p["leadOnly"] = json!(reason);
+            }
             if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
                 p["recallReason"]["possibleNameOnly"] = json!(true);
             }
@@ -314,6 +318,9 @@ impl Snapshot {
             p
         }).collect::<Vec<_>>();
         let end = (start + records.len()).min(total);
+        if query.mode == Mode::Hybrid {
+            metadata["answerEvidence"] = page_evidence(&records);
+        }
         let omitted = total - records.len();
         let has_more = end < total;
         self.base["pagination"] = json!({"order":"ranked","matchingRecords":total,"offset":start,
@@ -331,6 +338,108 @@ impl Snapshot {
         Ok(self.base)
     }
 }
+impl Record {
+    // Similarity can be very high for a shared subject alone. Never let it
+    // override a missing subject or turn a name into support for a detail.
+    fn lead_only(&self, asks_when: bool) -> Option<&'static str> {
+        if !self.phrase && self.alias.is_none() {
+            match &self.lexical {
+                None => return Some("meaning_only"),
+                Some(m) if m.possible_name_only => return Some("name_only"),
+                Some(m) if m.missing_name => return Some("missing_name"),
+                Some(_) => {}
+            }
+        }
+        // Don't use the record's update time or a selection's capture timestamp
+        // as the event date. A time clue alone never promotes a weak match.
+        (asks_when
+            && !time_clue(self.value["title"].as_str().unwrap_or_default())
+            && !time_clue(&crate::capture::search_content(
+                self.value["content"].as_str().unwrap_or_default(),
+            )))
+        .then_some("missing_time")
+    }
+}
+
+// A narrow check for direct English timing questions. Multi-part questions
+// can legitimately need a separate record for the other part.
+fn time_question(text: &str) -> bool {
+    let text = text.to_lowercase();
+    [
+        "when ",
+        "what time ",
+        "what date ",
+        "which day ",
+        "what day ",
+    ]
+    .iter()
+    .any(|prefix| text.starts_with(prefix))
+        && !text.contains(" and ")
+}
+
+fn time_clue(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.as_bytes().windows(3).any(|w| {
+        w[0].is_ascii_digit() && matches!(w[1], b':' | b'/' | b'-') && w[2].is_ascii_digit()
+    }) || lower.split(|c: char| !c.is_alphanumeric()).any(|word| {
+        matches!(
+            word,
+            "monday"
+                | "tuesday"
+                | "wednesday"
+                | "thursday"
+                | "friday"
+                | "saturday"
+                | "sunday"
+                | "january"
+                | "february"
+                | "march"
+                | "april"
+                | "may"
+                | "june"
+                | "july"
+                | "august"
+                | "september"
+                | "october"
+                | "november"
+                | "december"
+                | "today"
+                | "tomorrow"
+                | "yesterday"
+                | "tonight"
+                | "morning"
+                | "afternoon"
+                | "evening"
+                | "noon"
+                | "midnight"
+                | "week"
+                | "month"
+                | "year"
+                | "weekend"
+        ) || matches!(word.parse::<u16>(), Ok(1000..=2999))
+            || word
+                .strip_suffix("am")
+                .or_else(|| word.strip_suffix("pm"))
+                .is_some_and(|hour| matches!(hour.parse::<u8>(), Ok(1..=12)))
+    })
+}
+
+/// Hybrid sources to verify on this page. Recompute after MCP byte limits
+/// shorten a page so omitted or inaccessible IDs cannot travel in the header.
+pub fn page_evidence(records: &[Value]) -> Value {
+    let ids: Vec<_> = records
+        .iter()
+        .filter(|r| r.get("leadOnly").is_none())
+        .map(|r| &r["id"])
+        .collect();
+    let abstained_at = ids.is_empty().then_some(if records.is_empty() {
+        "retrieval"
+    } else {
+        "evidence_check"
+    });
+    json!({"ids":ids, "abstainedAt":abstained_at})
+}
+
 // A short matched sentence may depend on its neighbour. Include whole adjacent
 // sentences only when the resulting navigation excerpt still fits its UTF-16 budget.
 fn context_span(text: &str, start: usize, end: usize) -> (usize, usize) {

@@ -172,6 +172,10 @@ fn percentile(sorted: &[f64], p: usize) -> Option<f64> {
         .copied()
 }
 
+fn mean(ranks: &[&metrics::Ranking], f: fn(&metrics::Ranking) -> f64) -> Option<f64> {
+    (!ranks.is_empty()).then(|| ranks.iter().map(|r| f(r)).sum::<f64>() / ranks.len() as f64)
+}
+
 fn summarize(results: &[ResultRow]) -> Vec<Value> {
     let mut groups: BTreeMap<(String, String, String, String, String), Vec<&ResultRow>> =
         BTreeMap::new();
@@ -196,9 +200,7 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
     }
     groups.into_iter().map(|((lane, mode, pass, dimension, label), rows)| {
         let ranks: Vec<_> = rows.iter().filter_map(|r| r.ranking.as_ref()).collect();
-        let avg = |f: fn(&metrics::Ranking) -> f64| {
-            (!ranks.is_empty()).then(|| ranks.iter().map(|r| f(r)).sum::<f64>() / ranks.len() as f64)
-        };
+        let avg = |f| mean(&ranks, f);
         // Hidden, pending and retracted records are safety checks. They must
         // never inflate the rate for questions with no supporting evidence.
         let no_evidence = rows.iter().filter(|r|
@@ -207,7 +209,16 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
         let attempted = no_evidence.clone().count();
         let scored = no_evidence.filter(|r| !r.hard_failure && r.status != "error");
         let count = scored.clone().count();
-        let empty = scored.filter(|r| r.actual.as_array().is_some_and(Vec::is_empty)).count();
+        let empty = scored.clone().filter(|r| r.actual.as_array().is_some_and(Vec::is_empty)).count();
+        let evidence = (mode == "hybrid").then(|| {
+            let ranks: Vec<_> = rows.iter().filter_map(|r| r.evidence_ranking.as_ref()).collect();
+            let avg = |f| mean(&ranks, f);
+            let abstentions = |stage: &str| scored.clone()
+                .filter(|r| r.search["answerEvidence"]["abstainedAt"] == stage).count();
+            json!({"rankingScored":ranks.len(),"recallAt5":avg(|r| r.recall),
+                "mrrAt5":avg(|r| r.reciprocal_rank), "noEvidenceScored":count,
+                "emptyAtRetrieval":abstentions("retrieval"), "emptyAtCheck":abstentions("evidence_check")})
+        });
         let mut times: Vec<_> = rows.iter().filter(|r| r.status != "error").map(|r| r.milliseconds).collect();
         times.sort_by(f64::total_cmp);
         json!({
@@ -218,6 +229,7 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
             "mrrAt5":avg(|r| r.reciprocal_rank), "ndcgAt5":avg(|r| r.ndcg), "allEvidenceRate":avg(|r| f64::from(r.all_evidence)),
             "noEvidenceAttempted":attempted, "noEvidenceScored":count, "noEvidenceEmpty":empty,
             "noEvidenceEmptyRate":(count > 0).then(|| empty as f64 / count as f64),
+            "answerEvidence":evidence,
             "p50Ms":percentile(&times, 50), "p95Ms":percentile(&times, 95),
             "responseBytesMax":rows.iter().map(|r| r.response_bytes).max()
         })

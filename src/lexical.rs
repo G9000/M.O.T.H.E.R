@@ -92,11 +92,6 @@ impl Document {
         document
     }
 
-    /// True when the record holds `left` and then `right` as consecutive word runs.
-    pub(crate) fn adjacent(&self, left: &str, right: &str) -> bool {
-        self.pairs.contains(&pair(left, right))
-    }
-
     /// Estimated heap bytes held: the term table's slots and control bytes (a power of
     /// two at a 7/8 load) plus each term's own allocation (at least 16 bytes).
     pub(crate) fn heap_bytes(&self) -> usize {
@@ -119,7 +114,13 @@ impl Document {
     fn add(&mut self, text: &str, weight: usize) {
         // A stop word, a single letter or any other run breaks a pair.
         let mut previous: Option<String> = None;
-        for Run { kind, chars, .. } in runs(text) {
+        let mut previous_capital = false;
+        for Run {
+            kind,
+            chars,
+            capital,
+        } in runs(text)
+        {
             let word = (kind == Kind::Word).then(|| word_term(&chars)).flatten();
             // Keep literal words for standalone searches. Extra keys are alternatives
             // for multi-piece questions, not extra occurrences in the document length.
@@ -131,8 +132,13 @@ impl Document {
                 }
             }
             if let (Some(left), Some(right)) = (&previous, &word) {
-                self.pairs.insert(pair(left, right));
+                self.pairs.insert(pair(left, right, false));
+                // A lowercased question can still match a full name in the source.
+                if previous_capital && capital {
+                    self.pairs.insert(pair(left, right, true));
+                }
             }
+            previous_capital = capital;
             previous.clone_from(&word);
             let terms = match kind {
                 Kind::Word => word.into_iter().collect(),
@@ -302,6 +308,7 @@ pub(crate) struct Match {
     pub score: f32,
     pub words: Vec<String>,
     pub possible_name_only: bool,
+    pub missing_name: bool,
 }
 
 /// Collection figures that BM25 needs, taken from the records being ranked.
@@ -364,10 +371,19 @@ impl Statistics {
                 Some(idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * relative_length)))
             })
             .sum();
+        // A topic match for a different person is still useful for navigation.
+        // Ignore sentence-initial capitals and allow short forms of a name.
+        let mut names = query
+            .pieces
+            .iter()
+            .filter(|piece| matches!(piece.word, Some((run, true)) if run > 0));
+        let missing_name = names.clone().next().is_some()
+            && !names.any(|piece| document.contains(&piece.grams[0]));
         Some(Match {
             score,
             words,
             possible_name_only,
+            missing_name,
         })
     }
 }
@@ -451,9 +467,6 @@ fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usiz
     let (first, second) = (&query.pieces[a.0], &query.pieces[b.0]);
     match (first.word, second.word) {
         (Some((run_a, capital_a)), Some((run_b, capital_b))) => {
-            if !capital_a || !capital_b {
-                return false;
-            }
             let (left, right) = if run_b == run_a + 1 {
                 (first, second)
             } else if run_a == run_b + 1 {
@@ -461,7 +474,11 @@ fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usiz
             } else {
                 return false;
             };
-            document.adjacent(&left.grams[0], &right.grams[0])
+            document.pairs.contains(&pair(
+                &left.grams[0],
+                &right.grams[0],
+                !(capital_a && capital_b),
+            ))
         }
         (None, None) if SPAN_GRAMS && a.0 == b.0 => {
             let (low, high) = (a.1.min(b.1), a.1.max(b.1));
@@ -474,9 +491,10 @@ fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usiz
     }
 }
 
-/// Hash of two consecutive word terms.
-fn pair(left: &str, right: &str) -> u64 {
+/// Distinguish pairs recorded with capitals from case-insensitive adjacency.
+fn pair(left: &str, right: &str, require_capitals: bool) -> u64 {
     let mut hasher = DefaultHasher::new();
+    hasher.write_u8(u8::from(require_capitals));
     hasher.write(left.as_bytes());
     hasher.write(&[0x1F]);
     hasher.write(right.as_bytes());

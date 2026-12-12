@@ -551,6 +551,14 @@ fn selected_conversation_search_matches_evidence_without_matching_envelope_keys(
     })
     .to_string();
     let id = write(&store, &auth, &template, "Letters", &content);
+    let when = found(
+        &search,
+        &store,
+        &auth,
+        "When did Nora prefer postcards?",
+        "hybrid",
+    );
+    assert_eq!(when["records"][0]["leadOnly"], "missing_time");
     for (query, expected) in [
         ("handwritten postcards", vec![id.clone()]),
         ("Nora postcards", vec![id.clone()]),
@@ -681,6 +689,9 @@ fn hybrid_combines_both_rankings_without_moving_exact_phrases_or_breaking_paging
         json!({"method":"rrf","k":60,"wordWeight":2,"meaningWeight":1})
     );
     let next = ask(json!({"query":query,"cursor":first["pagination"]["nextCursor"]}));
+    assert_eq!(first["search"]["answerEvidence"]["ids"], json!(ids(&first)));
+    assert_eq!(next["search"]["answerEvidence"]["ids"], json!([words]));
+    assert_eq!(next["records"][1]["leadOnly"], "meaning_only");
     assert_eq!(ids(&next), [words, meaning]);
     let phrase = write(&store, &auth, &template, "Exact lookup", "Kai Lisbon flat");
     assert_eq!(ids(&ask(json!({"query":query})))[0], phrase);
@@ -694,6 +705,10 @@ fn hybrid_combines_both_rankings_without_moving_exact_phrases_or_breaking_paging
     );
     for code in ["cedar-ticket", "cedar_ticket", "Cedar-47"] {
         let missing = ask(json!({"query":code}));
+        assert_eq!(
+            missing["search"]["answerEvidence"],
+            json!({"ids":[],"abstainedAt":"retrieval"})
+        );
         assert_eq!(missing["search"]["identifierRequiresText"], true);
         assert!(ids(&missing).is_empty());
         assert!(!ids(&ask(json!({"query":code,"mode":"semantic"}))).is_empty());
@@ -722,18 +737,54 @@ fn name_alone_remains_discoverable_but_is_flagged_for_verification() {
     );
     for (query, flagged) in [
         ("Where is Emilia Raine's office?", true),
+        ("where is emilia raine's office?", true),
         ("Emilia Raine", false),
-        ("When was Emilia Raine's potluck?", false),
+        ("Who hosted Emilia Raine's potluck?", false),
         ("Emilia Raine hosted the potluck.", false),
     ] {
         let reply = found(&search, &store, &auth, query, "hybrid");
         assert_eq!(ids(&reply).len(), 1);
+        let evidence = &reply["search"]["answerEvidence"];
+        if flagged {
+            assert_eq!(reply["records"][0]["leadOnly"], "name_only");
+            assert_eq!(evidence, &json!({"ids":[],"abstainedAt":"evidence_check"}));
+        } else {
+            assert_eq!(evidence, &json!({"ids":ids(&reply),"abstainedAt":null}));
+        }
+        let literal = found(&search, &store, &auth, query, "literal");
+        assert_eq!(ids(&literal), ids(&reply));
+        assert!(literal["search"].get("answerEvidence").is_none());
         assert_eq!(
             reply["records"][0]["recallReason"]["possibleNameOnly"] == true,
             flagged,
             "{query}"
         );
     }
+    let other = found(
+        &search,
+        &store,
+        &auth,
+        "Did Santiago host the dinner potluck?",
+        "hybrid",
+    );
+    assert_eq!(other["records"][0]["leadOnly"], "missing_name");
+    assert_eq!(other["search"]["answerEvidence"]["ids"], json!([]));
+    let when = "When was Emilia Raine's potluck?";
+    let undated = found(&search, &store, &auth, when, "hybrid");
+    assert_eq!(undated["records"][0]["leadOnly"], "missing_time");
+    let dated = write(
+        &store,
+        &auth,
+        &template,
+        "Invitation",
+        "Emilia Raine hosted the potluck on Friday.",
+    );
+    let dated_page = found(&search, &store, &auth, when, "hybrid");
+    assert_eq!(ids(&dated_page).len(), 2);
+    assert_eq!(
+        dated_page["search"]["answerEvidence"]["ids"],
+        json!([dated])
+    );
 }
 
 #[test]
@@ -900,6 +951,11 @@ fn records_a_client_cannot_read_never_change_its_ranking() {
         );
     }
     let after = found(&search, &store, &shared, "amber door winter", "literal");
+    let restricted = found(&search, &store, &shared, "amber bead", "hybrid");
+    assert_eq!(
+        restricted["search"]["answerEvidence"],
+        json!({"ids":[],"abstainedAt":"retrieval"})
+    );
     assert_eq!(ids(&after), [lamp, garden]);
     assert_eq!(after["pagination"]["matchingRecords"], 2);
 }

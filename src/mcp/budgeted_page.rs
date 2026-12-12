@@ -74,6 +74,7 @@ fn header(source: &Value, bytes: usize, include_extras: bool) -> Value {
                 "semanticUsed",
                 "reason",
                 "scope",
+                "answerEvidence",
             ],
         );
     }
@@ -250,6 +251,7 @@ pub(super) fn reply(mut source: Value, bytes: usize) -> Option<CallToolResult> {
                             "basis",
                             "title",
                             "titleTruncated",
+                            "leadOnly",
                             "excerpt",
                             "truncated",
                             "createdAt",
