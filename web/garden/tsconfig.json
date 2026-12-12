@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "types": ["vite/client"],
+    "strict": true,
+    "noImplicitAny": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "allowUnreachableCode": false
+  },
+  "include": ["src", "public"],
+  "exclude": [
+    "src/valley", "src/lib", "src/sanctuary",
+    "src/garden/atlas.js", "src/garden/botanical.js", "src/garden/chart.js",
+    "src/garden/garden.js", "src/garden/path.js"
+  ]
+}

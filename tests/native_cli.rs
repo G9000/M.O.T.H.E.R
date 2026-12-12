@@ -56,13 +56,14 @@ fn native_help_and_legacy_refusals_never_initialize_a_store() {
 }
 
 #[test]
-fn every_cargo_shortcut_names_a_current_command() {
+fn every_cargo_run_shortcut_names_a_current_command() {
     let aliases = include_str!("../.cargo/config.toml");
     let mut checked = 0;
     for line in aliases.lines() {
-        let Some((_, command)) = line.split_once(" -- ") else {
+        let Some((_, run)) = line.split_once("= \"run ") else {
             continue;
         };
+        let (_, command) = run.split_once(" -- ").expect("missing mother arguments");
         let output = Command::new(env!("CARGO_BIN_EXE_mother"))
             .args(command.trim_end_matches('"').split_whitespace())
             .arg("--help")

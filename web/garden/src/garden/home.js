@@ -1,6 +1,7 @@
 import './panels.css';
 import './home.css';
 import './ask.css';
+import './reader.css';
 import { createAsk } from './ask.js';
 import { loadSnapshot, fetchSnapshot, fetchReading, attachmentListing, attachmentBlob } from './session.js';
 import { createReader, fromSnapshot } from './reader.js';
@@ -77,7 +78,7 @@ async function launch() {
         .map((i) => ({
           ...i,
           acquisition: i.acquisitions[0],
-          link: i.memoryLinks[0],
+          link: i.memoryLinks.find(link => link.memoryId === id),
           sample: true,
         }));
       return { ...fromSnapshot(row, all()), partial: false, attachments, length: row.content.length };
@@ -103,7 +104,7 @@ async function launch() {
     onDisplay(id) {
       if (scene) $('#reader').toggleAttribute('data-flower', scene.reading(id));
     },
-    onRender: (root, ids, at) => scene?.journal(root, ids, at),
+    onRender: root => scene?.journal(root),
     onClose() {
       scene?.reading(null);
       $('#reader').removeAttribute('data-flower');
@@ -160,13 +161,16 @@ async function launch() {
     for (const [name, editor] of Object.entries(editors)) editor.mount($('.rp' + name));
   }
   const thumbnails = new Set();
+  const thumbnailLoaders = new WeakMap();
   const observer =
     typeof IntersectionObserver === 'function'
-      ? new IntersectionObserver((changes) => {
+      ? new IntersectionObserver((changes, observer) => {
           for (const { target, isIntersecting } of changes) {
             if (!isIntersecting) continue;
             observer.unobserve(target);
-            void target.loadThumbnail();
+            const load = thumbnailLoaders.get(target);
+            thumbnailLoaders.delete(target);
+            void load?.();
           }
         })
       : null;
@@ -196,7 +200,7 @@ async function launch() {
       if (file.kind === 'image' && observer) {
         const img = document.createElement('img');
         img.alt = '';
-        img.loadThumbnail = async () => {
+        thumbnailLoaders.set(img, async () => {
           const blob = await file.load().catch(() => null);
           if (!img.isConnected || galleryRequest !== request) return;
           if (!blob) {
@@ -206,7 +210,7 @@ async function launch() {
           const url = URL.createObjectURL(blob);
           thumbnails.add(url);
           img.src = url;
-        };
+        });
         b.prepend(img);
         observer.observe(img);
       }
@@ -255,7 +259,7 @@ async function launch() {
         garden,
         records: walked,
         filters: $('.filters'),
-        onRead: (key, ids) => read(key, document.activeElement, ids),
+        onRead: (key, ids, lens) => read(key, document.activeElement, ids, lens),
         onExit: () => show('read'),
         onGallery: () => show('gallery'),
       });
@@ -296,10 +300,11 @@ async function launch() {
       rescope();
     }
     home.toggleAttribute('data-asking', view === 'ask');
+    home.toggleAttribute('data-room', view === 'read');
     $('#keepsakes').closest('label').hidden = view === 'ask';
     $('.tools').open = false;
     for (const button of document.querySelectorAll('button[data-view]'))
-      button.setAttribute('aria-pressed', String(button.dataset.view === next));
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-view') === next));
     for (const [section, name] of Object.entries({
       room: 'read',
       ask: 'ask',
@@ -357,10 +362,12 @@ async function launch() {
     } else void show(view);
   }
   $('#area').onchange = $('#keepsakes').onchange = changeScope;
-  for (const button of document.querySelectorAll('[data-view]'))
-    button.onclick = () => {
-      if (view !== button.dataset.view) void show(button.dataset.view);
-    };
+  for (const button of document.querySelectorAll('button[data-view]')) {
+    const next = button.getAttribute('data-view');
+    button.addEventListener('click', () => {
+      if (view !== next) void show(next);
+    });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') $('.tools').open = false;
     if (
@@ -370,6 +377,7 @@ async function launch() {
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
+      e.target instanceof Element &&
       !e.target.closest('input,textarea,select,[contenteditable]')
     ) {
       e.preventDefault();
@@ -378,6 +386,7 @@ async function launch() {
     }
   });
   document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
     if (!e.target.closest('.tools')) $('.tools').open = false;
     if (!e.target.closest('#filters')) $('#filters').open = false;
   });
@@ -407,7 +416,7 @@ async function launch() {
       ask.clear();
       rescope();
       notice();
-      const focus = document.activeElement?.closest('#matches button')?.dataset.id;
+      const focus = document.activeElement?.closest('#matches button')?.getAttribute('data-id');
       if (view === 'read') {
         await room.query();
         if (focus) $('#matches button[data-id="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
@@ -431,7 +440,7 @@ async function launch() {
 
   await show(
     (!initial || initial === 'ask') && snapshot.liveRevision ? 'ask' :
-      ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
+      initial && ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
   );
   if (snapshot.liveRevision) setInterval(refresh, 5000);
 }

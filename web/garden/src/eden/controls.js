@@ -7,33 +7,34 @@ const close = icon('M6 6l12 12M18 6 6 18');
 const left = icon('m15 5-7 7 7 7');
 const right = icon('m9 5 7 7-7 7');
 const glass = icon('M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5M7 10h7m-3.5-3.5v7');
-const frond = `<svg viewBox="0 0 140 42" fill="currentColor" aria-hidden="true">
-  <g id="sg-frond">
-    <path fill="none" stroke="currentColor" d="M4 17Q27 34 61 28M42 29Q34 23 30 15M37 29Q27 31 24 36"/>
-    <path d="M19 25Q6 23 2 15Q14 16 19 25M34 21Q20 15 23 5Q32 7 34 21M49 27Q36 23 37 12Q47 15 49 27M33 29Q23 38 12 35Q19 27 33 29M48 30Q42 39 32 39Q36 32 48 30"/>
-    <circle cx="20" cy="18" r="2.4"/><circle cx="53" cy="23" r="2.1"/>
-  </g>
-  <use href="#sg-frond" transform="translate(140 0) scale(-1 1)"/>
-  <path d="M70 10Q68 23 62 24Q68 25 70 36Q72 25 78 24Q72 23 70 10"/>
-</svg>`;
-
-export const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+const pin = icon('M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
+const tag = icon('M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z');
+const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 18C5 17 3 13 2 7c4 1 7 3 10 8 3-5 6-7 10-8-1 6-3 10-10 11Z"/>
   <path d="M7.5 10c.8-3.1 2.1-5.7 4.5-8 2.3 2.3 3.6 4.9 4.5 8M4 19c4 2 12 2 16 0"/>
 </svg>`;
 const keyboard=icon('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8');
 export const controls = `
-  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. L opens memories. E visits a nearby memory. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
+  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. L opens memories. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
   <div class="sg-markers" data-ui="markers" role="group" aria-label="Nearby memories"></div>
   <div class="sg-goal" data-ui="goal" hidden></div>
+  <button type="button" class="sg-greet" data-ui="greet" aria-label="Hold to greet M.O.T.H.E.R" aria-live="polite" aria-keyshortcuts="E" hidden>
+    <span class="sg-ask">Hold <kbd>E</kbd> to greet</span><span class="sg-lit">The pearl glows</span>
+    <strong>M.O.T.H.E.R</strong>
+  </button>
+  <div class="sg-bar">
+  <button class="sg-where" data-action="where" aria-controls="eden-menu" aria-expanded="false" title="Garden locations">
+    ${pin}<span data-ui="here">Garden entrance</span>${icon('m6 9 6 6 6-6')}
+  </button>
   <div class="sg-nav">
-    <button data-action="labels" aria-label="Show memory titles" aria-keyshortcuts="H" title="Show memory titles · H" aria-pressed="false">${flower}</button>
-    <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${book}</button>
+    <button data-action="labels" aria-label="Hide memory titles" aria-keyshortcuts="H" title="Hide memory titles · H" aria-pressed="true">${tag}<span>Labels</span></button>
+    <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${book}<span>Memories</span></button>
     <button data-action="menu" aria-label="Garden menu" title="Garden menu · Esc" aria-keyshortcuts="Escape" aria-expanded="false" aria-controls="eden-menu">${menu}</button>
+  </div>
   </div>
   <div class="sg-hints">
     <button data-action="help" aria-controls="eden-help" aria-expanded="false" aria-keyshortcuts="?" title="Controls · ?">${keyboard} Controls</button>
-    <span class="sg-hint">Click to walk <i></i> Drag to look <i></i> Select a glowing flower</span>
+    <span class="sg-hint">Click to walk <i></i> Drag to look <i></i> Select a memory to read</span>
   </div>
   <div class="sg-stick" data-ui="stick" role="group" aria-label="Move">
     <span aria-hidden="true"></span>
@@ -51,7 +52,8 @@ export const controls = `
       <div>Walk faster <kbd>Shift</kbd></div>
       <div>Zoom <kbd>Scroll</kbd></div>
       <div>Visit or read memory <kbd>E</kbd></div>
-      <div>Show titles <kbd>H</kbd></div>
+      <div>Greet M.O.T.H.E.R at the statue <span>Hold <kbd>E</kbd></span></div>
+      <div>Toggle memory titles <kbd>H</kbd></div>
       <div>Scenery only <kbd>F</kbd></div>
       <div>Open memories <kbd>L</kbd></div>
       <div>Return to entrance <kbd>Home</kbd></div>
@@ -69,8 +71,9 @@ export const controls = `
   <section class="sg-panel sg-menu" id="eden-menu" aria-label="Garden menu" hidden>
     <div class="sg-row"><h2>Garden</h2><button data-action="resume" aria-label="Close menu">${close}</button></div>
     <p data-ui="warning" role="alert" hidden></p>
-    <h3>Go to</h3>
+    <h3>Garden locations · this page</h3>
     <div class="sg-places" data-ui="places"></div>
+    <button type="button" class="sg-court" data-action="court">Statue court <small>M.O.T.H.E.R</small>${right}</button>
     <label class="sg-light">Time of day <select data-ui="light"></select></label>
     <button class="sg-scenery" data-action="scenery" aria-keyshortcuts="F">Scenery only <kbd>F</kbd><small>Tap or press Esc to return</small></button>
     <div class="sg-destinations">
@@ -81,7 +84,7 @@ export const controls = `
   </section>
   <section class="sg-panel sg-find" id="eden-find" aria-label="Memories" hidden>
     <div class="sg-row"><h2>Memories</h2><button data-action="close" aria-label="Close memories">${close}</button></div>
-    <input data-ui="search" class="sg-search" type="search" placeholder="Find a memory by title" aria-label="Find a memory by title" autocomplete="off">
+    <input data-ui="search" class="sg-search" type="search" placeholder="Search titles or #tags" aria-label="Search memories by title or tag" autocomplete="off">
     <div data-ui="scope"></div>
     <details class="sg-filters"><summary>Filters and dates</summary><div class="sg-choices">
       <label>Location<select data-ui="place"></select></label>
@@ -116,6 +119,6 @@ export const controls = `
     </div>
   </section>
   <div class="sg-specimen" aria-hidden="true">
-    ${frond}<span data-ui="bloom"></span><span data-ui="gardenPlace"></span>
+    <span data-ui="bloom"></span><span data-ui="gardenPlace"></span>
   </div>
 `;

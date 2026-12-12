@@ -70,7 +70,8 @@ function garden(detail=false) {
 
 // Local polar frame. Each petal rises and curls around its flower's tilted
 // axis and each leaf bends around the tangent of the stem.
-function frame([x,y,z],bearing,tilt=0) {
+function frame(origin,bearing,tilt=0) {
+  const [x,y,z]=origin;
   const a=sin(bearing),b=cos(bearing),s=sin(tilt),c=cos(tilt);
   return (angle,r,h,w=0)=>{
     const u=sin(angle)*r+cos(angle)*w, v=cos(angle)*r-sin(angle)*w;
@@ -142,7 +143,7 @@ function bell(b,point,r,hex,large) {
   },true);
 }
 
-function clusters(b,a,stem,rand,scale,hex) {
+function clusters(b,a,stem,scale,hex) {
   b.region=2;
   const berry=a.form==='winterberry', fox=a.form==='foxglove';
   const count=berry?12:fox?9:15;
@@ -288,7 +289,7 @@ function bloom(b,x,y,z,a,scale=1) {
   },true);
   foliage(b,a,scale,stem,rand);
   if(['winterberry','foxglove','lavender'].includes(a.form)){
-    clusters(b,a,stem,rand,scale,hex);
+    clusters(b,a,stem,scale,hex);
   } else {
     const tilt=a.form==='bellflower'?2.31:a.form==='sunflower'?1.11:.37+.19*a.structure;
     const point=frame(stem(1),a.turn,tilt);

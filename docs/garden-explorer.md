@@ -56,6 +56,10 @@ Assistant retrieval is evaluated separately. See the [ranking experiment](garden
 
 ## Browse personal and work records
 
+The Garden leaves recognizable engineering logs out of the walk, timeline, reader links, Reading Room and Ask. This applies to old and new entries before paging. For example, compiler fix reports, pull request merges and MCP bridge restarts can stay in project history without crowding out an account of celebrating a first release. This is a reading filter. The original records, links, revisions, assignments and grants remain intact.
+
+The filter looks for English operational wording and project handoff details. It can miss a report or mistake an experience for one. A technical word or an agent name alone does not exclude a memory. An explicit **Personal** or **Mixed** classification on the current revision keeps it visible, subject to the usual access, area and keepsake rules. Use the owner's classification controls to restore a misidentified story. Authorized agents can still find project records by ID, through a targeted project search or by requesting checkpoints explicitly.
+
 **Browse** follows the owner's explicit classification for the current record revision. Choose Personal, Work, Mixed or Unclassified. An absent or outdated classification stays unclassified. The page never guesses a category from the text. **Include keepsakes** starts off. The owner can enable it to inspect set-aside accounts.
 
 The owner service checks references and record IDs in source addresses, including indirect dependencies beyond the current snapshot. Selected areas exclude records that depend on a different area or an unavailable current source. Hiding keepsakes also hides their dependent accounts. Linked readings, reflections and media follow the selection. Unlinked media has no area and appears only in All areas.
@@ -66,13 +70,15 @@ These are browsing controls within an owner-authorized page. They do not change 
 
 In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. **The Archive** shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
 
-- **My memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. The saving time and event date are separate.
-- **Mother’s eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
-- **The archive** shows provenance, exact links, revisions, gaps, and the original record ID. Source addresses can be copied and are never opened automatically.
+- **My Memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. Saved conversation excerpts show the recorded speakers, with any corrections first.
+- **Mother's Eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
+- **The Archive** shows provenance, exact links, revisions, gaps, and the original record ID. Source addresses can be copied and are never opened automatically.
 
 Mother’s Eyes keeps your paragraph breaks and adds reading breaks to long, single-block reflections where the browser can identify sentences. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
 
-Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reader tabs. Escape returns to the opener. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
+The same flower marks a memory in the list and reader. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
+
+Use **A−** and **A+** for text size. The expand button between **Previous** and **Next** gives the text the full screen. Select the page count to jump to a nearby title. On reader tabs, use the arrow keys, Home and End to change tabs. Escape closes the list of nearby titles first, then the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
 
 ## Walking
 
@@ -80,23 +86,27 @@ Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D co
 
 Walk beneath the rose-covered arches with **WASD**, or click a spot on the path. The garden finds a route around the columns, planted borders and statue. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
+Click the six-winged M.O.T.H.E.R statue under the trees to walk to her, or choose **Statue court** from the garden menu. Face her from the front. When the prompt appears, hold **E** or press and hold the statue or the prompt for 0.8 seconds. The pearl lights up and the glow spreads across the wings. Release early or walk away to cancel. This greeting stays in the walk. It opens no conversation and saves nothing.
+
 Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to a bed, or open the reading room and gallery.
 
 Choose **Scenery only** in the menu or press **F** for an unobstructed view. The memory plants and controls disappear while you look around. You can still walk with **WASD**, turn and zoom. Tap the view or press **F** or **Escape** to bring the memories back.
 
 ### Finding memories
 
-Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its gold marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
+Nearby titles start visible. A thin line points from each title to its flower. A star marks a pinned memory. Choose **Labels** or press **H** to switch between titles and small markers. Select the location at the top left to see what grows in each bed and how many memories are there on the current page.
 
-Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. The illustrated flowers and arrows follow the walk's filters and date order across pages. Select a miniature to jump, or press left and right while reading the text. On the lens tabs those keys switch lenses instead. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
+
+Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. **Previous** and **Next** show the surrounding titles in the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
 Drag across the flower to turn the camera and scroll over it to zoom. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 
 Butterflies visit the entrance and circle the statue by day. Fireflies appear among the roses at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
 
-Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
+Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. Away from the statue prompt, **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
-The book button or **L** opens Memories. Search titles within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds work. Fern walk holds artifacts and visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
+The book button or **L** opens Memories. Search titles and `#tags` within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds work. Fern walk holds artifacts and visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
 ## Timeline
 
@@ -152,7 +162,9 @@ For a read-only preview against a compatible running owner, `node web/garden/pre
 
 ## Trying it without real data
 
-Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**. Run `npm run sample -- <new-file.html> --walk` to open directly in the garden. Omit `--walk` to create a standalone file with the same invented data and network requests disabled. Production builds exclude the demo.
+Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**.
+
+Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 12 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Add `?records=420` to try a larger garden. Omit `--walk` to start the standalone file in the regular browser view. Production builds exclude the demo.
 
 For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
 

@@ -1401,7 +1401,9 @@ pub(super) fn moment_media(
             {
                 continue;
             }
-            let handles = r[field].as_array_mut().expect("initialized");
+            let handles = r[field]
+                .as_array_mut()
+                .ok_or_else(|| storage_error("invalid media handle list"))?;
             if handles.iter().any(|p| p["sha256"] == asset.sha256) {
                 continue;
             }

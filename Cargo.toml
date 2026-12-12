@@ -46,6 +46,7 @@ crossterm = "0.29"
 
 [dev-dependencies]
 jsonschema = { version = "0.60", default-features = false }
+ra-ap-rustc_lexer = "=0.170.1"
 
 [target.'cfg(windows)'.dependencies]
 mother-windows-stdio = { path = "crates/windows-stdio" }
@@ -54,6 +55,17 @@ windows-permissions = "=0.2.4"
 
 [lints.rust]
 unsafe_code = "forbid"
+dead_code = "deny"
+unused_imports = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unused_async = "deny"
+# Synthetic integration tests need raw stores. The runtime crates deny these calls.
+disallowed_methods = "allow"
 
 [profile.dev]
 debug = 0

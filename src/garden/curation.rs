@@ -48,14 +48,17 @@ impl GardenStore {
         if fields.iter().any(|key| request.get(*key).is_none()) {
             return Err(invalid("All curation fields are required."));
         }
-        for key in ["workspaceId", "generation", "operationId", "recordId"] {
-            contracts::id(
-                request[key]
-                    .as_str()
-                    .ok_or_else(|| invalid("Expected an ID."))?,
-            )?;
-        }
-        let id = request["recordId"].as_str().expect("validated ID");
+        let checked_id = |key: &str| -> Result<&str> {
+            let value = request[key]
+                .as_str()
+                .ok_or_else(|| invalid("Expected an ID."))?;
+            contracts::id(value)?;
+            Ok(value)
+        };
+        checked_id("workspaceId")?;
+        let generation = checked_id("generation")?;
+        let operation = checked_id("operationId")?;
+        let id = checked_id("recordId")?;
         let keepsake = request["keepsake"]
             .as_bool()
             .ok_or_else(|| invalid("Expected keepsake boolean."))?;
@@ -74,11 +77,7 @@ impl GardenStore {
         }
         let tx = self.db.begin_write().map_err(unavailable)?;
         identity(&tx, &request)?;
-        let key = format!(
-            "curationReceipt:{}:{}",
-            request["generation"].as_str().unwrap(),
-            request["operationId"].as_str().unwrap()
-        );
+        let key = format!("curationReceipt:{generation}:{operation}");
         if let Some(prior) = tx.get(LOCAL, &key)? {
             if prior["request"] != request {
                 return Err(reused());

@@ -168,10 +168,8 @@ pub(crate) fn audit_read(tx: &ReadTransaction) -> Result<StoreStats> {
         }
         superseded += u64::from(replacement.is_some());
     }
-    // Every legacy/query/time key includes its canonical ID (and historical
-    // sequence). Per-record sets are unique and rows are disjoint across records.
-    // Exact point membership plus equal cardinality therefore rejects every
-    // extra row as well as every missing or wrong-valued row, without scratch sets.
+    // Keys include the canonical ID and are unique per record. Once every
+    // expected row matches, equal counts rule out extra rows.
     for (table, expected) in legacy.iter().zip(legacy_counts) {
         if table.len().map_err(storage_error)? != expected {
             return Err(corrupt());
@@ -313,9 +311,7 @@ struct AuditOperation {
     records: Vec<GardenRecord>,
 }
 
-// A fixed 8 KiB bitmap proves receipt-sequence uniqueness exactly. Additional
-// 65,536-sequence windows rescan only receipt sequence projections, never retain
-// the complete receipt/sequence set. Cost is O(R * ceil(sequence / 65,536)).
+// Rescan receipt sequences in windows to bound the uniqueness bitmap at 8 KiB.
 const RECEIPT_WINDOW: u64 = 65_536;
 const RECEIPT_WORDS: usize = RECEIPT_WINDOW as usize / 64;
 

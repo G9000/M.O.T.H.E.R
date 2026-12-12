@@ -1,4 +1,4 @@
-// Tiny botanical studies for finding the same record in the book and the walk.
+// A single botanical study for each record in the walk, reading room and reader.
 // Markup depends only on the generated plant, never on stored text or identifiers.
 const turn = (n,draw) => Array.from({length:n},(_,i)=>
   '<g transform="rotate('+ (360*i/n) +')">'+draw(i)+'</g>').join('');

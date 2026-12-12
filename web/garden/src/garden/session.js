@@ -1,9 +1,4 @@
-// The page's one conversation with the local server that served it: a session traded for the launch link, then
-// reads for the snapshot, media and records, plus explicit owner curation on this same origin.
-/**
- * The link from the terminal carries a single-use token after the "#". It is traded once for this tab's session
- * and taken out of the address bar; a reload uses the session again.
- */
+/** @type {string | null} */
 let session = null;
 export async function loadSnapshot() {
   try {
@@ -17,11 +12,13 @@ export async function loadSnapshot() {
       history.replaceState(null, '', location.pathname + location.search);
       const res = await fetch('./api/session', { method: 'POST', headers: { Authorization: `Bearer ${launch}` } });
       if (res.ok) {
-        session = (await res.json()).session;
+        const token = (await res.json()).session;
+        if (typeof token !== 'string' || !token) return null;
+        session = token;
         try {
-          sessionStorage.setItem('garden-session', session);
+          sessionStorage.setItem('garden-session', token);
         } catch {
-          // as above
+          // The session remains available in memory when storage is blocked.
         }
       }
     }

@@ -82,17 +82,21 @@ pub(crate) fn set(
             "Use at most 16 tags and 16 distinct aliases pointing to those tags",
         ));
     }
-    v["tags"] = json!(tags);
+    let draft = v
+        .as_object_mut()
+        .ok_or_else(|| invalid("Expected a memory draft"))?;
+    draft.insert("tags".into(), json!(tags));
     if aliases.is_empty() {
-        v.as_object_mut()
-            .expect("memory draft")
-            .remove("tagAliases");
+        draft.remove("tagAliases");
     } else {
-        v["tagAliases"] = Value::Array(
-            aliases
-                .iter()
-                .map(|(alias, tag)| json!({"alias":alias,"tag":tag}))
-                .collect(),
+        draft.insert(
+            "tagAliases".into(),
+            Value::Array(
+                aliases
+                    .iter()
+                    .map(|(alias, tag)| json!({"alias":alias,"tag":tag}))
+                    .collect(),
+            ),
         );
     }
     Ok(())
@@ -141,5 +145,16 @@ pub(crate) fn copy(from: &Value, to: &mut Value) {
         if let Some(value) = from.get(key) {
             to[key] = value.clone();
         }
+    }
+}
+
+#[test]
+fn invalid_drafts_are_rejected_without_mutation() {
+    let tags = BTreeSet::from(["garden".to_owned()]);
+    for original in [Value::Null, json!([]), json!("draft")] {
+        let mut draft = original.clone();
+        let error = set(&mut draft, &tags, &BTreeMap::new()).unwrap_err();
+        assert_eq!(error.code(), "INVALID_INPUT");
+        assert_eq!(draft, original);
     }
 }

@@ -1,5 +1,6 @@
-import { markers } from './sight.js';
-import { flower } from './controls.js';
+import { markers, markerWidth } from './sight.js';
+import { illustration } from '../garden/specimen.js';
+import { readingTitle, markerDetail } from '../garden/identity.js';
 
 // Reuse the same small set of buttons as the user moves. Titles are
 // assigned as text only. They never enter the canvas or a browser URL.
@@ -15,15 +16,21 @@ export function highlights(root,{choose,highlight,listen}) {
     const stop=target(e);
     if(stop && !buttons.get(stop)?.contains(e.relatedTarget))highlight(null);
   });
-  let named=false,plants=[],width=0,height=0;
+  let named=true,plants=[],width=0,height=0,hot=null,gaze=null;
+  root.classList.add('sg-titles');
   function buttonFor(stop){
     const button=document.createElement('button');
     button.type='button';
     button.className='sg-marker';
-    button.innerHTML=flower+'<span></span>';
-    const title=stop.record.title||'Untitled record';
-    button.querySelector('span').textContent=title;
-    button.setAttribute('aria-label','Visit '+title);
+    button.innerHTML='<span class="sg-seal">'+illustration(stop.appearance)+'</span>'+
+      '<span class="sg-word"><strong></strong><small></small></span>'+
+      '<svg class="sg-thread" width="1" height="1" aria-hidden="true"><path fill="none" stroke="currentColor"/><circle r="3.5" fill="currentColor"/></svg>';
+    const title=readingTitle(stop.record), detail=markerDetail(stop.record);
+    const name=button.querySelector('strong'), info=button.querySelector('small');
+    if (!name || !info) throw Error('Missing Garden marker labels.');
+    name.textContent=title;
+    info.textContent=detail;
+    button.setAttribute('aria-label','Visit '+title+' · '+detail+(stop.record.pinned?' · Pinned':''));
     button.classList.toggle('sg-pin',!!stop.record.pinned);
     byButton.set(button,stop);
     buttons.set(stop,button);
@@ -31,7 +38,9 @@ export function highlights(root,{choose,highlight,listen}) {
     return button;
   }
   function draw(){
-    const visible=markers(plants,width,height,named);
+    const active=hot||gaze;
+    const visible=markers(plants,width,height,named,active);
+    const size=markerWidth(width,named);
     for(const [stop,button] of buttons){
       if(!visible.some(p=>p.stop===stop)){
         byButton.delete(button);
@@ -39,16 +48,23 @@ export function highlights(root,{choose,highlight,listen}) {
         buttons.delete(stop);
       }
     }
-    for(const {stop,x,y} of visible){
+    for(const {stop,x,y,left,thread} of visible){
       const b=buttons.get(stop)||buttonFor(stop);
-      b.style.transform='translate('+Math.round(x-20)+'px,'+Math.round(y-70)+'px)';
-      const pad=Math.min(96,width*.22);
-      b.style.setProperty('--shift',Math.max(pad-x,Math.min(0,width-x-pad))+'px');
+      b.style.width=size+'px';
+      const px=Math.round(left-size/2), tip=Math.round(x)-px-1;
+      b.style.transform=`translate(${px}px,${Math.round(y-thread)}px) translateY(-100%)`;
+      const start=Math.max(-1,Math.min(tip,size-1));
+      const corner=tip-Math.sign(tip-start)*Math.min(thread,Math.abs(tip-start));
+      b.querySelector('.sg-thread path')?.setAttribute('d',`M${start} 0H${corner}L${tip} ${thread}`);
+      b.querySelector('.sg-thread circle')?.setAttribute('transform',`translate(${tip} ${thread})`);
+      const pad=Math.min(115,width*.3);
+      b.style.setProperty('--shift',Math.max(pad-left,Math.min(0,width-left-pad))+'px');
+      b.classList.toggle('sg-hot',stop===active);
     }
   }
   return {
-    update(items,w,h){
-      plants=items;width=w;height=h;
+    update(items,w,h,focused){
+      plants=items;width=w;height=h;gaze=focused;
       draw();
     },
     name(value){
@@ -57,7 +73,8 @@ export function highlights(root,{choose,highlight,listen}) {
       draw();
     },
     hover(stop){
-      for(const [s,b] of buttons)b.classList.toggle('sg-hot',stop===s);
+      hot=stop;
+      draw();
     },
   };
 }

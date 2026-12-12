@@ -31,6 +31,17 @@ test('unknown save result survives reload and repeats only the identical request
   assert.deepEqual(calls[1],calls[0]);assert.equal(writer.pending,null);assert.equal(stored,null);
 });
 
+test('an unexpected rejection leaves the policy save available for reconciliation', async () => {
+  let stored = null;
+  const writer = module.createPolicyWriter({
+    storage: {getItem: () => stored, setItem: (_, value) => {stored = value;}, removeItem: () => {stored = null;}},
+    send: async () => Promise.reject(null), uuid: () => 'operation'
+  });
+  await assert.rejects(writer.save({workspace: {id:'w', generation:'g'}, revision:0}, {action:'preferences'}), /uncertain/i);
+  assert.equal(writer.pending.operationId, 'operation');
+  assert.deepEqual(JSON.parse(stored), writer.pending);
+});
+
 test('policy storage failure prevents sending and conflict never silently retries',async()=>{
   let calls=0;
   const writer=module.createPolicyWriter({storage:{getItem:()=>null,setItem:()=>{throw Error('blocked');}},send:async()=>{calls++;},uuid:()=> 'id'});

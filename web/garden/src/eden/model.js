@@ -1,4 +1,4 @@
-import { Data3DTexture, LinearFilter, Vector4 } from 'three';
+import { Data3DTexture, LinearFilter, Mesh, Vector4 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export function decodeField(buffer) {
@@ -26,8 +26,10 @@ export async function decodeScene(bytes) {
   const {scene,parser} = await new GLTFLoader().parseAsync(bytes,'');
   const {json,associations}=parser;
   scene.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    const node = json.nodes[associations.get(mesh).nodes];
+    if (!(mesh instanceof Mesh)) return;
+    const index = associations.get(mesh)?.nodes;
+    if (index === undefined) throw Error('Missing Garden mesh association');
+    const node = json.nodes[index];
     mesh.name = json.meshes[node.mesh].name;
     mesh.userData.surface = mesh.name.split('_')[0];
   });

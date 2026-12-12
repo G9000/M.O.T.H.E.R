@@ -1,5 +1,4 @@
-// Invented records for working on the page with `npm run dev` only. The production build never includes this file:
-// home.js imports it behind import.meta.env.DEV, which the build replaces with false.
+// Synthetic records for development and the standalone sample.
 function seeded(seed = 1) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -13,7 +12,14 @@ function seeded(seed = 1) {
 const WORDS = 'river lantern quiet harbor orchard letter morning thread compass meadow ember window garden bridge lark tide willow ladder cedar ribbon hearth kettle clover map'.split(' ');
 const HARNESSES = ['claude-code', 'codex', 'chatgpt', 'owner', 'cursor'];
 
-export function demoSnapshot(count = Number(new URLSearchParams(location.search).get('records')) || 420) {
+function sampleSize() {
+  // Start the standalone walk with the linked stories, including the ferry
+  // and its reflection. Larger stress fixtures are still available by URL.
+  const requested = Number(new URLSearchParams(location.search).get('records'));
+  return requested || (document.documentElement.dataset.start === 'walk' ? 12 : 420);
+}
+
+export function demoSnapshot(count = sampleSize()) {
   const rand = seeded(42);
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const now = Date.UTC(2026, 10, 21);
@@ -109,6 +115,7 @@ export async function demoMedia(count = 14) {
     c.width = wide ? 960 : 640;
     c.height = wide ? 640 : 860;
     const g = c.getContext('2d');
+    if (!g) continue;
     const [top, low] = skies[i % skies.length];
     const sky = g.createLinearGradient(0, 0, 0, c.height);
     sky.addColorStop(0, top);

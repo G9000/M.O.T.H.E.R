@@ -165,6 +165,10 @@ impl GardenStore {
     /// Open an existing graph, rejecting missing files and foreign storage formats.
     /// # Errors
     /// Fails for missing, invalid, locked or unsupported databases.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Raw open delegates to the clock-aware constructor"
+    )]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_clock(path, Arc::new(SystemClock))
     }

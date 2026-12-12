@@ -1,25 +1,12 @@
+import { errorMessage } from '../../public/errors.js';
 import { eligible, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
-import { chapterEventDate } from './chapters.js';
-import { specimen } from './lake.js';
+import { areaName, kindName, markerDetail, letterTitle, recordDate, reflection as isReflection } from './identity.js';
+import { connections, icon, study } from './reading-nav.js';
+import { conversation, conversationHtml } from './conversation.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-function event(record) {
-  const date = chapterEventDate(record)?.value;
-  return date && Number.isFinite(Date.parse(date)) ? day.format(new Date(date)) : null;
-}
-const saved = (record) =>
-  new Date(record.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-const preview = (text) => (text.length > 660 ? text.slice(0, 660).trimEnd() + '…' : text);
-const kindName = {
-  memory: 'Memory',
-  action: 'Action',
-  decision: 'Decision',
-  checkpoint: 'Checkpoint',
-  task: 'Task',
-  artifact: 'Artifact',
-};
+const preview = text => text.length > 660 ? text.slice(0, 660).trimEnd() + '…' : text;
 
 export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed }) {
   const $ = (selector) => document.querySelector(selector);
@@ -27,11 +14,12 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     search = $('#clue'),
     article = $('#room article');
   const pages = searchPages(searchGarden);
+  /** @type {ReturnType<typeof fromSnapshot> | null} */
+  let reading = null;
   let rows = [],
     nextOffset = null,
     selected = null,
     lens = 'owner',
-    reading = null,
     timer,
     version = 0,
     queryVersion = 0;
@@ -70,20 +58,20 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const row = byId(selected);
     if (!row || !reading) return;
     const data = reading;
-    const capture = event(row);
+    const capture = lens === 'owner' && !isReflection(row) ? conversation(data) : null;
     const witness = lens === 'mother' ? data.witnessAccounts[0] : null;
     const reflection = witness && letter(witness.text);
     article.hidden = false;
     $('#empty').hidden = true;
+    $('#room-study').innerHTML = study(row.id);
     $('#category').textContent = [
       reflection?.heading ? 'Highly private' : null,
-      row.keepsake ? 'Keepsake' : row.pinned ? 'Pinned' : null,
-      kindName[row.kind],
-      row.area || 'unclassified',
+      areaName(row),
+      kindName(row),
+      row.keepsake ? 'Keepsake' : null,
+      row.pinned ? 'Pinned' : null,
       !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
-    ]
-      .filter(Boolean)
-      .join('   /   ');
+    ].filter(Boolean).join(' · ');
     $('#name').textContent = lens === 'archive' ? row.title : readingTitle(row);
     $('#room-tags').replaceChildren(...(data.tags ?? []).map(tag => {
       const button = document.createElement('button');
@@ -95,7 +83,12 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       };
       return button;
     }));
-    $('#dates').textContent = (capture ? 'Happened ' + capture : 'Event date unknown') + '   ·   Saved ' + saved(row);
+    $('#dates').textContent = recordDate(data, true) || recordDate(row, true);
+    $('#room-letters').hidden = !data.witnessAccounts.length;
+    $('#room-letters').textContent = String(data.witnessAccounts.length);
+    const linked = witness && witness.relation !== 'self';
+    $('#room-letter').hidden = !linked;
+    $('#room-letter').textContent = linked ? letterTitle(witness.title) : '';
     for (const b of article.querySelectorAll('[data-lens]'))
       b.setAttribute('aria-pressed', String(lens === b.dataset.lens));
     let text, source;
@@ -119,25 +112,22 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
           ? 'No reflection in this preview.'
           : 'No saved reflection for this account.';
       source = witness
-        ? 'Saved assistant interpretation · ' +
+        ? (linked ? 'Linked reflection by ' : 'Reflection by ') +
           (witness.writer || 'Writer unknown') +
           (data.witnessAccounts.length > 1 ? ' · ' + data.witnessAccounts.length + ' reflections in full record' : '')
         : 'Reflections appear only when explicitly linked to this account.';
-    } else if (row.basis === 'model_inference') {
+    } else if (isReflection(row)) {
       text = 'This record contains a saved interpretation. Read it under Mother’s eyes.';
       source = 'No owner account is stored in this record.';
     } else {
-      const label =
-        row.basis === 'owner_statement'
-          ? 'Captured account · may be paraphrased'
-          : row.basis === 'source'
-            ? 'Saved source summary'
-            : kindName[row.kind];
+      const label = capture ? 'Selected conversation' :
+        row.basis === 'owner_statement' ? 'Paraphrased from your conversation' :
+        row.basis === 'source' ? 'Summary from a source' : kindName(row);
       text = preview(data.content);
-      source = label + ' · ' + row.actor;
+      source = label + ' · Recorded by ' + (data.account.writer || 'an unknown writer');
     }
-    $('#passage').classList.toggle('rletter', Boolean(reflection));
-    $('#passage').textContent = text;
+    if (capture) $('#passage').innerHTML = conversationHtml(capture, true);
+    else $('#passage').textContent = text;
     $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
     $('#why').hidden = !row.matchedWords?.length;
     $('#why').textContent = row.matchedWords?.length
@@ -147,7 +137,13 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       : '';
     $('#visit').hidden = !eligible(row);
     $('#next').hidden = rows.length < 2;
-    $('#open').textContent = lens === 'archive' ? 'Sources & revisions' : 'Open full record';
+    const next = rows[(rows.indexOf(row) + 1) % rows.length];
+    $('#next-name').textContent = readingTitle(next);
+    $('#next').title = 'Next · ' + readingTitle(next);
+    $('#open').innerHTML = icon('book') + (lens === 'archive' ? 'Sources &amp; revisions' : 'Open full record');
+    const links = connections(data, id => byId(id) || records().some(r => r.id === id), 3);
+    $('#room-links').hidden = !links;
+    $('#room-links').innerHTML = links;
   }
   function clear(message) {
     version++;
@@ -155,14 +151,14 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
-    for (const field of ['category', 'name', 'dates', 'room-tags', 'passage', 'source', 'why']) $('#' + field).replaceChildren();
+    for (const field of ['category', 'name', 'dates', 'room-tags', 'room-study', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
   }
   async function choose(id, move = false) {
     const row = byId(id);
     if (!row) return;
     const ticket = ++version;
     selected = id;
-    lens = row.basis === 'model_inference' ? 'mother' : 'owner';
+    lens = isReflection(row) ? 'mother' : 'owner';
     let active;
     for (const b of results.children) {
       const picked = b.dataset.id === id;
@@ -185,24 +181,17 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   }
   function list(row) {
     const b = document.createElement('button'),
-      icon = document.createElement('canvas'),
       line = document.createElement('span');
     b.type = 'button';
     b.dataset.id = row.id;
     b.setAttribute('aria-pressed', String(selected === row.id));
-    icon.width = 72;
-    icon.height = 84;
-    icon.setAttribute('aria-hidden', 'true');
-    specimen(icon, row.id);
+    b.innerHTML = study(row.id);
     const title = document.createElement('b'),
       meta = document.createElement('small');
     title.textContent = readingTitle(row);
-    meta.textContent = [
-      row.keepsake ? 'Keepsake' : row.pinned ? 'Pinned' : kindName[row.kind],
-      event(row) || 'Saved ' + saved(row),
-    ].join(' · ');
+    meta.textContent = (row.pinned ? '★ ' : '') + (row.keepsake ? 'Keepsake · ' : '') + markerDetail(row);
     line.append(title, meta);
-    b.append(icon, line);
+    b.append(line);
     b.onclick = () => {
       void choose(row.id);
       if (matchMedia('(max-width:720px)').matches) article.scrollIntoView({ block: 'nearest' });
@@ -264,7 +253,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       $('#count').textContent = 'Search unavailable';
       if (!append)
         clear(
-          (error.message || 'Search unavailable.') +
+          errorMessage(error, 'Search unavailable.') +
             (live() ? ' Use Filters to browse snapshot history instead.' : '')
         );
       $('#more').hidden = false;
@@ -299,6 +288,15 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     void query(false, null);
   };
   $('#more').onclick = () => query(nextOffset !== null);
+  $('#room-links').onclick = e => {
+    const button = e.target.closest('[data-read]');
+    if (!button) return;
+    const id = button.dataset.read;
+    const record = byId(id) || records().find(r => r.id === id);
+    if (record) read(id, button, ids(), isReflection(record) ? 'mother' : 'owner');
+  };
+  $('#visit').innerHTML = icon('walk') + 'Walk there';
+  $('#next').innerHTML = '<span>Next</span><b id="next-name"></b>' + icon('forward');
   $('#next').onclick = () => choose(rows[(ids().indexOf(selected) + 1) % rows.length].id, true);
   $('#open').onclick = (e) => read(selected, e.currentTarget, ids(), lens);
   $('#visit').onclick = () => walk(selected);

@@ -1,3 +1,4 @@
+import { errorMessage } from '../../public/errors.js';
 import { eligible, visible, searchPages } from './browse.js';
 import { createMap } from './map.js';
 import { capacity } from './constellation.js';
@@ -330,7 +331,7 @@ export function createAsk(root, { snapshot, scope, read }) {
       searching = true;
       redraw([],'Could not map results');
       start.hidden = true;
-      status.textContent = error instanceof TypeError ? 'The Garden could not respond. Check the connection and try again.' : error.message;
+      status.textContent = error instanceof TypeError ? 'The Garden could not respond. Check the connection and try again.' : errorMessage(error);
       reveal();
     }
     root.removeAttribute('aria-busy');

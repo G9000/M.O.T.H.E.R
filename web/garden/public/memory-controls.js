@@ -1,3 +1,4 @@
+import { errorMessage, hasErrorCode } from './errors.js';
 // Owner controls. The service remains the authority for scope and capture policy.
 export function preferencesForConversation(current, id, controls) {
   if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) throw Error('Enter the conversation identifier configured for this connection.');
@@ -9,7 +10,9 @@ export function preferencesForConversation(current, id, controls) {
 
 export function createPolicyWriter({storage, send, uuid = () => crypto.randomUUID()}) {
   const key = 'mother-memory-policy-pending';
-  let pending = null, blocked = false;
+  /** @type {{operationId: string} | null} */
+  let pending = null;
+  let blocked = false;
   try { pending = JSON.parse(storage.getItem(key) || 'null'); } catch { blocked = true; }
   const clear = () => { storage.removeItem(key); pending = null; };
   async function check() {
@@ -20,11 +23,11 @@ export function createPolicyWriter({storage, send, uuid = () => crypto.randomUUI
       clear();
       return result;
     } catch (error) {
-      if (['REVISION_CONFLICT','INVALID_INPUT','WORKSPACE_MISMATCH','FORBIDDEN','UNAUTHORIZED'].includes(error.code)) {
+      if (hasErrorCode(error, 'REVISION_CONFLICT', 'INVALID_INPUT', 'WORKSPACE_MISMATCH', 'FORBIDDEN', 'UNAUTHORIZED')) {
         clear();
         throw error;
       }
-      throw Error('The save is uncertain. Use Check save to reconcile the same request. ' + error.message);
+      throw Error('The save is uncertain. Use Check save to reconcile the same request. ' + errorMessage(error));
     }
   }
   return {
@@ -127,12 +130,12 @@ export function mountMemoryControls(panel, {request, storage = sessionStorage}) 
     try {
       await writer.save(overview,change);
       status.textContent = 'Saved. Existing memories and the host chat history are unchanged.';
-      try { await reload(); } catch (error) { status.textContent = 'Saved, but the updated preferences could not be loaded. Refresh before editing again. ' + error.message; overview = null; }
-    } catch (error) { status.textContent = error.message; }
+      try { await reload(); } catch (error) { status.textContent = 'Saved, but the updated preferences could not be loaded. Refresh before editing again. ' + errorMessage(error); overview = null; }
+    } catch (error) { status.textContent = errorMessage(error); }
     finally { busy=false; enabled(); }
   }
   async function guarded(action) {
-    try { await action(); } catch (error) { status.textContent=error.message; }
+    try { await action(); } catch (error) { status.textContent=errorMessage(error); }
   }
   function setupPreferences(off = false) {
     const current = structuredClone(prefs());
@@ -176,5 +179,5 @@ export function mountMemoryControls(panel, {request, storage = sessionStorage}) 
   }));
   enabled();
   if (writer.pending) status.textContent='A previous save is unresolved. Use Check save before making another change.';
-  return { async load() { try { await reload(); } catch (error) { status.textContent=error.message; } finally {enabled();} } };
+  return { async load() { try { await reload(); } catch (error) { status.textContent=errorMessage(error); } finally {enabled();} } };
 }

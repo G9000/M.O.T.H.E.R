@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { illustration, pageWindow } from '../src/eden/botanical.js';
+import { illustration, pageWindow } from '../src/garden/specimen.js';
 import { gardenAppearance, companionAppearance, FORMS, COMPANIONS } from '../src/garden/seed.js';
 import { visiblePlants, gazePlant, hitPlant, markers } from '../src/eden/sight.js';
 

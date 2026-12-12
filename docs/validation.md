@@ -1,5 +1,34 @@
 # Current Garden qualification
 
+## Repository checks
+
+Run the native checks from the repository root. They use the locked Cargo workspace and synthetic data. On Windows, point `TMP` and `TEMP` at an [owner-private directory](garden-service.md#build-and-private-paths) if a shared temp directory fails validation.
+
+```sh
+cargo fmt --all -- --check
+cargo typecheck
+cargo lint
+cargo test --locked
+cargo build --release --locked
+```
+
+`cargo typecheck` covers all workspace targets and features. `cargo lint` runs Clippy with warnings as errors. Runtime code must handle failed lookups and use `GardenStore::open_active`. The few raw opens for recovery and backup validation have local, reasoned lint expectations. The tests check the resolved dependency tree and the HTTP client boundary.
+
+For Garden changes, use the Node version in `web/garden/.node-version` and run these commands from `web/garden`.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+```
+
+The Garden check runs Oxlint, Knip, TypeScript, Node tests and the [embedded asset check](garden-explorer.md). Knip checks for unused files, exports and dependencies. It follows imports from the preview script and historical renderers so it can recognize shared helpers. If the asset check refreshes stale files, review the generated changes and rerun the check. Node is only needed for frontend development.
+
+TypeScript checks the active browser JavaScript and build scripts without emitting files. Both check nulls and caught errors. Browser code still allows implicit `any`. The retained artwork sources listed in the Garden configs are outside these checks.
+
+The Rust source test and Garden lint limit ordinary comments to three consecutive lines and 200 characters per block. API documentation, type annotations and license headers in documentation blocks are exempt. Keep the reason near the code and put longer procedures in `docs/`.
+
+## Qualification evidence
+
 Current removal qualification: [native-only runtime](benchmarks/native-only-runtime.md).
 
 Memory context/privacy changes have separate [Windows, MCP bridge and browser verification](memory-controls-validation.md), including the remaining live deployment and hosted-catalogue acceptance steps.
@@ -14,15 +43,15 @@ Qualification keeps these boundaries separate:
 
 | Gate | Required evidence |
 | --- | --- |
-| Native default build | `cargo fmt --all -- --check`, `cargo test --locked`, `cargo build --release --locked` and `cargo clippy --locked --all-targets --all-features -- -D warnings`. There is no alternate SQLite feature/build. |
-| Runtime dependency boundary | `cargo tree --locked --edges normal,build --prefix none` must exclude `rusqlite` and `libsqlite3-sys`. Native owner inbox terminal rendering remains supported. |
+| Native build | The [native checks](#repository-checks) run on Linux, macOS and Windows. |
+| Runtime dependencies | `cargo test --locked --test native_only` checks the manifest and the resolved normal and build dependencies for SQLite. |
 | Shared knowledge workflow | Selected proposal, explicit owner approval, preserved canonical ID/provenance in another authorized client, unselected noise absent, exact uncertain retries and restart. |
 | Graph/recovery | Temporal evidence and contradictions, extension preservation, current access/retraction/index checks, full backup and fresh-generation restore. |
 | Release A | Actual additive AnimaOS provider and retained native memory, including offline/revoked behavior and agent isolation. Separate-worktree focused tests do not prove AnimaOS main integration or host adoption. |
 | Releases B/C | Native graph/v1 storage, service/IPC, retained historical journal recovery and measured scale. Record storage cost separately from service cost, and process interruption separately from physical power loss. |
 | Platforms and hosts | Report each real runtime, CI and host/model check explicitly; cross-compilation and MCP subprocesses do not establish another platform or real host adoption. |
 
-The garden stores and queries selected knowledge; harnesses perform extraction, interpretation and final ranking. Proposal admission, owner approval, indexing and actual recall are independent observations. Persona adoption remains optional. Tests and benchmarks use synthetic stores and do not authorize model downloads, live migration, installed binary replacement or harness setting changes. Existing CI automation remains unchanged.
+Proposal admission, owner approval, indexing and actual recall are independent observations. Persona adoption remains optional. Tests and benchmarks use synthetic stores and do not authorize model downloads, live migration, installed binary replacement or harness setting changes.
 
 ## Historical milestone archive
 

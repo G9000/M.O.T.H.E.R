@@ -74,7 +74,8 @@ pub(super) fn retain_browsable(
         });
         records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
     }
-    records.retain(super::recallable);
+    // Check dependencies against the complete set before narrowing the reading list.
+    records.retain(|r| super::recallable(r) && super::engineering::show(r, area(r)));
 }
 
 pub(super) struct BrowseSafety {
@@ -340,6 +341,7 @@ impl GardenStore {
         let (total, records) = if let Some(search) = search {
             search.select(records, &area, &settings, &pins)?
         } else {
+            records.retain(|r| super::engineering::show(r, area(r)));
             records.sort_by(recent);
             records.sort_by_key(|r| !r["id"].as_str().is_some_and(|id| pins.contains_key(id)));
             let total = records.len();

@@ -168,15 +168,20 @@
         <div class="letter">
           <p id="empty" role="status"></p>
           <article hidden>
-            <div class="caption" id="category"></div>
-            <h1 id="name"></h1>
-            <div class="meta" id="dates"></div>
+            <header class="ridentity">
+              <div>
+                <div class="caption"><span id="room-study"></span><span id="category"></span></div>
+                <h1 id="name"></h1>
+                <div class="meta" id="dates"></div>
+              </div>
+            </header>
             <div class="memory-tags" id="room-tags" aria-label="Memory tags"></div>
             <div class="lenses" role="group" aria-label="Perspective">
-              <button data-lens="owner" aria-pressed="true">My memories</button>
-              <button data-lens="mother" aria-pressed="false">Mother’s eyes</button>
-              <button data-lens="archive" aria-pressed="false">The archive</button>
+              <button data-lens="owner" aria-pressed="true">My Memories</button>
+              <button data-lens="mother" aria-pressed="false">Mother’s Eyes<span id="room-letters" class="rnumber" hidden></span></button>
+              <button data-lens="archive" aria-pressed="false">The Archive</button>
             </div>
+            <h2 id="room-letter" hidden></h2>
             <div id="passage" aria-live="polite"></div>
             <p id="source" class="meta"></p>
             <div id="why" hidden></div>
@@ -185,6 +190,7 @@
               <button id="visit">Walk there</button>
               <button id="next">Next record →</button>
             </div>
+            <section id="room-links" class="rfoot" aria-label="Linked records" hidden></section>
           </article>
         </div>
       </section>

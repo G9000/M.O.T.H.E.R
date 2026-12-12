@@ -1,6 +1,12 @@
-const items = document.querySelector('#items');
-const notice = document.querySelector('#notice');
-const refresh = document.querySelector('#refresh');
+import { errorMessage, hasErrorCode } from './errors.js';
+function required(id) {
+  const node = document.getElementById(id);
+  if (!node) throw Error('Missing attachment control: ' + id);
+  return node;
+}
+const items = required('items');
+const notice = required('notice');
+const refresh = required('refresh');
 const session = sessionStorage.getItem('garden-session');
 
 async function request(payload) {
@@ -16,9 +22,7 @@ async function request(payload) {
   if (response.status === 401) throw new Error('Reopen the live Garden to refresh your owner session.');
   const value = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(value.message || 'Attachment review is unavailable.');
-    error.code = value.code;
-    throw error;
+    throw Object.assign(new Error(value.message || 'Attachment review is unavailable.'), { code: value.code });
   }
   return value;
 }
@@ -52,7 +56,7 @@ async function upload(item, file, policy) {
     try {
       result = await request(payload);
     } catch (error) {
-      if (error.code !== 'RATE_LIMITED') throw error;
+      if (!hasErrorCode(error, 'RATE_LIMITED')) throw error;
       await new Promise(resolve => setTimeout(resolve, 1000));
       result = await request(payload);
     }
@@ -108,7 +112,7 @@ function render(item, policy) {
           ? 'Attachment approved and verified.'
           : 'Attachment status: ' + result.status.replaceAll('_', ' ') + '.');
       } catch (error) {
-        notice.textContent = error.message;
+        notice.textContent = errorMessage(error);
       } finally {
         button.disabled = false;
       }
@@ -123,7 +127,7 @@ function render(item, policy) {
     file.accept = 'image/*,audio/*,video/*';
     file.setAttribute('aria-label', 'Select the original media file');
     actions.append(file);
-    action('Stage selected original', () => upload(item, file.files[0], policy));
+    action('Stage selected original', () => upload(item, file.files?.[0], policy));
   } else if (item.status === 'uploading') {
     section.append(element('p', 'Waiting for the host to finish staging the original.'));
   } else {
@@ -140,15 +144,15 @@ function render(item, policy) {
 }
 
 async function load(message = '') {
-  refresh.disabled = true;
+  refresh.toggleAttribute('disabled', true);
   try {
     const policy = await request();
     items.replaceChildren(...policy.items.map(item => render(item, policy)));
     notice.textContent = message || (policy.items.length ? '' : 'No attachments waiting for review.');
   } catch (error) {
-    notice.textContent = error.message;
+    notice.textContent = errorMessage(error);
   } finally {
-    refresh.disabled = false;
+    refresh.toggleAttribute('disabled', false);
   }
 }
 refresh.addEventListener('click', () => load());

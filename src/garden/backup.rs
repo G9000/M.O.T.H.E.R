@@ -567,6 +567,10 @@ impl GardenStore {
     }
     /// Restore with trusted qualification hooks at publication and transaction barriers.
     #[doc(hidden)]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The verified restore still has its staging hard link"
+    )]
     pub fn restore_backup_with_hook(
         bundle: &Path,
         destination: &Path,

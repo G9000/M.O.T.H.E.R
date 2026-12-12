@@ -4,12 +4,21 @@ export { BATCH, eventOn, filtered, recordedOn } from '../sanctuary/plan.js';
 
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const PLACES = {
-  lake: { name: 'East arbor', angle: .64 },
-  books: { name: 'Sun court', angle: 1.87 },
-  glass: { name: 'North grove', angle: Math.PI },
-  tree: { name: 'Fern walk', angle: -1.87 },
-  lights: { name: 'Rose walk', angle: -.64 },
+  lake: { name: 'East arbor', angle: .64, holds: 'Reflections' },
+  books: { name: 'Sun court', angle: 1.87, holds: 'Work & plans' },
+  glass: { name: 'North grove', angle: Math.PI, holds: 'Other memories' },
+  tree: { name: 'Fern walk', angle: -1.87, holds: 'Artifacts & keepsakes' },
+  lights: { name: 'Rose walk', angle: -.64, holds: 'Pinned memories' },
 };
+
+const borders = Object.values(PLACES);
+export function locationName({ x, z }) {
+  if (z > 5 && Math.abs(x) < 3.4) return 'Garden entrance';
+  if (Math.hypot(x, z) < 8.4) return z < 0 || (z < 2.95 && Math.abs(x)<2.6) ? 'Statue court' : 'Rose arcade';
+  const direction = Math.atan2(x, z);
+  const facing = bed => Math.cos(bed.angle - direction);
+  return borders.reduce((a, b) => facing(a) > facing(b) ? a : b).name;
+}
 
 const columns = [
   ...layout.gate.map(x => [x, layout.crossing]),
@@ -22,6 +31,7 @@ const obstacles = [
   ...layout.urns.map(([x, z]) => [x, z, .69, .69]),
   ...layout.cuttings.map(([x, z]) => [x, z, .55, .55]),
   [...layout.statue, 1.32, 1.32],
+  ...[-1,1].map(side => [layout.statue[0]+side*1.26,layout.statue[1]-.50,.75,.64]),
   ...layout.islands.map(([x, z, w, d]) => [x, z, w + .09, d + .09]),
 ];
 export function floorAt(x, z) {
@@ -66,10 +76,17 @@ export function entrance(aspect) {
   return { x, z, yaw:Math.atan2(.08-x,z-layout.statue[1]), pitch:Math.atan2(1.35,z-layout.statue[1]) };
 }
 
+export function statueView(aspect) {
+  const [x,z]=layout.statue;
+  const distance=clamp(4.38/aspect,4.26,6.22);
+  return {x,z:z+distance,yaw:0,pitch:Math.atan2(.56,distance)};
+}
+
 export function walker() {
   const p = {};
   function go(key, aspect=1.6) {
     if (key==='start') Object.assign(p,entrance(aspect));
+    else if (key==='court') Object.assign(p,statueView(aspect));
     else {
       const { angle } = PLACES[key];
       const [x,z] = point(angle,9.86);

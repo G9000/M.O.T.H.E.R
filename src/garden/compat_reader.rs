@@ -214,6 +214,7 @@ impl GardenStore {
         let area = super::memory_controls::owner_areas(&tx)?;
         let mut all = super::summary_review::records(&tx, |_| true)?;
         let safety = BrowseSafety::new(&all, &settings, &area);
+        all.retain(|r| super::engineering::show(r, area(r)));
         // Preserve the owner's selected browsing filters when following links or
         // opening a reflection beyond the original snapshot.
         let label = |r: &Value, mut preview: Value| {

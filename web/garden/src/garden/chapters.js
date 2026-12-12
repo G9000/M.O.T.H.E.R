@@ -1,6 +1,8 @@
+import { errorMessage } from '../../public/errors.js';
 import { attachmentBlob } from './session.js';
-import { describe } from './media.js';
+import { describe, mediaElement } from './media.js';
 import { eligible } from './browse.js';
+import { clickedButton, editorFields, selectedFile } from './editor-fields.js';
 
 const MAX_RECORDS = 100;
 const validId = /^[a-zA-Z0-9-]{1,80}$/;
@@ -83,10 +85,12 @@ const element = (tag, text) => {
 };
 
 export function createChapters(snapshot, read) {
+  /** @type {ReturnType<typeof parseChapter>} */
   let chapter = {format: 'mother-chapter-v1', workspace: snapshot.workspaceId,
     generation: snapshot.generation ?? null, name: '', from: '', through: '', records: []};
   let records = [];
   let media = [];
+  /** @type {HTMLDetailsElement | null} */
   let panel = null;
   let expanded = false;
   let fileRequest = 0;
@@ -94,8 +98,11 @@ export function createChapters(snapshot, read) {
   let renderVersion = 0;
   let renderedEntries = '';
   let urls = [];
-  const field = name => panel.querySelector('[data-' + name + ']');
-  const status = message => {panel.querySelector('[role=status]').textContent = message;};
+  const field = editorFields(() => panel, '', {
+    name: 'input', from: 'input', through: 'input', undated: 'input', file: 'input',
+    pick: 'select', save: 'button', status: 'p', count: 'p', entries: 'div'
+  });
+  const status = message => {field('status').textContent = message;};
 
   function release() {
     renderVersion++;
@@ -128,11 +135,7 @@ export function createChapters(snapshot, read) {
         if (!blob) throw Error('Unavailable media');
         const url = URL.createObjectURL(blob);
         urls.push(url);
-        const content = document.createElement(description.kind === 'image' ? 'img' : description.kind);
-        content.src = url;
-        if (description.kind === 'image') content.alt = description.title;
-        else content.controls = true;
-        figure.append(content);
+        figure.append(mediaElement(description.kind, description.title, url));
         preview.hidden = true;
       } catch {
         if (version === renderVersion && panel) {
@@ -209,6 +212,7 @@ export function createChapters(snapshot, read) {
     return {from, through};
   }
 
+  /** @param {HTMLDetailsElement} root */
   function mount(root) {
     if (panel) unmount();
     panel = root;
@@ -226,7 +230,7 @@ export function createChapters(snapshot, read) {
         <button type="button" data-save>Save chapter file</button>
         <button type="button" data-load>Open chapter file</button>
         <input data-file hidden type="file" accept="application/json,.json">
-        <p role="status" aria-live="polite"></p>
+        <p data-status role="status" aria-live="polite"></p>
       </div><section class="chapter-accounts" aria-label="Chapter accounts">
         <p data-count></p><div data-entries></div>
       </section></div>`;
@@ -234,18 +238,15 @@ export function createChapters(snapshot, read) {
     field('from').value = chapter.from;
     field('through').value = chapter.through;
     field('undated').checked = includeUndated;
-    for (const name of ['name', 'from', 'through']) field(name).oninput = event => {
-      fileRequest++;
-      chapter[name] = event.target.value;
-    };
-    field('undated').oninput = event => {fileRequest++; includeUndated = event.target.checked;};
+    for (const name of /** @type {const} */ (['name', 'from', 'through'])) {
+      const input = field(name);
+      input.oninput = () => {fileRequest++; chapter[name] = input.value;};
+    }
+    field('undated').oninput = () => {fileRequest++; includeUndated = field('undated').checked;};
     field('file').onchange = async event => {
-      const file = event.target.files[0];
+      const file = selectedFile(event);
       if (!file) return;
       const request = ++fileRequest;
-      // Clear at selection time so the same file can be picked again. An older
-      // completion must never reset an input now owned by a newer selection.
-      event.target.value = '';
       try {
         if (file.size > 16384) throw Error('Choose a chapter file smaller than 16 KiB.');
         const loaded = parseChapter(await file.text(), chapter.workspace, chapter.generation);
@@ -259,12 +260,12 @@ export function createChapters(snapshot, read) {
         render();
         status('Opened ' + chapter.name + '.');
       } catch (error) {
-        if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid chapter file.' : error.message);
+        if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid chapter file.' : errorMessage(error));
       }
     };
     panel.onclick = event => {
-      const button = event.target.closest('button');
-      if (!button || button.disabled) return;
+      const button = clickedButton(event);
+      if (!button) return;
       const action = Object.keys(button.dataset)[0];
       if (!action) return;
       status('');
@@ -297,7 +298,7 @@ export function createChapters(snapshot, read) {
           return status('Chapter file ready to download.');
         } else return;
         render();
-      } catch (error) {status(error.message);}
+      } catch (error) {status(errorMessage(error));}
     };
     render();
   }
@@ -309,7 +310,7 @@ export function createChapters(snapshot, read) {
     release();
     renderedEntries = '';
     panel.onclick = null;
-    for (const name of ['name', 'from', 'through', 'undated']) field(name).oninput = null;
+    for (const name of /** @type {const} */ (['name', 'from', 'through', 'undated'])) field(name).oninput = null;
     field('file').onchange = null;
     panel.innerHTML = '';
     panel = null;

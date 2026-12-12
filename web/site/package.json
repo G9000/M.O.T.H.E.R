@@ -1,0 +1,28 @@
+{
+  "name": "mother-garden-site",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Static introduction to M.O.T.H.E.R with a fictional Garden walk.",
+  "scripts": {
+    "sample": "node scripts/sample.mjs",
+    "predev": "npm run sample",
+    "dev": "astro dev",
+    "prebuild": "npm run sample",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "npm run build && node --test test/*.test.mjs",
+    "test:browser": "node --test test/browser.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource/cormorant-garamond": "5.3.1",
+    "astro": "7.5.1"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
+  },
+  "devDependencies": {
+    "playwright": "1.64.1"
+  }
+}

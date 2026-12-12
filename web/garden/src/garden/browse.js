@@ -82,7 +82,7 @@ export function splitClue(input) {
   return { clue: words.join(' '), tags: [...tags] };
 }
 
-function hasTags(record, tags) {
+export function hasTags(record, tags) {
   return !tags?.length || tags.every(tag =>
     record.tags?.includes(tag) || record.tagAliases?.some(pair => pair.alias === tag));
 }

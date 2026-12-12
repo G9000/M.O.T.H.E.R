@@ -1,0 +1,4 @@
+disallowed-methods = [
+  { path = "mother::garden::store::GardenStore::open", reason = "Use GardenStore::open_active to check the cutover fence before and after acquiring the store." },
+  { path = "mother::garden::store::GardenStore::open_with_clock", reason = "Use GardenStore::open_active for ordinary runtime access." },
+]

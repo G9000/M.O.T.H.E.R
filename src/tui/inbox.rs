@@ -102,20 +102,15 @@ impl Inbox {
                 && self.proposal["generation"] != self.workspace["generation"])
     }
     fn commit(&mut self, action: &str) -> Result<()> {
-        if self.pending.is_none() {
+        let request = self.pending.get_or_insert_with(|| {
             let mut request = json!({"workspaceId":self.workspace["id"],"generation":self.workspace["generation"],
                 "operationId":uuid::Uuid::new_v4().to_string(),"proposalId":self.proposal["id"],
                 "expectedRevision":self.proposal["revision"],"action":action});
             if action == "save" {
                 request["record"] = self.candidate.clone();
             }
-            self.pending = Some(request);
-        }
-        let request = self
-            .pending
-            .as_ref()
-            .expect("review request initialized")
-            .clone();
+            request
+        }).clone();
         let outcome = self.review(request);
         match outcome {
             Ok(receipt) => {
@@ -428,10 +423,10 @@ impl Inbox {
                 return;
             }
             InboxPage::SaveReceipt | InboxPage::SavedRevision => {
-                let result = self
-                    .last_save
-                    .as_ref()
-                    .expect("save receipt page has a receipt");
+                let Some(result) = &self.last_save else {
+                    frame.render_widget(Paragraph::new("No save receipt available."), content);
+                    return;
+                };
                 let receipt = &result["receipt"];
                 let record = &receipt["record"];
                 let mut lines = Vec::new();

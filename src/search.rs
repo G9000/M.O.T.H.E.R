@@ -301,15 +301,15 @@ impl Snapshot {
             query.mode
         };
         let words = mode != Mode::Semantic;
-        metadata["stages"] = match mode {
-            Mode::Literal => json!(["words"]),
+        let mut stages = match mode {
+            Mode::Literal => vec!["words"],
             Mode::Semantic => {
                 metadata["lexicalRanking"] = Value::Null;
                 metadata["minimumMatchedUnits"] = Value::Null;
                 if query.is_identifier() {
-                    json!(["meaning", "identifier"])
+                    vec!["meaning", "identifier"]
                 } else {
-                    json!(["meaning"])
+                    vec!["meaning"]
                 }
             }
             Mode::Hybrid => {
@@ -320,18 +320,15 @@ impl Snapshot {
                 if query.is_identifier() {
                     metadata["identifierRequiresText"] = json!(true);
                 }
-                json!(["words", "meaning"])
+                vec!["words", "meaning"]
             }
         };
         if let Some(reranking) = metadata.get("reranking") {
-            // Old offsets refer to the unmodified ranking even when the
-            // model, coverage and corpus are unchanged.
+            // Reranking invalidates offsets even when the corpus is unchanged.
             self.fingerprint.push_str(&reranking.to_string());
-            metadata["stages"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!("rerank"));
+            stages.push("rerank");
         }
+        metadata["stages"] = stages.into();
         let multilingual = metadata.get("evidencePolicy").is_some();
         if multilingual {
             self.fingerprint.push_str(evidence::MULTILINGUAL);

@@ -32,10 +32,12 @@ pub(super) fn catalog(
         .transpose()?
         .unwrap_or(0) as usize;
     let settings = settings::Settings::load(tx)?;
+    let area = memory_controls::owner_areas(tx)?;
     let mut vocabulary = BTreeMap::<String, (usize, BTreeSet<String>)>::new();
     for r in visible_records(tx, access, &settings)?
         .iter()
         .filter(|r| r["kind"] == "memory" && recallable(r))
+        .filter(|r| super::engineering::show(r, area(r)))
     {
         for tag in tags::names(r, "tags")? {
             vocabulary.entry(tag).or_default().0 += 1;
@@ -172,8 +174,9 @@ pub(super) fn proposal(
         return Err(invalid("No tag change requested"));
     }
     tags::set(&mut draft, &labels, &aliases)?;
-    let obj = args.as_object_mut().expect("validated object");
-    obj.retain(|k, _| BASE.contains(&k.as_str()));
+    args.as_object_mut()
+        .ok_or_else(|| invalid("Expected an object"))?
+        .retain(|k, _| BASE.contains(&k.as_str()));
     args["source"] = json!(detail);
     args["basis"] = draft["basis"].clone();
     args["record"] = draft;

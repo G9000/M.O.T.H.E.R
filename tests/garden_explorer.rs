@@ -169,6 +169,132 @@ fn query(clue: &str, area: &str) -> Value {
 }
 
 #[test]
+fn engineering_logs_do_not_crowd_out_personal_stories_or_change_the_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let story = garden.write(
+        None,
+        memory(
+            "My first pull request",
+            "I felt proud when the Rust compiler finally accepted it.",
+        ),
+    );
+    let milestone = garden.write(
+        None,
+        memory(
+            "Fixed a Rust compiler error",
+            "We celebrated over dinner. I was so proud.",
+        ),
+    );
+    let mut report = memory("Fixed a Rust compiler error", "Cargo check passed.");
+    report["tags"] = json!(["compiler-log"]);
+    let log = garden.write(None, report);
+    garden.call("mother_pin_record", json!({"id":id(&log),"pinned":true}));
+    garden.write(
+        None,
+        json!({"kind":"checkpoint","title":"SDK-32 reconnect",
+        "content":"Restarted the MCP bridge.","status":"active","nextStep":"Run tests.",
+        "references":[id(&story)]}),
+    );
+    garden.write(None, memory("Merged PR #42", "CI passed."));
+
+    let view = garden.store.v1_garden_view(2).unwrap();
+    assert_eq!(view["total"], 2);
+    assert_eq!(find(&view, id(&story))["title"], story["title"]);
+    assert_eq!(find(&view, id(&milestone))["title"], milestone["title"]);
+    let mut search = query("compiler", "all");
+    search["limit"] = json!(1);
+    let first = garden.store.v1_garden_search(search).unwrap();
+    assert_eq!(first["total"], 2);
+    assert_eq!(first["nextOffset"], 1);
+    let reading = garden.store.v1_garden_reader(id(&story)).unwrap();
+    assert_eq!(reading["referencedBy"], json!([]));
+    assert!(garden.store.v1_garden_reader(id(&log)).is_err());
+
+    let engine = mother::garden::v1_search::NativeSearch::new(dir.path().join("missing-model"));
+    let question = json!({"question":"compiler","mode":"literal"});
+    for result in [
+        engine.owner_query(&garden.store, question.clone()).unwrap(),
+        engine.query(&garden.store, &garden.auth, question).unwrap(),
+    ] {
+        assert_eq!(result["pagination"]["matchingRecords"], 2);
+    }
+    let call = |tool, args| garden.store.v1_call(&garden.auth, tool, args).unwrap();
+    let overview = call("mother_get_context", json!({}));
+    assert_eq!(overview["records"].as_array().unwrap().len(), 2);
+    assert_eq!(overview["pinned"][0]["id"], id(&log));
+    assert_eq!(overview["pinnedSummary"]["inactive"], 0);
+    assert_eq!(call("mother_list_tags", json!({}))["total"], 0);
+    assert_eq!(
+        call("mother_find_moment", json!({"clue":"compiler"}))["records"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(call("mother_get_record", json!({"id":id(&log)})), log);
+    assert_eq!(
+        call("mother_get_context", json!({"kind":"checkpoint"}))["records"][0]["title"],
+        "SDK-32 reconnect"
+    );
+
+    // A deliberate owner classification wins, without rewriting history.
+    garden
+        .store
+        .set_memory_controls(json!({
+            "workspaceId":garden.workspace,"generation":garden.generation,
+            "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+            "action":"classify","id":id(&log),"recordRevision":1,"destination":{"area":"personal"}
+        }))
+        .unwrap();
+    assert_eq!(garden.store.v1_garden_view(2).unwrap()["total"], 3);
+    assert_eq!(
+        garden.store.v1_garden_reader(id(&log)).unwrap()["revision"],
+        1
+    );
+}
+
+#[test]
+fn reading_filters_only_change_previews_not_inventory_pins_or_unsettled_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let log = garden.write(None, memory("GitHub deployment failed", "CI failed."));
+    garden.call("mother_pin_record", json!({"id":id(&log),"pinned":true}));
+    let task = garden.write(
+        None,
+        json!({"kind":"task","title":"Fix GitHub deployment","content":"Check CI.","status":"blocked"}),
+    );
+    let action = garden.write(
+        None,
+        json!({"kind":"action","title":"Restart MCP bridge","content":"Awaiting a reply.",
+            "status":"pending","destination":"synthetic destination"}),
+    );
+    let context = |args| {
+        garden
+            .store
+            .v1_call(&garden.auth, "mother_get_context", args)
+            .unwrap()
+    };
+    let targeted = context(json!({"query":"GitHub"}));
+    assert_eq!(targeted["inventory"]["totalRecords"], 3);
+    assert_eq!(targeted["selection"]["matchingRecords"], 2);
+    assert_eq!(targeted["unsettledWorkSummary"]["total"], 2);
+    assert_eq!(find(&targeted, id(&log))["title"], log["title"]);
+    for query in [json!({}), json!({"kind":"memory","query":"GitHub"})] {
+        let filtered = context(query);
+        assert_eq!(filtered["records"], json!([]));
+        assert_eq!(filtered["pagination"]["matchingRecords"], 0);
+        assert_eq!(filtered["inventory"], targeted["inventory"]);
+        assert_eq!(filtered["pinned"][0]["id"], id(&log));
+        assert_eq!(filtered["unsettledWorkSummary"]["total"], 2);
+        let work = filtered["unsettledWork"].as_array().unwrap();
+        for record in [&task, &action] {
+            assert!(work.iter().any(|item| item["id"] == id(record)));
+        }
+    }
+}
+
+#[test]
 fn recent_memories_use_save_dates_and_filter_before_paging() {
     let dir = tempfile::tempdir().unwrap();
     let garden = Garden::new(&dir.path().join("garden.redb"));

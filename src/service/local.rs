@@ -607,8 +607,7 @@ impl LocalService {
         owner_lease
             .try_lock_exclusive()
             .map_err(|_| unavailable())?;
-        let store = GardenStore::open(&canonical_db).map_err(domain_error)?;
-        crate::garden::migrate::check_destination(&canonical_db)?;
+        let store = GardenStore::open_active(&canonical_db)?;
         let workspace = store.owner_inbox_list().map_err(domain_error)?;
         let workspace = &workspace["workspace"];
         let info = ServiceInfo {

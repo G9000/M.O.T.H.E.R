@@ -81,9 +81,8 @@ fn check(path: &Path, selection: Selection) -> Value {
     let started = Instant::now();
     let mut report = json!({"checkedAt":chrono::Utc::now(),"stage":"configuration","ownerAuthenticated":false,"probe":null,"hostActivity":null,"relationships":mother::recall_status::graph_status(&Value::Null,None,None)});
     let result: Result<()> = (|| {
-        // An explicit input uses the same loader as `mcp --config`. Older hosts
-        // can keep their service file outside the private runtime directory.
-        // Directory discovery must recheck the parent and reject file aliases.
+        // Older hosts can give an explicit path outside the private runtime directory.
+        // Discovered files still need parent and alias checks.
         match selection {
             Selection::Directory => check_private_output(path)?,
             Selection::Explicit => check_credential_input(path)?,

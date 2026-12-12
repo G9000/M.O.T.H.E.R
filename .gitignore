@@ -6,6 +6,8 @@ node_modules/
 *.sqlite-*
 *.db
 *.db-*
+*.redb
+*.redb.*
 .private/
 private/
 exports/

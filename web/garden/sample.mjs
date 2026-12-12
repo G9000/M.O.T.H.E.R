@@ -12,7 +12,12 @@ const result = await build({
     rolldownOptions: { output: { codeSplitting: false } },
   },
 });
-const files = Object.fromEntries(result.output.map((f) => [f.fileName, f.code ?? f.source]));
+if (!('output' in result)) throw Error('Expected a single Garden build.');
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const files = Object.fromEntries(result.output.map(file => {
+  const source = file.type === 'chunk' ? file.code : file.source;
+  return [file.fileName, typeof source === 'string' ? source : decoder.decode(source)];
+}));
 const {
   'assets/index.js': js,
   'assets/style.css': css,

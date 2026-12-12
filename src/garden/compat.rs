@@ -1,6 +1,8 @@
 //! Native v1 compatibility records, credentials and receipts in the Garden transaction.
 #[path = "curation.rs"]
 mod curation;
+#[path = "engineering.rs"]
+mod engineering;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
 #[path = "linked_recall.rs"]
@@ -1894,12 +1896,20 @@ fn context(
             None => alias.map(|_| json!("query phrase")),
         }
     };
+    // The Garden reading preference limits previews. Inventory, pins and unsettled
+    // work always use the full set visible to this client and profile.
+    let reading_areas = (kind == Some("memory") || (q.is_none() && kind.is_none()))
+        .then(|| memory_controls::owner_areas(tx))
+        .transpose()?;
     let mut matching = all
         .iter()
         .filter(|r| {
             recallable(r)
                 && filters.matches(r)
                 && kind.is_none_or(|k| r["kind"] == k)
+                && reading_areas
+                    .as_ref()
+                    .is_none_or(|area| engineering::show(r, area(r)))
                 && (q.is_none() || query_reason(r).is_some())
                 && since
                     .as_deref()

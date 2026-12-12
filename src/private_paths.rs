@@ -173,9 +173,8 @@ fn windows_descriptor(
             None,
         ));
     }
-    // windows-permissions 0.2.4 panics on a present NULL DACL. A read-only
-    // conversion either rejects it or emits NO_ACCESS_CONTROL, before we borrow
-    // the ACL. Missing, malformed and unrestricted descriptors all fail closed.
+    // windows-permissions 0.2.4 panics when borrowing a NULL DACL.
+    // Reject conversion failures and NO_ACCESS_CONTROL before borrowing.
     let text = windows_permissions::wrappers::ConvertSecurityDescriptorToStringSecurityDescriptor(
         descriptor,
         SecurityInformation::Dacl,

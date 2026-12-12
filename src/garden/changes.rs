@@ -286,9 +286,8 @@ fn disclose(
     }))
 }
 
-// One authorized head per allowlisted ID bounds retained memory. Hidden history
-// never consumes successful-page budgets. A hard resource ceiling fails with a
-// generic error instead of exposing hidden-dependent successful coverage/counts.
+// Keep one head per authorized ID. Hidden history must never affect visible
+// page counts, even when a resource limit stops the scan.
 fn next_authorized(
     tx: &redb::ReadTransaction,
     principal: &Principal,
