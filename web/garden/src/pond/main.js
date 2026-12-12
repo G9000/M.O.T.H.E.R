@@ -5,6 +5,8 @@ import { LIGHTS } from './sun.js';
 import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
+import { illustration } from './botanical.js';
+import { mountJournal } from './journal.js';
 
 function setOptions(select, items) {
   const prior = select.value;
@@ -86,6 +88,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
     ui('bloom').textContent = specimen;
     ui('gardenPlace').textContent = placeName;
+    select('.sg-emblem').innerHTML = illustration(partner ? companion : appearance);
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
     action('prev').hidden = action('next').hidden = choices.length < 2;
@@ -114,10 +117,12 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.index = i;
-      button.textContent = stop.record.title || 'Untitled record';
+      button.innerHTML = illustration(stop.appearance);
+      const title = document.createElement('span');
+      title.textContent = stop.record.title || 'Untitled record';
       const meta = document.createElement('small');
       meta.textContent = PLACES[stop.place].name + ' · ' + stop.appearance.form;
-      button.append(meta);
+      button.append(title,meta);
       return button;
     }));
     ui('list').scrollTop = 0;
@@ -216,7 +221,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   function read() {
     if (active) {
       world.release();
-      onRead(active.record.id, new Set(choices.map(r => r.id)));
+      onRead(active.record.id, choices.map(r => r.id));
     }
   }
   function destroy() {
@@ -317,11 +322,18 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     hideHint();
     openPanel();
   });
-  listeners(ui('light'), 'change', () => {
-    const light = ui('light').value;
+  function showLight(light) {
+    ui('light').value = light;
     stage.toggleAttribute('data-moon', light === 'Moonrise');
     world.showLight(light);
-  });
+  }
+  listeners(ui('light'), 'change', () => showLight(ui('light').value));
+  function journal(dialog, ids, at) {
+    if (!stage.hasAttribute('data-reading')) return;
+    mountJournal(dialog, ids, at, {
+      choices, lights: LIGHTS, light: ui('light').value, showLight, adjust: world.adjust,
+    });
+  }
   configure();
   resetStick=joystick(ui('stick'),world,listeners,hideHint);
   listeners(panels.help,'input',configure);
@@ -377,5 +389,5 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   });
   listeners(canvas, 'webglcontextrestored', () => { ui('warning').hidden = true; });
   toCanvas();
-  return { destroy, update, focus, reading };
+  return { destroy, update, focus, reading, journal };
 }

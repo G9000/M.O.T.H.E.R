@@ -13,6 +13,7 @@ import { walker,clamp,floorAt,entranceZ } from './navigation.js';
 import { plant, specimen, portrait } from './memories.js';
 import { accent } from './accent.js';
 import { bloomLight } from './glow.js';
+import { wildlife } from './wildlife.js';
 import { visiblePlants, hitPlant, focusPlant, gazePlant } from './sight.js';
 import { groundPoint,route } from './route.js';
 
@@ -29,7 +30,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let sun,paths,water,trees,watch,plot,selected,lens,drag,halo;
-  let light,gaze=null,reading=false,spread;
+  let light,gaze=null,reading=false,spread,life,targetPoint,portraitView;
   let fov=1.04,hour=0,paused=false,dirty=true,clock=0,slow=0,quality=1,ready=false,lastFrame=0;
   let entrance=true;
   let plants=[],hovered=null,redraw=false,path=[],ramp=0;
@@ -43,6 +44,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     engine.stopRenderLoop();
     halo?.dispose();
     light?.dispose();
+    life?.dispose();
     trees?.dispose();
     scene.dispose();
     engine.dispose();
@@ -52,15 +54,20 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     if (!w || !h) return;
     const ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(1820000*quality/(w*h)));
     engine.setSize(Math.round(w*ratio),Math.round(h*ratio));
-    const view=reading ? (lens?1.05:.72) : fov;
-    camera.fov=clamp(view*Math.pow(h/w,reading ? .55 : .26),view,1.38);
+    frameSize(w,h);
     if(entrance && !reading){
       p.z=entranceZ(w/h,camera.fov);
       if(!selected)follow();
     }
     dirty=true;
   }
+  function frameSize(w,h){
+    const view=reading ? (lens?1.05:.72) : fov;
+    const angle=clamp(view*Math.pow(h/w,reading ? .55 : .26),view,1.38);
+    camera.fov=clamp(angle*(portraitView?.scale??1),.35,1.46);
+  }
   function look(origin,target){
+    targetPoint=target;
     camera.position.copyFrom(origin);
     camera.setTarget(target);
     dirty=true;
@@ -97,6 +104,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     halo.show(null);
     spread?.mesh.dispose();
     spread=null;
+    portraitView=null;
     lens?.mesh.dispose();
     lens=selected=null;
     plot?.mesh?.setEnabled(true);
@@ -124,6 +132,8 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
   }
   function read(value){
     release();
+    if(portraitView && lens)look(portraitView.eye,portraitView.aim);
+    portraitView=null;
     reading=value;
     if(spread){
       spread.mesh.dispose();
@@ -142,8 +152,29 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
       }
       look(V(...selected.eye),aim);
     }
+    if(reading){
+      portraitView={eye:camera.position.clone(),aim:targetPoint.clone(),yaw:0,pitch:0,
+        scale:reduced.matches ? 1 : 1.07,goal:1};
+    }
     halo.show(reading||lens?null:selected,'selected');
     resize();
+  }
+  // Orbit the camera around the actual 3D specimen. Keep the original
+  // inspection pose and the walker's position independent of this view.
+  function adjust({turn=0,tilt=0,zoom=0,reset=false}){
+    const v=portraitView;
+    if(!reading || !v)return;
+    v.yaw=reset ? 0 : clamp(v.yaw+turn,-1.18,1.18);
+    v.goal=reset ? 1 : clamp(v.goal*Math.exp(zoom),.55,1.36);
+    if(reduced.matches)v.scale=v.goal;
+    const delta=v.eye.subtract(v.aim);
+    const radius=delta.length();
+    const initial=Math.asin(delta.y/radius);
+    v.pitch=reset ? 0 : clamp(v.pitch+tilt,.025-initial,1.23-initial);
+    const bearing=Math.atan2(delta.x,delta.z)+v.yaw;
+    const d=radius*Math.cos(initial+v.pitch);
+    frameSize(canvas.clientWidth,canvas.clientHeight);
+    look(v.aim.add(V(Math.sin(bearing)*d,radius*Math.sin(initial+v.pitch),Math.cos(bearing)*d)),v.aim);
   }
   function orbit(stop,pair,turn=0){
     if (!lens || pair!==lens.pair || selected!==stop) {
@@ -243,6 +274,14 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     if(!paused){clock+=dt;if(!reading)update(dt);}
     const now=performance.now();
     if(ready&&!dirty&&!redraw&&quality===1&&(paused||reduced.matches||now-lastFrame<(reading?60:32)))return;
+    if(portraitView && portraitView.scale!==portraitView.goal){
+      const v=portraitView;
+      const remaining=v.goal-v.scale;
+      const interval=Math.min(.09,Math.max(dt,(now-lastFrame)/1000));
+      v.scale=reduced.matches || Math.abs(remaining)<.001 ? v.goal : v.scale+remaining*(1-Math.exp(-13*interval));
+      frameSize(canvas.clientWidth,canvas.clientHeight);
+      dirty=true;
+    }
     const moving=keys.size||drag?.moved||path.length||stick.x||stick.y;
     if(ready && dt>.066 && moving)slow++;
     const target=slow>1 && moving ? .23 : 1;
@@ -250,6 +289,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     const t=reduced.matches?0:clock;
     if(dirty)camera.getViewMatrix(true);
     sun.update(camera,t,hour);
+    life.update(t,hour,reading||!!lens);
     const mode=reading?'reading':selected?'selected':hovered?'hover':gaze?'gaze':'none';
     light.update(camera,t,hour,spread||selected||hovered||gaze,mode,lens,plants);
     paths(camera,hour,dirty);
@@ -268,6 +308,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     lilies(scene,sun.solid);
     trees=canopy(scene,sun.solid);
     water=pond(scene,camera);
+    life=wildlife(scene);
     light=bloomLight(scene,atmosphere);
     halo=accent(scene);
     go('start');
@@ -331,7 +372,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     cutting(id){return plot.cuttings.find(s=>s.record.id===id);},
     showLight(light){hour=LIGHTS.indexOf(light);dirty=true;},
     pause(value){paused=value;release();dirty=true;},
-    read,
+    read,adjust,
     nudge(k){keys.add(k);update(.09);keys.delete(k);},
     center(){
       const flower=hovered||gaze||focusPlant(plants,canvas.clientWidth,canvas.clientHeight);

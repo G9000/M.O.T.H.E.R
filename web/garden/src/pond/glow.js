@@ -14,17 +14,26 @@ function pigment(scene, atmosphere) {
       attribute vec4 color;
       attribute vec2 uv, uv2;
       uniform mat4 world, worldViewProjection;
-      uniform vec2 litSlots;
+      uniform vec2 litSlots, breeze;
       varying vec3 dye, point, surfaceNormal;
       varying vec4 petal;
       void main() {
-        point = (world * vec4(position,1.)).xyz;
+        vec3 posed=position;
+        // Flex the blade tips only. The attachment points, centres of
+        // flowers, pollen disks and stone surfaces stay exactly in place.
+        if(uv.y<2.5 && uv2.y>0.){
+          float phase=sin(dot(position,vec3(2.3,5.9,3.1))+uv.x*.73);
+          float bend=uv2.y*uv2.y*(uv.y<.5 ? .0065 : .00175);
+          posed+=bend*vec3(breeze.x+.28*breeze.y*phase,
+                          breeze.y*(.51+.23*phase),breeze.y-.2*phase*breeze.x);
+        }
+        point = (world * vec4(posed,1.)).xyz;
         surfaceNormal = mat3(world)*normal;
         dye = color.rgb;
         vec2 delta = abs(litSlots - uv.x);
         float lit = 1.-step(.25,min(delta.x,delta.y));
         petal = vec4(uv2,uv.y,lit);
-        gl_Position = worldViewProjection*vec4(position,1.);
+        gl_Position = worldViewProjection*vec4(posed,1.);
       }`,
     fragmentSource: `
       precision highp float;
@@ -38,7 +47,8 @@ function pigment(scene, atmosphere) {
         if(focusRange>0. && petal.w<.5 && distance(eye.xz,point.xz)<focusRange)discard;
         vec3 N=normalize(surfaceNormal), V=normalize(eye-point);
         if(dot(V,N)<0.) N=-N;
-        float diffuse=dot(N,normalize(vec3(-.43,.87,-.39)));
+        vec3 sun=normalize(vec3(-.43,.87,-.39));
+        float diffuse=dot(N,sun);
         float rim=pow(1.-clamp(dot(V,N),0.,1.),2.55);
         vec3 shade=mix(vec3(.59,.62,.79),vec3(1.12,1.055,.947),smoothstep(-.28,.67,diffuse));
         vec3 col=dye*shade*(.71+.29*patches(point));
@@ -53,11 +63,26 @@ function pigment(scene, atmosphere) {
           // flared lip, never the seam where angular coordinates wrap.
           float margin=kind<1.5 ? max(abs(2.*petal.x-1.),petal.y) : petal.y;
           float edge=smoothstep(.78,1.,margin);
-          float heat=kind>2.5 ? .56 : .09;
+          // Petal fibres fan out from the throat. Fade the finer detail
+          // when walking away so narrow veins do not shimmer at a distance.
+          float closeUp=1.-smoothstep(1.3,3.,length(eye-point));
+          if(kind<1.5 && closeUp>0.){
+            float s=petal.x*2.-1., v=petal.y;
+            float line=s*(2.92+.62*v)+.093*sin(s*6.+v*4.);
+            float ribs=1.-smoothstep(.012,.136,abs(fract(line+.5)-.5));
+            float ridge=1.-smoothstep(.006,.051,abs(s));
+            float fibre=cos(6.283185*line)*.026-ribs*.071+ridge*.078;
+            float weight=closeUp*smoothstep(.04,.29,v)*(1.-.78*edge);
+            col+=weight*(fibre*dye-.091*(1.-v)*vec3(.42,1.,.81));
+            // Thin folded margins catch warm light on the back of a petal.
+            col+=closeUp*max(0.,-diffuse)*(.044+.12*edge)*dye*vec3(1.,.72,.43);
+          }
+          float heat=kind>2.5 ? .18+.38*dye.g : .09;
           float light=max(rim,edge);
           col+=dye*(.069+.06*step(1.5,hour));
           col+=power*(dye*(.254+.23*step(.5,hour))+
                       honey*(heat+.33*light)+vec3(.15,.16,.12)*light*light);
+          col=mix(vec3(dot(col,vec3(.299,.587,.114))),col,1.+.19*closeUp*(1.-edge));
           // A soft shoulder on highlights retains the folds of pale petals.
           vec3 bright=max(col-.78,vec3(0.));
           col+=power*(bright/(1.+3.5*bright)-bright);
@@ -69,7 +94,7 @@ function pigment(scene, atmosphere) {
         gl_FragColor=vec4(mix(col,mist(),smoothstep(14.,72.,length(eye-point))),1.);
       }`,
   }, {attributes:['position','normal','color','uv','uv2'],
-    uniforms:['world','worldViewProjection','hour','eye','pulse','litSlots','focusRange']});
+    uniforms:['world','worldViewProjection','hour','eye','pulse','litSlots','focusRange','breeze']});
   material.backFaceCulling=false;
   return material;
 }
@@ -152,7 +177,7 @@ export function bloomLight(scene,atmosphere) {
   const air=pollen(scene);
   const point=new Vector3();
   const slots=new Vector2(-1,-1), primary=new Vector4(), companion=new Vector4();
-  const invitation=new Vector2();
+  const invitation=new Vector2(), breeze=new Vector2();
   function head(target,crown,mesh) {
     if(!crown)return target.set(0,0,0,0);
     point.set(...crown.center);
@@ -167,7 +192,8 @@ export function bloomLight(scene,atmosphere) {
     const pulse=power*(.945+.055*Math.sin(t*1.68));
     const range=mode==='selected' && !lens && first ?
       Math.hypot(camera.position.x-stop.x,camera.position.z-stop.z)+.14 : 0;
-    material.setVector3('eye',camera.position).setFloat('hour',hour)
+    breeze.set(.73*Math.sin(1.13*t)+.27*Math.sin(2.41*t),Math.sin(1.74*t));
+    material.setVector3('eye',camera.position).setFloat('hour',hour).setVector2('breeze',breeze)
       .setFloat('focusRange',range)
       .setVector2('litSlots',slots.set(first?.slot ?? -1,second?.slot ?? -1)).setFloat('pulse',pulse);
     // Reuse the same two pools for a soft glimmer on nearby flowers.

@@ -36,7 +36,8 @@ function garden(detail=false) {
       // A cutting and its source record can share an ID. Select the actual
       // plant in this batch, including when neighbouring petals overlap.
       uvs.push(slot,region);
-      uvs2.push(i/w,j/h);
+      // Pin woody supports and the calyx while leaf tips move freely.
+      uvs2.push(i/w,region===0 && closed ? 0 : j/h);
       if(region) for(let k=0;k<3;k++){
         low[k]=Math.min(low[k],p[k]);
         high[k]=Math.max(high[k],p[k]);
@@ -184,22 +185,24 @@ function florets(b,point,r,hex,rand) {
 
 function disk(b,point,r,form) {
   b.region=3;
-  const dark=form==='sunflower'||form==='poppy';
-  const size=r*(form==='sunflower' ? .389 :.268);
-  const centre=dark?0x4c2426:0xa7530c;
+  const sunflower=form==='sunflower', dark=sunflower||form==='poppy';
+  const size=r*(sunflower ? .411 :.268);
+  const centre=sunflower?0x361120:dark?0x4c2426:0xa7530c;
   b.surface(b.detail?24:10,b.detail?7:2,(u,v)=>{
     const width=size*(.016+.93*cos(v*PI*.5));
-    const colour=mix(centre,dark?0x996032:0xffcc33,.52+.46*cos(8*u*TAU+v*7));
-    return [point(TAU*u,width,size*(.21+.62*v)),colour];
+    const colour=mix(centre,dark?0x996032:0xffcc33,sunflower ?
+      .33+.26*cos(11*u*TAU+v*7)*sin(PI*v) : .52+.46*cos(8*u*TAU+v*7));
+    return [point(TAU*u,width,size*(.21+(sunflower ? .27 : .62)*v)),colour];
   },true);
   const n=b.detail?52:9;
   for(let i=0;i<n;i++){
     const a=2.399*i, d=Math.sqrt((i+.5)/n);
-    const h=size*(.96-.45*d*d+.1*sin(i*2));
-    const tint=dark && d<.72?0x77391f:0xffbc23;
-    const p=frame(point(a,size*d*.99,h*.59),a,d*.45);
+    const h=size*(sunflower ? .68-.24*d*d+.036*sin(i*2) : .96-.45*d*d+.1*sin(i*2));
+    const tint=sunflower ? mix(0x76331a,0xffbc24,d**6) : dark && d<.72?0x77391f:0xffbc23;
+    const p=frame(point(a,size*d*.99,h*.59),a,d*(sunflower ? .18 : .45));
     b.surface(b.detail?5:3,b.detail?3:1,(u,v)=>{
-      const w=size*(b.detail ? .103 :.168)*(.124+sin(PI*(.64+v*.35)));
+      const cap=sunflower ? .49+.63*sin(v*PI)-.36*v : .124+sin(PI*(.64+v*.35));
+      const w=size*(b.detail ? .103 :.168)*cap;
       return [p(TAU*u,w,v*h*.58),mix(centre,tint,.12+.88*v)];
     },true);
   }
@@ -229,12 +232,25 @@ function corolla(b,a,point,r,hex,rand) {
       const wave=rand()*TAU;
       b.surface(b.detail?8:ray||rose?2:4,b.detail?10:ray||rose?3:6,(u,v)=>{
         const s=2*u-1;
-        const flare=(rose ? .201 :.029)+sin(PI*v*.944)**(ray ? .76 :.57);
+        const ripple=sin(9*u+wave+v*2)*v**4;
+        if(rose){
+          // Broad overlapping petals unfurl in a spiral. One shoulder tucks
+          // inward while the opposite margin rolls out into the light.
+          const arc=PI/count*(.64+.57*sin(PI*.79*v)-.22*v**6);
+          const sweep=angle+.42*v+arc*s+.085*index+.044*sin(wave+v*3);
+          const reach=len*v+r*(.045+.137*sin(PI*v)+(.059+.045*s-.094*s*s)*v**6+.013*ripple);
+          const h=up*(.59*v+.41*v*v)-r*(.081*v**8+.112*s*s*v-.023*ripple);
+          const blush=mix(0x9e3057,dye,.45+.41*v);
+          const base=mix(shade,blush,.15+.85*Math.sqrt(v));
+          const edge=mix(dye,0xffefd9,.23+.11*sin(wave));
+          const tint=mix(base,edge,Math.min(1,v**3+.13*s*s));
+          return [point(sweep,reach,h),tint];
+        }
+        const flare=.029+sin(PI*v*.944)**(ray ? .76 :.57);
         const w=s*r*width*flare;
-        const twist=(rose ? .66 :.13)*v+sin(wave+v*3)*.08;
-        const cup=r*(.074*s*s*flare+.022*sin(5*u+wave)*v);
-        const fold=rose ? .195 *sin(PI*v):.061*sin(PI*v);
-        const reach=len*v+r*(.032+fold-.061*s*s*v**3);
+        const twist=.13*v+sin(wave+v*3)*.08;
+        const cup=r*(.074*s*s*flare+.022*sin(5*u+wave)*v+.018*ripple);
+        const reach=len*v+r*(.032+.061*sin(PI*v)-.061*s*s*v**3+.012*ripple);
         const h=up*(.174*v+.826*v*v)+cup+r*(iris ? .31 :.12)*sin(v*PI);
         // Anthocyanin at the throat, paler margins and a narrow midrib.
         const band=ray?Math.exp(-((v-.343)**2)*93):0;

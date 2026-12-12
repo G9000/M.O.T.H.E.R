@@ -10,16 +10,25 @@ export function visiblePlants(stops,eye,project,width,height) {
       const t=((x-eye.x)*dx+(7.6-eye.z)*dz)/(distance*distance);
       return t>0 && t<1 && Math.hypot(eye.x+t*dx-x,eye.z+t*dz-7.6)<.49;
     }))continue;
-    const tips=[project(stop.center),project(stop.partner)].filter(p=>p.z>0 && p.z<1);
-    if(!tips.length)continue;
+    // Drooping blooms and tall spikes can sit well away from the stem
+    // endpoint. Use the actual illuminated crown for both gaze and touch.
+    const tips=stop.crowns ? stop.crowns.map(crown=>{
+      const [x,y,z]=crown.center;
+      const point=project(crown.center);
+      const edge=project([x,y+crown.radius,z]);
+      const span=edge.z>0 && edge.z<1 ? Math.min(height*.22,Math.abs(edge.y-point.y)) : 0;
+      return {x:point.x,y:point.y,z:point.z,span};
+    }) : [project(stop.center),project(stop.partner)];
+    const visible=tips.filter(p=>p.z>0 && p.z<1);
+    if(!visible.length)continue;
     const base=project([stop.x,stop.y,stop.z]);
-    const top=tips.reduce((a,b)=>a.y<b.y?a:b);
+    const top=visible.reduce((a,b)=>a.y-(a.span||0)<b.y-(b.span||0)?a:b);
     const x=top.x,y=top.y;
     if(x < -50 || x>width+50 || y < -80 || y>height+50)continue;
     const radius=Math.max(18,Math.min(62,height*.185/Math.max(1,distance)));
     // Lift the thread above the petals, even on a large or zoomed display.
-    const lift=Math.min(106,Math.max(5,Math.abs(base.y-y)*.23));
-    candidates.push({stop,x,y,tips,base,distance,radius,lift});
+    const lift=Math.min(height*.22,Math.max(5,top.span || Math.abs(base.y-y)*.23));
+    candidates.push({stop,x,y,tips:visible,base,distance,radius,lift});
   }
   return candidates.sort((a,b)=>a.distance-b.distance);
 }
@@ -52,7 +61,7 @@ export function hitPlant(plants,x,y) {
       const end=p.base.z<1?Math.min(p.base.y,tip.y+p.radius*2.5):tip.y;
       const delta=Math.hypot(x-tip.x,Math.max(0,tip.y-y,y-end));
       const score=delta+.3*Math.abs(y-tip.y);
-      if(delta<p.radius && score<closest){closest=score;hit=p.stop;}
+      if(delta<Math.max(p.radius,tip.span||0) && score<closest){closest=score;hit=p.stop;}
     }
   }
   return hit;

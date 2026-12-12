@@ -114,6 +114,7 @@ test('a stationary clock holds the emission and removing focus releases the extr
   assert.notEqual(pulse(),still);
   glow.update(camera,0,0,stop,'selected',null);
   assert.equal(pulse(),still);
+  assert.deepEqual(glow.material.serialize().vectors2.breeze,[0,0]);
   glow.update(camera,0,0,null,'none',null);
   scene.render();
   assert.equal(pulse(),0);
@@ -124,4 +125,37 @@ test('a stationary clock holds the emission and removing focus releases the extr
   glow.dispose();
   assert.ok(air.isDisposed());
   assert.ok(!scene.materials.includes(airMaterial) && !scene.materials.includes(glow.material));
+});
+
+test('portrait breeze leaves attachment points, crowns and minerals anchored',t=>{
+  const {camera,glow,plot}=setup(t);
+  const {mesh,stops}=plot;
+  const tags=mesh.getVerticesData('uv'), coords=mesh.getVerticesData('uv2');
+  const positions=mesh.getVerticesData('position');
+  const stoneSlots=new Set(stops.filter(s=>s.appearance.stone).map(s=>s.crowns[0].slot));
+  assert.ok(stoneSlots.size);
+  let roots=0, blades=0, tips=0;
+  for(let i=0;i<mesh.getTotalVertices();i++){
+    const slot=tags[2*i], kind=tags[2*i+1], flex=coords[2*i+1];
+    if(stoneSlots.has(slot))assert.equal(kind,4);
+    if(kind===0 && positions[3*i+1]===0){
+      assert.equal(flex,0);
+      roots++;
+    }
+    if(kind===0 && flex===1)blades++;
+    if(kind===1 && flex===1)tips++;
+  }
+  assert.ok(roots && blades && tips);
+  const pair=portrait(camera.getScene(),glow.material,stops[0]);
+  const first=pair.crowns[0].center.slice();
+  const geometry=pair.mesh.getVerticesData('position').slice();
+  for(const seconds of [0,1,2,0]){
+    glow.update(camera,seconds,0,pair,'reading',null);
+    const {breeze}=glow.material.serialize().vectors2;
+    assert.ok(breeze.every(x=>Math.abs(x)<=1));
+    assert.equal(breeze.every(x=>x===0),seconds===0);
+    assert.deepEqual(pair.crowns[0].center,first);
+  }
+  assert.deepEqual(pair.mesh.getVerticesData('position'),geometry);
+  pair.mesh.dispose();
 });

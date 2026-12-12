@@ -122,7 +122,7 @@ export function fromSnapshot(src, all) {
  * @param order () => record IDs in reading order, newest first; one open may bring its own order instead
  * @param walk (id) => stands the walker beside that record's flower; left out where there is no garden to walk
  */
-export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate, onDisplay }) {
+export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate, onDisplay, onRender }) {
   let current = null;
   const curation = createCuration({ send: saveCuration });
   let curationNotice = '';
@@ -400,6 +400,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
           ${related(r)}
         </footer>
       </div>`;
+    onRender?.(root, ids, at);
     if (focusTab) root.querySelector(`#lens-${active}`)?.focus();
   }
 

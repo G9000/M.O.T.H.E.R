@@ -66,7 +66,11 @@ Open **Controls** or press **?** to change walking speed and look sensitivity, i
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its gold marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
 
-Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. **Earlier** and **Later** follow the filtered walk across pages. Linked accounts outside those filters open in the regular reader. **Escape** returns to the last selected plant. The system's reduced motion setting keeps the light and pollen still.
+Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. The illustrated flowers and arrows follow the walk's filters and date order across pages. Select a miniature to jump, or press left and right while reading the text. On the lens tabs those keys switch lenses instead. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+
+Drag across the flower to turn the camera and scroll over it to zoom. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
+
+Butterflies visit the bridge by day and fireflies appear along the banks at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
 
 Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
