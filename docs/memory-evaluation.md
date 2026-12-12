@@ -1,7 +1,8 @@
 # Memory evaluation
 
-See the [12 December scorecard](memory-scorecard.md) for the latest
-open-split results, remaining misses and reproducible commands.
+See the [12 December scorecard](memory-scorecard.md) for the reference
+scores and the [13 December recall project](memory-recall-project.md)
+for candidate depth, evidence precision and the multilingual experiment.
 
 This evaluation measures Mother's local capture preview and retrieval before and
 after a change. It uses synthetic passages and fresh synthetic Gardens.
@@ -46,6 +47,80 @@ preview's pass and hard failure status. A historical baseline with capture
 marked `not_run` compares retrieval alone and sets `comparison.captureCompared`
 to false. `comparison.challengeCompared` separately indicates whether both
 reports included the same challenge fixture. The candidate always runs both.
+
+### Diagnostic runs
+
+Use `--candidate-depth` to trace only answerable development searches through
+the first 5, 20 and 50 authorized results. The same five-hit request is paged
+with the returned cursor. Each hit requires a full read by the same principal
+at its current active revision. Gold enters the diagnostic only after retrieval.
+The report separates quality and contract cases. A missing target after
+exhaustion is absent from this search result. At a depth limit its rank
+remains unknown. Inspect `errors` before interpreting any counts.
+
+```powershell
+cargo run --release --locked --example memory_eval -- --candidate-depth --output target/dev-depth.json
+```
+
+The default uses absent model assets. Set `MOTHER_EVAL_MODEL_DIR` to the
+verified local MiniLM directory for learned retrieval. This diagnostic
+cannot be combined with a baseline, scale, strict quality or non-dev split.
+The official evaluation still scores the first five only.
+
+### Comparing the two pinned local profiles
+
+The evaluator accepts `--e5` only with explicit model assets and either
+`--splits dev` or `--splits dev,seen`. Use the latter only to check a frozen
+candidate for regressions. For the depth diagnostic use only `--splits dev`.
+The owner service and the ordinary evaluator still default to MiniLM when
+assets are available. A missing or mismatched directory in a requested
+model run fails verification. An unconfigured evaluation tests fallback.
+
+Start from the repository root with local directories in `$miniDir` and
+`$e5Dir`. Both models must already be available and match the pins in
+[embedding.rs](../src/embedding.rs). Use a new output directory per run.
+
+```powershell
+cargo build --release --locked --example memory_eval
+$exe = './target/release/examples/memory_eval.exe'
+$out = New-Item -ItemType Directory -Path (Join-Path 'target' ([guid]::NewGuid()))
+$oldDir = $env:MOTHER_EVAL_MODEL_DIR
+try {
+    $env:MOTHER_EVAL_MODEL_DIR = (Resolve-Path -LiteralPath $miniDir).Path
+    & $exe --splits dev --require-quality --output "$out/mini.json"
+    $miniExit = $LASTEXITCODE
+    $env:MOTHER_EVAL_MODEL_DIR = (Resolve-Path -LiteralPath $e5Dir).Path
+    & $exe --splits dev --e5 --require-quality --output "$out/e5.json"
+    $e5Exit = $LASTEXITCODE
+} finally {
+    $env:MOTHER_EVAL_MODEL_DIR = $oldDir
+}
+"Strict exits for MiniLM and E5 are $miniExit and $e5Exit"
+& ./experiments/multilingual-recall/compare-dev.ps1 -MiniLM "$out/mini.json" -E5 "$out/e5.json" -Output "$out/comparison.json"
+```
+
+The [PowerShell diagnostic](../experiments/multilingual-recall/compare-dev.ps1)
+requires PowerShell 7.5 or later. Use `-OpenRegression` for two reports
+containing exactly `dev,seen`. It checks the fixtures, requests and judgments,
+then compares source IDs, rankings, unsupported selections and prior passes
+within each mode and pass. It cannot override a native failure. Inspect both
+original reports, including errors and denials. The native `--baseline`
+gate still refuses different models. The separate [diagnostic tests](../experiments/multilingual-recall/test-compare-dev.ps1)
+use synthetic controls with deliberate losses and malformed inputs.
+
+`indexDiagnostics` records each mode's independent index, model fingerprint
+and load plus indexing time. `vectorRowBytes` sums decoded row payload sizes,
+excluding keys, table overhead, other profiles, file allocation and process
+memory. These totals come from owner-only status inside synthetic stores.
+
+In ordinary scored hybrid reports, `answerEvidence.sourceCounts` aggregates
+the selected IDs across scored, answerable quality questions. Each required
+source earns credit once per question. `extra` includes distractors even on
+pages with a correct source. `mixedPages` counts those mixed selections.
+`precision` divides credited sources by all selected sources and is null
+when no sources were selected. The separate `unsupportedIds` count covers
+scored questions without a supporting source. These fields are descriptive.
+The existing fixed-denominator Precision@5 and score gates are unchanged.
 
 Each search row has an `observation` array in result order. Each entry records
 whether the hit matched lexically (`word`), the reason (`lexical`), a

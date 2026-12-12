@@ -18,6 +18,8 @@ use std::{
 use uuid::Uuid;
 #[path = "garden_service_mcp/client_contract.rs"]
 mod client_contract;
+#[path = "garden_service_mcp/connector_recall.rs"]
+mod connector_recall;
 #[path = "support/mcp_discovery.rs"]
 mod discovery;
 

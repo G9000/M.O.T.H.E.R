@@ -8,8 +8,8 @@ use mother::{
     garden::{
         store::GardenStore,
         v1_search::{
-            EncodedPassage, EncodedPassages, Encoder, NativeSearch, index_status, index_with,
-            reset_index,
+            EncodedPassage, EncodedPassages, Encoder, LocalModel, NativeSearch, index_status,
+            index_with, reset_index,
         },
     },
 };
@@ -711,13 +711,19 @@ fn shared_clients_paginate_only_their_granted_records() {
 struct Synthetic {
     passages: AtomicUsize,
     fail: AtomicBool,
+    alternate: bool,
 }
 impl Encoder for Synthetic {
     fn profile(&self) -> EmbeddingProfile {
         EmbeddingProfile {
             version: 1,
             model: "test:deterministic-v1".into(),
-            profile: "test:passages-v1".into(),
+            profile: if self.alternate {
+                "test:passages-v2"
+            } else {
+                "test:passages-v1"
+            }
+            .into(),
             dimensions: 2,
         }
     }
@@ -737,6 +743,121 @@ impl Encoder for Synthetic {
                 values: vec![1., 0.],
             }],
         })
+    }
+}
+
+#[test]
+fn profiles_scope_retries_revisions_pruning_and_page_continuations() {
+    let f = Fixture::new();
+    let first = f.write(&f.codex, "Ochre weekend", "owner_statement");
+    f.write(&f.chatgpt, "Copper weekend", "owner_statement");
+    let a = Synthetic::default();
+    let b = Synthetic {
+        alternate: true,
+        ..Synthetic::default()
+    };
+    b.fail.store(true, Ordering::SeqCst);
+    let status = |encoder: &Synthetic| index_status(&f.store, None, &encoder.profile()).unwrap();
+    assert_eq!(index_with(&f.store, &b, 8).unwrap().failed, 2);
+    assert_eq!(status(&b)["failedRecords"], 2);
+    assert!(status(&b)["lastError"].is_string());
+    let scoped = index_status(&f.store, Some(&f.chatgpt), &b.profile()).unwrap();
+    assert!(scoped["lastError"].is_null());
+    assert_eq!(scoped["failures"][0]["error"], "MODEL_UNAVAILABLE");
+    assert_eq!(status(&a)["failedRecords"], 0);
+    assert_eq!(index_with(&f.store, &a, 8).unwrap().indexed, 2);
+    assert_eq!(status(&b)["failedRecords"], 2);
+    b.fail.store(false, Ordering::SeqCst);
+    // A new revision can be retried immediately even inside the failure window.
+    let updated = f.revise(&f.codex, &first, "Ochre Sunday", "active");
+    assert_eq!(index_with(&f.store, &b, 8).unwrap().indexed, 1);
+    assert_eq!(index_with(&f.store, &a, 8).unwrap().pruned, 1);
+    assert_eq!(status(&b)["indexedRecords"], 1);
+    assert_eq!(status(&b)["vectorPassages"], 1);
+    assert!(status(&b)["vectorRowBytes"].as_u64().unwrap() > 0);
+    let restricted = index_status(&f.store, Some(&f.codex), &b.profile()).unwrap();
+    assert!(restricted.get("vectorRowBytes").is_none());
+    assert!(restricted.get("vectorPassages").is_none());
+
+    let search = NativeSearch::new(f.dir.path().join("absent"));
+    let page = |encoder: &Synthetic, cursor: Option<&Value>| {
+        let mut request = json!({"query":"weekend","mode":"semantic","limit":1});
+        if let Some(cursor) = cursor {
+            request["cursor"] = cursor.clone();
+        }
+        search.search_with(&f.store, &f.codex, request, encoder)
+    };
+    let left = page(&a, None).unwrap();
+    let right = page(&b, None).unwrap();
+    assert_eq!(left["search"]["indexedRecords"], 2);
+    assert_eq!(right["search"]["indexedRecords"], 2);
+    let cursor = &left["pagination"]["nextCursor"];
+    assert!(cursor.is_string());
+    assert_eq!(page(&b, Some(cursor)).unwrap_err().code(), "CURSOR_STALE");
+    assert_eq!(ids(&page(&a, Some(cursor)).unwrap()).len(), 1);
+    f.revise(&f.codex, &updated, "Withdrawn", "retracted");
+    for encoder in [&a, &b] {
+        assert_eq!(index_with(&f.store, encoder, 8).unwrap().pruned, 1);
+        assert_eq!(status(encoder)["indexedRecords"], 1);
+        assert!(
+            !ids(&page(encoder, None).unwrap())
+                .contains(&updated["id"].as_str().unwrap().to_owned())
+        );
+    }
+}
+
+#[test]
+fn missing_explicit_profile_uses_literal_fallback_and_preserves_grants() {
+    let f = Fixture::new();
+    let visible = f.write(&f.codex, "Copper weekend", "owner_statement");
+    f.write(&f.chatgpt, "Copper weekend plans", "owner_statement");
+    let shared = f
+        .store
+        .v1_grant(
+            "limited-agent",
+            &["read".into()],
+            &ClientAccess {
+                mode: AccessMode::Shared,
+                subject: Some("limited-agent".into()),
+                records: vec![visible["id"].as_str().unwrap().into()],
+            },
+            None,
+        )
+        .unwrap();
+    for choice in [LocalModel::MiniLm, LocalModel::MultilingualE5] {
+        let search = NativeSearch::with_model(f.dir.path().join("absent"), choice);
+        let state = search.index_status(&f.store, Some(&shared)).unwrap();
+        assert_eq!(state["model"]["id"], choice.id());
+        assert_eq!(state["model"]["profile"], choice.profile().profile);
+        assert_eq!(state["eligibleRecords"], 1);
+        let page = search
+            .search(
+                &f.store,
+                &shared,
+                json!({"query":"Copper weekend","mode":"hybrid"}),
+            )
+            .unwrap();
+        assert_eq!(page["search"]["effectiveMode"], "literal");
+        assert_eq!(page["search"]["reason"], "model_unavailable");
+        assert_eq!(page["search"]["semanticUsed"], false);
+        assert_eq!(ids(&page), vec![visible["id"].as_str().unwrap()]);
+        assert_eq!(
+            search.index_next(&f.store).unwrap_err().code(),
+            "MODEL_UNAVAILABLE"
+        );
+        assert_eq!(
+            search.index_status(&f.store, None).unwrap()["model"]["state"],
+            "unavailable"
+        );
+        assert!(
+            search
+                .search(
+                    &f.store,
+                    &shared,
+                    json!({"query":"Copper weekend","model":"e5"})
+                )
+                .is_err()
+        );
     }
 }
 

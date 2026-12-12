@@ -3,6 +3,29 @@ mod evaluation;
 use evaluation::metrics;
 use std::collections::BTreeMap;
 
+#[test]
+fn experimental_profile_rejects_unapproved_splits_before_opening_assets() {
+    use mother::garden::v1_search::LocalModel;
+    let dir = tempfile::tempdir().unwrap();
+    let assets = Some((dir.path(), LocalModel::MultilingualE5));
+    for splits in [
+        &["seen"][..],
+        &["dev", "seen", "holdout"],
+        &["seen", "dev"],
+        &[],
+    ] {
+        let error = evaluation::run_profile(assets, splits).unwrap_err();
+        assert!(error.to_string().contains("Experimental E5"), "{error}");
+    }
+    for splits in [&["dev"][..], &["dev", "seen"]] {
+        let error = evaluation::run_profile(assets, splits).unwrap_err();
+        assert!(
+            error.to_string().contains("assets are not ready"),
+            "{error}"
+        );
+    }
+}
+
 fn keys(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| (*v).to_owned()).collect()
 }

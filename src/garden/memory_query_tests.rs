@@ -4,6 +4,98 @@ use uuid::Uuid;
 
 struct Directions;
 
+#[test]
+fn background_index_capacity_preserves_prior_rows_and_defers_retries() {
+    for bytes_full in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let id = || Uuid::new_v4().to_string();
+        let (ws, generation) = (id(), id());
+        let store =
+            GardenStore::initialize(dir.path().join("capacity.redb"), &ws, &generation).unwrap();
+        store.v1_initialize("Test").unwrap();
+        let auth = store
+            .v1_grant(
+                "agent",
+                &["read".into(), "memory:write".into()],
+                &ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        let save = |title: &str| {
+            let result = store
+                .v1_call(
+                    &auth,
+                    "mother_write_record",
+                    json!({"operationId":id(),"workspaceId":ws,"generation":generation,
+                        "expectedRevision":0,"record":{"kind":"memory","title":title,
+                        "content":"Travel","status":"active","basis":"source"}}),
+                )
+                .unwrap();
+            result["record"]["id"].as_str().unwrap().to_owned()
+        };
+        let first = save("train");
+        let profile = Directions.profile();
+        let scope = scope(&profile);
+        let limits = cache::limits(profile.dimensions);
+        assert_eq!(index_with(&store, &Directions, 1).unwrap().indexed, 1);
+        let second = save("bike");
+
+        // Simulate the remaining profile's rows with counters instead of 32,000 vectors.
+        let tx = store.db.begin_write().unwrap();
+        let original = read_usage(&tx, &scope).unwrap();
+        let full = if bytes_full {
+            Usage {
+                bytes: limits.bytes - original.bytes + 1,
+                ..original
+            }
+        } else {
+            Usage {
+                passages: limits.passages,
+                ..original
+            }
+        };
+        write_usage(&tx, &scope, full).unwrap();
+        tx.commit().unwrap();
+        let step = index_with(&store, &Directions, 1).unwrap();
+        assert_eq!((step.failed, step.indexed, step.pending), (1, 0, 0));
+        let idle = index_with(&store, &Directions, 1).unwrap();
+        assert_eq!((idle.failed, idle.indexed, idle.pending), (0, 0, 0));
+        let status = index_status(&store, None, &profile).unwrap();
+        assert_eq!(status["complete"], false);
+        assert_eq!(status["failures"][0]["id"], second);
+        assert_eq!(status["failures"][0]["error"], "INDEX_CAPACITY");
+        let mut state = {
+            let tx = store.db.begin_read().unwrap();
+            let rows = cached_rows(&tx, &scope, profile.dimensions).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert!(rows[&first].is_some());
+            read_state(&tx, &profile).unwrap()
+        };
+
+        // Make the failure due and leave exactly one row free under both caps.
+        state.failures.get_mut(&second).unwrap().at = "2000-01-01T00:00:00Z".into();
+        let tx = store.db.begin_write().unwrap();
+        let usage = read_usage(&tx, &scope).unwrap();
+        assert_eq!((usage.bytes, usage.passages), (full.bytes, full.passages));
+        write_usage(
+            &tx,
+            &scope,
+            Usage {
+                bytes: limits.bytes - original.bytes,
+                passages: limits.passages - original.passages,
+            },
+        )
+        .unwrap();
+        write_state(&tx, &profile, &state).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(index_with(&store, &Directions, 1).unwrap().indexed, 1);
+        let status = index_status(&store, None, &profile).unwrap();
+        assert_eq!(status["indexedRecords"], 2);
+        assert_eq!(status["failedRecords"], 0);
+        assert_eq!(status["complete"], true);
+    }
+}
+
 impl Encoder for Directions {
     fn profile(&self) -> EmbeddingProfile {
         EmbeddingProfile {

@@ -5,7 +5,7 @@ pub(crate) mod question;
 pub(crate) mod terms;
 use crate::{
     contracts::{self, Kind},
-    embedding::{MODEL_ID, PROFILE},
+    embedding::EmbeddingProfile,
     error::{Result, invalid},
 };
 use cache::Entry;
@@ -25,6 +25,16 @@ pub fn embedding_profile() -> crate::embedding::EmbeddingProfile {
 /// Shared cache identity for callers keeping separate rebuildable derived indexes.
 pub fn embedding_profile_fingerprint() -> String {
     cache::profile_fingerprint()
+}
+
+pub(crate) fn model_id(profile: &EmbeddingProfile) -> &str {
+    if *profile == crate::embedding::profile() {
+        crate::embedding::MODEL_ID
+    } else if *profile == crate::embedding::e5_profile() {
+        crate::embedding::E5_ID
+    } else {
+        &profile.model
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -293,10 +303,6 @@ impl Snapshot {
                 metadata["lexicalRanking"] = Value::Null;
                 metadata["minimumMatchedUnits"] = Value::Null;
                 if query.is_identifier() {
-                    metadata["identifierPolicy"] = json!({
-                        "exactMatchesFirst":true, "exactOrder":"updated_desc",
-                        "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR
-                    });
                     json!(["meaning", "identifier"])
                 } else {
                     json!(["meaning"])
@@ -306,7 +312,7 @@ impl Snapshot {
                 metadata["fusion"] =
                     json!({"method":"rrf","k":RRF_K,"wordWeight":WORD_WEIGHT,"meaningWeight":1});
                 // For a single code-like lookup, require at least the usual
-                // word match. Explicit semantic mode still permits paraphrases.
+                // word match. Semantic alternatives depend on the profile.
                 if query.is_identifier() {
                     hits.retain(|hit| self.records[hit.ordinal].literal);
                     metadata["identifierRequiresText"] = json!(true);
@@ -365,7 +371,7 @@ impl Snapshot {
                     && let Some(reason) = r.lead_only(&query.text, asks_when)
                 {
                     if matches!(reason, "meaning_only" | "name_only")
-                        && let Some(clue) = evidence::corroboration(r, &query.text)
+                        && let Some(clue) = evidence::corroboration(r, &query.text, h.span)
                     {
                         p["recallReason"]["corroboration"] = clue;
                     } else {
@@ -657,6 +663,7 @@ pub(crate) fn semantic_response_validated(
     cached: &HashMap<String, std::sync::Arc<Entry>>,
     query_vectors: &[Vec<f32>],
     progress: &Progress,
+    profile: &EmbeddingProfile,
 ) -> Result<Value> {
     let mut hits = vec![];
     let mut eligible = 0;
@@ -664,6 +671,9 @@ pub(crate) fn semantic_response_validated(
     let mut partial = 0;
     let mut unembeddable = 0;
     let identifier = query.mode == Mode::Semantic && query.is_identifier();
+    // A stand-alone code is an identity lookup. MiniLM's similarity threshold
+    // for alternatives cannot be transferred to E5's much narrower score range.
+    let exact_only = identifier && *profile == crate::embedding::e5_profile();
     for (ordinal, r) in snapshot
         .records
         .iter()
@@ -695,7 +705,8 @@ pub(crate) fn semantic_response_validated(
             let exact_identifier = identifier && r.contains_identifier(&query.text);
             if identifier
                 && !exact_identifier
-                && semantic.is_some_and(|(score, _, _)| score < IDENTIFIER_ALTERNATIVE_FLOOR)
+                && (exact_only
+                    || semantic.is_some_and(|(score, _, _)| score < IDENTIFIER_ALTERNATIVE_FLOOR))
             {
                 continue;
             }
@@ -729,7 +740,15 @@ pub(crate) fn semantic_response_validated(
     } else {
         None
     };
-    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+    let mut metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":model_id(profile),"profile":profile.profile,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+    if identifier {
+        metadata["identifierPolicy"] = if exact_only {
+            json!({"exactMatchesFirst":true, "exactOrder":"updated_desc","exactOnly":true})
+        } else {
+            json!({"exactMatchesFirst":true, "exactOrder":"updated_desc",
+                "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR})
+        };
+    }
     snapshot.response(query, hits, metadata)
 }
 #[cfg(test)]
