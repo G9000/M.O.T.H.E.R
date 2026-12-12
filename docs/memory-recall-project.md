@@ -2,12 +2,11 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [full native E5 comparison](memory-recall-native.md)
-recovered 26 of 34 missing candidates, but only one additional question
-gained usable evidence. The new profile has two ranking regressions.
-The next experiment should verify the specific claim a passage supports
-across languages while preserving abstention. The baseline and initial
-diagnostics follow.
+**Keep MiniLM as the default.** The [frozen comparison](memory-recall-followup.md)
+recovered 29 of 34 missing candidates. Only one additional question gained
+usable evidence. On [independent questions](memory-recall-blind-results.md)
+both profiles returned the same evidence sets and both failed qualification.
+The baseline and initial diagnostics follow.
 
 ## Evaluation rules · MOT-43
 
@@ -143,14 +142,14 @@ five others from first to second. Recall@5 rose to 91.41% while MRR@5 fell
 from 0.846 to 0.822 and nDCG@5 fell from 0.855 to 0.841. The experiment
 leaves end-to-end evidence precision, index size and service costs open.
 
-## Remaining work
+## Project outcomes
 
-| Issue | Next result needed |
+| Issue | Evidence and decision |
 | --- | --- |
-| MOT-40 | [Native comparison completed](memory-recall-native.md). Resolve ranking losses, excessive unrelated candidates and the gap between retrieval and support before deployment. |
-| MOT-44 | Independently design unseen multilingual, ambiguous and multi-source stories with protected labels. |
-| MOT-45 | Keep the rejected ordering out of the runtime. Measure full-path costs and precision before any new ranking proposal. |
-| MOT-46 and MOT-47 | [18 structured tests passed](linked-temporal-recall.md). Runtime integration, shared budgets and general conversation remain open. |
-| MOT-48 | Review reversible consolidation, attribution, corrections and deletion behavior. |
+| MOT-40 | [Native comparison](memory-recall-followup.md) recovered 29 missing candidates with no lost MiniLM passes. Individual rank losses block promotion. |
+| MOT-44 | [Blind protocol](blind-memory-qualification.md) and independent custody for 12 fictional stories. |
+| MOT-45 | [Second pass](memory-recall-reranking.md) improved development ranking. Regressions against the prior E5 build block release. |
+| MOT-46 and MOT-47 | [Native structured reads](linked-temporal-recall.md) include bounded traversal and current revision checks. No free-form or hosted answer claim. |
+| MOT-48 | [Reversible grouping design](consolidation-review.md) with two rollback probes. No automatic merge. |
 | MOT-49 | [Connector recovery verified](connector-recall.md). Both injected interruptions recovered at the correct page. Hosted reliability and autonomous tool choice are separate measurements. |
-| MOT-50 | Run blind qualification only after the candidate and protocol are frozen and independently reviewed. |
+| MOT-50 | [288 blind traces and 144 independent responses](memory-recall-blind-results.md). Neither model qualified. The challenge was retired. |
