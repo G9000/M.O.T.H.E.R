@@ -2,6 +2,7 @@
 pub(crate) mod cache;
 mod evidence;
 pub(crate) mod question;
+mod rerank;
 pub(crate) mod terms;
 use crate::{
     contracts::{self, Kind},
@@ -195,7 +196,7 @@ impl Record {
 impl Snapshot {
     pub(crate) fn literal_response(self, query: &Query, reason: Option<&str>) -> Result<Value> {
         let eligible = self.records.iter().filter(|r| query.includes(r)).count();
-        let hits = self
+        let mut hits: Vec<_> = self
             .records
             .iter()
             .enumerate()
@@ -207,6 +208,7 @@ impl Snapshot {
                 span: None,
             })
             .collect();
+        self.rank(&mut hits, Mode::Literal);
         let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
         self.response(query, hits, metadata)
     }
@@ -314,13 +316,24 @@ impl Snapshot {
                 // For a single code-like lookup, require at least the usual
                 // word match. Semantic alternatives depend on the profile.
                 if query.is_identifier() {
-                    hits.retain(|hit| self.records[hit.ordinal].literal);
                     metadata["identifierRequiresText"] = json!(true);
                 }
                 json!(["words", "meaning"])
             }
         };
-        self.rank(&mut hits, mode);
+        if let Some(reranking) = metadata.get("reranking") {
+            // Old offsets refer to the unmodified ranking even when the
+            // model, coverage and corpus are unchanged.
+            self.fingerprint.push_str(&reranking.to_string());
+            metadata["stages"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!("rerank"));
+        }
+        let multilingual = metadata.get("evidencePolicy").is_some();
+        if multilingual {
+            self.fingerprint.push_str(evidence::MULTILINGUAL);
+        }
         if let Some(plan) = &query.plan {
             plan.arrange(&mut self, &mut hits);
             self.base["plan"]["kind"] = json!(query.kind);
@@ -368,10 +381,11 @@ impl Snapshot {
                     p["recallReason"]["exactIdentifier"] = json!(true);
                 }
                 if query.mode == Mode::Hybrid
-                    && let Some(reason) = r.lead_only(&query.text, asks_when)
+                    && let Some(reason) = r.lead_only(&query.text, asks_when, multilingual)
                 {
                     if matches!(reason, "meaning_only" | "name_only")
-                        && let Some(clue) = evidence::corroboration(r, &query.text, h.span)
+                        && let Some(clue) =
+                            evidence::corroboration(r, &query.text, h.span, multilingual)
                     {
                         p["recallReason"]["corroboration"] = clue;
                     } else {
@@ -405,22 +419,15 @@ impl Snapshot {
 impl Record {
     // Similarity can be very high for a shared subject alone. Never let it
     // override a missing subject or turn a name into support for a detail.
-    fn lead_only(&self, question: &str, asks_when: bool) -> Option<&'static str> {
+    fn lead_only(
+        &self,
+        question: &str,
+        asks_when: bool,
+        multilingual: bool,
+    ) -> Option<&'static str> {
         if !self.phrase && self.alias.is_none() {
-            // One katakana bigram can be shared by unrelated names. If the
-            // question starts with an explicit possessive, check the full name.
-            if let Some((name, _)) = question.split_once('の')
-                && name.chars().count() >= 4
-                && name.chars().all(|c| matches!(c, 'ァ'..='ヿ'))
-                && !self.value["title"]
-                    .as_str()
-                    .is_some_and(|t| t.contains(name))
-                && !crate::capture::search_content(
-                    self.value["content"].as_str().unwrap_or_default(),
-                )
-                .contains(name)
-            {
-                return Some("missing_name");
+            if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
+                return Some(reason);
             }
             match &self.lexical {
                 None => return Some("meaning_only"),
@@ -571,7 +578,7 @@ fn context_span(text: &str, start: usize, end: usize) -> (usize, usize) {
         expanded_start + offset + trimmed.len(),
     )
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Hit {
     ordinal: usize,
     exact_identifier: bool,
@@ -748,6 +755,18 @@ pub(crate) fn semantic_response_validated(
             json!({"exactMatchesFirst":true, "exactOrder":"updated_desc",
                 "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR})
         };
+    }
+    if query.mode == Mode::Hybrid && query.is_identifier() {
+        hits.retain(|hit| snapshot.records[hit.ordinal].literal);
+    }
+    snapshot.rank(&mut hits, query.mode);
+    if *profile == crate::embedding::e5_profile() {
+        if !query.is_identifier() {
+            metadata["reranking"] = rerank::apply(&snapshot, query, &mut hits, cached);
+        }
+        if query.mode == Mode::Hybrid {
+            metadata["evidencePolicy"] = json!(evidence::MULTILINGUAL);
+        }
     }
     snapshot.response(query, hits, metadata)
 }

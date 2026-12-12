@@ -1,5 +1,261 @@
 use super::*;
 
+fn screen(title: &str, content: &str, question: &str, model: &EmbeddingProfile) -> Value {
+    let query = Query::parse(json!({"query":question})).unwrap();
+    let text = format!("{title}\n{content}");
+    let document = crate::lexical::Document::new(title, content);
+    let words = crate::lexical::Query::new(question);
+    let lexical = crate::lexical::Statistics::new([&document], &words).score(&document, &words);
+    let cache = HashMap::from([(
+        "ref".into(),
+        std::sync::Arc::new(Entry {
+            partial: false,
+            vectors: vec![cache::Vector {
+                start: 0,
+                end: text.len(),
+                values: vec![1., 0.],
+            }],
+        }),
+    )]);
+    let snapshot = Snapshot {
+        records: vec![Record {
+            id: "ref".into(),
+            revision: 3,
+            digest: "synthetic".into(),
+            text,
+            value: json!({"title":title,"content":content}),
+            literal: lexical.is_some(),
+            lexical,
+            phrase: false,
+            focused: false,
+            alias: None,
+        }],
+        access_binding: json!({}),
+        fingerprint: "same".into(),
+        base: json!({}),
+    };
+    semantic_response_validated(
+        snapshot,
+        &query,
+        &cache,
+        &[vec![1., 0.]],
+        &Progress::default(),
+        model,
+    )
+    .unwrap()
+}
+
+#[test]
+fn e5_screen_reads_direct_clock_claims_and_rejects_uncertainty_and_competing_details() {
+    let ask = |note, q| {
+        screen(
+            "Cora Díaz — travel",
+            note,
+            q,
+            &crate::embedding::e5_profile(),
+        )
+    };
+    let q = "What time does Cora Díaz arrive?";
+    let detail = "Cora Díaz llega a las 18:05.";
+    let page = ask(detail, q);
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!(["ref"]));
+    assert_eq!(
+        page["records"][0]["recallReason"]["corroboration"],
+        json!({"kind":"arrival","source":"content","startByte":0,"endByte":detail.len()})
+    );
+    assert_eq!(page["records"][0]["revision"], 3);
+    for note in [
+        "Cora Díaz llega a las 26:67.",
+        "Cora Díaz llega el 23 de junio.",
+        "Cora Díaz no llega a las 18:05.",
+        "Cora Díaz sale a las 18:05.",
+        "Cora Díaz llega a las 18:05?",
+        "Cora Díaz llega a las 18:05. Cora Díaz llega a las 19:30.",
+        "Cora Díaz dice que Rui llega a las 18:05.",
+        "Cora Díaz llega mañana. Rui llega a las 18:05.",
+        "Cora Díaz llega el 23 de junio; Rui viaja a las 18:05.",
+        "Cora Díaz llega a las 18:05 y quizá más tarde.",
+        r#"{"text":"Cora Díaz llega a las 18:05."}"#,
+    ] {
+        assert_eq!(
+            ask(note, q)["search"]["answerEvidence"]["ids"],
+            json!([]),
+            "{note}"
+        );
+    }
+    let modified = "What time does Cora Díaz arrive for work?";
+    assert_eq!(
+        ask(detail, modified)["search"]["answerEvidence"]["ids"],
+        json!([])
+    );
+    let default = screen(
+        "Cora Díaz — travel",
+        detail,
+        q,
+        &crate::embedding::profile(),
+    );
+    assert!(default["search"].get("evidencePolicy").is_none());
+    assert_eq!(default["search"]["answerEvidence"]["ids"], json!([]));
+}
+
+#[test]
+fn e5_lexical_screen_keeps_fragmentary_matches_as_leads() {
+    for (q, weak, reason, strong) in [
+        (
+            "Where is Jo’s studio located?",
+            "Maya's studio is located nearby. Jo runs the school.",
+            "fragment_only",
+            "Jo’s studio is located by the river.",
+        ),
+        (
+            "マルコは何曜日に料理をしますか？",
+            "リサは月曜日に料理をします。",
+            "missing_name",
+            "マルコは火曜日に料理をします。",
+        ),
+        (
+            "明子が泳ぐのは何曜日ですか？",
+            "明子が泳ぐ曜日は未定です。",
+            "missing_time",
+            "明子が泳ぐのは木曜です。",
+        ),
+    ] {
+        let ask = |note| screen("Notes", note, q, &crate::embedding::e5_profile());
+        let lead = ask(weak);
+        assert_eq!(lead["records"][0]["leadOnly"], reason, "{q}");
+        assert_eq!(lead["search"]["answerEvidence"]["ids"], json!([]));
+        assert_eq!(
+            ask(strong)["search"]["answerEvidence"]["ids"],
+            json!(["ref"]),
+            "{q}"
+        );
+    }
+}
+
+// Most records cluster in one direction. The sixth is distinct despite
+// a slightly lower cosine. A still more distinct tail hit must stay put.
+fn contrast_page(mode: &str, cursor: Option<&Value>, profile: &EmbeddingProfile) -> Result<Value> {
+    let mut args = json!({"query":"North School","mode":mode,"limit":5});
+    if let Some(c) = cursor {
+        args["cursor"] = c.clone();
+    }
+    let query = Query::parse(args)?;
+    let mut snapshot = Snapshot {
+        records: vec![],
+        access_binding: json!({}),
+        fingerprint: "same".into(),
+        base: json!({}),
+    };
+    let mut cache = HashMap::new();
+    for i in 0..22 {
+        let id = format!("note{i}");
+        let title = match i {
+            1 => "North Schoolhouse",
+            6 => "North School",
+            _ => "Route",
+        };
+        let text = format!("{title}\nLocal bus routes");
+        let score = 0.85_f32 - i as f32 / 1000.;
+        let sign = if matches!(i, 5 | 20) { -1. } else { 1. };
+        let vector = cache::Vector {
+            start: 0,
+            end: text.len(),
+            values: vec![score, sign * (1. - score * score).sqrt()],
+        };
+        // A matching vector with no visible record must have no influence.
+        cache.insert(
+            id.clone(),
+            std::sync::Arc::new(Entry {
+                partial: false,
+                vectors: vec![vector],
+            }),
+        );
+        if i == 21 {
+            continue;
+        }
+        let phrase = title.contains(&query.text);
+        snapshot.records.push(Record {
+            id,
+            revision: 1,
+            digest: "synthetic".into(),
+            text,
+            value: json!({"title":title,"content":"Local bus routes"}),
+            literal: phrase,
+            phrase,
+            focused: false,
+            lexical: None,
+            alias: None,
+        });
+    }
+    semantic_response_validated(
+        snapshot,
+        &query,
+        &cache,
+        &[vec![1., 0.]],
+        &Progress::default(),
+        profile,
+    )
+}
+
+#[test]
+fn e5_local_contrast_protects_phrases_leaders_and_the_tail_across_pages() {
+    let e5 = crate::embedding::e5_profile();
+    for mode in ["semantic", "hybrid"] {
+        let mut page = contrast_page(mode, None, &e5).unwrap();
+        assert_eq!(page["search"]["reranking"]["vectors"], 20);
+        assert_eq!(page["search"]["reranking"]["budget"], 20);
+        // Hybrid retains both original substring matches. Semantic requires
+        // a whole phrase to promote it above the highest cosine.
+        let (leader, distinct) = if mode == "hybrid" { (2, 3) } else { (1, 2) };
+        assert_eq!(page["records"][leader - 1]["id"], "note6");
+        assert_eq!(page["records"][leader]["id"], "note0");
+        assert_eq!(page["records"][distinct]["id"], "note5");
+        assert!(
+            page["records"][distinct]["match"]["similarity"]
+                .as_f64()
+                .unwrap()
+                < 0.85
+        );
+        if mode == "hybrid" {
+            assert_eq!(
+                page["search"]["answerEvidence"]["ids"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+        }
+        let mut ids = Vec::new();
+        loop {
+            ids.extend(
+                page["records"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["id"].as_str().unwrap().to_owned()),
+            );
+            if page["pagination"]["hasMore"] == false {
+                break;
+            }
+            page = contrast_page(mode, Some(&page["pagination"]["nextCursor"]), &e5).unwrap();
+        }
+        assert_eq!(ids.last().unwrap(), "note20");
+        assert_eq!(ids.len(), 21);
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 21);
+    }
+    let old = contrast_page("semantic", None, &crate::embedding::profile()).unwrap();
+    assert!(old["search"].get("reranking").is_none());
+    assert_eq!(old["records"][0]["id"], "note0");
+    assert_eq!(
+        contrast_page("semantic", Some(&old["pagination"]["nextCursor"]), &e5)
+            .unwrap_err()
+            .code(),
+        "CURSOR_STALE"
+    );
+}
+
 // Supply a known winning encoder passage in the original title + newline +
 // content coordinates. Exercise the same hybrid page as a meaning-only hit.
 fn hybrid_passage(title: &str, content: &str, question: &str, passage: &str) -> Value {

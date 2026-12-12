@@ -102,7 +102,7 @@ impl super::Query {
 
 /// Both inputs are lowercase. A phrase can start or end within a run of
 /// spaceless script, but not inside a word or another dotted name.
-fn whole_phrase(lowered: &str, phrase: &str) -> bool {
+pub(super) fn whole_phrase(lowered: &str, phrase: &str) -> bool {
     fn extra_initial(mut adjacent: impl Iterator<Item = char>) -> bool {
         adjacent.next() == Some('.') && adjacent.next().is_some_and(|c| c.is_ascii_alphabetic())
     }
