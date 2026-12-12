@@ -1,38 +1,50 @@
-// Builds the page the executable embeds: `npm ci --ignore-scripts`, then `npm run build`, then rebuild
-// `mother`. Node is needed only for this step, never to run the executable.
-import { execSync } from 'node:child_process';
+// Node is only needed to regenerate the page embedded by the native executable.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { refreshAssets } from './asset-freshness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const out = path.resolve(here, '../../assets/garden-explorer');
-execSync(`node "${path.join(here, 'node_modules/vite/bin/vite.js')}" build --config vite.config.mjs`, { cwd: here, stdio: 'inherit' });
-// Vite can retain duplicate CR characters around injected HTML on CRLF checkouts.
-// Canonicalize emitted HTML newlines so Windows and Linux embed the same page.
-const html = path.join(out, 'index.html');
-fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/\r+\n/g, '\n'));
-// The minified walk still contains multiline GLSL from Babylon.js. Normalize
-// redundant shader padding in that generated chunk without changing GLSL tokens.
-const walkChunk = path.join(out, 'assets/main.js');
-const shaders = fs.readFileSync(walkChunk, 'utf8');
-const chunks = fs.readdirSync(path.dirname(walkChunk)).sort();
-if (chunks.join(',') !== 'index.js,main.js,style.css') throw Error('The Garden has an unserved chunk: '+chunks.join(', '));
-fs.writeFileSync(walkChunk, shaders.replace(/[ \t]+$/gm, ''));
-// Keep the runtime inventory explicit. Legacy scenery and audio never enter the executable.
-for (const name of ['attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js']) {
-  fs.copyFileSync(path.join(here, 'public', name), path.join(out, name));
-}
-fs.copyFileSync(path.join(here, 'GARDEN-CREDITS.md'), path.join(out, 'CREDITS.md'));
-const files = [];
-const walk = (dir) => {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
-    else files.push([path.relative(out, p).split(path.sep).join('/'), fs.statSync(p).size]);
+const embedded = path.resolve(here, '../../assets/garden-explorer');
+const pages = ['attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js'];
+
+async function bundle(out) {
+  await build({
+    configFile: path.join(here, 'vite.config.mjs'),
+    build: { outDir: out, reportCompressedSize: false },
+  });
+
+  // Vite can retain duplicate CR characters around injected HTML on CRLF checkouts.
+  const html = path.join(out, 'index.html');
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/\r+\n/g, '\n'));
+  // Remove redundant padding in Babylon's multiline shaders without changing GLSL tokens.
+  const walk = path.join(out, 'assets/main.js');
+  fs.writeFileSync(walk, fs.readFileSync(walk, 'utf8').replace(/[ \t]+$/gm, ''));
+
+  for (const name of pages) {
+    fs.copyFileSync(path.join(here, 'public', name), path.join(out, name));
   }
-};
-walk(out);
-files.sort();
-for (const [name, size] of files) console.log(`${String(size).padStart(9)}  ${name}`);
-console.log(`total: ${(files.reduce((sum, f) => sum + f[1], 0) / 1048576).toFixed(1)} MB in ${files.length} files`);
+  fs.copyFileSync(path.join(here, 'GARDEN-CREDITS.md'), path.join(out, 'CREDITS.md'));
+
+  // Only publish the offline files served by src/explorer.rs.
+  const expected = [
+    ...pages, 'CREDITS.md', 'THIRD-PARTY-NOTICES.md', 'index.html',
+    'assets/index.js', 'assets/main.js', 'assets/style.css',
+  ].sort();
+  const files = fs.readdirSync(out, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(out, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort();
+  if (files.length !== expected.length || files.some((file, i) => file !== expected[i])) {
+    throw Error('Unexpected Garden bundle inventory: ' + files.join(', '));
+  }
+  const bytes = files.reduce((sum, file) => sum + fs.statSync(path.join(out, file)).size, 0);
+  console.log(`total: ${(bytes / 1048576).toFixed(1)} MB in ${files.length} files`);
+}
+
+export function buildGarden() {
+  return refreshAssets(embedded, bundle);
+}
+
+if (import.meta.main) await buildGarden();

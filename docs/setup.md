@@ -25,6 +25,10 @@ Use Rust 1.93 or newer. The executable is `target/release/mother.exe` on Windows
 
 Building does not install a binary, update a running service, change harness settings or migrate data. Existing native stores retain identity, generation, grants and records when opened by an updated executable. Old SQLite configs are explicitly unsupported; they never create or convert a database automatically. Preserve old private data and consult [historical cutover recovery](garden-migration.md).
 
+Cargo embeds the checked-in Garden page. Only [rebuild the page](garden-explorer.md#rebuilding-the-page) when its source changes. Repeating the frontend check preserves unchanged files so it won't trigger a Rust rebuild.
+
+When running two test suites in one checkout on Windows, give the second run its own output directory with `cargo test --locked --target-dir target/second-run`. This keeps the linker from trying to replace a test executable the first run still has open. The first build in that directory compiles a separate copy of the dependencies.
+
 ## Initialize a new native workspace
 
 Create an owner-private directory on a local disk and write your own nonblank UTF-8 `SOUL.md`; [the neutral example](../examples/SOUL.md) is a starting point. Keep endpoint and credential paths private as described in [service operation](garden-service.md). Initialization is only for a new store:

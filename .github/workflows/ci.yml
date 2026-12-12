@@ -53,6 +53,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
+      - name: Check native-only dependencies
+        shell: bash
+        run: |
+          cargo tree --locked --edges normal,build --prefix none --color never |
+            awk '$1 == "rusqlite" || $1 == "libsqlite3-sys" {
+              print "::error::Unexpected SQLite dependency: " $1 " " $2
+              failed = 1
+            } END { exit failed }'
       - name: Test
         run: cargo test --locked
       - name: Clippy

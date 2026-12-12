@@ -142,4 +142,6 @@ The older Three.js walk and the historical Painted Valley implementation by @ble
 
 ## Rebuilding the page
 
-From `web/garden`, run `npm run build` then `npm run check`. The check tests the frontend, rebuilds the assets and fails on missing, added or changed output. Commit the rebuilt `assets/garden-explorer/` files alongside the source. Keep runtime file names in sync with the allowlist in `src/explorer.rs`. The executable embeds the page and needs only Cargo to build. See [Garden verification](garden-reborn-verification.md) for the acceptance evidence.
+From `web/garden`, run `npm run build` after editing the page. The build validates the bundle in a temporary directory and updates only changed files in `assets/garden-explorer/`. Unchanged files keep their timestamps so Cargo can reuse the previous build. Keep runtime file names in sync with the allowlist in `src/explorer.rs`.
+
+Run `npm run check` to test the frontend and verify the embedded files. If the files are stale, the check refreshes them, lists the differences and exits with an error. Review the changes, rerun the check and commit the generated files alongside the source. The executable embeds the page and needs only Cargo to build. See [Garden verification](garden-reborn-verification.md) for the acceptance evidence.
