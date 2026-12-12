@@ -52,6 +52,9 @@ fn advertised_tools() -> Result<Vec<Tool>> {
     tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(
         "../contracts/memory-space-tools.json"
     ))?);
+    tools.push(serde_json::from_str(include_str!(
+        "../contracts/memory-query-tool.json"
+    ))?);
     for tool in &mut tools {
         let schema = tool["inputSchema"]
             .as_object_mut()

@@ -7,7 +7,7 @@ fn semantic_codes_page_recent_exact_hits_before_strong_alternatives() {
         let mut cached = HashMap::new();
         let mut snapshot = Snapshot {
             records: Vec::new(),
-            access: ClientAccess::default(),
+            access_binding: json!(crate::access::ClientAccess::default()),
             fingerprint: "synthetic".into(),
             base: json!({}),
         };
@@ -44,12 +44,19 @@ fn semantic_codes_page_recent_exact_hits_before_strong_alternatives() {
                 value: json!({"title":"Memo", "content":note, "updatedAt":format!("2026-01-0{}T00:00:00Z", index+1)}),
                 literal: phrase,
                 phrase,
+                focused: false,
                 lexical: None,
                 alias: None,
             });
         }
-        semantic_response_validated(snapshot, &query, &cached, &[1., 0.], &Progress::default())
-            .unwrap()
+        semantic_response_validated(
+            snapshot,
+            &query,
+            &cached,
+            &[vec![1., 0.]],
+            &Progress::default(),
+        )
+        .unwrap()
     };
     let page = run(json!({"query":"sky-7", "mode":"semantic", "limit":1}));
     assert_eq!(page["search"]["semanticUsed"], true);

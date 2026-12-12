@@ -350,6 +350,7 @@ pub(super) fn is_read(name: &str) -> bool {
             | "mother_project_resume"
             | "mother_get_context"
             | "mother_search_context"
+            | "mother_query"
             | "mother_get_record"
             | "mother_get_record_history"
             | "mother_get_receipt"
@@ -485,7 +486,7 @@ pub(super) fn result(name: &str, mut value: Value) -> CallToolResult {
         return reply;
     }
     let collection = match name {
-        "mother_get_context" | "mother_search_context" => Some("records"),
+        "mother_get_context" | "mother_search_context" | "mother_query" => Some("records"),
         "mother_get_record_history" if value["revisions"].is_array() => Some("revisions"),
         _ => None,
     };

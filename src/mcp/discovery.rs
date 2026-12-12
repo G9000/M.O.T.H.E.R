@@ -112,7 +112,7 @@ mod tests {
                 "mother_project_resume",
                 "mother_read_original",
                 "mother_find_moment",
-                "mother_recall_memories",
+                "mother_query",
             ] {
                 let tool = first
                     .tools

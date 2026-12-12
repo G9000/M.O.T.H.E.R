@@ -60,9 +60,10 @@ impl Call {
                 reply["source"] == "record" && reply["id"] == id && nonempty(&reply["fragment"])
             }
             "mother_get_context" => in_list("records") || in_list("pinned"),
-            "mother_search_context" | "mother_find_moment" | "mother_recall_memories" => {
-                in_list("records")
-            }
+            "mother_search_context"
+            | "mother_query"
+            | "mother_find_moment"
+            | "mother_recall_memories" => in_list("records"),
             _ => false,
         }
     }

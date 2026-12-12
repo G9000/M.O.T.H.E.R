@@ -2,6 +2,8 @@
 
 `mother_get_context` and `mother_search_context` work the same way for every harness: ChatGPT, Codex, Claude Desktop, Hermes, AnimaOS and future clients. Nothing here is specific to one host. Every page re-applies the caller's current grant, so filters and cursors never widen what a credential can read.
 
+Use [mother_query](memory-query.md) to ask a question about memories, follow a visible reference or compare evidence across two event periods. Check `v1.memoryQuery` before use.
+
 ## Resuming a project
 
 Ask a connected harness “Where did we leave off on Nibs?” or “What changed on Nibs since my last visit?” Both use `mother_project_resume` with `{"project":"Nibs"}`. The service matches the project name as consecutive words in visible titles or text, ignoring case and punctuation. It returns the most recently updated confirmed decision, active checkpoint and open task. Each preview includes its record ID and revision for opening the original with `mother_get_record`. An empty slot means no matching record in the current grant.

@@ -151,7 +151,7 @@ fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 27);
+    assert_eq!(tools.len(), 28);
     assert!(
         tools
             .iter()
@@ -173,9 +173,8 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let dir = tempfile::tempdir().unwrap();
     let (config, _, _) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
-    let reply = client.rpc("tools/list", json!({}));
-    let tools = reply["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 19);
+    let tools = client.tools();
+    assert_eq!(tools.len(), 20);
     assert!(
         !tools
             .iter()
@@ -186,12 +185,22 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
             .iter()
             .all(|tool| !tool["name"].as_str().unwrap().starts_with("mother_garden_"))
     );
-    assert!(reply["result"]["nextCursor"].is_null());
     let capabilities = client.call("mother_get_capabilities", json!({}));
     assert_eq!(capabilities["garden"]["available"], false);
     assert_eq!(capabilities["garden"]["availableTools"], json!([]));
     assert_eq!(capabilities["v1"]["available"], true);
     assert_eq!(capabilities["v1"]["memorySpaces"], 1);
+    assert_eq!(capabilities["v1"]["memoryQuery"], 1);
+    let query = tools.iter().find(|t| t["name"] == "mother_query").unwrap();
+    assert_eq!(query["annotations"]["readOnlyHint"], true);
+    assert!(jsonschema::is_valid(
+        &query["inputSchema"],
+        &json!({"question":"test"})
+    ));
+    assert_eq!(
+        client.call("mother_query", json!({"question":"test","mode":"literal"}))["records"],
+        json!([])
+    );
     let drafts = client.call(
         "mother_extract_memories",
         json!({"originals":[{"speaker":"user","text":"My sister is Nora Chen."}]}),
@@ -201,6 +210,44 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
         client.call("mother_recall_memories", json!({"space":"person"}))["records"],
         json!([])
     );
+}
+
+#[test]
+fn query_pages_keep_every_match_when_the_bridge_shortens_a_large_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::connect(&config);
+    let mut expected = std::collections::BTreeSet::new();
+    for n in 0..14 {
+        let saved = client.call(
+            "mother_write_record",
+            json!({
+            "operationId":uuid::Uuid::new_v4().to_string(),"workspaceId":workspace,
+            "generation":generation,"expectedRevision":0,"record":{
+                "kind":"memory","status":"active","basis":"source",
+                "title":format!("Lantern {n} {}","桜".repeat(190)),
+                "content":"meadow".repeat(500)}}),
+        );
+        expected.insert(saved["record"]["id"].as_str().unwrap().to_owned());
+    }
+    let mut args = json!({"question":"lantern","mode":"literal","previewMaxChars":2000,"limit":20});
+    for _ in 0..14 {
+        let reply = client.result("mother_query", args.clone());
+        assert_ne!(reply["isError"], true, "{reply}");
+        assert!(serde_json::to_vec(&reply).unwrap().len() <= 48 * 1024);
+        let value = &reply["structuredContent"];
+        let rows = value["records"].as_array().unwrap();
+        assert!(!rows.is_empty() && rows.len() < 14);
+        for card in rows {
+            assert!(expected.remove(card["id"].as_str().unwrap()));
+        }
+        assert_eq!(value["pagination"]["remainingAfterPage"], expected.len());
+        if value["pagination"]["hasMore"] == false {
+            break;
+        }
+        args["cursor"] = value["pagination"]["nextCursor"].clone();
+    }
+    assert!(expected.is_empty());
 }
 
 #[test]
@@ -231,7 +278,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let (config, workspace, generation) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 19);
+    assert_eq!(tools.len(), 20);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {

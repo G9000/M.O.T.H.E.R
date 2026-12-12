@@ -110,6 +110,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
         }
         "mother_find_moment"
         | "mother_recall_memories"
+        | "mother_query"
         | "mother_get_context"
         | "mother_search_context"
         | "mother_garden_query" => ["records", "pinned", "hits"]
@@ -340,6 +341,9 @@ impl Owner {
         }
         if available["v1"]["momentLookup"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_find_moment");
+        }
+        if available["v1"]["memoryQuery"] != 1 {
+            tools.retain(|t| t.name.as_ref() != "mother_query");
         }
         if available["v1"]["memorySpaces"] != 1 {
             tools.retain(|t| {

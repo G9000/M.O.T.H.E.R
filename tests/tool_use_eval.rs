@@ -1495,7 +1495,7 @@ fn duplicate_calls_and_duplicate_records_are_told_apart() {
 fn recall_requires_a_successful_result_containing_the_requested_record() {
     let expect = case(json!({"calls":{"required":[{
         "id":"read","returnsRecord":"kettle","anyOf":[
-            {"tool":"mother_search_context"},{"tool":"mother_get_record"},
+            {"tool":"mother_search_context"},{"tool":"mother_query"},{"tool":"mother_get_record"},
             {"tool":"mother_read_original"},{"tool":"mother_get_context"},{"tool":"mother_get_record_history"}
         ]
     }]}}));
@@ -1520,6 +1520,12 @@ fn recall_requires_a_successful_result_containing_the_requested_record() {
     let hit = json!({"id":KETTLE,"excerpt":"Blue"});
     assert!(!passes(search, json!({"records":[hit]}), true));
     assert!(passes(search, json!({"records":[hit]}), false));
+    assert!(passes("mother_query", json!({"records":[hit]}), false));
+    assert!(!passes(
+        "mother_query",
+        json!({"records":[{"id":KETTLE,"compact":true}]}),
+        false
+    ));
     assert!(passes(
         "mother_get_context",
         json!({"pinned":[{"id":KETTLE,"content":"Blue"}]}),

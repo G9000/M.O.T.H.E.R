@@ -529,7 +529,7 @@ pub struct LocalService {
     endpoint_path: PathBuf,
     database_path: PathBuf,
     _owner_lease: File,
-    search: NativeSearch,
+    search: Arc<NativeSearch>,
 }
 impl LocalService {
     /// Check whether a native service, rather than a direct reader, holds this database.
@@ -663,7 +663,7 @@ impl LocalService {
             endpoint_path: endpoint_path.to_owned(),
             database_path: canonical_db,
             _owner_lease: owner_lease,
-            search: NativeSearch::from_environment(),
+            search: Arc::new(NativeSearch::from_environment()),
         })
     }
     /// Return the public descriptor, including native v1 availability.
@@ -674,6 +674,10 @@ impl LocalService {
     /// Share the current observation window with the in-process owner UI.
     pub fn explorer_activity(&self) -> Arc<BridgeActivity> {
         Arc::clone(&self.bridge_activity)
+    }
+    /// Share the owner's local encoder and model lock with the in-process Garden.
+    pub fn explorer_search(&self) -> Arc<NativeSearch> {
+        Arc::clone(&self.search)
     }
     /// Access trusted owner operations inside this process; never expose this through IPC.
     pub fn store(&self) -> &GardenStore {
@@ -999,6 +1003,7 @@ impl LocalService {
                 value["v1"]["memoryControls"] = json!(1);
                 if self.info.v1_available {
                     value["v1"]["memorySpaces"] = json!(1);
+                    value["v1"]["memoryQuery"] = json!(1);
                     value["v1"]["relationshipPreview"] = json!(self.store.can_prepare_relationship(auth));
                 }
                 if let Err(error) = self.store.require_unscoped_memory_path(auth) {
@@ -1042,6 +1047,7 @@ impl LocalService {
                     | "mother_mark_project_seen"
                     | "mother_find_moment"
                     | "mother_recall_memories"
+                    | "mother_query"
                     | "mother_extract_memories"
                     | "mother_prepare_relationship"
                     | "mother_read_original"
@@ -1054,6 +1060,9 @@ impl LocalService {
             }
             if name == "mother_search_context" {
                 return self.search.search(&self.store, auth, args);
+            }
+            if name == "mother_query" {
+                return self.search.query(&self.store, auth, args);
             }
             if name == "mother_get_context" {
                 return self.search.context(

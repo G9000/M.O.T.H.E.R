@@ -1,7 +1,7 @@
 //! Loopback Garden reader and local owner attachment review.
 use mother::{
     error::{Error, Result},
-    garden::store::GardenStore,
+    garden::{store::GardenStore, v1_search::NativeSearch},
     service::{BridgeActivity, LocalService, attachment},
 };
 use rand::RngCore;
@@ -83,6 +83,7 @@ impl Gallery {
 
 struct LiveView {
     store: Weak<GardenStore>,
+    search: Arc<NativeSearch>,
     activity: Arc<BridgeActivity>,
     limit: usize,
     attachment_root: Option<PathBuf>,
@@ -494,7 +495,7 @@ impl Site {
                     }
                 }
             }
-            ("POST", "/api/garden/search") => {
+            ("POST", "/api/garden/search" | "/api/garden/query") => {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the live Garden first.");
                 }
@@ -511,7 +512,14 @@ impl Site {
                 }
                 let result = serde_json::from_str(body)
                     .map_err(Error::from)
-                    .and_then(|request| live.store()?.v1_garden_search(request));
+                    .and_then(|request| {
+                        let store = live.store()?;
+                        if path == "/api/garden/query" {
+                            live.search.owner_query(&store, request)
+                        } else {
+                            store.v1_garden_search(request)
+                        }
+                    });
                 match result {
                     Ok(value) => Reply {
                         status: 200,
@@ -520,6 +528,12 @@ impl Site {
                     },
                     Err(error) if error.code() == "INVALID_INPUT" => {
                         Reply::refuse(400, "Invalid search request.")
+                    }
+                    Err(error) if error.code() == "CURSOR_STALE" => {
+                        Reply::refuse(409, "Results changed. Run the question again.")
+                    }
+                    Err(error) if error.code() == "NOT_FOUND" => {
+                        Reply::refuse(404, "That record is unavailable.")
                     }
                     Err(_) => Reply::refuse(503, "The live Garden is unavailable."),
                 }
@@ -620,7 +634,8 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
         return None;
     }
     let headers = std::str::from_utf8(&head[..end]).ok()?;
-    let search = headers.starts_with("POST /api/garden/search ");
+    let search = headers.starts_with("POST /api/garden/search ")
+        || headers.starts_with("POST /api/garden/query ");
     if search
         || headers.starts_with("POST /api/attachments ")
         || headers.starts_with("POST /api/trust ")
@@ -1060,6 +1075,7 @@ pub(crate) fn start_live(service: &LocalService, endpoint: &Path) -> Result<Live
     );
     site.live = Some(LiveView {
         store: service.explorer_store(),
+        search: service.explorer_search(),
         activity: service.explorer_activity(),
         limit: 500,
         attachment_root: Some(service.attachment_root()?),
@@ -1108,6 +1124,10 @@ fn serve_site(listener: TcpListener, site: Arc<Site>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_search() -> Arc<NativeSearch> {
+        Arc::new(NativeSearch::new(PathBuf::new()))
+    }
 
     fn site() -> Site {
         Site::new(4100, "launch-token".into(), b"{\"records\":[]}".to_vec())
@@ -1160,6 +1180,101 @@ mod tests {
     }
 
     #[test]
+    fn garden_query_is_owner_only_and_answers_against_current_evidence() {
+        let path = "/api/garden/query";
+        let temp = tempfile::tempdir().unwrap();
+        let workspace = uuid::Uuid::new_v4().to_string();
+        let generation = uuid::Uuid::new_v4().to_string();
+        let store = Arc::new(
+            GardenStore::initialize(temp.path().join("test.redb"), &workspace, &generation)
+                .unwrap(),
+        );
+        store.v1_initialize("Synthetic soul").unwrap();
+        let mut site = site();
+        let bearer = format!("Authorization: Bearer {}", session(&site));
+        let kind = "Content-Type: application/json";
+        let headers = [&*bearer, ORIGIN, kind];
+        let args = json!({"question":"What did I want H.A.R.B.O.R to preserve?", "mode":"literal","limit":1});
+        let body = args.to_string();
+        let post = |headers: &[&str], body: &str| request("POST", path, headers) + body;
+        assert_eq!(site.respond(&post(&headers, &body)).status, 404);
+        site.live = Some(LiveView {
+            store: Arc::downgrade(&store),
+            search: test_search(),
+            activity: Arc::default(),
+            limit: 1,
+            attachment_root: None,
+        });
+        assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
+        assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
+        assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);
+        assert_eq!(
+            site.respond(&post(&[&bearer, "Origin: https://other.test", kind], &body))
+                .status,
+            403
+        );
+        assert_eq!(site.respond(&post(&[&bearer, ORIGIN], &body)).status, 400);
+        assert_eq!(site.respond(&post(&headers, &body)).status, 200);
+        assert_socket_body(path);
+        for bad in [
+            json!({}),
+            json!({"question":"x","area":"wrong"}),
+            json!({"question":"x","area":{"work":null}}),
+            json!({"question":"x","includeKeepsakes":true}),
+            json!({"question":"x","conversationId":"guest"}),
+        ] {
+            assert_eq!(site.respond(&post(&headers, &bad.to_string())).status, 400);
+        }
+        assert_eq!(site.respond(&post(&headers, &"x".repeat(4097))).status, 400);
+        let writer = store
+            .v1_grant(
+                "writer",
+                &["read".into(), "memory:write".into()],
+                &mother::access::ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        for (title, text) in [
+            ("H.A.R.B.O.R field diary", "Preserve the birdsong."),
+            ("Cookbook", "I want to preserve pears."),
+        ] {
+            store.v1_call(&writer,"mother_write_record", json!({
+                "workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,
+                "record":{"kind":"memory","title":title,"content":text,"status":"active","basis":"owner_statement"}
+            })).unwrap();
+        }
+        let reply = site.respond(&post(&headers, &body));
+        assert_eq!(reply.status, 200);
+        assert_eq!(reply.kind, JSON);
+        let results: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
+        assert_eq!(results["workspace"]["id"], workspace);
+        assert_eq!(results["workspace"]["generation"], generation);
+        assert_eq!(results["access"], json!({"mode":"owner","area":"all"}));
+        assert_eq!(results["records"][0]["title"], "H.A.R.B.O.R field diary");
+        assert_eq!(results["pagination"]["matchingRecords"], 2);
+        assert!(!results.to_string().contains("Synthetic soul"));
+        let mut next = args;
+        next["cursor"] = results["pagination"]["nextCursor"].clone();
+        let page = site.respond(&post(&headers, &next.to_string()));
+        assert_eq!(page.status, 200);
+        let second: serde_json::Value = serde_json::from_slice(&page.body).unwrap();
+        assert_eq!(second["records"][0]["title"], "Cookbook");
+        let mut other_area = next.clone();
+        other_area["area"] = json!("work");
+        assert_eq!(
+            site.respond(&post(&headers, &other_area.to_string()))
+                .status,
+            400
+        );
+        store
+            .set_keepsake(results["records"][0]["id"].as_str().unwrap(), true)
+            .unwrap();
+        assert_eq!(site.respond(&post(&headers, &next.to_string())).status, 409);
+        drop(store);
+        assert_eq!(site.respond(&post(&headers, &body)).status, 503);
+    }
+
+    #[test]
     fn garden_search_reads_the_whole_body_and_requires_a_live_local_session() {
         let path = "/api/garden/search";
         assert_socket_body(path);
@@ -1183,6 +1298,7 @@ mod tests {
         assert_eq!(site.respond(&post(&headers, &body)).status, 404);
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            search: test_search(),
             activity: Arc::default(),
             limit: 1,
             attachment_root: None,
@@ -1224,6 +1340,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            search: test_search(),
             activity: Arc::default(),
             limit: 1,
             attachment_root: None,
@@ -1293,6 +1410,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            search: test_search(),
             activity: Arc::default(),
             limit: 1,
             attachment_root: Some(temp.path().join("synthetic-sessions")),
@@ -1382,6 +1500,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            search: test_search(),
             activity: Arc::default(),
             limit: 1,
             attachment_root: Some(temp.path().join("synthetic-sessions")),
@@ -1778,6 +1897,7 @@ mod tests {
         let mut site = site();
         site.live = Some(LiveView {
             store: Arc::downgrade(&store),
+            search: test_search(),
             activity: Arc::default(),
             limit: 500,
             attachment_root: None,

@@ -69,15 +69,32 @@ export async function fetchSnapshot(since) {
 }
 
 // Keep private search text out of URLs, history and referrers.
-export async function searchGarden({clue, area, includeKeepsakes, offset, limit, actor, kind}, signal) {
+export async function searchGarden({clue, area, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
   if (!session) throw Error('Reopen the live Garden to search.');
   const res = await fetch('./api/garden/search', {
     method: 'POST', signal,
     headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
-    body: JSON.stringify({clue,area,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined}),
+    body: JSON.stringify({clue,area,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
   });
   if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
     'Full search is unavailable. Check the connection to the running owner.');
+  return res.json();
+}
+
+/** Questions and cursor positions stay inside the authenticated request body. */
+export async function queryGarden(args, signal) {
+  if (!session) throw Error('Reopen the live Garden to ask a question.');
+  const res = await fetch('./api/garden/query', {
+    method: 'POST', signal, redirect: 'error', mode: 'same-origin',
+    headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
+    body: JSON.stringify(args),
+  });
+  if (!res.ok) {
+    if (res.status === 409) throw Error('The Garden changed. Search again for the latest results.');
+    if (res.status === 400) throw Error('Check your question and filters, then try again.');
+    if (res.status === 401 || res.status === 403) throw Error('This session expired. Open a fresh Garden link.');
+    throw Error('Could not reach the query engine. Reopen the live Garden and try again.');
+  }
   return res.json();
 }
 
