@@ -150,7 +150,7 @@ export function bloomLight(scene,lighting) {
   const u=material.uniforms, a=air.material.uniforms;
   function head(target,crown,mesh) {
     if(!crown)return target.set(0,0,0,0);
-    point.set(...crown.center);
+    point.fromArray(crown.center);
     if(mesh)mesh.localToWorld(point);
     const radius=Math.max(.1,crown.radius);
     return target.set(point.x,point.y,point.z,crown.stone ? -radius : radius);

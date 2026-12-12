@@ -1,6 +1,6 @@
 import {
   Color, DepthTexture, DoubleSide, Matrix4, OrthographicCamera, ShaderMaterial,
-  RedFormat, UnsignedIntType, Vector3, WebGLRenderTarget,
+  RedFormat, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
 
@@ -12,9 +12,7 @@ const bounce = [
   [1.21, 1.24, 1.28], [1.14, .82, .87], [.21, .33, .58],
 ];
 
-// Shared by masonry, foliage and the changeable memory bed. The atlas is
-// six vertically stacked, trilinearly filtered volumes of diffuse irradiance.
-// Clamp *within* each block before sampling to avoid leaking across faces.
+// Clamp within each stacked volume so trilinear filtering cannot bleed across faces.
 export const irradiance = `
   uniform highp sampler3D ambientCube;
   uniform vec4 grid;
@@ -75,7 +73,7 @@ const vertex = `
     leafUV=uv;
     dye=color.rgb;
     #ifdef MARBLE
-      dye=vec3(.76,.674,.547);
+      dye*=.79;
     #endif
     #if defined(LEAF) || defined(GROVE) || defined(GRASS) || defined(FERN) || defined(ROSE)
       vec3 root=m[3].xyz;
@@ -98,6 +96,8 @@ const fragment = `
   varying vec3 point, surfaceNormal, dye;
   uniform sampler2D pigment;
   uniform float hour, focus;
+  uniform vec2 greeting;
+  uniform vec3 pearl;
   ${irradiance}
   ${shadows}
 
@@ -178,6 +178,24 @@ const fragment = `
     #ifdef MARBLE
       result+=.028*indirect+vec3(.091,.068,.044)*direct*pow(1.-abs(dot(n,v)),3.);
     #endif
+    #ifdef PEARL
+      float rim=pow(1.-clamp(dot(n,v),0.,1.),1.7);
+      result=.38*result+mix(vec3(1.07,.75,.57),vec3(.54,.46,.90),rim);
+      result+=vec3(1.,.97,.92)*pow(max(0.,dot(n,halfVector)),75.)*2.5;
+      result+=vec3(7.,3.35,1.6)*greeting.x;
+    #endif
+    #if defined(MARBLE) || defined(LIME)
+      if(greeting.x>0.) {
+        vec3 delta=pearl-point;
+        float d=length(delta);
+        float lamp=(.18+.82*max(0.,dot(n,delta/max(.01,d))))/(.09+d*d);
+        result+=albedo*vec3(1.,.60,.32)*lamp*greeting.x;
+        #ifdef MARBLE
+          float ring=1.-smoothstep(0.,.56,abs(d-greeting.y*3.55));
+          result+=vec3(1.15,.67,.34)*ring*greeting.x;
+        #endif
+      }
+    #endif
     gl_FragColor=vec4(result,1.);
   }
 `;
@@ -217,6 +235,8 @@ export function lighting(renderer, garden, compact) {
   camera.lookAt(0,0,0);
   camera.updateMatrixWorld();
   const uniforms = {
+    pearl:{value:root.getObjectByName('Pearl_Heart').getWorldPosition(new Vector3())},
+    greeting:{value:new Vector2(0,-1)},
     sun:{value:sun}, sunClip:{value:new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)},
     sunDepth:{value:atlas.depthTexture}, shadowStep:{value:1/size}, ambientCube:{value:volume}, grid:{value:grid},
     radiance:{value:new Color()}, indirect:{value:new Color()}, seconds:{value:0}, hour:{value:0}, focus:{value:0},
@@ -265,8 +285,8 @@ export function lighting(renderer, garden, compact) {
     update(t,hour) {
       uniforms.hour.value=hour;
       uniforms.seconds.value=t;
-      uniforms.radiance.value.setRGB(...sunlight[hour]);
-      uniforms.indirect.value.setRGB(...bounce[hour]);
+      uniforms.radiance.value.fromArray(sunlight[hour]);
+      uniforms.indirect.value.fromArray(bounce[hour]);
     },
     dispose() {
       for(const mat of [...materials.values(),...casters.values()])mat.dispose();

@@ -936,7 +936,7 @@ impl GardenStore {
             (request.action == ReviewAction::Approve).then(|| reviewed.to_vec());
         receipt.validate()?;
         let operation = ReviewOperation {
-            request: request.clone(),
+            request,
             receipt: receipt.clone(),
             records: records.clone(),
         };

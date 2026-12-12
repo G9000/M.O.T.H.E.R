@@ -205,7 +205,7 @@ function lanterns(scene) {
         gl_FragColor=vec4(light,glow*(1.49*core+.27*exp(-d*5.)));
       }`,
   });
-  return meshFor(scene,'Fireflies',material,{positions,uvs,indices});
+  return meshFor(scene,'Fireflies',material,{positions,uvs,indices,colors:null});
 }
 
 export function wildlife(scene,camera) {

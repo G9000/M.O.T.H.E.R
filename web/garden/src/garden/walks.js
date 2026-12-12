@@ -1,3 +1,4 @@
+import { errorMessage } from '../../public/errors.js';
 import { attachmentBlob } from './session.js';
 import { describe } from './media.js';
 import { eligible } from './browse.js';
@@ -17,11 +18,10 @@ export function parseWalk(text, workspace, generation) {
   return { name: walk.name.trim(), stops: walk.stops };
 }
 
-// Walk files contain only the chosen name and ordered references. Resolve each stop from
-// the currently open owner view, including standalone photos that have no v1 record.
 export function createWalks(snapshot, read) {
   const workspace = snapshot.workspaceId;
   const generation = snapshot.generation ?? null;
+  /** @type {{name: string, stops: string[]}} */
   let walk = {name: '', stops: []};
   let at = 0;
   let panel;
@@ -140,7 +140,7 @@ export function createWalks(snapshot, read) {
         at = 0;
         render();
         status('Opened ' + walk.name + '.');
-      } catch (err) { if (panel === root && request === fileRequest) status(err instanceof SyntaxError ? 'Invalid walk file.' : err.message); }
+      } catch (err) { if (panel === root && request === fileRequest) status(err instanceof SyntaxError ? 'Invalid walk file.' : errorMessage(err)); }
     };
     panel.onclick = e => {
       const b = e.target.closest('button');

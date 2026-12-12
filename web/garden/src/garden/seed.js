@@ -1,5 +1,4 @@
-// Garden appearance v1. The order and random draws here are part of a record's visual identity.
-// A decimal seed can be copied from its card and passed back to appearanceFromSeed.
+// Changing the draw order changes the appearance of existing records.
 export const FORMS = ['daisy', 'tulip', 'poppy', 'bellflower', 'sunflower', 'rose', 'river stone', 'slate cairn'];
 export const COMPANIONS = ['hydrangea', 'camellia', 'winterberry', 'bearded iris', 'foxglove', 'lavender'];
 const petals = [

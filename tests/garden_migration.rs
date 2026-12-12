@@ -88,6 +88,13 @@ fn prepared_and_rolled_back_native_destinations_remain_fenced_without_modifying_
         let path = &fixture.state.request.destination;
         let before = fs::read(path).unwrap();
         fixture.assert_fenced(path);
+        let endpoint = fixture.state.request.journal.join("endpoint.json");
+        let Err(error) = mother::service::LocalService::bind(path, &endpoint) else {
+            panic!("the owner service accepted a fenced destination");
+        };
+        assert_eq!(error.code(), "MIGRATION_FENCED");
+        assert!(!endpoint.exists());
+        assert!(!path.with_added_extension("service-owner.lock").exists());
         assert_eq!(fs::read(path).unwrap(), before);
         assert_eq!(
             migrate::status(&fixture.state.request.journal)

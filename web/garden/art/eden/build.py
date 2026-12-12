@@ -4,8 +4,10 @@ Run in Blender's background process. See docs/garden-art.md for inputs and comma
 """
 import argparse
 import gzip
+import json
 import math
 from pathlib import Path
+import struct
 import sys
 
 import bpy
@@ -56,10 +58,7 @@ def surface(name, image=None, scale=None, strength=1, leaves=False):
         mix.location = (-56, 275)
         mix.blend_type = 'MULTIPLY'
         mix.inputs[0].default_value = strength
-        if name == 'Marble':
-            mix.inputs[1].default_value = (.94, .856, .733, 1)
-        else:
-            link(dye, mix.inputs[1])
+        link(dye, mix.inputs[1])
         link(tex.outputs[0], mix.inputs[2])
         dye = mix.outputs[0]
     link(dye, bsdf.inputs['Base Color'])
@@ -139,6 +138,13 @@ def lighting(scene):
     portrait.rotation_euler = (Vector((.03, 1.25, 2.52))-portrait.location).to_track_quat('-Z','Y').to_euler()
     portrait.data.sensor_fit = 'VERTICAL'
     portrait.data.lens = 24 / (2*math.tan(.57))
+    court = bpy.data.objects.new('At the pearl', bpy.data.cameras.new('Statue court'))
+    scene.collection.objects.link(court)
+    cx, cz = LAYOUT['statue']
+    court.location = (cx-.23,-cz-4.31,1.67)
+    court.rotation_euler = (Vector((cx, -cz, 2.16))-court.location).to_track_quat('-Z','Y').to_euler()
+    court.data.sensor_fit = 'VERTICAL'
+    court.data.lens = 23.3
     return light
 
 
@@ -189,6 +195,44 @@ def configure(scene, args):
     scene.view_settings.exposure = .55
 
 
+def runtime_geometry(path):
+    """Trim subpixel float noise in the two densest mesh families before gzip."""
+    data = bytearray(path.read_bytes())
+    if sys.byteorder != 'little':
+        return data
+    end = 20 + struct.unpack_from('<I', data, 12)[0]
+    gltf = json.loads(data[20:end])
+    if data[16:20] != b'JSON' or data[end+4:end+8] != b'BIN\0':
+        raise ValueError('Expected an embedded Blender GLB')
+    for mesh in gltf['meshes']:
+        if not mesh['name'].startswith(('Marble_', 'Wood_')):
+            continue
+        for primitive in mesh['primitives']:
+            for kind, scale in [('POSITION', 32768), ('NORMAL', 16384)]:
+                index = primitive['attributes'].get(kind)
+                if index is None:
+                    continue
+                attr = gltf['accessors'][index]
+                if attr['componentType'] != 5126 or attr['type'] != 'VEC3' or 'sparse' in attr:
+                    continue
+                view = gltf['bufferViews'][attr['bufferView']]
+                if view.get('byteStride', 12) != 12 or view['buffer'] != 0:
+                    continue
+                start = end + 8 + view.get('byteOffset', 0) + attr.get('byteOffset', 0)
+                points = memoryview(data)[start:start+12*attr['count']].cast('f')
+                # Keep the exact extrema recorded in the glTF accessor.
+                lo, hi = attr.get('min'), attr.get('max')
+                for i, value in enumerate(points):
+                    q = round(value*scale)/scale
+                    axis = i % 3
+                    if lo and (value <= lo[axis] or q < lo[axis]):
+                        continue
+                    if hi and (value >= hi[axis] or q > hi[axis]):
+                        continue
+                    points[i] = q
+    return data
+
+
 def export(folder):
     path = folder / 'eden.glb'
     # The full-detail linked objects are kept intact in the .blend. The
@@ -208,7 +252,7 @@ def export(folder):
     for obj in list(bpy.context.scene.objects):
         if obj.type == 'MESH':
             if obj.data.name.split('_')[0] not in {
-                    'Lime','Paving','Marble','Grove','Wood','Earth','Rose','Leaf','Fern','Grass'}:
+                    'Lime','Paving','Marble','Pearl','Grove','Wood','Earth','Rose','Leaf','Fern','Grass'}:
                 raise ValueError(f'Unknown Garden mesh family for {obj.data.name}. See garden-art.md.')
             old_world = obj.matrix_world.copy() if obj.parent else None
             obj.parent = parent
@@ -220,7 +264,7 @@ def export(folder):
         export_lights=False, export_gpu_instances=True, export_normals=True, export_materials='NONE',
         export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True,
         export_skins=False, export_animations=False, export_morph=False)
-    asset = gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
+    asset = gzip.compress(runtime_geometry(path), compresslevel=9, mtime=0)
     print(f'Garden geometry: {len(asset):,} compressed bytes', flush=True)
     (ART / 'eden.glb.gz').write_bytes(asset)
 
@@ -272,6 +316,9 @@ def main():
         fog = scene.objects.get('Morning mist')
     else:
         scene, sun, fog = create(args)
+    if args.export and not any(obj.type == 'MESH' and obj.data.name == 'Pearl_Heart'
+                               for obj in scene.objects):
+        parser.error('The walk needs the Pearl_Heart mesh. Regenerate the statue before exporting.')
     configure(scene, args)
     bpy.context.view_layer.update()
     print('Objects:', len(scene.objects), 'Unique meshes:', len(bpy.data.meshes), flush=True)

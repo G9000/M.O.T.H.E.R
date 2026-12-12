@@ -1,4 +1,4 @@
-import { RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
+import { InstancedMesh, Mesh, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
 import { decodeField, decodeScene } from './model.js';
 import geometry from './art/eden.glb.gz?url&inline';
 import probes from './art/sky.bin.gz?url&inline';
@@ -49,10 +49,10 @@ export async function loadGarden() {
     textures.Marble = textures.Paving;
     owned.add(field.volume);
     root.traverse(mesh => {
-      if (!mesh.isMesh) return;
+      if (!(mesh instanceof Mesh)) return;
       owned.add(mesh.geometry);
       owned.add(mesh.material);
-      if (mesh.isInstancedMesh) owned.add(mesh);
+      if (mesh instanceof InstancedMesh) owned.add(mesh);
     });
     return { root, ...field, textures, dispose };
   } catch (error) {

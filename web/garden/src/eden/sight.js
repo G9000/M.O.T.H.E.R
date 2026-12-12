@@ -33,18 +33,31 @@ export function visiblePlants(stops,eye,project,width,height) {
 
 // Give nearby plants widely spaced, easy-to-tap markers. The unmarked
 // plants remain selectable by touching a petal or through the book.
-export function markers(plants,width,height,titles=false) {
+export function markerWidth(width, titles) {
+  return titles ? Math.min(190, Math.max(118, Math.floor((width - 36) / 2))) : 42;
+}
+
+export function markers(plants,width,height,titles=false,priority=null) {
   const picked=[];
-  const gap=titles?Math.min(198,width*.46):68;
-  const top=titles?112:78;
-  for(const plant of plants){
-    const p={...plant,y:Math.max(top,plant.y-(plant.lift||0))};
-    if(plant.y<top || plant.y>height-15 || p.x<23 || p.x>width-23)continue;
-    if(p.x>width-196 && p.y<144)continue;
-    if(p.x<184 && p.y>height-60)continue;
-    const left=Math.max(gap/2,Math.min(p.x,width-gap/2));
-    if(picked.some(q=>Math.abs(left-q.left)<gap && Math.abs(p.y-q.y)<(titles?92:70)))continue;
-    picked.push({...p,left});
+  const size=markerWidth(width,titles);
+  const gap=titles?size+8:68;
+  const thread=titles && width>650 && height>500 ? 42 : 23;
+  const bar=Math.min(32,Math.max(12,Math.round(width*.023)))+44;
+  const top=bar+thread+(titles ? (height<480?52:84) : 46);
+  const first=priority && plants.find(p=>p.stop===priority);
+  const ordered=first?[first,...plants.filter(p=>p!==first)]:plants;
+  for(const plant of ordered){
+    const p={...plant,y:plant.y-(plant.lift||0)};
+    if(p.y<top || plant.y>height-15 || p.x<23 || p.x>width-23)continue;
+    const pad=size/2+(width>650?28:10);
+    // Across an open view, lead the eye outwards from the actual crown.
+    // Leave edge and portrait labels directly above their stems.
+    const side=p.x<width/2 ? -1 : 1;
+    const reach=titles && width>840 && height>500 ? Math.min(width*.14,194) : 0;
+    const left=Math.max(pad,Math.min(p.x+side*reach,width-pad));
+    if(p.y>height-60 && (left-size/2<164 || (width<=620 && left+size/2>width-135)))continue;
+    if(picked.some(q=>Math.abs(left-q.left)<gap && Math.abs(p.y-q.y)<(titles?102:70)))continue;
+    picked.push({...p,left,thread});
     if(picked.length===(titles?4:6))break;
   }
   return picked;

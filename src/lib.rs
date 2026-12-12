@@ -1,4 +1,10 @@
 //! Independent personal context and local MCP interfaces for M.O.T.H.E.R.
+#![deny(clippy::disallowed_methods)]
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 pub mod access;
 pub mod capture;
 pub mod config;

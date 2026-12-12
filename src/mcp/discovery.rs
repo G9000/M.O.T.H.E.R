@@ -48,9 +48,8 @@ pub(super) fn list_tools(
     if tools.is_empty() {
         return Ok(ListToolsResult::with_all_items(Vec::new()));
     }
-    // Measure the SDK envelope, descriptor bytes and array commas separately.
-    // Validate every page, but clone only the requested slice. Serializing each
-    // growing prefix repeatedly made discovery quadratic for larger catalogs.
+    // Count the envelope, descriptors and commas separately to avoid serializing
+    // a growing prefix on every iteration.
     let mut envelope = ListToolsResult::with_all_items(Vec::new());
     let mut start = 0;
     let mut body_bytes = 0;

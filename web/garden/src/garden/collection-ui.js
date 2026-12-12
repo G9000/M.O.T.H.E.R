@@ -1,3 +1,4 @@
+import { errorMessage } from '../../public/errors.js';
 import {
   buildCollection, timeline, preservation, composeLetter, letterSources, letterText, collectionState, maxSources,
 } from './collection-data.js';
@@ -193,7 +194,7 @@ function showTimeline(root, data, filter, {read, workspaceId, generation}) {
       render();
     } catch (error) {
       if (own === request) chapterNote.textContent = (filter.chapter ? filter.chapter.name + ' · ' : '') +
-        (error instanceof SyntaxError || error instanceof DOMException ? 'Could not read this chapter file.' : error.message);
+        (error instanceof SyntaxError || error instanceof DOMException ? 'Could not read this chapter file.' : errorMessage(error));
     }
   };
   selection.append(button('Open a chapter file', () => chapterFile.click(), 'text'), chapterFile, chapterNote, clearChapter);
@@ -336,7 +337,7 @@ function showLetters(root, data, local, read, changed) {
         } finally {setTimeout(() => URL.revokeObjectURL(url), 1000);}
         message.textContent = 'Download requested. Check your private copy before marking it saved.';
         savedCopy.hidden = !draft.dirty;
-      } catch (error) {message.textContent = error.message;}
+      } catch (error) {message.textContent = errorMessage(error);}
     }, 'primary');
     const actions = el('div', null, 'gc-row');
     actions.append(save, savedCopy, clearDraft);
@@ -358,7 +359,7 @@ function showLetters(root, data, local, read, changed) {
       message.textContent = '';
       showDraft();
       paper.querySelector('textarea').focus();
-    } catch (error) {prompt.textContent = error.message;}
+    } catch (error) {prompt.textContent = errorMessage(error);}
   }, 'primary');
   const clear = button('Clear selection', () => {selection.clear(); selected(); renderChoices();}, 'text');
   const controls = el('div', null, 'gc-row');
@@ -419,7 +420,7 @@ function backupCheck(root, {workspaceId, generation}) {
           summary(counts) + '. Freshness and restore readiness remain unknown.';
       } catch (error) {
         if (!cancelled()) output.textContent = error instanceof DOMException ?
-          'Could not read the selected files. Try the native verifier.' : error.message;
+          'Could not read the selected files. Try the native verifier.' : errorMessage(error);
       } finally {
         if (!cancelled()) cancel.hidden = true;
       }
@@ -443,7 +444,7 @@ function backupCheck(root, {workspaceId, generation}) {
         message.textContent = 'The reported workspace and generation match. ' + summary(counts) +
           '. Pasted counts cannot establish freshness or verify the files.';
         report.value = '';
-      } catch (error) {message.textContent = error.message;}
+      } catch (error) {message.textContent = errorMessage(error);}
     }), message);
   section.append(compare);
   return () => {request++;};

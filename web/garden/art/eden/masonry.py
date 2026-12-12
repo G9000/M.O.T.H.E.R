@@ -146,6 +146,7 @@ def basin():
 
 
 def statue(source):
+    import angel
     base = Shape()
     x, z = LAYOUT['statue']
     for low, high, width in [(-.05,.078,1.65),(.078,.155,1.48),(.155,.205,1.34),
@@ -162,9 +163,12 @@ def statue(source):
     data.transform(Matrix.Scale(factor,4) @ Matrix.Translation((0,0,-min(zs))))
     data.materials.clear()
     data.materials.append(bpy.data.materials['Marble'])
-    data.name = 'Marble_Spring'
+    data.name = 'Marble_Mother'
+    color = data.color_attributes.new(name='Tint', type='BYTE_COLOR', domain='POINT')
+    color.data.foreach_set('color_srgb', [1, .969, .915, 1] * len(data.vertices))
     figure.matrix_world = Matrix.Translation((x, -z, .967)) @ Matrix.Rotation(-.17, 4, 'Z')
     figure.name = data.name
+    angel.build(figure)
 
 
 def balustrade():

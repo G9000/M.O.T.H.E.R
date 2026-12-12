@@ -14,6 +14,36 @@ fn manifest_has_no_sqlite_backend_or_feature() {
 }
 
 #[test]
+fn runtime_and_build_dependencies_are_native_only() {
+    let output = Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--frozen",
+            "--edges",
+            "normal,build",
+            "--prefix",
+            "none",
+            "--color",
+            "never",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "cargo tree failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).unwrap();
+    assert!(!tree.trim().is_empty());
+    for package in tree.lines().filter_map(|s| s.split_whitespace().next()) {
+        assert!(
+            !matches!(package, "rusqlite" | "libsqlite3-sys"),
+            "Unexpected SQLite dependency: {package}"
+        );
+    }
+}
+
+#[test]
 fn default_cli_is_native_and_rejects_old_config_without_touching_its_database() {
     let dir = tempfile::tempdir().unwrap();
     let run = |args: &[&str]| {

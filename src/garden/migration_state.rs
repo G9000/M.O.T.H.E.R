@@ -15,6 +15,10 @@ impl GardenStore {
     pub fn open_active(path: impl AsRef<std::path::Path>) -> crate::error::Result<Self> {
         let path = path.as_ref();
         crate::garden::migrate::check_destination(path)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "This is the fenced open implementation"
+        )]
         let store = Self::open(path).map_err(crate::garden::config::domain_error)?;
         crate::garden::migrate::check_destination(path)?;
         Ok(store)

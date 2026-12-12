@@ -95,7 +95,7 @@ test('Owner edits survive navigation and cancelled replacement. A download alone
   assert.equal(app.dirty(), false);
   f.type(f.all('textarea')[0], 'More edits');
   assert.equal(f.listeners.size, 1);
-  window.confirm = () => true;
+  globalThis.window.confirm = () => true;
   f.find('Discard draft').click();
   assert.equal(f.listeners.size, 0);
   assert.equal(app.dirty(), false);

@@ -1,6 +1,8 @@
 //! Native v1 compatibility records, credentials and receipts in the Garden transaction.
 #[path = "curation.rs"]
 mod curation;
+#[path = "engineering.rs"]
+mod engineering;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
 #[path = "linked_recall.rs"]
@@ -1801,7 +1803,12 @@ fn context(
             "The balanced overview is a single page. Use order \"recent\" or \"created\" to paginate.",
         ));
     }
-    let all = summary_review::records(tx, visible)?;
+    let mut all = summary_review::records(tx, visible)?;
+    // Leave targeted project lookups and explicit handoff requests available.
+    if kind == Some("memory") || (q.is_none() && kind.is_none()) {
+        let area = memory_controls::owner_areas(tx)?;
+        all.retain(|r| engineering::show(r, area(r)));
+    }
     let mut by_kind = counts();
     let mut recallable_kind = counts();
     let mut recallable_total = 0;

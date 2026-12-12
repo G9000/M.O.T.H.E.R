@@ -1,6 +1,6 @@
-//! The native runtime has no network installer command. Its only download
-//! dependency is confined to the bounded host-file import adapter.
-use std::{fs, process::Command};
+use ra_ap_rustc_lexer::{FrontmatterAllowed, TokenKind, strip_shebang, tokenize};
+use std::{fs, path::Path, process::Command};
+
 #[test]
 fn native_install_is_unavailable_without_touching_the_destination() {
     let root = tempfile::tempdir().unwrap();
@@ -19,33 +19,108 @@ fn native_install_is_unavailable_without_touching_the_destination() {
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
-/// `ureq` may only be used by `src/service/host_file.rs`, never by a model or general downloader.
-#[test]
-fn the_download_client_is_confined_to_the_host_file_adapter() {
-    fn rust_files(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                rust_files(&path, found);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                found.push(path);
+fn violations(source: &str, allow_http: bool) -> Vec<(usize, &'static str)> {
+    let mut errors = Vec::new();
+    let mut rest = &source[strip_shebang(source).unwrap_or(0)..];
+    let mut line = 1;
+    let mut block = None;
+    for token in tokenize(rest, FrontmatterAllowed::Yes) {
+        let (text, tail) = rest.split_at(token.len as usize);
+        rest = tail;
+        let start = line;
+        line += text.bytes().filter(|&b| b == b'\n').count();
+        let body = match token.kind {
+            TokenKind::LineComment { doc_style: None } => &text[2..],
+            TokenKind::BlockComment {
+                doc_style: None, ..
+            } => text[2..].trim_end_matches("*/"),
+            TokenKind::Whitespace if line - start <= 1 => continue,
+            _ => {
+                if !allow_http
+                    && matches!(token.kind, TokenKind::Ident | TokenKind::RawIdent)
+                    && matches!(text, "ureq" | "r#ureq")
+                {
+                    errors.push((start, "Keep HTTP access in src/service/host_file.rs"));
+                }
+                block = None;
+                continue;
             }
+        };
+        let (first, chars, reported) = block.get_or_insert((start, 0usize, false));
+        *chars += body
+            .lines()
+            .map(|s| s.trim().chars().count())
+            .sum::<usize>();
+        if !*reported && (line - *first >= 3 || *chars > 200) {
+            errors.push((*first, "Keep the reason in 3 lines and 200 characters. Move procedures to docs/ or behavior to a test."));
+            *reported = true;
         }
     }
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = Vec::new();
-    rust_files(&src, &mut files);
-    let users: Vec<_> = files
-        .iter()
-        .filter(|path| fs::read_to_string(path).unwrap().contains("ureq"))
-        .map(|path| {
-            path.strip_prefix(&src)
-                .unwrap()
-                .to_string_lossy()
-                .replace(std::path::MAIN_SEPARATOR, "/")
-        })
-        .collect();
-    assert_eq!(users, ["service/host_file.rs"]);
+    errors
+}
+
+fn check_source(path: &Path, errors: &mut Vec<String>) {
+    let kind = fs::symlink_metadata(path).unwrap().file_type();
+    if kind.is_dir() {
+        for entry in fs::read_dir(path).unwrap() {
+            check_source(&entry.unwrap().path(), errors);
+        }
+    } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
+        let source = fs::read_to_string(path).unwrap();
+        let allow_http = path.starts_with("tests") || path == Path::new("src/service/host_file.rs");
+        for (line, reason) in violations(&source, allow_http) {
+            errors.push(format!("{}:{line}: {reason}", path.display()));
+        }
+    }
+}
+
+#[test]
+fn native_source_boundaries() {
+    let mut errors = Vec::new();
+    for root in [
+        "build.rs",
+        "src",
+        "crates/windows-stdio/src",
+        "tests",
+        "examples",
+    ] {
+        check_source(Path::new(root), &mut errors);
+    }
+    errors.sort();
+    assert!(errors.is_empty(), "\n{}", errors.join("\n"));
+}
+
+#[test]
+fn source_checks_distinguish_code_comments_and_literals() {
+    let source = r###"//! Module docs
+/// API notes
+/// do not count
+/// toward the limit.
+let sample = br#"ureq
+// a
+// b
+// c
+// d"#;
+/* one /* nested */ note */
+// ureq
+    "###;
+    assert!(violations(source, false).is_empty());
+    assert!(violations("use ureq::Agent;", true).is_empty());
+    assert_eq!(violations("\nuse r#ureq as http;", false)[0].0, 2);
+    assert_eq!(
+        violations("\n// a\r\n// b\r\n/* c\n d */\n// e", false).len(),
+        1
+    );
+    assert!(violations("// a\n// b\n\n// c\n// d", false).is_empty());
+    assert!(violations(&format!("// {}", "語".repeat(200)), false).is_empty());
+    assert_eq!(
+        violations(&format!("// {}", "語".repeat(201)), false)[0].0,
+        1
+    );
+}
+
+#[test]
+fn the_download_client_uses_only_explicit_features() {
     let manifest = include_str!("../Cargo.toml");
     let runtime = manifest.split("[dev-dependencies]").next().unwrap();
     let declared: Vec<_> = runtime

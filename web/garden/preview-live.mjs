@@ -17,7 +17,7 @@ const binaries = ['garden-build/release', 'release'].map(dir =>
   fileURLToPath(new URL('../../target/' + dir + '/' + executable, import.meta.url)));
 if (home) binaries.push(join(home, 'bin', executable));
 const binary = process.argv[3] || binaries.find(path => existsSync(path)) || executable;
-const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', md: 'text/plain' };
+const mime = new Map([['html', 'text/html'], ['js', 'text/javascript'], ['css', 'text/css'], ['md', 'text/plain']]);
 const asset = /^\/(?:assets\/(?:(?:index|main)\.js|style\.css)|(?:CREDITS|THIRD-PARTY-NOTICES)\.md)$/;
 const readRoute = /^\/api\/(?:garden(?:\?since=[a-f0-9]{64}|\/records\/[a-zA-Z0-9_%.-]+)?|media(?:\/[a-f0-9]{64})?)$/;
 
@@ -33,9 +33,9 @@ async function launch() {
   const policy = probe.headers.get('content-security-policy');
   if (!probe.ok || !policy) throw Error('The owner did not serve the Garden page.');
   await readFile(new URL('index.html', assetRoot));
-  let local;
+  const local = new URL('http://127.0.0.1:49568');
   const server = http.createServer(async (req, res) => {
-    const refuse = (code) => { res.writeHead(code); res.end(); };
+    const refuse = (code = 400) => { res.writeHead(code); res.end(); };
     try {
       res.setHeader('Content-Security-Policy', policy);
       res.setHeader('Cache-Control', 'no-store');
@@ -43,11 +43,14 @@ async function launch() {
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       if (req.headers.host !== local.host || (req.headers.origin && req.headers.origin !== local.origin)) return refuse(403);
+      if (!req.url) return refuse();
       const path = req.url.split('?')[0];
       if (req.method === 'GET' && (path === '/' || asset.test(path))) {
         const name = path === '/' ? 'index.html' : path.slice(1);
         const bytes = await readFile(new URL(name, assetRoot));
-        res.writeHead(200, { 'Content-Type': mime[name.split('.').pop()] });
+        const type = mime.get(name.slice(name.lastIndexOf('.') + 1));
+        if (!type) return refuse(404);
+        res.writeHead(200, { 'Content-Type': type });
         return res.end(name === 'index.html'
           ? bytes.toString('utf8').replace('<html ', '<html data-readonly ')
           : bytes);
@@ -55,12 +58,13 @@ async function launch() {
       const exchange = req.method === 'POST' && req.url === '/api/session' && req.headers.origin === local.origin;
       const search = req.method === 'POST' && req.url === '/api/garden/search' && req.headers.origin === local.origin;
       if (!exchange && !search && !(req.method === 'GET' && readRoute.test(req.url))) return refuse(404);
-      if (!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization || '')) return refuse(401);
-      const headers = { Authorization: req.headers.authorization, Origin: owner.origin };
+      const authorization = req.headers.authorization;
+      if (!authorization || !/^Bearer [a-f0-9]{64}$/.test(authorization)) return refuse(401);
+      const headers = new Headers({ Authorization: authorization, Origin: owner.origin });
       let body;
       if (search) {
         if (req.headers['content-type'] !== 'application/json') return refuse(415);
-        headers['Content-Type'] = 'application/json';
+        headers.set('Content-Type', 'application/json');
         const chunks = [];
         let length = 0;
         for await (const chunk of req) {
@@ -84,11 +88,10 @@ async function launch() {
   });
   server.maxConnections = 32;
   server.on('error', error => {
-    console.error(error.code === 'EADDRINUSE' ? 'Port 49568 is in use. Close the previous Garden preview and reopen this launcher.' : error.message);
+    console.error('code' in error && error.code === 'EADDRINUSE' ? 'Port 49568 is in use. Close the previous Garden preview and reopen this launcher.' : error.message);
     process.exitCode = 1;
   });
-  server.listen(49568, '127.0.0.1', () => {
-    local = new URL('http://127.0.0.1:' + server.address().port);
+  server.listen(Number(local.port), local.hostname, () => {
     const link = local.origin + '/' + owner.hash;
     const cmd = process.platform === 'win32' ? 'rundll32' : process.platform === 'darwin' ? 'open' : 'xdg-open';
     const args = process.platform === 'win32' ? ['url.dll,FileProtocolHandler', link] : [link];

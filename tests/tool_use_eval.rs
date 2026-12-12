@@ -17,10 +17,7 @@ fn mother() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_mother"))
 }
 
-// ---------------------------------------------------------------------------
-// A fictional mini-suite, authored here so the evaluator is proven without the
-// checked-in suite. It uses every seed op, value form, matcher and check family.
-// ---------------------------------------------------------------------------
+// Exercise every seed, matcher and check family independently of the checked-in suite.
 
 const GARDENS: &str = r#"{"version":1,"gardens":{
  "studio":{
@@ -853,10 +850,6 @@ fn exit_codes_separate_gates_and_fixture_failures_from_quality() {
     );
     assert_eq!(evaluation::exit_code(&json!({"lane":"live"}), false), 2);
 }
-
-// ---------------------------------------------------------------------------
-// Scorer unit tests on hand-built transcripts and snapshots.
-// ---------------------------------------------------------------------------
 
 const KETTLE: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const MOTTO: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -1795,10 +1788,6 @@ fn call_counts_report_errors_by_code_and_schema_validity() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Dataset validation.
-// ---------------------------------------------------------------------------
-
 /// Validate the mini-suite after one edit to one file; return the error text.
 fn rejected(file: usize, edit: impl FnOnce(&mut Value)) -> String {
     let mut files: Vec<Value> = [GARDENS, CASES, TRAJECTORIES]
@@ -2296,11 +2285,7 @@ fn a_seed_step_the_store_rejects_fails_the_garden_and_names_the_step() {
     assert_rejects(error, &["mother binary not found at", "--mother-bin"]);
 }
 
-// ---------------------------------------------------------------------------
-// The live lane, without a harness: its stream reader, its isolation check and its
-// arithmetic on hand-written events, and its plumbing against a stub that prints
-// a canned stream. Nothing here starts a real harness or reaches a network.
-// ---------------------------------------------------------------------------
+// A stub emits synthetic events so the live path runs without a harness or network.
 
 fn offered() -> BTreeSet<String> {
     dataset::known_tools()
@@ -2863,10 +2848,6 @@ fn live_trials_are_graded_refused_or_timed_out_and_errors_stay_in_the_denominato
     assert_eq!(report["errorCounts"], json!({"timeout":4}));
     assert_eq!(rows(&report)[3]["error"], "no final result within 1 s");
 }
-
-// ---------------------------------------------------------------------------
-// The checked-in suite, evals/tool-use-v1, read at run time.
-// ---------------------------------------------------------------------------
 
 fn real_suite() -> Suite {
     let dir = evaluation::suite_dir();

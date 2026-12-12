@@ -69,7 +69,7 @@ function validateManifest(m, files) {
   return {rows, chunks: m.chunks.length, bytes};
 }
 
-export async function inspectBundle(selection, workspaceId, generation, cancelled = () => false, progress = () => {}) {
+export async function inspectBundle(selection, workspaceId, generation, cancelled = () => false, progress) {
   const check = () => {if (cancelled()) throw Error('Check cancelled.');};
   check();
   const files = inventory(selection);
@@ -92,7 +92,7 @@ export async function inspectBundle(selection, workspaceId, generation, cancelle
       rows++;
     }
     if (rows !== chunk.rows || start !== bytes.length) throw Error('The row count differs for ' + chunk.file + '.');
-    progress(index + 1, counts.chunks);
+    progress?.(index + 1, counts.chunks);
   }
   return counts;
 }

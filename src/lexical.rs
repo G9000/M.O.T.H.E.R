@@ -19,9 +19,7 @@ const ENGLISH: &[&str] = &[
     "their", "them", "then", "there", "these", "they", "this", "to", "was", "we", "were", "what",
     "when", "where", "which", "who", "why", "will", "with", "you", "your",
 ];
-// The four lists below leave out words that are also English words or common
-// lowercased abbreviations, such as `son`, `car`, `die`, `war`, `sin` and `no`.
-// `la`, `un`, `est`, `des` and `am` are kept although they collide.
+// Avoid collisions with English words and abbreviations except la, un, est, des and am.
 const SPANISH: &[&str] = &[
     "al", "cual", "cuál", "cuando", "cuándo", "como", "cómo", "de", "del", "donde", "dónde", "el",
     "ella", "ellas", "ellos", "en", "es", "esa", "ese", "esta", "está", "este", "fue", "la", "las",

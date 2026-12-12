@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {editorPanel} from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import {draftJournal} from '../src/garden/journal.js';
 const editorModule = await import('../src/garden/journal-editor.js').catch(() => ({}));
@@ -7,7 +8,6 @@ const record = {id:'memory',kind:'memory',status:'active',revision:1,basis:'sour
 const snapshot = {workspaceId:'garden',generation:'one',records:[record],total:1};
 
 function fixture() {
-  const nodes=new Map();
   const listeners=new Set(), prompts=[];
   let answer=true, downloadFailure=false;
   globalThis.window={addEventListener(type,fn){assert.equal(type,'beforeunload');listeners.add(fn);},
@@ -15,7 +15,7 @@ function fixture() {
     confirm(message){prompts.push(message);return answer;}};
   const node=()=>({children:[],dataset:{},value:'',disabled:false,hidden:false,
     append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;}});
-  const panel={set innerHTML(value){nodes.clear();},querySelector(selector){if(!nodes.has(selector))nodes.set(selector,node());return nodes.get(selector);}};
+  const panel=editorPanel(node);
   let download;
   globalThis.document={createElement(tag){const el=node();el.tagName=tag;
     if(tag==='a')el.click=()=>{if(downloadFailure)throw Error('Download failed');download=fetch(el.href).then(r=>r.text());};return el;}};

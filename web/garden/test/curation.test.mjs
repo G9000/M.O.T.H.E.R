@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 const module=await import('../src/garden/curation.js').catch(()=>({}));
 const reading={recordId:'memory',revision:2,keepsake:false,eventDate:null,curation:{editable:true,workspaceId:'workspace',generation:'generation',revision:3}};
 const storage=()=>{let value=null;return{getItem:()=>value,setItem:(_,s)=>{value=s;},removeItem:()=>{value=null;}};};
+test('a non-Error rejection preserves the exact curation operation for recovery', async () => {
+  const saved = storage();
+  const editor = create({storage: saved, uuid: () => 'same-operation', send: async () => Promise.reject(null)});
+  await assert.rejects(editor.save(reading, {keepsake: true}), /uncertain/i);
+  assert.equal(editor.pending.operationId, 'same-operation');
+  assert.deepEqual(JSON.parse(saved.getItem()), editor.pending);
+});
 function create(options){assert.equal(typeof module.createCuration,'function','owner curation must exist');return module.createCuration(options);}
 test('saving persists its operation before sending and retains exact retries after reload',async()=>{
  const saved=storage();const requests=[];let fail=true;

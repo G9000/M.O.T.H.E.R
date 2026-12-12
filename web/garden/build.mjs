@@ -1,4 +1,3 @@
-// Node is only needed to regenerate the page embedded by the native executable.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,8 +6,9 @@ import { refreshAssets } from './asset-freshness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const embedded = path.resolve(here, '../../assets/garden-explorer');
-const pages = ['attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js'];
+const pages = ['attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js', 'errors.js'];
 
+/** @param {string} out */
 async function bundle(out) {
   await build({
     configFile: path.join(here, 'vite.config.mjs'),

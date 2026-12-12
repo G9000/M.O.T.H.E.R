@@ -10,12 +10,20 @@
     "sample": "node sample.mjs",
     "test": "node --test test/*.test.mjs",
     "check:assets": "node check-assets.mjs",
-    "check": "npm test && npm run check:assets"
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives-severity=error . && knip",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "check": "npm run lint && npm run typecheck && npm test && npm run check:assets"
   },
   "dependencies": {
     "three": "0.186.1"
   },
   "devDependencies": {
+    "@oxlint/plugins": "1.97.0",
+    "@types/node": "24.19.5",
+    "@types/three": "0.186.0",
+    "knip": "6.55.0",
+    "oxlint": "1.97.0",
+    "typescript": "7.0.2",
     "vite": "8.3.5"
   }
 }

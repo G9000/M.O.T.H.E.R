@@ -27,6 +27,7 @@ function globe(color) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 480;
   const c = tile.getContext('2d');
+  if (!c) return tile;
   const rand = randomSequence();
   c.translate(240,240);
   c.rotate(-.46);
@@ -66,6 +67,7 @@ function halo(color) {
   const tile=document.createElement('canvas');
   tile.width=tile.height=660;
   const c=tile.getContext('2d'), rand=randomSequence();
+  if (!c) return tile;
   c.translate(330,330);
   glow(c,0,0,330,color+'37');
   c.beginPath();

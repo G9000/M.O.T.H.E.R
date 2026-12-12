@@ -121,9 +121,7 @@ fn named_capture_client_recovers_precommit_and_postcommit_interruptions_after_re
         let output = capture(&policy, &["select"], Some(&selection));
         assert!(!output.status.success());
         assert!(!state.join(format!("{id}.json")).exists());
-        // A disconnected source cannot establish current consent, so new captures
-        // retain nothing. Seed an already-retained legacy journal to exercise recovery
-        // of interruptions that occurred before the saving-policy check was introduced.
+        // Seed a legacy journal because disconnected captures no longer retain data.
         let request = json!({"workspaceId":workspace,"generation":generation,"operationId":id,
             "expectedRevision":0,"basis":"source","source":"Synthetic owner selection",
             "record":{"kind":"memory","status":"active","title":title,"content":"A synthetic selection.","basis":"source"}});

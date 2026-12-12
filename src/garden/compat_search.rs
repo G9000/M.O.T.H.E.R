@@ -530,10 +530,14 @@ fn capture_in(
             ] {
                 fingerprint.update(part.as_bytes());
             }
-            let values = visible_records(tx, &access, &settings)?
+            let mut values = visible_records(tx, &access, &settings)?
                 .into_iter()
                 .filter(recallable)
                 .collect::<Vec<_>>();
+            if query.kind.as_deref() == Some("memory") {
+                let area = super::memory_controls::owner_areas(tx)?;
+                values.retain(|r| super::engineering::show(r, area(r)));
+            }
             (
                 serde_json::to_value(&access)?,
                 access.metadata(),
@@ -873,9 +877,8 @@ fn run(
         ));
         cached.insert(r.id.clone(), entry);
     }
-    // Recheck identity, grant, visibility and canonical revisions: under the same writer
-    // as derived publication when there is something to publish, otherwise in a read
-    // transaction, so searches with nothing new never queue behind the single writer.
+    // Recheck grants and revisions in the publishing transaction. Read-only
+    // searches can recheck without queuing behind the single writer.
     let mut published = Vec::new();
     let publication = (|| -> Result<(Snapshot, bool)> {
         if staged.is_empty() {

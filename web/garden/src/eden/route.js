@@ -3,9 +3,7 @@ import { floorAt } from './navigation.js';
 const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.z) && floorAt(p.x, p.z) !== null;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-// Sample more finely than a walking step. Check both sides of the segment too,
-// so a shortcut can't graze a column base, bed or urn between samples.
-// The margin tapers to allow a click right next to an obstacle.
+// Check both edges between steps, tapering the margin near the destination.
 function clear(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const length = Math.hypot(dx, dz);
@@ -93,7 +91,7 @@ export function route(from, to) {
 // u,v are fractions of the canvas CSS bounds, measured from its top left.
 // Construct the same right-handed ray as the walking camera without a renderer.
 export function groundPoint(p, u, v, fov, aspect) {
-  if (!valid(p) || ![p.yaw, p.pitch, u, v, fov, aspect].every(Number.isFinite) ||
+  if (!p || ![p.x, p.z, p.yaw, p.pitch, u, v, fov, aspect].every(Number.isFinite) ||
       u < 0 || u > 1 || v < 0 || v > 1 || fov <= 0 || fov >= Math.PI || aspect <= 0) return null;
   const scale = Math.tan(fov / 2);
   const right = (2 * u - 1) * aspect * scale;
@@ -104,7 +102,9 @@ export function groundPoint(p, u, v, fov, aspect) {
   const dz = (-forward * Math.cos(p.yaw) + right * Math.sin(p.yaw)) / norm;
   const dy = (Math.sin(p.pitch) + up * Math.cos(p.pitch)) / norm;
   if (dy >= 0) return null;
-  const eye = 1.64 + floorAt(p.x, p.z);
+  const ground = floorAt(p.x, p.z);
+  if (ground === null) return null;
+  const eye = 1.64 + ground;
   const hit = t => ({ x: p.x + dx * t, z: p.z + dz * t });
 
   const t = -eye / dy;

@@ -175,9 +175,14 @@ pub(super) fn recall(
         .transpose()?;
     let settings = settings::Settings::load(tx)?;
     let records = visible_records(tx, access, &settings)?;
+    let area = memory_controls::owner_areas(tx)?;
     let by_id = records
         .iter()
         .filter(|r| recallable(r))
+        .filter(|r| {
+            matches!(wanted, Some(Space::Working | Space::Decision))
+                || super::engineering::show(r, area(r))
+        })
         .map(|r| Ok((string(r, "id")?, r)))
         .collect::<Result<HashMap<_, _>>>()?;
     let outgoing = if let Some(id) = related {

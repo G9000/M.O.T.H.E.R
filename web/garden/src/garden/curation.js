@@ -1,7 +1,11 @@
+import { hasStatus } from '../../public/errors.js';
 // One explicit owner save at a time. Reloads retain an uncertain operation verbatim.
 const KEY = 'garden-curation-pending-v1';
-export function createCuration({ send, storage, uuid = () => crypto.randomUUID() } = {}) {
-  let pending = null, busy = false, storageError = false;
+/** @param {{send: typeof import('./session.js').saveCuration, storage?: Storage, uuid?: () => string}} options */
+export function createCuration({ send, storage, uuid = () => crypto.randomUUID() }) {
+  /** @type {{workspaceId: string, generation: string, operationId: string, recordId: string} | null} */
+  let pending = null;
+  let busy = false, storageError = false;
   try {
     storage ??= globalThis.sessionStorage;
     const raw = storage.getItem(KEY);
@@ -10,18 +14,19 @@ export function createCuration({ send, storage, uuid = () => crypto.randomUUID()
       if (!pending?.operationId || !pending?.recordId) throw Error();
     }
   } catch { storageError = true; }
-  const clear = () => { storage.removeItem(KEY); pending = null; };
+  const clear = () => { storage?.removeItem(KEY); pending = null; };
   async function check() {
     if (busy) throw Error('A save is already being checked.');
-    if (!pending) throw Error('There is no pending save.');
+    const request = pending;
+    if (!request) throw Error('There is no pending save.');
     busy = true;
     try {
-      const receipt = await send(structuredClone(pending));
-      if (!receipt?.saved || ['operationId', 'recordId', 'workspaceId', 'generation'].some(k => receipt[k] !== pending[k])) throw Error('Unrecognized save receipt');
+      const receipt = await send(structuredClone(request));
+      if (!receipt?.saved || ['operationId', 'recordId', 'workspaceId', 'generation'].some(k => receipt[k] !== request[k])) throw Error('Unrecognized save receipt');
       clear();
       return receipt;
     } catch (error) {
-      if ([400, 404, 409].includes(error.status)) { clear(); throw error; }
+      if (hasStatus(error, 400, 404, 409)) { clear(); throw error; }
       throw Error('Save outcome is uncertain. Check this save before editing again.');
     } finally { busy = false; }
   }
@@ -38,7 +43,7 @@ export function createCuration({ send, storage, uuid = () => crypto.randomUUID()
         eventDate: reading.eventDate?.value ?? null, ...changes,
       };
       try {
-        if (storageError) throw Error();
+        if (storageError || !storage) throw Error();
         storage.setItem(KEY, JSON.stringify(request));
       } catch { throw Error('Browser storage is unavailable. This change was not sent.'); }
       pending = request;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createChapters} from '../src/garden/chapters.js';
 import {createWalks} from '../src/garden/walks.js';
+import {editorPanel} from './editor-panel.mjs';
 
 const records = ['first', 'second', 'third'].map((id, i) => ({
   id, title: id, content: 'Original ' + id, kind: 'memory', actor: 'synthetic',
@@ -14,15 +15,10 @@ const artifact = (kind, name = 'Loaded', ids = ['first', 'second']) => ({
 });
 
 function fixture(kind) {
-  const nodes = new Map();
   const node = () => ({children: [], dataset: {}, value: '', checked: false, disabled: false,
     replaceChildren(...items) {this.children = items;}, append(...items) {this.children.push(...items);},
     add(item) {this.children.push(item);}, focus() {}, setAttribute() {}});
-  const panel = {
-    // Real innerHTML replacement discards controls. Never reuse fake input values on remount.
-    set innerHTML(value) {nodes.clear();},
-    querySelector(selector) {if (!nodes.has(selector)) nodes.set(selector, node()); return nodes.get(selector);},
-  };
+  const panel = editorPanel(node);
   globalThis.Option = class {constructor(text, value) {Object.assign(this, {text, value});}};
   let download;
   globalThis.document = {createElement(tag) {
@@ -152,13 +148,16 @@ for (const kind of ['chapter', 'walk']) {
       () => f.click('remove'), () => f.click('down'),
       () => {f.field('order').selectedIndex = 1; f.field('order').onchange({target: f.field('order')}); f.click('up');},
     ];
+    const current = () => kind === 'chapter'
+      ? [f.field('name').value, f.field('from').value, f.field('through').value, f.field('undated').checked, f.ids()]
+      : [f.field('name').value, f.ids()];
     for (const mutate of mutations) {
       await f.open(artifact(kind, 'Before'));
       const older = f.pending(); mutate();
-      const state = [f.field('name').value, f.field('from').value, f.field('through').value, f.field('undated').checked, f.ids()];
+      const state = current();
       f.editor.update(records, []);
       older.resolve(artifact(kind, 'Obsolete', ['third'])); await older.done;
-      assert.deepEqual([f.field('name').value, f.field('from').value, f.field('through').value, f.field('undated').checked, f.ids()], state);
+      assert.deepEqual(current(), state);
     }
     f.editor.unmount();
   });

@@ -7,8 +7,11 @@ import path from 'node:path';
 const textAsset = /\.(?:html|css|js|mjs|json|md|txt|svg)$/i;
 const utf8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 
+/** @param {string} root */
 export function snapshotAssets(root, {repairInvalidText = false} = {}) {
+  /** @type {Map<string, string>} */
   const hashes = new Map();
+  /** @param {string} directory */
   function walk(directory) {
     for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
       const file = path.join(directory, entry.name);
@@ -16,30 +19,38 @@ export function snapshotAssets(root, {repairInvalidText = false} = {}) {
       if (!entry.isFile()) throw Error('Unsupported asset entry: ' + file);
       const relative = path.relative(root, file).split(path.sep).join('/');
       const bytes = fs.readFileSync(file);
-      let content = bytes;
+      let content;
       if (textAsset.test(relative)) {
         try {
           content = utf8.decode(bytes).replace(/\r\n/g, '\n');
         } catch (error) {
           // Only old output can be repaired. Its raw bytes cannot match valid UTF-8.
-          if (!repairInvalidText || error.code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') throw error;
+          if (!repairInvalidText || !(error instanceof Error && 'code' in error &&
+              error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA')) throw error;
         }
       }
-      hashes.set(relative, createHash('sha256').update(content).digest('hex'));
+      hashes.set(relative, createHash('sha256').update(content ?? bytes).digest('hex'));
     }
   }
   walk(root);
   return hashes;
 }
 
+/**
+ * @param {ReadonlyMap<string, string>} before
+ * @param {ReadonlyMap<string, string>} after
+ */
 export function changedAssets(before, after) {
   return [...new Set([...before.keys(), ...after.keys()])].sort().flatMap(name =>
     !before.has(name) ? ['added ' + name] : !after.has(name) ? ['removed ' + name] :
       before.get(name) !== after.get(name) ? ['changed ' + name] : []);
 }
 
-// Cargo tracks the mtime of each include_bytes! input. Build away from the
-// embedded files so failed bundles and identical rebuilds leave them alone.
+/**
+ * Stage builds to keep unchanged Cargo include_bytes! inputs untouched.
+ * @param {string} root
+ * @param {(staging: string) => Promise<void>} generate
+ */
 export async function refreshAssets(root, generate) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'mother-garden-build-'));
   try {

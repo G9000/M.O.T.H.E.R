@@ -1,9 +1,6 @@
-// The owner's attached photos, recordings and videos, as the garden shows them: what is said about each one, and
-// the viewer that opens it large. Read-only: the bytes come from the local server that served the page.
-
 const ORIGIN = { captured: 'Taken', uploaded: 'Uploaded', imported: 'Imported', screenshot: 'Screenshot', ai_generated: 'Made by AI' };
 const READING = { caption: 'Caption', description: 'Description', ocr_text: 'Text in the image', transcript: 'Transcript' };
-const DAY = { day: 'numeric', month: 'long', year: 'numeric' };
+const DAY = Object.freeze({ day: 'numeric', month: 'long', year: 'numeric' });
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** One media item as the page uses it: its kind, a title, when it is from, its readings and its search text. */
@@ -41,7 +38,21 @@ export function describe(item, blob) {
   };
 }
 
-/** The viewer: one item large over a dimmed garden, with what is known about it beside it. */
+export function mediaElement(kind, title, src, { autoplay = false } = {}) {
+  if (kind === 'image') {
+    const image = document.createElement('img');
+    image.alt = title;
+    image.src = src;
+    return image;
+  }
+  const player = document.createElement(kind === 'audio' ? 'audio' : 'video');
+  player.controls = true;
+  if (autoplay) player.autoplay = true;
+  else player.preload = 'metadata';
+  player.src = src;
+  return player;
+}
+
 export function createViewer(root, signal) {
   let list = [];
   let at = -1;
@@ -73,14 +84,7 @@ export function createViewer(root, signal) {
     clearFrame();
     const ticket = request;
     function display(url) {
-      const el = document.createElement(p.kind === 'image' ? 'img' : p.kind);
-      el.src = url;
-      if (p.kind === 'image') el.alt = p.title;
-      else {
-        el.controls = true;
-        el.autoplay = true;
-      }
-      media.replaceChildren(el);
+      media.replaceChildren(mediaElement(p.kind, p.title, url, { autoplay: true }));
     }
     const unavailable = () => {
       if (request === ticket) media.innerHTML = '<p class="v-missing">This item could not be shown.</p>';
@@ -152,6 +156,7 @@ export function placeholder(p, size = 512) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
+  if (!g) return c;
   const grad = g.createLinearGradient(0, 0, size, size);
   grad.addColorStop(0, p.kind === 'audio' ? '#6d5aa8' : '#3f6c8f');
   grad.addColorStop(1, p.kind === 'audio' ? '#d99ab4' : '#9fc7c0');

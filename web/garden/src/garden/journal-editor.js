@@ -1,4 +1,6 @@
+import { errorMessage } from '../../public/errors.js';
 import { draftJournal, journalSources, parseJournal } from './journal.js';
+import { clickedButton, editorFields, selectedFile } from './editor-fields.js';
 
 const node = (tag, text) => {
   const element = document.createElement(tag);
@@ -8,7 +10,9 @@ const node = (tag, text) => {
 
 export function createJournal(initial, read) {
   let snapshot = initial;
+  /** @type {ReturnType<typeof parseJournal> | null} */
   let draft = null;
+  /** @type {HTMLDetailsElement | null} */
   let panel = null;
   let expanded = false;
   let fileRequest = 0;
@@ -16,6 +20,7 @@ export function createJournal(initial, read) {
   let hidden = false;
   let warningActive = false;
   let selectedWeek = '';
+  /** @type {string | null} */
   let savedText = null;
   const textState = () => JSON.stringify([draft?.title, draft?.body]);
   const unsaved = () => !!draft && textState() !== savedText;
@@ -23,7 +28,10 @@ export function createJournal(initial, read) {
     event.preventDefault();
     event.returnValue = true;
   };
-  const field = name => panel.querySelector('[data-journal-' + name + ']');
+  const field = editorFields(() => panel, 'journal-', {
+    week: 'input', file: 'input', title: 'input', body: 'textarea', save: 'button',
+    generate: 'button', replace: 'button', attribution: 'p', unsaved: 'p', status: 'p', sources: 'ol'
+  });
   const status = text => {field('status').textContent = text;};
   const sameGarden = () => draft?.workspace === snapshot.workspaceId && draft?.generation === (snapshot.generation ?? null);
 
@@ -105,6 +113,7 @@ export function createJournal(initial, read) {
     status('Weekly draft ready. Read its coverage notes, then edit and save your journal file.');
   }
 
+  /** @param {HTMLDetailsElement} root */
   function mount(root) {
     if (panel) unmount();
     panel = root;
@@ -128,20 +137,19 @@ export function createJournal(initial, read) {
       selectedWeek = start.toLocaleDateString('en-CA');
     }
     field('week').value = selectedWeek;
-    field('week').oninput = event => {selectedWeek = event.target.value; fileRequest++;};
-    for (const name of ['title', 'body']) field(name).oninput = event => {
+    field('week').oninput = () => {selectedWeek = field('week').value; fileRequest++;};
+    for (const name of /** @type {const} */ (['title', 'body'])) field(name).oninput = () => {
       if (!draft || hidden) return;
-      draft[name] = event.target.value;
+      draft[name] = field(name).value;
       draft.edited = true;
       fileRequest++;
       protection();
       field('attribution').textContent = 'Edited journal artifact. Its text is owner-controlled; source accounts remain unchanged. Recording calendar: ' + draft.timeZone + '.';
     };
     field('file').onchange = async event => {
-      const file = event.target.files[0];
+      const file = selectedFile(event);
       if (!file) return;
       const request = ++fileRequest;
-      event.target.value = '';
       try {
         if (file.size > 262144) throw Error('Choose a journal file smaller than 256 KiB.');
         const loaded = parseJournal(await file.text(), snapshot.workspaceId, snapshot.generation ?? null);
@@ -154,12 +162,12 @@ export function createJournal(initial, read) {
         render();
         status(hidden ? 'Opened a private journal with unavailable sources.' : 'Opened ' + draft.title + '.');
       } catch (error) {
-        if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid journal file.' : error.message);
+        if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid journal file.' : errorMessage(error));
       }
     };
     panel.onclick = event => {
-      const button = event.target.closest('button');
-      if (!button || button.disabled) return;
+      const button = clickedButton(event);
+      if (!button) return;
       const action = button.dataset.journalAction;
       if (!action) return;
       try {
@@ -176,7 +184,7 @@ export function createJournal(initial, read) {
         try {link.click();}
         finally {setTimeout(() => URL.revokeObjectURL(url), 1000);}
         status('Journal file ready to download. The browser cannot confirm it was saved. Reopen the downloaded file to verify your copy. Keep it private.');
-      } catch (error) {status(error.message);}
+      } catch (error) {status(errorMessage(error));}
     };
     render();
   }
@@ -187,7 +195,7 @@ export function createJournal(initial, read) {
     fileRequest++;
     sourceVersion++;
     panel.onclick = null;
-    for (const name of ['title', 'body', 'week']) field(name).oninput = null;
+    for (const name of /** @type {const} */ (['title', 'body', 'week'])) field(name).oninput = null;
     field('file').onchange = null;
     panel.innerHTML = '';
     panel = null;

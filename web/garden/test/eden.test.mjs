@@ -8,6 +8,7 @@ import { plant, specimen } from '../src/eden/memories.js';
 import { decodeField, decodeScene } from '../src/eden/model.js';
 import { batches } from '../src/eden/batches.js';
 import { petalFall } from '../src/eden/petals.js';
+import { statuePicker } from '../src/eden/statue.js';
 import layout from '../src/eden/layout.json' with { type: 'json' };
 
 function asset(name) {
@@ -76,7 +77,16 @@ test('the embedded Blender export matches the plan and can switch between shadow
   assert.ok([...gltf.buffers,...(gltf.images??[])].every(item=>!item.uri));
   const scene=await decodeScene(bytes);
   scene.traverse(m=>{ if (m.isMesh) checkGeometry(m); });
-  assert.ok(scene.getObjectByName('Marble_Spring'));
+  scene.updateMatrixWorld();
+  for(const part of ['Mother','Face','Veil','Blossoms','Seal',
+    ...['Crown','Mantle','Train'].flatMap(row=>['L','R'].map(side=>'Wing'+row+side))]){
+    const mesh=scene.getObjectByName('Marble_'+part);
+    assert.ok(mesh?.isMesh && mesh.geometry.attributes.color,part);
+    const {x,z}=mesh.getWorldPosition(new Vector3());
+    assert.ok(Math.hypot(x-layout.statue[0],z-layout.statue[1])<.001,part);
+  }
+  const pearl=scene.getObjectByName('Pearl_Heart').getWorldPosition(new Vector3());
+  assert.ok(pearl.y>3 && pearl.y<3.6 && Math.abs(pearl.x)<.6 && pearl.z>layout.statue[1]);
   for (const [name,positions] of [
     ['Lime_FlutedShaft',layout.gate.map(x=>[x,layout.crossing]).concat(
       layout.wings.flatMap(x=>layout.bays.filter(z=>z!==layout.crossing).map(z=>[x,z])))],
@@ -96,6 +106,19 @@ test('the embedded Blender export matches the plan and can switch between shadow
   const camera=new PerspectiveCamera(58,1.6,.04,80);
   camera.position.set(0,1.64,10.48);
   camera.lookAt(0,2,-3);
+  camera.updateMatrixWorld();
+  const pick=statuePicker(scene,camera);
+  const orb=pearl.project(camera);
+  assert.ok(pick(.5,.5));
+  assert.ok(pick((orb.x+1)/2,(1-orb.y)/2));
+  assert.equal(pick(.09,.77),false);
+  camera.position.set(3.5,1.64,10.35);
+  camera.lookAt(0,2,-3.35);
+  camera.updateMatrixWorld();
+  assert.equal(pick(.5,.5),false,'a column hides the statue');
+  camera.position.set(0,1.64,10.48);
+  camera.lookAt(0,2,-3);
+  camera.updateMatrixWorld();
   const view=batches(scene);
   const rose=scene.getObjectByName('Rose_Rambler0');
   const total=rose.count, far=scene.getObjectByName(rose.name+'_LOD');

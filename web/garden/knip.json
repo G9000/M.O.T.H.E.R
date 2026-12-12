@@ -1,0 +1,11 @@
+{
+  "entry": [
+    "src/garden/home.js", "public/{attachment-review,trust}.js", "test/*.test.mjs",
+    "preview-live.mjs", "src/{valley,sanctuary}/main.js"
+  ],
+  "project": ["*.mjs", "public/*.js", "src/**/*.js", "test/**/*.mjs"],
+  "ignore": [
+    "src/sanctuary/!(plan).js", "src/{lib,valley}/**",
+    "src/garden/{atlas,botanical,chart,garden,path}.js"
+  ]
+}

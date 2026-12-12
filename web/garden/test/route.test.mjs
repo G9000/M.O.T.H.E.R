@@ -80,4 +80,5 @@ test('ignore sky, planted borders, off-canvas input and invalid lenses', () => {
     assert.equal(groundPoint(p, ...args), null);
   }
   assert.equal(groundPoint(null, .5, .5, 1, 1), null);
+  assert.equal(groundPoint({ ...p, z: 1000 }, .5, .8, 1, 1), null);
 });

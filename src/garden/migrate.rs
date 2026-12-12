@@ -395,6 +395,10 @@ pub fn rollback(journal: &Path, operation: &str) -> Result<MigrationStatus> {
     }
     let destination = if state.request.destination.exists() {
         crate::private_paths::single_link(&state.request.destination)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "Rollback inspects the fenced journal destination"
+        )]
         let store = GardenStore::open(&state.request.destination).map_err(domain_error)?;
         if let Some(expected) = &state.destination_fingerprint {
             if &store.migration_fingerprint().map_err(domain_error)? != expected {
@@ -526,6 +530,10 @@ pub fn reissue(journal: &Path, client: &str, config: &Path) -> Result<MigrationS
             },
         )?;
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "Reissue uses the destination identified by the locked journal"
+    )]
     let store = GardenStore::open(&state.request.destination).map_err(domain_error)?;
     if config.exists() {
         let saved = super::config::load_garden_config(&config)?;

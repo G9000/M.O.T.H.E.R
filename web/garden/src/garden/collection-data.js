@@ -73,8 +73,12 @@ export function buildCollection(records, listing = {}) {
   return {records, entries, byId, listing};
 }
 
-/** Explicit event dates only. Saved timestamps order ties within a day or the undated group. */
-export function timeline({entries}, {q, year, kind, label, chapter} = {}) {
+/** Saved timestamps order ties within a day or the undated group.
+ * @param {ReturnType<typeof buildCollection>} data
+ * @param {{q?: string, year?: string, kind?: string, label?: string, chapter?: {records: string[]} | null}} filters
+ */
+export function timeline({entries}, filters = {}) {
+  const {q, year, kind, label, chapter} = filters;
   const terms = words(q).split(/\s+/).filter(Boolean);
   const chapterIds = chapter && new Set(chapter.records);
   return [...entries.values()].filter(entry => {

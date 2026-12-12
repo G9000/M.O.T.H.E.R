@@ -47,6 +47,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/trust" => ("text/html; charset=utf-8", asset!("trust.html")),
         "/trust.js" => (JS, asset!("trust.js")),
         "/memory-controls.js" => (JS, asset!("memory-controls.js")),
+        "/errors.js" => (JS, asset!("errors.js")),
         "/assets/index.js" => (JS, asset!("assets/index.js")),
         "/assets/main.js" => (JS, asset!("assets/main.js")),
         "/assets/style.css" => ("text/css; charset=utf-8", asset!("assets/style.css")),
@@ -295,14 +296,6 @@ impl Site {
                     status: 200,
                     kind: HTML,
                     body: Cow::Owned(html.into_bytes()),
-                }
-            }
-            ("GET", path) if asset(path).is_some() => {
-                let (kind, body) = asset(path).expect("checked above");
-                Reply {
-                    status: 200,
-                    kind,
-                    body: Cow::Borrowed(body),
                 }
             }
             ("POST", "/api/session") => {
@@ -597,7 +590,15 @@ impl Site {
                     Err(Some(false)) => Reply::refuse(503, "The live Garden is unavailable."),
                 }
             }
-            ("GET" | "POST", _) => Reply::refuse(404, "Not found."),
+            ("GET", path) => match asset(path) {
+                Some((kind, body)) => Reply {
+                    status: 200,
+                    kind,
+                    body: Cow::Borrowed(body),
+                },
+                None => Reply::refuse(404, "Not found."),
+            },
+            ("POST", _) => Reply::refuse(404, "Not found."),
             _ => Reply::refuse(405, "Only reading is supported."),
         }
     }
@@ -1512,7 +1513,16 @@ mod tests {
                 .contains(r#"href="/trust" aria-label="Agent trust""#)
         );
         assert_eq!(site.respond(&request("GET", "/trust", &[])).status, 200);
-        assert_eq!(site.respond(&request("GET", "/trust.js", &[])).status, 200);
+        for path in [
+            "/trust.js",
+            "/memory-controls.js",
+            "/errors.js",
+            "/attachment-review.js",
+        ] {
+            let script = site.respond(&request("GET", path, &[]));
+            assert_eq!(script.status, 200, "{path}");
+            assert_eq!(script.kind, JS, "{path}");
+        }
         let path = "/api/trust";
         assert_eq!(site.respond(&request("GET", path, &[])).status, 401);
         let bearer = format!("Authorization: Bearer {}", session(&site));

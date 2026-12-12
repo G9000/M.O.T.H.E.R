@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { pipeline } from './pipeline.js';
 import { LIGHTS } from './lighting.js';
-import { walker, clamp, floorAt } from './navigation.js';
+import { walker, clamp, floorAt, statueView } from './navigation.js';
+import { statuePicker, withinReach } from './statue.js';
 import { plant, specimen, portrait } from './memories.js';
 import { bloomLight } from './glow.js';
 import { wildlife } from './wildlife.js';
@@ -9,9 +10,14 @@ import { petalFall } from './petals.js';
 import { visiblePlants, hitPlant, focusPlant, gazePlant } from './sight.js';
 import { groundPoint,route } from './route.js';
 
-export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,onTravel,onResume}) {
+export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight,onHover,onTravel,onResume,onLocation}) {
   const engine=pipeline(canvas,garden);
   const {scene,camera}=engine;
+  const statueHit=statuePicker(garden.root,camera);
+  const onStatue=(x,y)=>statueHit(x/canvas.clientWidth,y/canvas.clientHeight);
+  /** @type {{x:number,y:number}|null} */
+  let hoverPoint=null;
+  let lastHit=-Infinity;
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let watch,plot,selected,lens,drag,animation,previousTime;
@@ -20,7 +26,8 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
   let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,slow=0,quality=fullQuality,lastFrame=0;
   let stalled=0, onDemand=false;
   const still=()=>reduced.matches || onDemand;
-  let entrance=true;
+  /** @type {'start'|'court'|null} */
+  let landmark='start';
   let plants=[],hovered=null,redraw=false,path=[],ramp=0;
   const stick={x:0,y:0};
   const options={pace:1,turn:1,reverse:false,tap:true,marks:true};
@@ -49,11 +56,13 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
     const maxPixels=engine.compact ? 1550000 : 3000000;
     const ratio=Math.min(Math.max(1.28,devicePixelRatio||1),1.75,Math.sqrt(maxPixels*quality/(w*h)),1.7*quality);
     engine.resize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)),quality);
-    frameSize(w,h);
-    if(entrance && !reading){
-      arrive('start',w/h);
+    if(landmark && !reading){
+      arrive(landmark,w/h);
+      // Fit the outer feathers on tall screens, including after a rotation.
+      fov=landmark==='court' ? clamp(.68*h/w,1.006,1.16) : 1.006;
       if(!selected)follow();
     }
+    frameSize(w,h);
     dirty=true;
   }
   function frameSize(w,h){
@@ -72,7 +81,7 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
     dirty=true;
   }
   function follow(){
-    const eye=V(p.x,1.64+floorAt(p.x,p.z),p.z);
+    const eye=V(p.x,1.64+(floorAt(p.x,p.z) ?? 0),p.z);
     look(eye,eye.clone().add(V(Math.sin(p.yaw)*Math.cos(p.pitch),Math.sin(p.pitch),-Math.cos(p.yaw)*Math.cos(p.pitch))));
   }
   function highlight(stop){
@@ -87,11 +96,15 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
   function stopWalking(){
     if(!path.length)return false;
     path=[];
+    dirty=true;
     onTravel(null);
     return true;
   }
   function release(){
     stopWalking();
+    greeting.cancel();
+    hoverPoint=null;
+    canvas.classList.remove('sg-over-statue');
     keys.clear();
     stick.x=stick.y=ramp=0;
     drag=null;
@@ -111,8 +124,8 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
   }
   function go(key){
     release();
-    entrance=key==='start';
-    arrive(key);
+    landmark=key==='start' || key==='court' ? key : null;
+    arrive(key,canvas.clientWidth/canvas.clientHeight);
     fov=1.006;
     resize();
     clear();
@@ -203,6 +216,8 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
   function refreshSight(){
     const width=canvas.clientWidth,height=canvas.clientHeight;
     camera.updateMatrixWorld();
+    greeting.show(!paused && !selected && !reading && !options.scenery &&
+      !path.length && withinReach(p,width/height));
     const project=xyz=>{
       const pt=V(...xyz).project(camera);
       return {x:(pt.x+1)*width*.5,y:(1-pt.y)*height*.5,z:(pt.z+1)*.5};
@@ -211,26 +226,31 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
     const next=gazePlant(plants,width,height,gaze);
     if(next!==gaze){gaze=next;redraw=true;}
     if(hovered && !plants.some(p=>p.stop===hovered))highlight(null);
-    onSight(options.marks?plants:[],width,height);
+    onSight(options.marks?plants:[],width,height,gaze);
+    if (!selected && !paused) onLocation?.(p);
     if(path.length){
       const goal=path.at(-1);
-      const target=project([goal.x,floorAt(goal.x,goal.z)+.02,goal.z]);
+      const ground=floorAt(goal.x,goal.z);
+      if (ground===null) return onTravel(null);
+      const target=project([goal.x,ground+.02,goal.z]);
       onTravel(target.z>0 && target.z<1?target:null);
     }
   }
-  function pick(x,y){
+  function pick(x,y,statue){
     if(lens||paused)return;
     if(options.scenery){onResume();return;}
     if(selected){onMove();return;}
+    if(statue && withinReach(p,camera.aspect))return;
     const flower=hitPlant(plants,x,y);
     if(flower){onPick(flower);return;}
     if(!options.tap)return;
     stopWalking();
     const w=canvas.clientWidth,h=canvas.clientHeight;
-    const goal=groundPoint(p,x/w,y/h,angle,w/h);
+    const goal=statue ? statueView(w/h) : groundPoint(p,x/w,y/h,angle,w/h);
     if(!goal)return;
     const steps=route(p,goal);
     if(!steps.length)return;
+    if(statue)steps[steps.length-1]=goal;
     path=steps;
     highlight(null);
     onMove();
@@ -239,7 +259,10 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
   function update(dt){
     const manual=stick.x||stick.y||keys.size>Number(keys.has('shift'));
     if(!manual && !path.length){ramp=0;return;}
-    entrance=false;
+    landmark=null;
+    greeting.cancel();
+    hoverPoint=null;
+    canvas.classList.remove('sg-over-statue');
     if(manual)stopWalking();
     leaveFlower();
     highlight(null);
@@ -253,6 +276,10 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
         const distance=Math.hypot(dx,dz);
         if(distance<=remaining){
           p.x=target.x;p.z=target.z;
+          if(target.yaw!==undefined){
+            landmark='court';
+            resize();
+          }
           remaining-=distance;
           path.shift();
         } else {
@@ -278,6 +305,14 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
     stalled=elapsed>.18 ? stalled+1 : Math.max(0,stalled-1);
     if(stalled>=3 && !onDemand){onDemand=true;dirty=true;}
     if(!paused){clock+=dt;if(!reading)update(dt);}
+    // Coalesce hover rays over the detailed wings. A press always picks
+    // immediately at its own coordinates.
+    if(hoverPoint && now-lastHit>=50){
+      canvas.classList.toggle('sg-over-statue',onStatue(hoverPoint.x,hoverPoint.y));
+      hoverPoint=null;
+      lastHit=now;
+    }
+    if(greeting.update(now,still(),engine.uniforms.greeting.value))redraw=true;
     const moving=keys.size||drag?.moved||path.length||stick.x||stick.y;
     if(quality<fullQuality && !moving){quality=fullQuality;resize();}
     if(!dirty&&!redraw&&(paused||still()||now-lastFrame<(reading?52:32)))return;
@@ -319,21 +354,28 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
       if(paused || drag || e.button!==0)return;
       canvas.focus({preventScroll:true});
       canvas.setPointerCapture(e.pointerId);
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+      hoverPoint=null;
+      const statue=!selected && !options.scenery && !hitPlant(plants,e.offsetX,e.offsetY) && onStatue(e.offsetX,e.offsetY);
+      if(statue)greeting.begin(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,statue};
     });
     listen(canvas,'pointermove',e=>{
       if(!drag && !paused && !selected && !path.length && e.pointerType!=='touch'){
         highlight(hitPlant(plants,e.offsetX,e.offsetY));
+        hoverPoint=options.scenery || hovered ? null : {x:e.offsetX,y:e.offsetY};
+        if(!hoverPoint)canvas.classList.remove('sg-over-statue');
         return;
       }
       if(drag?.id!==e.pointerId)return;
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(!drag.moved && Math.hypot(dx,dy)<(e.pointerType==='touch'?9:4))return;
+      greeting.cancel();
+      canvas.classList.remove('sg-over-statue');
       stopWalking();
       highlight(null);
       if(lens)orbit(selected,lens.pair,-dx*.014*options.turn);
       else {
-        entrance=false;
+        landmark=null;
         leaveFlower();
         const speed=options.turn*clamp(angle/canvas.clientHeight,.001,.0022)*2.7;
         p.yaw-=dx*speed;
@@ -342,18 +384,25 @@ export function createWorld(canvas,{garden,signal,onPick,onMove,onSight,onHover,
       }
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:true};
     });
-    listen(canvas,'pointerleave',()=>highlight(null));
+    listen(canvas,'pointerleave',()=>{hoverPoint=null;highlight(null);canvas.classList.remove('sg-over-statue');});
+    listen(canvas,'contextmenu',e=>{if(drag?.statue)e.preventDefault();});
     for(const name of ['pointerup','pointercancel','lostpointercapture'])
       listen(canvas,name,e=>{
         if(drag?.id!==e.pointerId)return;
         const tap=!drag.moved && name==='pointerup';
+        const statue=drag.statue;
+        if(statue){
+          if(tap)greeting.end(e.pointerId);
+          else greeting.cancel();
+        }
         drag=null;
-        if(tap)pick(e.offsetX,e.offsetY);
+        if(tap)pick(e.offsetX,e.offsetY,statue);
       });
     listen(canvas,'wheel',e=>{
       if(paused || selected || e.ctrlKey)return;
       e.preventDefault();
-      entrance=false;
+      landmark=null;
+      greeting.cancel();
       const scale=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
       fov=clamp(fov+e.deltaY*scale*.00085,.55,1.16);
       resize();

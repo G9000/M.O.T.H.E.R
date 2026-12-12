@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {editorPanel} from './editor-panel.mjs';
 import test from 'node:test';
 
 const chapters = await import('../src/garden/chapters.js').catch(() => ({}));
@@ -62,14 +63,10 @@ test('portable chapter files validate identity, dates and account references', (
 
 test('the chapter editor saves, reopens and links each media item to its supporting account', async () => {
   assert.equal(typeof chapters.createChapters, 'function', 'Life Chapters need a working editor');
-  const nodes = new Map();
   const node = () => ({children: [], dataset: {}, value: '', checked: false,
     replaceChildren(...items) {this.children = items;}, append(...items) {this.children.push(...items);},
     add(item) {this.children.push(item);}, focus() {}, setAttribute() {}});
-  const panel = {querySelector(selector) {
-    if (!nodes.has(selector)) nodes.set(selector, node());
-    return nodes.get(selector);
-  }};
+  const panel = editorPanel(node);
   globalThis.Option = class {constructor(text, value) {Object.assign(this, {text, value});}};
   let download;
   globalThis.document = {createElement(tag) {
@@ -83,7 +80,8 @@ test('the chapter editor saves, reopens and links each media item to its support
   const editor = chapters.createChapters({workspaceId: 'garden', generation: 'one'}, id => reads.push(id));
   editor.update(accounts, media);
   editor.mount(panel);
-  field('name').oninput({target: {value: saved.name}});
+  field('name').value = saved.name;
+  field('name').oninput();
   field('from').value = saved.from;
   field('through').value = saved.through;
   field('undated').checked = true;
@@ -105,6 +103,7 @@ test('the chapter editor saves, reopens and links each media item to its support
   const sourceButton = figure.children.find(el => el.textContent === 'Open supporting account');
   sourceButton.onclick();
   assert.deepEqual(reads, ['late']);
+  editor.unmount();
   const reopener = chapters.createChapters({workspaceId: 'garden', generation: 'one'}, () => {});
   reopener.update(accounts.slice(1), media);
   reopener.mount(panel);
@@ -112,5 +111,5 @@ test('the chapter editor saves, reopens and links each media item to its support
   assert.match(panel.querySelector('[role=status]').textContent, /Opened September/);
   assert.equal(field('entries').children.length, 3);
   assert.ok(field('entries').children.some(card => card.children.some(el => el.textContent?.includes('Unavailable'))));
-  editor.unmount(); reopener.unmount();
+  reopener.unmount();
 });

@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "jsPlugins": ["./garden-lint.mjs"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "node": false, "es2024": true },
+  "rules": {
+    "garden/concise-comments": "error",
+    "import/no-duplicates": "error",
+    "import/no-cycle": "error",
+    "import/no-self-import": "error",
+    "no-undef": "error",
+    "no-debugger": "error",
+    "no-unused-vars": ["error", { "args": "all", "argsIgnorePattern": "^_" }],
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-explicit-any": "error"
+  },
+  "overrides": [
+    { "files": ["**/*.mjs"], "env": { "node": true, "browser": false } }
+  ],
+  "ignorePatterns": [
+    "src/valley/**", "src/lib/**", "src/sanctuary/**/*", "!src/sanctuary/plan.js",
+    "src/garden/atlas.js", "src/garden/botanical.js", "src/garden/chart.js",
+    "src/garden/garden.js", "src/garden/path.js"
+  ]
+}

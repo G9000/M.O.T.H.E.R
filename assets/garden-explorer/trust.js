@@ -1,19 +1,31 @@
+import { errorMessage } from './errors.js';
 import {mountMemoryControls, memoryStatusText} from './memory-controls.js';
 
-const agents = document.querySelector('#agents');
-const activity = document.querySelector('#activity');
-const notice = document.querySelector('#notice');
-const refresh = document.querySelector('#refresh');
-const serviceStatus = document.querySelector('#service-status');
-const recallForm = document.querySelector('#recall-form');
-const recallApp = document.querySelector('#recall-app');
-const recallProfile = document.querySelector('#recall-profile');
-const recallQuery = document.querySelector('#recall-query');
-const recallConversation = document.querySelector('#recall-conversation');
-const recallSubmit = document.querySelector('#recall-submit');
-const recallDetails = document.querySelector('#recall-details');
-const recallStatus = document.querySelector('#recall-status');
-const recallResults = document.querySelector('#recall-results');
+/**
+ * @template {HTMLElement} T
+ * @param {string} id
+ * @param {new () => T} type
+ */
+function control(id, type) {
+  const node = document.getElementById(id);
+  if (!(node instanceof type)) throw Error('Missing Agent trust control: ' + id);
+  return node;
+}
+
+const agents = control('agents', HTMLElement);
+const activity = control('activity', HTMLElement);
+const notice = control('notice', HTMLElement);
+const refresh = control('refresh', HTMLButtonElement);
+const serviceStatus = control('service-status', HTMLElement);
+const recallForm = control('recall-form', HTMLFormElement);
+const recallApp = control('recall-app', HTMLSelectElement);
+const recallProfile = control('recall-profile', HTMLSelectElement);
+const recallQuery = control('recall-query', HTMLInputElement);
+const recallConversation = control('recall-conversation', HTMLInputElement);
+const recallSubmit = control('recall-submit', HTMLButtonElement);
+const recallDetails = control('recall-details', HTMLElement);
+const recallStatus = control('recall-status', HTMLElement);
+const recallResults = control('recall-results', HTMLElement);
 const session = sessionStorage.getItem('garden-session');
 const MiB = 1024 * 1024;
 const memoryControls = mountMemoryControls(document.querySelector('#memory-controls'), {request});
@@ -37,9 +49,7 @@ async function request(payload, signal) {
   if (response.status === 401) throw new Error('Reopen the live Garden to refresh your owner session.');
   const value = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(value.message || 'Agent trust is unavailable.');
-    error.code = value.code;
-    throw error;
+    throw Object.assign(new Error(value.message || 'Agent trust is unavailable.'), { code: value.code });
   }
   return value;
 }
@@ -182,7 +192,7 @@ async function previewRecall(event) {
     renderRecallList('Pinned context', pinned, 'No pinned records were returned.');
     recallResults.append(element('p', memoryStatusText(context.memoryStatus), 'muted'));
   } catch (error) {
-    if (!preview.signal.aborted) recallStatus.textContent = error.message;
+    if (!preview.signal.aborted) recallStatus.textContent = errorMessage(error);
   } finally {
     if (pendingPreview === preview) {
       pendingPreview = undefined;
@@ -246,7 +256,7 @@ function renderAgent(agent, limits, observedSince) {
       notice.textContent = 'Saved. ' + agent.clientId + ' now uses ' + chosen.replaceAll('_', ' ') + '.';
       await load();
     } catch (error) {
-      notice.textContent = error.message;
+      notice.textContent = errorMessage(error);
       save.disabled = false;
       revoke.disabled = agent.policy.mode === 'manual_review';
     }
@@ -296,7 +306,7 @@ function renderActivity(items) {
           notice.textContent = 'Link retracted.';
           await load();
         } catch (error) {
-          notice.textContent = error.message;
+          notice.textContent = errorMessage(error);
           retract.disabled = false;
         }
       });
@@ -319,7 +329,7 @@ async function load() {
     renderActivity(overview.activity || []);
     await memoryControls.load();
   } catch (error) {
-    notice.textContent = error.message;
+    notice.textContent = errorMessage(error);
   } finally {
     refresh.disabled = false;
   }

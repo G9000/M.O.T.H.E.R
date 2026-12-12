@@ -1,13 +1,16 @@
 import './style.css';
 import './journal.css';
-import { BATCH, PLACES, eventOn, filtered, recordedOn } from './navigation.js';
+import { BATCH, PLACES, eventOn, filtered, recordedOn, locationName } from './navigation.js';
+import { splitClue, hasTags } from '../garden/browse.js';
 import { LIGHTS } from './lighting.js';
 export { loadGarden } from './resources.js';
 import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
-import { illustration } from './botanical.js';
+import { illustration } from '../garden/specimen.js';
+import { areaName, kindName, recordDate, readingTitle } from '../garden/identity.js';
 import { mountJournal } from './journal.js';
+import { createGreeting } from './statue.js';
 
 function setOptions(select, items) {
   const prior = select.value;
@@ -20,7 +23,8 @@ const directions = {
   arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down',
 };
 
-export function createWalk(root, { garden, records = [], onRead, onExit, onGallery, filters }) {
+export function createWalk(root, { garden, records, onRead, onExit, onGallery, filters }) {
+  records ??= [];
   const stage = document.createElement('div');
   stage.className = 'sg-walk';
   stage.innerHTML = controls;
@@ -32,6 +36,8 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
   const controller = new AbortController(), { signal } = controller;
   const listeners = (target, type, cb) => target.addEventListener(type, cb, { signal });
   const places = Object.entries(PLACES).map(([key, value]) => [key, value.name]);
+  const here = ui('here');
+  const counters = new Map();
   const previousParent = filters?.parentNode;
   const sibling = filters?.nextSibling;
   if (filters) ui('scope').append(filters);
@@ -41,14 +47,18 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.place = key;
-    button.textContent = name;
+    const count = document.createElement('span'), detail = document.createElement('small');
+    detail.textContent = PLACES[key]?.holds ?? 'Featured cuttings';
+    counters.set(key, count);
+    button.append(count, name, detail);
     ui('places').append(button);
   }
   action('gallery').hidden = !onGallery;
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
+  const greeting = createGreeting(ui('greet'), canvas, signal);
   const pins=highlights(ui('markers'),{choose,highlight: stop=>world.highlight(stop),listen:listeners});
-  let resetStick, named=false;
+  let resetStick, named=true;
   const panels = { help: select('.sg-help'), find: drawer, menu: select('.sg-menu') };
   const walkLabel = canvas.getAttribute('aria-label');
   function scenery(enabled) {
@@ -63,6 +73,7 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
   function openPanel(name = '') {
     scenery(false);
     panel = name;
+    action('where').setAttribute('aria-expanded',String(name === 'menu'));
     resetStick?.();
     ui('markers').hidden=!!name;
     for (const [key, el] of Object.entries(panels)) {
@@ -90,15 +101,16 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     const { record, place, appearance, companion } = active;
     const specimen = partner ? companion.form : appearance.form;
     const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
-    const date = eventOn(record);
-    ui('title').textContent = record.title || 'Untitled record';
+    here.textContent = placeName;
+    ui('title').textContent = readingTitle(record);
     ui('species').textContent = specimen;
-    ui('site').textContent = placeName;
-    ui('dateLine').textContent = inspecting ? 'Drag to rotate' : date ? 'Event ' + date : 'Saved ' + (recordedOn(record) || 'date unknown');
-    ui('kindLine').textContent = (record.pinned ? '★ Pinned ' : '') + (record.kind || 'Memory');
+    ui('site').textContent = partner ? 'Companion to ' + appearance.form :
+      (active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
+    ui('dateLine').textContent = inspecting ? 'Drag to rotate' : recordDate(record);
+    ui('kindLine').textContent = (record.pinned ? '★ ' : '') + areaName(record) + ' · ' + kindName(record);
     ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
     ui('bloom').textContent = specimen;
-    ui('gardenPlace').textContent = placeName;
+    ui('gardenPlace').textContent = (partner ? 'Companion · ' : active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
     select('.sg-emblem').innerHTML = illustration(partner ? companion : appearance);
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
@@ -119,6 +131,9 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     deselect();
     const start = page * BATCH;
     stops = world.plant(choices.slice(start, start + BATCH));
+    for (const [key, count] of counters) {
+      count.textContent = key === 'start' ? Math.min(2, stops.length) : stops.filter(stop => stop.place === key).length;
+    }
     const number = choices.length;
     const shown = number ? (start + 1) + '–' + (start + stops.length) + ' of ' + number : 'No matching memories';
     ui('total').textContent = shown;
@@ -128,19 +143,19 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     more.disabled = start + stops.length >= number;
     // Disabling the focused pager returns focus to the document. Keep
     // Escape and the book shortcuts working at both ends of the list.
-    if (panel==='find' && (focused===back || focused===more) && focused.disabled) {
+    if (panel==='find' && ((focused===back && back.disabled) || (focused===more && more.disabled))) {
       const target = !back.disabled ? back : !more.disabled ? more : ui('search');
       target.focus({preventScroll:true});
     }
     ui('list').replaceChildren(...stops.map((stop, i) => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.dataset.index = i;
+      button.dataset.index = String(i);
       button.innerHTML = illustration(stop.appearance);
       const title = document.createElement('span');
-      title.textContent = stop.record.title || 'Untitled record';
+      title.textContent = readingTitle(stop.record);
       const meta = document.createElement('small');
-      meta.textContent = PLACES[stop.place].name + ' · ' + stop.appearance.form;
+      meta.textContent = [areaName(stop.record), PLACES[stop.place].name, recordDate(stop.record)].filter(Boolean).join(' · ');
       button.append(title,meta);
       return button;
     }));
@@ -150,13 +165,14 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     const restoreLens = inspecting, restoreCompanion = partner, atEntrance = active?.cutting;
     const focused = document.activeElement;
     const list = ui('list');
-    const focusedId = list.contains(focused) ? stops[Number(focused.dataset.index)]?.record.id : null;
+    const focusedId = focused instanceof HTMLButtonElement && list.contains(focused)
+      ? stops[Number(focused.dataset.index)]?.record.id : null;
     const oldScroll = list.scrollTop;
-    const clue=ui('search').value.trim().toLowerCase();
+    const {clue,tags}=splitClue(ui('search').value.trim().toLowerCase());
     choices = filtered(records, {
       kind: ui('kind').value, place: ui('place').value, pinned: ui('pinned').checked,
       date: ui('date').value, basis: ui('basis').value,
-    }).filter(r=>!clue || (r.title||'Untitled record').toLowerCase().includes(clue));
+    }).filter(r=>hasTags(r, tags) && (!clue || (r.title || 'Untitled record').toLowerCase().includes(clue)));
     const previous = choices.findIndex(r => r.id === keepId);
     page = previous >= 0 ? Math.floor(previous / BATCH) : Math.min(page, Math.max(0, Math.ceil(choices.length / BATCH) - 1));
     drawRecords();
@@ -240,7 +256,7 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
   function read() {
     if (active) {
       world.release();
-      onRead(active.record.id, choices.map(r => r.id));
+      onRead(active.record.id, choices.map(r => r.id), active.record.basis === 'model_inference' ? 'mother' : 'owner');
     }
   }
   function destroy() {
@@ -256,7 +272,11 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
   }
   try {
     world = createWorld(canvas, {
-      garden, signal, onPick: choose, onSight:pins.update, onHover:pins.hover,
+      garden, signal, greeting, onPick: choose, onSight:pins.update, onHover:pins.hover,
+      onLocation(point) {
+        const name = locationName(point);
+        if (here.textContent !== name) here.textContent = name;
+      },
       onResume: () => scenery(false),
       onTravel(point) {
         const goal=ui('goal');
@@ -309,10 +329,11 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     setup: () => openPanel('help'),
     done: () => openPanel(),
     home: () => { deselect();world.go('start');openPanel(); },
+    court: () => { deselect();world.go('court');hideHint();openPanel(); },
     defaults: () => {
       for(const name of ['turn','pace'])ui(name).value='100';
       for(const name of ['marks','tap','reverse'])ui(name).checked=ui(name).defaultChecked;
-      labelMode(false);
+      labelMode(true);
       configure();
     },
     exit: () => { world.keys.clear(); onExit(); },
@@ -329,6 +350,7 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     more: () => { page++; drawRecords(); },
     find: () => togglePanel('find'),
     menu: () => togglePanel('menu'),
+    where: () => togglePanel('menu'),
     close: () => openPanel(), resume: () => openPanel(),
     deselect: () => { deselect(); toCanvas(); },
   };
@@ -351,10 +373,10 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     world.showLight(light);
   }
   listeners(ui('light'), 'change', () => showLight(ui('light').value));
-  function journal(dialog, ids, at) {
+  function journal(dialog) {
     if (!stage.hasAttribute('data-reading')) return;
-    mountJournal(dialog, ids, at, {
-      choices, lights: LIGHTS, light: ui('light').value, showLight, adjust: world.adjust,
+    mountJournal(dialog, {
+      lights: LIGHTS, light: ui('light').value, showLight, adjust: world.adjust,
     });
   }
   configure();
@@ -385,6 +407,8 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     } else if (!panel && key==='home' && !e.repeat) {
       if(stage.hasAttribute('data-scenery')) world.go('start');
       else actions.home();
+    } else if (!panel && !active && key==='e' && !ui('greet').hidden) {
+      if(!e.repeat)greeting.begin('e');
     } else if (!panel && (e.target === canvas || e.target.closest('[data-key]') ||
                (key!=='enter' && e.target.closest('.sg-caption')))) {
       if(key==='h'&&!e.repeat) { scenery(false); actions.labels(); }
@@ -403,8 +427,15 @@ export function createWalk(root, { garden, records = [], onRead, onExit, onGalle
     e.preventDefault();
     e.stopPropagation();
   });
-  listeners(stage, 'keyup', e => world.keys.delete(directions[e.key.toLowerCase()]));
-  listeners(stage, 'focusout', () => world.keys.clear());
+  listeners(stage, 'keyup', e => {
+    const key=e.key.toLowerCase();
+    if(key==='e')greeting.end('e');
+    world.keys.delete(directions[key]);
+  });
+  listeners(stage, 'focusout', e => {
+    world.keys.clear();
+    if(!stage.contains(e.relatedTarget) || e.target===canvas)greeting.cancel();
+  });
   listeners(stage, 'click', e => {
     if (panel && e.target === stage) openPanel();
   });
