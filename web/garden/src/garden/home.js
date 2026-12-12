@@ -91,7 +91,12 @@ async function launch() {
     all,
     order: () => scoped.map((r) => r.id),
     walk,
+    onDisplay(id) {
+      if (scene) $('#reader').toggleAttribute('data-flower', scene.reading(id));
+    },
     onClose() {
+      scene?.reading(null);
+      $('#reader').removeAttribute('data-flower');
       home.inert = false;
       if (mustRefresh) void refresh();
     },
@@ -231,11 +236,11 @@ async function launch() {
       scene = createSanctuary(land, {
         records: walked,
         filters: $('.filters'),
-        onRead: (key) =>
+        onRead: (key, matching) =>
           read(
             key,
             document.activeElement,
-            walked.map((r) => r.id)
+            walked.filter((r) => matching.has(r.id)).map((r) => r.id)
           ),
         onExit: () => show('read'),
         onGallery: () => show('gallery'),

@@ -122,7 +122,7 @@ export function fromSnapshot(src, all) {
  * @param order () => record IDs in reading order, newest first; one open may bring its own order instead
  * @param walk (id) => stands the walker beside that record's flower; left out where there is no garden to walk
  */
-export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate }) {
+export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate, onDisplay }) {
   let current = null;
   const curation = createCuration({ send: saveCuration });
   let curationNotice = '';
@@ -410,6 +410,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   }
 
   function show(reading) {
+    if (reading.recordId !== current?.recordId) onDisplay?.(reading.recordId);
     if (pickedFor !== reading.recordId) {
       shown = lensFor(reading);
       pickedFor = null;
@@ -428,6 +429,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const full = await fetchReading(id).catch(() => null);
     if (ask !== asked || root.hidden) return;
     if (full?.filtered) {
+      onDisplay?.(null);
       clearMedia();
       current = null;
       root.innerHTML = '<div class="sheet"><button class="close" data-close aria-label="Close the reader">×</button><p role="status">This account is outside the current selection. Check your area and keepsake filters.</p></div>';
@@ -435,6 +437,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     } else if (full) show(full);
     else if (src) show(fromSnapshot(src, all()));
     else {
+      onDisplay?.(null);
+      current = null;
       root.innerHTML = `<div class="sheet"><div class="rbar"><span></span><button class="close" data-close aria-label="Close the reader">×</button></div><p class="rempty">This record could not be read.</p></div>`;
       root.querySelector('[data-close]').focus();
     }

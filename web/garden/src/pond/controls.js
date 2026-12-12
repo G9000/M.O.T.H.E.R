@@ -6,6 +6,16 @@ const menu = icon('M3 6h18 M3 12h18 M3 18h18');
 const close = icon('M6 6l12 12M18 6 6 18');
 const left = icon('m15 5-7 7 7 7');
 const right = icon('m9 5 7 7-7 7');
+const glass = icon('M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5M7 10h7m-3.5-3.5v7');
+const frond = `<svg viewBox="0 0 140 42" fill="currentColor" aria-hidden="true">
+  <g id="sg-frond">
+    <path fill="none" stroke="currentColor" d="M4 17Q27 34 61 28M42 29Q34 23 30 15M37 29Q27 31 24 36"/>
+    <path d="M19 25Q6 23 2 15Q14 16 19 25M34 21Q20 15 23 5Q32 7 34 21M49 27Q36 23 37 12Q47 15 49 27M33 29Q23 38 12 35Q19 27 33 29M48 30Q42 39 32 39Q36 32 48 30"/>
+    <circle cx="20" cy="18" r="2.4"/><circle cx="53" cy="23" r="2.1"/>
+  </g>
+  <use href="#sg-frond" transform="translate(140 0) scale(-1 1)"/>
+  <path d="M70 10Q68 23 62 24Q68 25 70 36Q72 25 78 24Q72 23 70 10"/>
+</svg>`;
 
 export const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 18C5 17 3 13 2 7c4 1 7 3 10 8 3-5 6-7 10-8-1 6-3 10-10 11Z"/>
@@ -23,7 +33,7 @@ export const controls = `
   </div>
   <div class="sg-hints">
     <button data-action="help" aria-controls="pond-help" aria-expanded="false" aria-keyshortcuts="?" title="Controls · ?">${keyboard} Controls</button>
-    <span class="sg-hint">Click to walk <i></i> Drag to look <i></i> Select a gold marker</span>
+    <span class="sg-hint">Click to walk <i></i> Drag to look <i></i> Select a glowing flower</span>
   </div>
   <div class="sg-stick" data-ui="stick" role="group" aria-label="Move">
     <span aria-hidden="true"></span>
@@ -86,14 +96,24 @@ export const controls = `
     <div class="sg-list" data-ui="list" role="group" aria-label="Visit a memory"></div>
   </section>
   <section class="sg-caption sg-panel" aria-label="Selected memory" hidden>
-    <div class="sg-row"><h2 data-ui="title" aria-live="polite"></h2><button data-action="deselect" aria-label="Close memory">${close}</button></div>
-    <div data-ui="species"></div>
+    <div class="sg-summary">
+      <div class="sg-emblem">${flower}</div>
+      <div class="sg-identity">
+        <div class="sg-kind"><span data-ui="kindLine"></span><span data-ui="dateLine"></span></div>
+        <h2 data-ui="title" aria-live="polite"></h2>
+        <div class="sg-botany"><span data-ui="species"></span> · <span data-ui="site"></span></div>
+      </div>
+      <button data-action="deselect" aria-label="Close memory">${close}</button>
+    </div>
     <div class="sg-row sg-tools">
       <button data-action="prev" aria-label="Previous memory">${left}</button>
-      <button data-action="read">Read</button>
-      <button data-action="inspect">Inspect</button>
+      <button data-action="read">${book} Read</button>
+      <button data-action="inspect">${glass} <span data-ui="inspectLabel">Inspect</span></button>
       <button data-action="pair" hidden>Companion</button>
       <button data-action="next" aria-label="Next memory">${right}</button>
     </div>
   </section>
+  <div class="sg-specimen" aria-hidden="true">
+    ${frond}<span data-ui="bloom"></span><span data-ui="gardenPlace"></span>
+  </div>
 `;

@@ -14,13 +14,33 @@ const mix=(a,b,t)=>{
 // One indexed mesh covers an entire bed. The inspection view resamples
 // these same curves at higher resolution, without changing the seed.
 function garden(detail=false) {
-  const positions=[],colors=[],indices=[];
+  const positions=[],colors=[],indices=[],uvs=[],uvs2=[];
+  let slot=0, region=0, low, high;
+  function start(id=slot+1) {
+    slot=id;
+    region=0;
+    low=[Infinity,Infinity,Infinity];
+    high=[-Infinity,-Infinity,-Infinity];
+  }
+  function crown() {
+    const center=low.map((v,i)=>(v+high[i])*.5);
+    const radius=Math.max(...high.map((v,i)=>v-center[i]));
+    return {slot,center,radius,stone:region===4};
+  }
   function surface(w,h,sample,closed=false) {
     const start=positions.length/3, stride=closed?w:w+1;
     for(let j=0;j<=h;j++)for(let i=0;i<stride;i++){
       const [p,c]=sample(i/w,j/h,i,j);
       positions.push(...p);
       colors.push((c>>16)/255,((c>>8)&255)/255,(c&255)/255,1);
+      // A cutting and its source record can share an ID. Select the actual
+      // plant in this batch, including when neighbouring petals overlap.
+      uvs.push(slot,region);
+      uvs2.push(i/w,j/h);
+      if(region) for(let k=0;k<3;k++){
+        low[k]=Math.min(low[k],p[k]);
+        high[k]=Math.max(high[k],p[k]);
+      }
       if(!j||i===w)continue;
       const a=start+(j-1)*stride+i,b=a+(i===stride-1?1-stride:1);
       indices.push(a,b,b+stride,a,b+stride,a+stride);
@@ -28,7 +48,7 @@ function garden(detail=false) {
   }
   function finish(name,scene,material){
     const data=new VertexData();
-    Object.assign(data,{positions,colors,indices,normals:[]});
+    Object.assign(data,{positions,colors,indices,uvs,uvs2,normals:[]});
     VertexData.ComputeNormals(positions,indices,data.normals,{useRightHandedSystem:true});
     const mesh=new Mesh(name,scene);
     data.applyToMesh(mesh);
@@ -36,7 +56,8 @@ function garden(detail=false) {
     mesh.isPickable=false;
     return mesh;
   }
-  return {surface,finish,detail};
+  // Regions are 0 foliage, 1 open petal, 2 tubular floret, 3 pollen, 4 mineral.
+  return {surface,finish,detail,start,crown,set region(value){region=value;}};
 }
 
 // Local polar frame. Each petal rises and curls around its flower's tilted
@@ -101,6 +122,7 @@ function foliage(b,a,scale,stem,rand) {
 // A tapered bell tube with a reflexed, scalloped lip. Small dark freckles
 // deepen towards the throat of the foxglove.
 function bell(b,point,r,hex,large) {
+  b.region=2;
   b.surface(b.detail?36:large?20:7,b.detail?14:large?7:3,(u,v)=>{
     const angle=TAU*u, lobe=.5+.5*cos(5*angle);
     const width=r*(.135+.52*sin(v*PI*.95)**.7+.54*v**4+.14*lobe*v**5);
@@ -113,6 +135,7 @@ function bell(b,point,r,hex,large) {
 }
 
 function clusters(b,a,stem,rand,scale,hex) {
+  b.region=2;
   const berry=a.form==='winterberry', fox=a.form==='foxglove';
   const count=berry?12:fox?9:15;
   for(let i=0;i<count;i++){
@@ -140,11 +163,13 @@ function florets(b,point,r,hex,rand) {
     const a=2.399*i, d=Math.sqrt(i/12);
     const origin=point(a,d*r*.85,r*(.54-.39*d*d));
     const local=frame(origin,a,d*.61);
+    b.region=0;
     if(b.detail) b.surface(4,3,(u,v)=>{
       const p=point(a,d*r*.85*v,r*(.54-.39*d*d)*v);
       return [frame(p,0)(TAU*u,r*.018,0),0x607539];
     },true);
     const tint=mix(hex,0xffefff,.29*rand());
+    b.region=1;
     for(let j=0;j<4;j++){
       const angle=j*PI*.5+a;
       b.surface(b.detail?5:2,b.detail?5:2,(u,v)=>{
@@ -152,11 +177,13 @@ function florets(b,point,r,hex,rand) {
         return [local(angle,r*.345*v,r*.099*v*v+.26*Math.abs(w),w),mix(0x513974,tint,.29+.71*Math.sqrt(v))];
       });
     }
+    b.region=3;
     b.surface(b.detail?8:4,1,(u,v)=>[local(TAU*u,r*(.062-.059*v),r*.061*v),0xffdd9a],true);
   }
 }
 
 function disk(b,point,r,form) {
+  b.region=3;
   const dark=form==='sunflower'||form==='poppy';
   const size=r*(form==='sunflower' ? .389 :.268);
   const centre=dark?0x4c2426:0xa7530c;
@@ -179,6 +206,7 @@ function disk(b,point,r,form) {
 }
 
 function corolla(b,a,point,r,hex,rand) {
+  b.region=1;
   const {form}=a;
   if(form==='hydrangea')return florets(b,point,r,hex,rand);
   if(form==='bellflower')return bell(b,point,r*.7,hex,true);
@@ -223,7 +251,10 @@ function corolla(b,a,point,r,hex,rand) {
 
 function bloom(b,x,y,z,a,scale=1) {
   const rand=random(Math.floor(a.phase*1e8));
-  if(a.stone) return pebbles(b,x,y,z,a,rand);
+  if(a.stone) {
+    b.region=4;
+    return pebbles(b,x,y,z,a,rand);
+  }
   const height=a.height*scale, hex=pigment(a);
   const stem=t=>[x+sin(a.turn)*scale*a.curve*.171*sin(PI*t),y+t*height,
     z+cos(a.turn)*scale*.047*sin(PI*t)];
@@ -259,18 +290,42 @@ export function plant(scene,material,records) {
     const {x,y,z,record}=s;
     s.appearance=gardenAppearance(record.id);
     s.companion=companionAppearance(s.appearance.seed);
-    if(s.cutting) {
+    if(s.cutting || ['sunflower','bellflower'].includes(s.appearance.form)) {
       const bearing=Math.atan2(s.eye[0]-x,s.eye[2]-z);
       s.appearance.turn=bearing;
       s.companion.turn=bearing;
     }
+    b.start();
     s.center=[x,bloom(b,x,y,z,s.appearance,s.cutting ? 1.08 : record.pinned ? .97 : .78),z];
+    s.crowns=[b.crown()];
+    b.start();
     s.partner=[x+.27,bloom(b,x+.27,y,z+.16,s.companion,.59),z+.16];
+    s.crowns.push(b.crown());
   }
   return {stops,cuttings,mesh:stops.length?b.finish('Memory plants',scene,material):null};
 }
 
+// Redraw only this pair at inspection detail, in its original bed. Keep
+// its companion on the far side of the bloom regardless of the bank.
+export function portrait(scene,material,stop) {
+  const b=garden(true), {x,y,z,eye,appearance,companion}=stop;
+  const bearing=Math.atan2(eye[0]-x,eye[2]-z);
+  b.start(stop.crowns[0].slot);
+  const height=bloom(b,x,y,z,{...appearance,turn:bearing},stop.cutting?1.08:1);
+  const first=b.crown();
+  b.start(stop.crowns[1].slot);
+  const offset=appearance.stone ? .36 : .29;
+  bloom(b,x+offset*cos(bearing)-.12*sin(bearing),y,z-offset*sin(bearing)-.12*cos(bearing),
+    {...companion,turn:bearing},.62);
+  const crowns=[first,b.crown()];
+  return {mesh:b.finish('Reading pair',scene,material),crowns,height};
+}
+
 export function specimen(scene,material,stop,pair) {
   const b=garden(true),a=pair?stop.companion:stop.appearance;
-  return {height:bloom(b,0,0,0,a),mesh:b.finish('Inspected flower',scene,material)};
+  b.start(stop.crowns?.[pair?1:0]?.slot);
+  const height=bloom(b,0,0,0,a);
+  const mesh=b.finish('Inspected flower',scene,material);
+  mesh.metadata={crown:b.crown()};
+  return {height,mesh};
 }

@@ -3,16 +3,17 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
-import { sunlight, LIGHTS } from './sun.js';
+import { sunlight, atmosphere, LIGHTS } from './sun.js';
 import { grounds } from './land.js';
 import { pond } from './water.js';
 import { bridge } from './bridge.js';
 import { lilies } from './lilies.js';
 import { canopy } from './canopy.js';
 import { walker,clamp,floorAt,entranceZ } from './navigation.js';
-import { plant, specimen } from './memories.js';
+import { plant, specimen, portrait } from './memories.js';
 import { accent } from './accent.js';
-import { visiblePlants, hitPlant, focusPlant } from './sight.js';
+import { bloomLight } from './glow.js';
+import { visiblePlants, hitPlant, focusPlant, gazePlant } from './sight.js';
 import { groundPoint,route } from './route.js';
 
 export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTravel}) {
@@ -28,6 +29,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let sun,paths,water,trees,watch,plot,selected,lens,drag,halo;
+  let light,gaze=null,reading=false,spread;
   let fov=1.04,hour=0,paused=false,dirty=true,clock=0,slow=0,quality=1,ready=false,lastFrame=0;
   let entrance=true;
   let plants=[],hovered=null,redraw=false,path=[],ramp=0;
@@ -40,6 +42,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     watch?.disconnect();
     engine.stopRenderLoop();
     halo?.dispose();
+    light?.dispose();
     trees?.dispose();
     scene.dispose();
     engine.dispose();
@@ -49,8 +52,9 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     if (!w || !h) return;
     const ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(1820000*quality/(w*h)));
     engine.setSize(Math.round(w*ratio),Math.round(h*ratio));
-    camera.fov=clamp(fov*Math.pow(h/w,.26),fov,1.38);
-    if(entrance){
+    const view=reading ? (lens?1.05:.72) : fov;
+    camera.fov=clamp(view*Math.pow(h/w,reading ? .55 : .26),view,1.38);
+    if(entrance && !reading){
       p.z=entranceZ(w/h,camera.fov);
       if(!selected)follow();
     }
@@ -88,8 +92,11 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     highlight(null);
   }
   function clear(){
+    gaze=null;
     highlight(null);
     halo.show(null);
+    spread?.mesh.dispose();
+    spread=null;
     lens?.mesh.dispose();
     lens=selected=null;
     plot?.mesh?.setEnabled(true);
@@ -103,14 +110,40 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     resize();
     clear();
   }
+  function framePair(stop){
+    const aim=V(...stop.center);
+    aim.y-=.14;
+    look(V(...stop.eye),aim);
+  }
   function choose(stop){
     release();
     clear();
     selected=stop;
     halo.show(stop,'selected');
-    const aim=V(...stop.center);
-    aim.y-=.14;
-    look(V(...stop.eye),aim);
+    framePair(stop);
+  }
+  function read(value){
+    release();
+    reading=value;
+    if(spread){
+      spread.mesh.dispose();
+      spread=null;
+      plot.mesh.setEnabled(true);
+      framePair(selected);
+    }
+    if(reading && !lens){
+      spread=portrait(scene,light.material,selected);
+      plot.mesh.setEnabled(false);
+      const [x,y,z]=spread.crowns[0].center;
+      const aim=V(x,Math.min(spread.height,y)-.09,z);
+      if(selected.appearance.stone){
+        const other=V(...spread.crowns[1].center);
+        aim.copyFrom(Vector3.Lerp(aim,other,.48));
+      }
+      look(V(...selected.eye),aim);
+    }
+    halo.show(reading||lens?null:selected,'selected');
+    resize();
   }
   function orbit(stop,pair,turn=0){
     if (!lens || pair!==lens.pair || selected!==stop) {
@@ -119,7 +152,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
       plot.mesh?.setEnabled(false);
       selected=stop;
       const angle=Math.atan2(stop.eye[0]-stop.x,stop.eye[2]-stop.z);
-      lens={...specimen(scene,sun.solid,stop,pair),angle,pair};
+      lens={...specimen(scene,light.material,stop,pair),angle,pair};
       lens.mesh.position.set(stop.x,stop.y,stop.z);
     }
     lens.angle+=turn;
@@ -143,6 +176,9 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     const transform=scene.getTransformMatrix();
     const project=xyz=>Vector3.Project(V(...xyz),Matrix.IdentityReadOnly,transform,viewport);
     plants=paused||selected||!plot?[]:visiblePlants([...plot.cuttings,...plot.stops],camera.position,project,width,height);
+    if(reduced.matches)redraw=true;
+    const next=gazePlant(plants,width,height,gaze);
+    if(next!==gaze){gaze=next;redraw=true;}
     if(hovered && !plants.some(p=>p.stop===hovered))highlight(null);
     onSight(options.marks?plants:[],width,height);
     if(path.length){
@@ -199,12 +235,14 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
   }
   function render(){
     const dt=Math.min(.24,Math.max(.001,engine.getDeltaTime()*.001));
-    if(document.hidden || canvas.closest('[inert], [hidden], [aria-hidden="true"]') || !canvas.clientWidth){
+    if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth){
       release();return;
     }
-    if(!paused){clock+=dt;update(dt);}
+    // The dialog owns all input. Keep just the garden light and breeze
+    // alive behind it at a lower frame rate, unless motion is reduced.
+    if(!paused){clock+=dt;if(!reading)update(dt);}
     const now=performance.now();
-    if(ready&&!dirty&&!redraw&&quality===1&&(paused||reduced.matches||now-lastFrame<32))return;
+    if(ready&&!dirty&&!redraw&&quality===1&&(paused||reduced.matches||now-lastFrame<(reading?60:32)))return;
     const moving=keys.size||drag?.moved||path.length||stick.x||stick.y;
     if(ready && dt>.066 && moving)slow++;
     const target=slow>1 && moving ? .23 : 1;
@@ -212,6 +250,8 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     const t=reduced.matches?0:clock;
     if(dirty)camera.getViewMatrix(true);
     sun.update(camera,t,hour);
+    const mode=reading?'reading':selected?'selected':hovered?'hover':gaze?'gaze':'none';
+    light.update(camera,t,hour,spread||selected||hovered||gaze,mode,lens,plants);
     paths(camera,hour,dirty);
     trees.tick(t,hour);
     water(t,hour,dirty || !ready);
@@ -228,6 +268,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     lilies(scene,sun.solid);
     trees=canopy(scene,sun.solid);
     water=pond(scene,camera);
+    light=bloomLight(scene,atmosphere);
     halo=accent(scene);
     go('start');
     watch=new ResizeObserver(resize);
@@ -276,6 +317,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
       resize();
     },{passive:false});
     listen(window,'blur',release);
+    listen(reduced,'change',()=>{dirty=true;});
     listen(canvas,'webglcontextrestored',()=>{dirty=true;});
     scene.onReadyObservable.addOnce(()=>{ready=true;dirty=true;});
     engine.runRenderLoop(render);
@@ -289,9 +331,10 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
     cutting(id){return plot.cuttings.find(s=>s.record.id===id);},
     showLight(light){hour=LIGHTS.indexOf(light);dirty=true;},
     pause(value){paused=value;release();dirty=true;},
+    read,
     nudge(k){keys.add(k);update(.09);keys.delete(k);},
     center(){
-      const flower=hovered||focusPlant(plants,canvas.clientWidth,canvas.clientHeight);
+      const flower=hovered||gaze||focusPlant(plants,canvas.clientWidth,canvas.clientHeight);
       if(flower)onPick(flower);
       return !!flower;
     },
@@ -300,7 +343,7 @@ export function createWorld(canvas,{signal,onPick,onMove,onSight,onHover,onTrave
       plants=[];
       onSight([],canvas.clientWidth,canvas.clientHeight);
       plot?.mesh?.dispose();
-      plot=plant(scene,sun.solid,records);
+      plot=plant(scene,light.material,records);
       dirty=true;
       return plot.stops;
     },

@@ -5,7 +5,7 @@ import { Scene } from '@babylonjs/core/scene.js';
 import { entranceZ, floorAt, walker } from '../src/pond/navigation.js';
 import { plant } from '../src/pond/memories.js';
 import { accent } from '../src/pond/accent.js';
-import { markers, visiblePlants, hitPlant, focusPlant } from '../src/pond/sight.js';
+import { markers, visiblePlants, hitPlant, focusPlant, gazePlant } from '../src/pond/sight.js';
 
 const setup=t=>{
   const engine=new NullEngine();
@@ -60,6 +60,27 @@ test('nearer labels win collisions and a tree hides a memory behind its trunk',(
   const hidden=visiblePlants([flower(5.6,5)],{x:5.6,z:11},()=>({x:200,y:300,z:.6}),500,600);
   assert.deepEqual(hidden,[]);
   assert.equal(markers(Array.from({length:20},(_,i)=>({x:120+i*100,y:310})),2200,700).length,6);
+});
+
+test('gaze catches either bloom, holds across small turns and releases on empty ground',()=>{
+  const at=(stop,x,y,distance=3)=>({stop,radius:22,distance,tips:[{x,y},{x:x+32,y:y+6}]});
+  const left=at('left',218,294),right=at('right',253,300);
+  assert.equal(gazePlant([left,right],500,600),'left');
+  assert.equal(gazePlant([left,right],500,600,'right'),'right');
+  assert.equal(gazePlant([at('right',310,300)],500,600),null);
+  assert.equal(gazePlant([at('right',310,300)],500,600,'right'),'right');
+  assert.equal(gazePlant([at('right',318,300)],500,600,'right'),null);
+  assert.equal(gazePlant([at('left',70,300),at('right',430,300)],500,600),null);
+  assert.equal(gazePlant([],500,600,'left'),null);
+  assert.equal(gazePlant([at('far',250,300,8),at('near',250,300,1)],500,600),'near');
+});
+
+test('marker threads move above the head without changing petal hit targets',()=>{
+  const target=flower(.5,-4);
+  const visible=visiblePlants([target],eye,project,500,600);
+  const [badge]=markers(visible,500,600);
+  assert.ok(badge.y<visible[0].y-10);
+  assert.equal(hitPlant(visible,visible[0].x,visible[0].y),target);
 });
 
 test('hover and selection share one disposable, noninteractive accent',t=>{

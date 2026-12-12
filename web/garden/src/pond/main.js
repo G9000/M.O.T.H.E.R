@@ -1,4 +1,5 @@
 import './style.css';
+import './journal.css';
 import { BATCH, PLACES, eventOn, filtered, recordedOn } from './navigation.js';
 import { LIGHTS } from './sun.js';
 import { createWorld } from './world.js';
@@ -78,8 +79,13 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
     const date = eventOn(record);
     ui('title').textContent = record.title || 'Untitled record';
-    ui('species').textContent = (inspecting ? 'Drag to rotate · ' : '') + placeName + ' · ' + specimen + (date ? ' · Event ' + date : ' · Saved ' + (recordedOn(record) || 'date unknown'));
-    action('inspect').textContent = inspecting ? 'Back' : 'Inspect';
+    ui('species').textContent = specimen;
+    ui('site').textContent = placeName;
+    ui('dateLine').textContent = inspecting ? 'Drag to rotate' : date ? 'Event ' + date : 'Saved ' + (recordedOn(record) || 'date unknown');
+    ui('kindLine').textContent = (record.pinned ? '★ Pinned ' : '') + (record.kind || 'Memory');
+    ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
+    ui('bloom').textContent = specimen;
+    ui('gardenPlace').textContent = placeName;
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
     action('prev').hidden = action('next').hidden = choices.length < 2;
@@ -161,14 +167,28 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     refreshDates();
     rebuild(active?.record.id, true);
   }
-  function selectIndex(index) {
+  function selectIndex(index, inReader = false) {
     if (index < 0 || index >= choices.length) return false;
     if (page !== Math.floor(index / BATCH)) {
       page = Math.floor(index / BATCH);
       drawRecords();
     }
-    choose(stops[index % BATCH]);
+    if (inReader) {
+      // Follow the reader across pages without taking focus from its dialog.
+      active = world.cutting(choices[index].id) || stops[index % BATCH];
+      inspecting = partner = false;
+      world.choose(active);
+      showCard();
+      card.hidden = false;
+    } else choose(stops[index % BATCH]);
     return true;
+  }
+  function reading(id) {
+    const match = id != null && (active?.record.id === id ||
+      selectIndex(choices.findIndex(r => r.id === id), true));
+    stage.toggleAttribute('data-reading', match);
+    world.read(match);
+    return match;
   }
   function focus(id) {
     if (signal.aborted || !records.some(r => r.id === id)) return false;
@@ -196,7 +216,7 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   function read() {
     if (active) {
       world.release();
-      onRead(active.record.id);
+      onRead(active.record.id, new Set(choices.map(r => r.id)));
     }
   }
   function destroy() {
@@ -297,7 +317,11 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     hideHint();
     openPanel();
   });
-  listeners(ui('light'), 'change', () => world.showLight(ui('light').value));
+  listeners(ui('light'), 'change', () => {
+    const light = ui('light').value;
+    stage.toggleAttribute('data-moon', light === 'Moonrise');
+    world.showLight(light);
+  });
   configure();
   resetStick=joystick(ui('stick'),world,listeners,hideHint);
   listeners(panels.help,'input',configure);
@@ -353,5 +377,5 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
   });
   listeners(canvas, 'webglcontextrestored', () => { ui('warning').hidden = true; });
   toCanvas();
-  return { destroy, update, focus };
+  return { destroy, update, focus, reading };
 }

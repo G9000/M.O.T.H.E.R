@@ -17,7 +17,9 @@ export function visiblePlants(stops,eye,project,width,height) {
     const x=top.x,y=top.y;
     if(x < -50 || x>width+50 || y < -80 || y>height+50)continue;
     const radius=Math.max(18,Math.min(62,height*.185/Math.max(1,distance)));
-    candidates.push({stop,x,y,tips,base,distance,radius});
+    // Lift the thread above the petals, even on a large or zoomed display.
+    const lift=Math.min(106,Math.max(5,Math.abs(base.y-y)*.23));
+    candidates.push({stop,x,y,tips,base,distance,radius,lift});
   }
   return candidates.sort((a,b)=>a.distance-b.distance);
 }
@@ -28,8 +30,9 @@ export function markers(plants,width,height,titles=false) {
   const picked=[];
   const gap=titles?Math.min(198,width*.46):68;
   const top=titles?112:78;
-  for(const p of plants){
-    if(p.y<top || p.y>height-15 || p.x<23 || p.x>width-23)continue;
+  for(const plant of plants){
+    const p={...plant,y:Math.max(top,plant.y-(plant.lift||0))};
+    if(plant.y<top || plant.y>height-15 || p.x<23 || p.x>width-23)continue;
     if(p.x>width-196 && p.y<144)continue;
     if(p.x<184 && p.y>height-60)continue;
     const left=Math.max(gap/2,Math.min(p.x,width-gap/2));
@@ -61,6 +64,25 @@ export function focusPlant(plants,width,height) {
     if(p.x<0 || p.x>width || p.y<0 || p.y>height)continue;
     const score=Math.hypot(p.x-width/2,p.y-height/2)+p.distance*14;
     if(score<nearest){nearest=score;stop=p.stop;}
+  }
+  return stop;
+}
+
+// Smaller than the "visit nearest" search. Empty views stay quiet, and
+// a little hysteresis keeps adjacent pairs from flickering as you turn.
+export function gazePlant(plants,width,height,previous=null) {
+  const reach=Math.min(width,height)*.102;
+  let best=Infinity,stop=null;
+  for(const plant of plants){
+    const held=previous===plant.stop;
+    const radius=Math.max(plant.radius,reach);
+    for(const tip of plant.tips){
+      if(tip.x<0 || tip.x>width || tip.y<0 || tip.y>height)continue;
+      const distance=Math.hypot(tip.x-width/2,tip.y-height/2);
+      if(distance>radius*(held?1.26:1))continue;
+      const score=distance/radius+.025*plant.distance-(held ? .16 : 0);
+      if(score<best){best=score;stop=plant.stop;}
+    }
   }
   return stop;
 }

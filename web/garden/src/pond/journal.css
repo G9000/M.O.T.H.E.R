@@ -1,0 +1,199 @@
+/* A spread with the living specimen on the left and its record on the right.
+   Both sides occupy their own viewport. The walk stays inert behind the dialog. */
+body:has(.sg-walk) {
+  --page-width: clamp(454px, 45vw, 700px);
+  --garden-width: calc(100% - var(--page-width));
+  --garden-height: 100%;
+}
+.sg-specimen, #home[inert] .sg-caption,
+.sg-walk[data-reading] > :not(.sg-view,.sg-specimen) { display: none; }
+.sg-walk[data-reading] .sg-view,
+.sg-walk[data-reading] .sg-specimen {
+  width: var(--garden-width);
+  height: var(--garden-height);
+}
+.sg-walk[data-reading] .sg-specimen {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: clamp(24px,6vh,72px);
+  background: radial-gradient(ellipse at 50% 42%, transparent 24%, #10251e42 83%),
+              linear-gradient(transparent 60%, #071f1bd9);
+  color: #fff8e7;
+  text-shadow: 0 2px 12px #13251c;
+}
+.sg-specimen svg {width:112px;color:#ffe4a3;filter:drop-shadow(0 1px 3px #18352f9c);}
+.sg-specimen [data-ui="bloom"] {font:italic clamp(28px,3vw,48px)/1.25 Georgia,serif;}
+.sg-specimen [data-ui="bloom"]::first-letter {text-transform:uppercase;}
+.sg-specimen [data-ui="gardenPlace"] {font-size:11px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:#fff3cd;margin-top:7px;}
+.reader[data-flower] {
+  --paper: #fcf8ed;
+  --ink: #183d32;
+  --tint: #eaece0;
+  --line: #273c2424;
+  --soft: #506258;
+  --iris: #285b47;
+  --bad: #953533;
+  --warn: #814516;
+  --text: var(--ink);
+  --text-2: var(--soft);
+  --text-3: var(--soft);
+  --hair-soft: var(--line);
+  --brass: #916721;
+  --leaf: #896527;
+  --prose: #27362b;
+  --selected: #22503e;
+  --selected-text: #fff8e8;
+  --wash: #fffdf5;
+  --rollover: #dee6d5;
+  --page-edge: #fffff4;
+  --scroll: #39594269;
+  --gutter: clamp(25px,3.1vw,58px);
+  color-scheme: light;
+  display: flex;
+  align-items: end;
+  justify-content: end;
+  padding: 0;
+  background: transparent;
+  animation: none;
+}
+body:has(.sg-walk[data-moon]) .reader[data-flower] {
+  color-scheme:dark;
+  --paper:#132723;
+  --ink:#fff4df;
+  --soft:#bdcec7;
+  --prose:#f1eee1;
+  --tint:#263e39;
+  --line:#c5d6c633;
+  --leaf:#f0cb82;
+  --iris:#f3dba6;
+  --warn:#ffcf94;
+  --bad:#ffadab;
+  --selected:#f0d9a6;
+  --selected-text:#1a332e;
+  --wash:#1d3531;
+  --rollover:#365049;
+  --page-edge:#f0debf33;
+  --scroll:#b1c9c37a;
+}
+.reader[data-flower] .sheet {
+  height: 100%;
+  width: var(--page-width);
+  padding: 0 var(--gutter) 36px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(110deg,var(--wash),transparent 55%),var(--paper);
+  box-shadow: -8px 0 46px #081f1738,inset 1px 0 var(--page-edge);
+  scrollbar-color: var(--scroll) transparent;
+  overflow-wrap: anywhere;
+}
+.reader[data-flower] .rbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: max(14px,env(safe-area-inset-top)) 0 14px;
+  margin-bottom: clamp(26px,6vh,82px);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.reader[data-flower] .rnav {gap:3px;}
+.reader[data-flower] .rnav button {min-height:34px;padding:5px 9px;font-size:13px;}
+.reader[data-flower] .rbar button:hover:not(:disabled), .reader[data-flower] :is(.rhow,.rcopy,.chip):hover {
+  color:var(--ink);
+  background:var(--rollover);
+}
+.reader[data-flower] .rnav button.close {width:34px;font-size:22px;line-height:1;padding:0;border-radius:50%;margin-left:6px;}
+.reader[data-flower] .rnav [data-walk] {display:none;}
+.reader[data-flower] .rhead {max-width:none;}
+.reader[data-flower] .rkind {
+  color: var(--leaf);
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-bottom:13px;
+  text-transform:uppercase;
+  font:600 11px/1.45 "Segoe UI",sans-serif;
+  letter-spacing:.17em;
+}
+.reader[data-flower] .rkind::before {
+  content:"";
+  width:21px;
+  height:12px;
+  flex:none;
+  background:linear-gradient(150deg,currentColor 45%,transparent 46% 53%,currentColor 54%);
+  border-radius:100% 0;
+}
+.reader[data-flower] .rhead h2 {
+  font: 400 clamp(30px,3vw,46px)/1.12 Georgia,serif;
+  letter-spacing:-.025em;
+  text-wrap:pretty;
+}
+.reader[data-flower] .rdate {line-height:1.6;font-size:13px;margin:13px 0 18px;}
+.reader[data-flower] .rtabs {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  padding:4px;
+  width:100%;
+  margin:24px 0;
+  border-radius:14px;
+  gap:2px;
+}
+.reader[data-flower] .rtabs button {font-size:13px;line-height:1.35;padding:10px 3px;border-radius:11px;}
+.reader[data-flower] .rtabs button[aria-selected="true"] {background:var(--selected);color:var(--selected-text);font-weight:500;box-shadow:0 2px 4px #162d1424;}
+.reader[data-flower] .rpanel {grid-template-columns:minmax(0,1fr);gap:10px;max-width:none;}
+.reader[data-flower] .rlabel {font:600 14px/1.42 "Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;}
+.reader[data-flower] .rmeta {font-size:13px;line-height:1.6;}
+.reader[data-flower] .rlabel + .rmeta {margin-top:-6px;}
+.reader[data-flower] .rtext {
+  font:400 1.1em/1.7 Georgia,serif;
+  padding:10px 0;
+  color:var(--prose);
+}
+.reader[data-flower] :is(.rempty,.rcopy,.rhow) {background:var(--tint);color:var(--ink);}
+.reader[data-flower] .rempty b {color:var(--ink);}
+.reader[data-flower] .rhow {padding:9px 14px;}
+.reader[data-flower] .rfoot {border-top:1px solid var(--line);padding-top:21px;}
+.reader[data-flower] .rfoot:empty {display:none;}
+.reader[data-flower] .rcuration {padding:0 0 10px;}
+.reader[data-flower] .rcuration :is(input,label) {min-width:0;max-width:100%;}
+.reader[data-flower] :is(button, input, a, video):focus-visible {outline:2px solid var(--leaf);outline-offset:2px;}
+@media (max-width: 800px) {
+  body:has(.sg-walk) {
+    --page-width: 100%;
+    --garden-width: 100%;
+    --garden-height: 37%;
+  }
+  .reader[data-flower] {--gutter:clamp(16px,5vw,32px);}
+  .reader[data-flower] .sheet {
+    height: calc(100% - var(--garden-height) + 14px);
+    border-radius:20px 20px 0 0;
+    padding-bottom:max(30px,env(safe-area-inset-bottom));
+    box-shadow:0 -6px 32px #0b241c42;
+  }
+  .sg-walk[data-reading] .sg-specimen {
+    flex-flow:row;
+    align-items:flex-end;
+    justify-content:center;
+    gap:12px;
+    padding-bottom:28px;
+  }
+  .sg-specimen svg {display:none;}
+  .sg-specimen [data-ui="bloom"] {font-size:22px;line-height:1;}
+  .sg-specimen [data-ui="gardenPlace"] {font-size:10px;letter-spacing:.13em;margin:0 0 1px;}
+  .reader[data-flower] .rbar {margin-bottom:20px;padding:9px 0;}
+  .reader[data-flower] .rnav button:not(.close) {padding-inline:6px;}
+  .reader[data-flower] .rtabs {margin:17px 0;}
+  .reader[data-flower] .rtabs button {font-size:12px;}
+}
+@media (max-height: 540px) {
+  .reader[data-flower] .rbar {position:relative;margin-bottom:12px;}
+  .sg-specimen > * {display:none;}
+}
+@media (max-height: 540px) and (min-width: 600px) {
+  body:has(.sg-walk) {--page-width:54%;--garden-width:46%;--garden-height:100%;}
+  .reader[data-flower] {--gutter:18px;}
+  .reader[data-flower] .sheet {height:100%;border-radius:0;}
+}

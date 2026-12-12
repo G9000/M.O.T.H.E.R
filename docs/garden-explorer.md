@@ -64,7 +64,9 @@ Open **Controls** or press **?** to change walking speed and look sensitivity, i
 
 ### Finding memories
 
-The gold flower markers point to nearby memories. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
+Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its gold marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. Hover or focus a marker for its title, or use the flower button or **H** to show several titles. A star beside a title means the memory is pinned. Close plants share the available screen space. You can still select an unmarked plant directly.
+
+Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. **Earlier** and **Later** follow the filtered walk across pages. Linked accounts outside those filters open in the regular reader. **Escape** returns to the last selected plant. The system's reduced motion setting keeps the light and pollen still.
 
 Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
