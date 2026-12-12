@@ -147,6 +147,53 @@ fn preview_does_not_promote_examples_or_fragments_of_a_qualified_claim() {
 }
 
 #[test]
+fn wrapped_list_items_keep_identity_and_verbatim_evidence() {
+    let text = "Notes 📝\r\n  • Please remember that Zoë works at Coral Lab.\n- Remember that my sister is Mai Lê.";
+    let page = preview(json!([
+        {"speaker":"user","author":"Nina","spokenAt":"2026-11-02T08:00:00Z","text":text},
+        {"speaker":"assistant","text":"Please remember that Mai Lê lives in Paris."}
+    ]));
+    let drafts = page["suggestions"].as_array().unwrap();
+    assert_eq!(drafts.len(), 2);
+    assert_eq!(
+        drafts[0]["person"],
+        json!({"name":"Zoë","relationship":"works_at",
+        "target":{"entityType":"mother:organization","displayName":"Coral Lab"}})
+    );
+    assert_eq!(
+        drafts[1]["person"],
+        json!({"name":"Mai Lê","relationship":"sister"})
+    );
+    for draft in drafts {
+        let evidence = &draft["evidence"];
+        let start = evidence["startByte"].as_u64().unwrap() as usize;
+        let end = evidence["endByte"].as_u64().unwrap() as usize;
+        let source = &draft["selection"]["originals"][0];
+        assert_eq!(source["text"], &text[start..end]);
+        assert_eq!(source["author"], "Nina");
+        assert_eq!(source["spokenAt"], "2026-11-02T08:00:00Z");
+        assert_eq!(draft["memorySpace"], "person");
+    }
+}
+
+#[test]
+fn withdrawal_only_withholds_the_previous_user_turn_by_that_author() {
+    let page = preview(json!([
+        {"speaker":"user","author":"Eli","text":"I prefer short calls."},
+        {"speaker":"user","author":"Sam","text":"I decided to visit Rome."},
+        {"speaker":"assistant","text":"Okay."},
+        {"speaker":"user","author":"Sam","text":"Actually, scratch that."},
+        {"speaker":"user","author":"Sam","text":"I decided to visit Rome."},
+        {"speaker":"user","author":"Eli","text":"I changed my mind."},
+        {"speaker":"assistant","text":"Scratch that."}
+    ]));
+    let drafts = page["suggestions"].as_array().unwrap();
+    assert_eq!(drafts.len(), 2);
+    assert_eq!(drafts[0]["evidence"]["passageIndex"], 0);
+    assert_eq!(drafts[1]["evidence"]["passageIndex"], 4);
+}
+
+#[test]
 fn corrections_survive_a_full_preview_with_original_offsets_and_authors() {
     let mut originals: Vec<_> = (0..12)
         .map(|i| json!({"speaker":"assistant","text":format!("Reflection: Workshop number {i}.")}))

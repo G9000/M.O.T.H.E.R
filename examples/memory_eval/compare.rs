@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 type Key<'a> = (&'a str, &'a str, &'a str, &'a str);
 
-fn rows(report: &Value, capture: bool) -> EvalResult<BTreeMap<Key<'_>, &Value>> {
+fn rows(report: &Value, capture: bool, challenge: bool) -> EvalResult<BTreeMap<Key<'_>, &Value>> {
     let mut index = BTreeMap::new();
     let previews = if capture {
         report["lanes"]["captureQuality"]["results"]
@@ -20,7 +20,16 @@ fn rows(report: &Value, capture: bool) -> EvalResult<BTreeMap<Key<'_>, &Value>> 
         .as_array()
         .filter(|a| !a.is_empty())
         .ok_or("Missing results")?;
-    for row in retrieval.iter().chain(previews) {
+    let extra = if challenge {
+        report["lanes"]["captureQuality"]["challenge"]["results"]
+            .as_array()
+            .filter(|a| !a.is_empty())
+            .ok_or("Missing capture challenge results")?
+            .as_slice()
+    } else {
+        &[]
+    };
+    for row in retrieval.iter().chain(previews).chain(extra) {
         let field = |name: &str| row[name].as_str().ok_or("Missing observation key");
         let key = (field("lane")?, field("mode")?, field("pass")?, field("id")?);
         if index.insert(key, row).is_some() {
@@ -60,6 +69,13 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
     if capture {
         fixtures.push(("capture_cases", super::capture::CASES));
     }
+    let challenge = capture
+        && baseline["lanes"]["captureQuality"]
+            .get("challenge")
+            .is_some();
+    if challenge {
+        fixtures.push(("capture_challenge", super::capture::CHALLENGE));
+    }
     for (name, source) in fixtures {
         let lf = source.replace("\r\n", "\n");
         let hashes = [
@@ -73,8 +89,8 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
             }
         }
     }
-    let before = rows(baseline, capture)?;
-    let after = rows(report, capture)?;
+    let before = rows(baseline, capture, challenge)?;
+    let after = rows(report, capture, challenge)?;
     if before.keys().ne(after.keys()) {
         return Err("Baseline and candidate cover different observations".into());
     }
@@ -165,7 +181,8 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
     }
     report["comparison"] = json!({
         "baselineExecutableSha256":baseline["provenance"]["executableSha256"],
-        "observations":before.len(), "captureCompared":capture, "regressions":regressions, "changes":changes
+        "observations":before.len(), "captureCompared":capture, "challengeCompared":challenge,
+        "regressions":regressions, "changes":changes
     });
     report["gates"]["regressionPass"] = json!(regressions == 0);
     Ok(())

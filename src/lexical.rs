@@ -377,8 +377,17 @@ impl Statistics {
             .pieces
             .iter()
             .filter(|piece| matches!(piece.word, Some((run, true)) if run > 0));
-        let missing_name = names.clone().next().is_some()
-            && !names.any(|piece| document.contains(&piece.grams[0]));
+        let missing_name = names.next().is_some_and(|first| {
+            if document.contains(&first.grams[0]) {
+                return false;
+            }
+            // When a capitalized pair starts with an absent name, its second
+            // term alone can denote a different person or a generic noun.
+            let adjacent = names.clone().next().is_some_and(|next| {
+                matches!((first.word, next.word), (Some((i, _)), Some((j, _))) if j == i + 1)
+            });
+            adjacent || !names.any(|piece| document.contains(&piece.grams[0]))
+        });
         Some(Match {
             score,
             words,

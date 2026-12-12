@@ -371,6 +371,12 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     assert_eq!(capture["precision"], 1.0);
     assert_eq!(capture["recall"], 1.0);
     assert_eq!(capture["exclusionFailures"], 0);
+    let challenge = &capture["challenge"];
+    assert_eq!(challenge["cases"], 22);
+    assert_eq!(challenge["required"], 13);
+    assert_eq!(challenge["failedCases"], 0, "{challenge}");
+    assert_eq!(challenge["ungroundedDrafts"], 0);
+    assert_eq!(challenge["exclusionFailures"], 0);
     assert_eq!(first["lanes"]["animaAnswerAndToolUse"]["status"], "not_run");
     assert_eq!(evaluation::exit_code(&first, false), 0);
     assert_eq!(evaluation::exit_code(&first, true), 1);
@@ -400,6 +406,7 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     capture["hardFailure"] = serde_json::json!(true);
     evaluation::compare::against(&mut second, &first).unwrap();
     assert_eq!(second["comparison"]["captureCompared"], true);
+    assert_eq!(second["comparison"]["challengeCompared"], true);
     assert_eq!(second["comparison"]["regressions"], 1);
     assert_eq!(second["comparison"]["changes"][0]["lane"], "capture");
     assert_eq!(evaluation::exit_code(&second, false), 1);

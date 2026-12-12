@@ -4,11 +4,17 @@ use super::{
     state_read, storage_error,
 };
 use crate::garden::{
-    contracts::{ExternalReference, GardenErrorCode, GardenRecord, Lifecycle, Mutation, RecordRef},
+    contracts::{
+        BatchRequest, ExternalReference, GardenErrorCode, GardenRecord, Lifecycle, Mutation,
+        OperationReceipt, OutcomeStatus, RecordRef,
+    },
     history::{self, HISTORY, REVISIONS, TIMES},
     indexes::StoreStats,
 };
-use redb::{Database, ReadTransaction, ReadableTable, ReadableTableMetadata, TableDefinition};
+use redb::{
+    Database, ReadOnlyTable, ReadTransaction, ReadableTable, ReadableTableMetadata, TableDefinition,
+};
+use std::collections::{BTreeMap, BTreeSet};
 
 type Result<T> = super::Result<T>;
 const MEMBERSHIPS: [TableDefinition<&str, u8>; 8] = [
@@ -59,15 +65,90 @@ fn current(tx: &ReadTransaction, id: &str) -> Result<GardenRecord> {
             .value(),
     )
 }
-fn historical(tx: &ReadTransaction, id: &str, sequence: u64) -> Result<GardenRecord> {
-    decode(
-        tx.open_table(HISTORY)
-            .map_err(storage_error)?
-            .get((id, sequence))
-            .map_err(storage_error)?
-            .ok_or_else(corrupt)?
-            .value(),
-    )
+/// Both snapshot audits must bind each result to the mutation that produced it.
+/// A matching set of historical rows alone permits swapped IDs within a batch.
+pub(crate) fn audit_items<'a>(
+    tx: &ReadTransaction,
+    history: &ReadOnlyTable<(&'static str, u64), &'static [u8]>,
+    request: &BatchRequest,
+    receipt: &'a OperationReceipt,
+    records: &[GardenRecord],
+) -> Result<BTreeSet<&'a str>> {
+    let sequence = receipt.commit_sequence.ok_or_else(corrupt)?;
+    let direct = receipt.status == OutcomeStatus::Applied;
+    require(
+        request.items.len() == receipt.results.len() && records.len() == receipt.results.len(),
+    )?;
+    // Request and receipt validation already enforce unique item keys. Resolve
+    // forward references against the complete mapping, as the writer does.
+    let resolved: BTreeMap<_, _> = receipt
+        .results
+        .iter()
+        .map(|r| (r.item_key.clone(), r.reference.clone()))
+        .collect();
+    let mut ids = BTreeSet::new();
+    for result in &receipt.results {
+        let id = result.reference.id.as_str();
+        require(ids.insert(id))?;
+        let item = request
+            .items
+            .iter()
+            .find(|i| i.item_key == result.item_key)
+            .ok_or_else(corrupt)?;
+        let record: GardenRecord = decode(
+            history
+                .get((id, sequence))
+                .map_err(storage_error)?
+                .ok_or_else(corrupt)?
+                .value(),
+        )?;
+        let lifecycle = match item.mutation {
+            Mutation::Create | Mutation::Update => Lifecycle::Active,
+            Mutation::Retract => Lifecycle::Retracted,
+            Mutation::Supersede => Lifecycle::Superseded,
+        };
+        require(
+            result.revision == item.expected_revision + 1
+                && result.revision == record.metadata.revision
+                && result.reference.kind == record.draft.kind()
+                && record.metadata.actor == receipt.actor
+                && record.metadata.lifecycle == lifecycle
+                && records.contains(&record),
+        )?;
+        if direct {
+            require(!result.owner_added && !result.owner_edited && receipt.proposal_id.is_none())?;
+        }
+        let mut draft = item.draft.clone();
+        if let Some(target) = &item.id {
+            require(target == &result.reference)?;
+            let previous =
+                history::get(tx, id, Some(item.expected_revision), None)?.ok_or_else(corrupt)?;
+            require(
+                previous.metadata.lifecycle == Lifecycle::Active
+                    && previous.draft.kind() == target.kind,
+            )?;
+            // Direct edits retain any prior review, but cannot confer one.
+            if direct {
+                require(
+                    record.metadata.contributor == previous.metadata.contributor
+                        && record.metadata.approver == previous.metadata.approver,
+                )?;
+            }
+            if let Some(update) = &mut draft {
+                super::merge_extensions(&previous.draft, update);
+            } else {
+                draft = Some(previous.draft);
+            }
+        } else if direct {
+            require(
+                record.metadata.contributor == receipt.actor && record.metadata.approver.is_none(),
+            )?;
+        }
+        let mut draft = draft.ok_or_else(corrupt)?;
+        super::resolve_draft(&mut draft, &resolved).map_err(|_| corrupt())?;
+        require(draft == record.draft)?;
+    }
+    Ok(ids)
 }
 fn query_keys(tx: &ReadTransaction, record: &GardenRecord, history: bool) -> Result<(u64, u64)> {
     let definition = if history {
@@ -361,18 +442,7 @@ pub(crate) fn audit_read(tx: &ReadTransaction) -> Result<StoreStats> {
                 .is_some_and(|v| v.value() == seq),
         )?;
         require(seen.insert(seq, 1).map_err(storage_error)?.is_none())?;
-        require(receipt.results.len() == operation.records.len())?;
-        let mut ids = std::collections::BTreeSet::new();
-        for result in &receipt.results {
-            require(ids.insert(result.reference.id.as_str()))?;
-            let record = historical(tx, &result.reference.id, seq)?;
-            require(
-                result.revision == record.metadata.revision
-                    && result.reference.kind == record.draft.kind()
-                    && record.metadata.actor == receipt.actor
-                    && operation.records.contains(&record),
-            )?;
-        }
+        let ids = audit_items(tx, &history, request, receipt, &operation.records)?;
         let mut count = 0usize;
         for row in sequences
             .range((seq, "")..=(seq, "\u{10ffff}"))

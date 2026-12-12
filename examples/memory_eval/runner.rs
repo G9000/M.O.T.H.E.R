@@ -200,6 +200,7 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
                         "possibleNameOnly": record["recallReason"]["possibleNameOnly"] == true,
                         "lexical": record["recallReason"]["lexical"],
                         "leadOnly": record["leadOnly"],
+                        "corroboration": record["recallReason"]["corroboration"],
                         "score": record["match"]["similarity"]
                     })
                 })
@@ -277,6 +278,19 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
                 }
                 if !case.graph() && record.get("excerpt").is_some() {
                     let content = full["content"].as_str().unwrap_or_default();
+                    if let Some(span) = record["recallReason"].get("corroboration") {
+                        let offset =
+                            |k: &str| span[k].as_u64().and_then(|v| usize::try_from(v).ok());
+                        let valid = offset("startByte")
+                            .zip(offset("endByte"))
+                            .and_then(|(a, b)| content.get(a..b))
+                            .is_some_and(|s| !s.trim().is_empty());
+                        if !valid || span["source"] != "content" || record.get("leadOnly").is_some()
+                        {
+                            row.failures
+                                .push(format!("Invalid evidence span for {alias}"));
+                        }
+                    }
                     let excerpt = record["excerpt"].as_str().unwrap_or_default();
                     let expected_truncated = content.encode_utf16().count() > 400;
                     if record["truncated"].as_bool() != Some(expected_truncated)

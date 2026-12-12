@@ -1,5 +1,6 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
 pub(crate) mod cache;
+mod evidence;
 pub(crate) mod terms;
 use crate::{
     access::ClientAccess,
@@ -11,6 +12,9 @@ use cache::Entry;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 const MIN_SIMILARITY: f32 = 0.35;
+// Standalone codes have little context. Require stronger similarity when the
+// identifier itself is absent, while still allowing semantic alternatives.
+const IDENTIFIER_ALTERNATIVE_FLOOR: f32 = 0.5;
 const RRF_K: usize = 60;
 const WORD_WEIGHT: usize = 2;
 
@@ -112,6 +116,12 @@ impl Query {
             args: v,
         })
     }
+    fn is_identifier(&self) -> bool {
+        self.text.contains(['-', '_'])
+            && self.text.split(['-', '_']).all(|part| {
+                !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            })
+    }
     pub(crate) fn includes(&self, r: &Record) -> bool {
         // Stored and bound times share one fixed-width UTC form, so text order is time order.
         let updated = r.value["updatedAt"].as_str().unwrap_or_default();
@@ -150,6 +160,21 @@ pub(crate) struct Snapshot {
     pub(crate) base: Value,
     pub(crate) fingerprint: String,
 }
+impl Record {
+    // An exact code in the searchable projection is stronger than a prefix
+    // of another code. Keep source-envelope fields out of this decision.
+    fn contains_identifier(&self, code: &str) -> bool {
+        let contains = |text: &str| {
+            text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_'))
+                .any(|token| token.eq_ignore_ascii_case(code))
+        };
+        self.phrase
+            && (contains(self.value["title"].as_str().unwrap_or_default())
+                || contains(&crate::capture::search_content(
+                    self.value["content"].as_str().unwrap_or_default(),
+                )))
+    }
+}
 impl Snapshot {
     pub(crate) fn literal_response(self, query: &Query, reason: Option<&str>) -> Result<Value> {
         let eligible = self.records.iter().filter(|r| query.includes(r)).count();
@@ -160,6 +185,7 @@ impl Snapshot {
             .filter(|(_, r)| query.includes(r) && r.literal)
             .map(|(ordinal, _)| Hit {
                 ordinal,
+                exact_identifier: false,
                 similarity: None,
                 span: None,
             })
@@ -183,7 +209,11 @@ impl Snapshot {
                 .then_with(|| recent(a, b))
         };
         if mode == Mode::Semantic {
-            hits.sort_unstable_by(meaning);
+            hits.sort_unstable_by(|a, b| match (a.exact_identifier, b.exact_identifier) {
+                (true, true) => recent(a, b),
+                (false, false) => meaning(a, b),
+                _ => b.exact_identifier.cmp(&a.exact_identifier),
+            });
             return;
         }
         let words = |a: &Hit, b: &Hit| {
@@ -254,18 +284,22 @@ impl Snapshot {
             Mode::Semantic => {
                 metadata["lexicalRanking"] = Value::Null;
                 metadata["minimumMatchedUnits"] = Value::Null;
-                json!(["meaning"])
+                if query.is_identifier() {
+                    metadata["identifierPolicy"] = json!({
+                        "exactMatchesFirst":true, "exactOrder":"updated_desc",
+                        "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR
+                    });
+                    json!(["meaning", "identifier"])
+                } else {
+                    json!(["meaning"])
+                }
             }
             Mode::Hybrid => {
                 metadata["fusion"] =
                     json!({"method":"rrf","k":RRF_K,"wordWeight":WORD_WEIGHT,"meaningWeight":1});
                 // For a single code-like lookup, require at least the usual
                 // word match. Explicit semantic mode still permits paraphrases.
-                if query.text.contains(['-', '_'])
-                    && query.text.split(['-', '_']).all(|part| {
-                        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                    })
-                {
+                if query.is_identifier() {
                     hits.retain(|hit| self.records[hit.ordinal].literal);
                     metadata["identifierRequiresText"] = json!(true);
                 }
@@ -292,7 +326,9 @@ impl Snapshot {
             metadata["indexedRecords"],
             metadata["partialRecords"],
             crate::lexical::RANKING,
-            metadata["fusion"]
+            metadata
+                .get("identifierPolicy")
+                .unwrap_or(&metadata["fusion"])
         ))[..32]
             .to_owned();
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
@@ -304,8 +340,16 @@ impl Snapshot {
             let mut p=json!({"id":r.id,"kind":v["kind"],"title":v["title"],"status":v["status"],"revision":r.revision,"actor":v["actor"],"createdAt":v["createdAt"],"updatedAt":v["updatedAt"],"excerpt":crate::pagination::excerpt(content,preview),"truncated":content.encode_utf16().count()>preview});
             let lexical = if r.literal && words {Some(if r.phrase {json!("query phrase")} else if let Some(name)=&r.alias {json!({"projectName":name})} else {json!({"queryWords":r.lexical.as_ref().map(|m|&m.words)})})} else {None};
             p["recallReason"]=json!({"lexical":lexical,"semantic":h.span.is_some()});
-            if query.mode == Mode::Hybrid && let Some(reason) = r.lead_only(asks_when) {
-                p["leadOnly"] = json!(reason);
+            if h.exact_identifier {
+                p["recallReason"]["exactIdentifier"] = json!(true);
+            }
+            if query.mode == Mode::Hybrid && let Some(reason) = r.lead_only(&query.text, asks_when) {
+                if matches!(reason, "meaning_only" | "name_only")
+                    && let Some(clue) = evidence::corroboration(r, &query.text) {
+                    p["recallReason"]["corroboration"] = clue;
+                } else {
+                    p["leadOnly"] = json!(reason);
+                }
             }
             if words && !r.phrase && r.lexical.as_ref().is_some_and(|m| m.possible_name_only) {
                 p["recallReason"]["possibleNameOnly"] = json!(true);
@@ -341,8 +385,23 @@ impl Snapshot {
 impl Record {
     // Similarity can be very high for a shared subject alone. Never let it
     // override a missing subject or turn a name into support for a detail.
-    fn lead_only(&self, asks_when: bool) -> Option<&'static str> {
+    fn lead_only(&self, question: &str, asks_when: bool) -> Option<&'static str> {
         if !self.phrase && self.alias.is_none() {
+            // One katakana bigram can be shared by unrelated names. If the
+            // question starts with an explicit possessive, check the full name.
+            if let Some((name, _)) = question.split_once('の')
+                && name.chars().count() >= 4
+                && name.chars().all(|c| matches!(c, 'ァ'..='ヿ'))
+                && !self.value["title"]
+                    .as_str()
+                    .is_some_and(|t| t.contains(name))
+                && !crate::capture::search_content(
+                    self.value["content"].as_str().unwrap_or_default(),
+                )
+                .contains(name)
+            {
+                return Some("missing_name");
+            }
             match &self.lexical {
                 None => return Some("meaning_only"),
                 Some(m) if m.possible_name_only => return Some("name_only"),
@@ -498,6 +557,7 @@ fn excerpt(content: &str) -> String {
 #[derive(Debug)]
 struct Hit {
     ordinal: usize,
+    exact_identifier: bool,
     similarity: Option<f32>,
     span: Option<(usize, usize)>,
 }
@@ -519,6 +579,7 @@ pub(crate) fn semantic_response_validated(
     let mut indexed = 0;
     let mut partial = 0;
     let mut unembeddable = 0;
+    let identifier = query.mode == Mode::Semantic && query.is_identifier();
     for (ordinal, r) in snapshot
         .records
         .iter()
@@ -545,8 +606,16 @@ pub(crate) fn semantic_response_validated(
         }
         let semantic = best.filter(|(score, _, _)| *score >= MIN_SIMILARITY);
         if semantic.is_some() || (query.mode == Mode::Hybrid && r.literal) {
+            let exact_identifier = identifier && r.contains_identifier(&query.text);
+            if identifier
+                && !exact_identifier
+                && semantic.is_some_and(|(score, _, _)| score < IDENTIFIER_ALTERNATIVE_FLOOR)
+            {
+                continue;
+            }
             hits.push(Hit {
                 ordinal,
+                exact_identifier,
                 similarity: semantic.map(|(s, _, _)| s),
                 span: semantic.map(|(_, start, end)| (start, end)),
             });

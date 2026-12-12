@@ -168,6 +168,68 @@ fn checksummed_historical_receipt_forgery_is_rejected_before_publication() {
 }
 
 #[test]
+fn checksummed_receipt_cannot_swap_the_people_created_by_two_batch_items() {
+    let f = Fixture::new();
+    let mut batch = f.entity("Aster");
+    let mut other = f.entity("Basil").items.pop().unwrap();
+    other.item_key = "other".into();
+    batch.items.push(other);
+    f.store.apply(&f.auth, &batch).unwrap();
+    f.snapshot();
+    GardenStore::verify_backup(&f.bundle).unwrap();
+    edit_rows(&f.bundle, "garden_receipts", |rows| {
+        edit_payload(&mut rows[0], |payload| {
+            // Keep the request, its hash, the result keys and all historical
+            // records intact, but bind each item to the other person's ID.
+            let results = payload["receipt"]["results"].as_array_mut().unwrap();
+            let (first, second) = results.split_at_mut(1);
+            std::mem::swap(&mut first[0]["reference"], &mut second[0]["reference"]);
+            payload["records"].as_array_mut().unwrap().swap(0, 1);
+        });
+    });
+    f.rejected();
+}
+
+#[test]
+fn matching_history_and_receipt_cannot_invent_contributors_or_owner_review() {
+    use mother::garden::inbox::OWNER_ACTOR;
+    for (revision, field, forged) in [
+        (1, "contributor", "someone-else"),
+        (1, "approver", OWNER_ACTOR),
+        (2, "approver", OWNER_ACTOR),
+    ] {
+        let f = Fixture::new();
+        let original = f.store.apply(&f.auth, &f.entity("Aster")).unwrap();
+        if revision == 2 {
+            let mut edit = f.entity("Updated name");
+            edit.items[0].mutation = Mutation::Update;
+            edit.items[0].id = Some(original.receipt.results[0].reference.clone());
+            edit.items[0].expected_revision = 1;
+            f.store.apply(&f.auth, &edit).unwrap();
+        }
+        f.snapshot();
+        // All copies agree, so only the writer's attribution rules expose the forgery.
+        for section in ["garden_current", "garden_history", "garden_receipts"] {
+            edit_rows(&f.bundle, section, |rows| {
+                for row in rows {
+                    edit_payload(row, |payload| {
+                        let record = if section == "garden_receipts" {
+                            &mut payload["records"][0]
+                        } else {
+                            payload
+                        };
+                        if record["metadata"]["revision"] == revision {
+                            record["metadata"][field] = json!(forged);
+                        }
+                    });
+                }
+            });
+        }
+        f.rejected();
+    }
+}
+
+#[test]
 fn checksummed_duplicate_canonical_row_is_rejected_before_publication() {
     let f = Fixture::new();
     f.store.apply(&f.auth, &f.entity("person")).unwrap();

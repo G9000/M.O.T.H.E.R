@@ -33,7 +33,9 @@ Search keeps each record's words in memory, together with the record's text, its
 
 With an available model, hybrid preserves the literal order of whole-phrase matches at the front. It ranks the other candidates by [reciprocal rank fusion](https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/). The local weighting is `2 / (60 + word rank) + 1 / (60 + meaning rank)`. Ranks start at one across the full lists before paging. An absent candidate contributes zero for that list. Equal similarity scores share a rank. The word ordering breaks ties. We chose the extra word weight after equal weights demoted correct results in two multilingual development questions.
 
-Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and reports `search.identifierRequiresText`. This also affects standalone hyphenated words. Use a full question or explicit semantic mode for a paraphrase. Semantic mode with a usable index orders by similarity alone. The 0.35 cosine floor remains a heuristic. Literal mode never invokes a model.
+Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and reports `search.identifierRequiresText`. This also affects standalone hyphenated words. Use a full question for a paraphrase. Literal mode never invokes a model.
+
+With a usable index, semantic mode ordinarily ranks by similarity at a 0.35 cosine floor. For a standalone code it first returns eligible whole-token matches in descending update order, then alternatives scoring at least 0.50 in similarity order. The stricter alternative floor limits weak matches when a code carries little context. Both thresholds are heuristics. Even exact codes need a qualifying vector. See `search.identifierPolicy`, `search.stages` and `recallReason.exactIdentifier`. Restart a stale cursor after a policy change.
 
 Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match. When the only matched words are an adjacent sequence capitalized in the question or the source, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
 
@@ -47,10 +49,12 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | --- | --- |
 | `meaning_only` | Similarity alone can be high for an unrelated fact. |
 | `name_only` | Only a possible name matched in a longer question. |
-| `missing_name` | None of the capitalized content words after the first word matched. |
+| `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
 | `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
+
+For name-only and meaning-only leads the local check inspects up to 2,048 UTF-8 bytes of plain content. It can recognize a matching subject with a dated event, opening hours, a German deadline or shared Chinese details outside the subject. It skips structured capture envelopes. These language rules are deliberately limited. They never change the candidate order or run another model. When a lead qualifies, `recallReason.corroboration` identifies the cue and a half-open UTF-8 byte range in that revision's `content`. Read the full record before quoting it. The name warning can remain visible because it describes the original word match.
 
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 

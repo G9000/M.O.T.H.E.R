@@ -82,10 +82,15 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
         ));
     }
     let capture = capture::measure()?;
+    let challenge = &capture["challenge"];
     let hard_pass = results.iter().all(|r| !r.hard_failure)
-        && capture["exclusionFailures"] == 0
-        && capture["ungroundedDrafts"] == 0;
+        && [&capture, challenge]
+            .iter()
+            .all(|v| v["exclusionFailures"] == 0 && v["ungroundedDrafts"] == 0);
     let failed = results.iter().filter(|r| r.status != "passed").count() as u64
+        + challenge["failedCases"]
+            .as_u64()
+            .ok_or("Missing capture challenge scores")?
         + capture["failedCases"]
             .as_u64()
             .ok_or("Missing capture scores")?;
@@ -95,6 +100,7 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
         ("corpus", dataset::CORPUS),
         ("cases", dataset::CASES),
         ("capture_cases", capture::CASES),
+        ("capture_challenge", capture::CHALLENGE),
         ("capture_eval", include_str!("capture.rs")),
         (
             "capture_people",
@@ -120,6 +126,7 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
         ("fixture", include_str!("fixture.rs")),
         ("runner", include_str!("runner.rs")),
         ("search", include_str!("../../src/search.rs")),
+        ("evidence", include_str!("../../src/search/evidence.rs")),
         ("lexical", include_str!("../../src/lexical.rs")),
         (
             "native_search",
@@ -215,7 +222,13 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
             let avg = |f| mean(&ranks, f);
             let abstentions = |stage: &str| scored.clone()
                 .filter(|r| r.search["answerEvidence"]["abstainedAt"] == stage).count();
+            let questions = rows.iter().filter(|r| r.gate == "quality" && r.evidence_ranking.is_some() && !r.hard_failure);
+            let found = questions.clone().filter(|r| r.ranking.as_ref().is_some_and(|m| m.recall > 0.0)).count();
+            let supported = questions.clone().filter(|r| r.evidence_ranking.as_ref().is_some_and(|m| m.recall > 0.0)).count();
+            let nonempty = questions.clone().filter(|r| r.search["answerEvidence"]["ids"].as_array().is_some_and(|a| !a.is_empty())).count();
             json!({"rankingScored":ranks.len(),"recallAt5":avg(|r| r.recall),
+                "qualityQuestions":questions.count(), "relevantCandidate":found, "relevantEvidence":supported,
+                "irrelevantOnly":nonempty - supported,
                 "mrrAt5":avg(|r| r.reciprocal_rank), "noEvidenceScored":count,
                 "emptyAtRetrieval":abstentions("retrieval"), "emptyAtCheck":abstentions("evidence_check")})
         });

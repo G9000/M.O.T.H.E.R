@@ -158,11 +158,29 @@ pub(super) fn suggest(input: impl Read, workspace: Option<&Value>) -> Result<Val
     {
         return Ok(json!({"status":"preview", "suggestions":[], "excluded":true}));
     }
+    // A standalone withdrawal applies only to the preceding user turn by the
+    // same author. Filter before deduplication so a later reaffirmation survives.
+    let mut previous = None;
+    let mut withdrawn = HashSet::new();
+    for (position, passage) in conversation.originals.iter().enumerate() {
+        if passage.speaker != Speaker::User {
+            continue;
+        }
+        if let Some((prior, author)) = previous.replace((position, passage.author.as_deref()))
+            && author == passage.author.as_deref()
+            && withdraws_previous(&passage.text)
+        {
+            withdrawn.insert(prior);
+        }
+    }
     let mut seen = HashSet::new();
     let mut candidates = Vec::new();
     for (position, passage) in conversation.originals.iter().enumerate() {
         let original = &passage.text;
-        if !eligible(original) || passage.author.as_deref().is_some_and(source::sensitive) {
+        if withdrawn.contains(&position)
+            || !eligible(original)
+            || passage.author.as_deref().is_some_and(source::sensitive)
+        {
             continue;
         }
         for (start, text) in sentences(original) {
@@ -245,13 +263,24 @@ pub(super) fn suggest(input: impl Read, workspace: Option<&Value>) -> Result<Val
     Ok(json!({"status":"preview", "suggestions":suggestions, "excluded":false, "omitted":omitted}))
 }
 
+fn withdraws_previous(text: &str) -> bool {
+    let text = text
+        .trim()
+        .trim_end_matches(['.', '!'])
+        .to_ascii_lowercase();
+    matches!(
+        text.strip_prefix("actually, ").unwrap_or(&text),
+        "scratch that" | "i changed my mind" | "disregard my previous message"
+    )
+}
+
 /// Reject ambiguous or sensitive passages before splitting. Otherwise a quoted
 /// example, credential fragment or withdrawn claim can look like a standalone fact.
 fn eligible(text: &str) -> bool {
-    if text.contains(['"', '“', '”', '«', '»', '`', '>', '<', '「', '」'])
+    if text.contains(['"', '“', '”', '‘', '«', '»', '`', '>', '<', '「', '」'])
         || text.contains("://")
         || source::sensitive(text)
-        || text.trim_start().starts_with(['\'', '‘'])
+        || text.split_whitespace().any(|word| word.starts_with('\''))
         || text
             .chars()
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
@@ -273,6 +302,8 @@ fn eligible(text: &str) -> bool {
         "wrote:",
         "only today",
         "just today",
+        "only for this",
+        "just this once",
         "for now",
         "but only",
         "if approved",
@@ -289,9 +320,16 @@ fn sentences(original: &str) -> Vec<(usize, &str)> {
     let mut start = 0;
     let mut push = |start: usize, end: usize| {
         let section = &original[start..end];
-        let trimmed = section.trim();
+        // Keep the original byte slice, excluding a list marker at a line start.
+        let mut trimmed = section.trim();
+        if (start == 0 || original[..start].ends_with('\n'))
+            && let Some(item) = trimmed.strip_prefix(['-', '*', '•'])
+            && item.starts_with(char::is_whitespace)
+        {
+            trimmed = item.trim_start();
+        }
         if !trimmed.is_empty() {
-            parts.push((start + section.len() - section.trim_start().len(), trimmed));
+            parts.push((start + section.trim_end().len() - trimmed.len(), trimmed));
         }
     };
     for (index, ch) in original.char_indices() {
@@ -318,7 +356,8 @@ fn sentences(original: &str) -> Vec<(usize, &str)> {
         }
     }
     push(start, original.len());
-    if parts.len() == 1 && original.encode_utf16().count() <= 1024 {
+    if parts.len() == 1 && parts[0].1 == original.trim() && original.encode_utf16().count() <= 1024
+    {
         parts[0] = (0, original);
     }
     parts
@@ -330,6 +369,13 @@ fn classify(speaker: Speaker, text: &str) -> Option<(Kind, String)> {
         Speaker::Assistant => "assistant",
         Speaker::Other => return None,
     };
+    if text.encode_utf16().count() > 1_024 {
+        return None;
+    }
+    let request = (speaker == Speaker::User)
+        .then(|| source::remembered(text))
+        .flatten();
+    let text = request.unwrap_or(text);
     if let Some((kind, title, _)) = source::selection(role, text) {
         let kind = match kind {
             SourceKind::Decision => Kind::Decision,
@@ -340,7 +386,7 @@ fn classify(speaker: Speaker, text: &str) -> Option<(Kind, String)> {
         return Some((kind, title));
     }
     let text = text.trim();
-    if text.chars().any(char::is_control) || text.encode_utf16().count() > 1_024 {
+    if text.chars().any(char::is_control) {
         return None;
     }
     if speaker == Speaker::User
@@ -362,16 +408,15 @@ fn classify(speaker: Speaker, text: &str) -> Option<(Kind, String)> {
             ("for this task, ", Kind::Working),
             ("procedure:", Kind::Procedure),
             ("my workflow is ", Kind::Procedure),
-            ("please remember that i prefer ", Kind::Preference),
-            ("remember that i prefer ", Kind::Preference),
             ("i prefer ", Kind::Preference),
+            ("i'd rather ", Kind::Preference),
+            ("i’d rather ", Kind::Preference),
+            ("i would rather ", Kind::Preference),
             ("my preference is ", Kind::Preference),
             ("prefiero ", Kind::Preference),
             ("saya lebih suka ", Kind::Preference),
             ("我更喜欢", Kind::Preference),
             ("我偏好", Kind::Preference),
-            ("please remember that ", Kind::Fact),
-            ("remember that ", Kind::Fact),
             ("experience:", Kind::Experience),
             ("i remember ", Kind::Experience),
             ("i experienced ", Kind::Experience),
@@ -401,12 +446,15 @@ fn classify(speaker: Speaker, text: &str) -> Option<(Kind, String)> {
         ],
         Speaker::Other => return None,
     };
-    let (kind, detail) = leads.iter().find_map(|(lead, kind)| {
-        let prefix = text.get(..lead.len())?;
-        prefix
-            .eq_ignore_ascii_case(lead)
-            .then_some((*kind, &text[lead.len()..]))
-    })?;
+    let (kind, detail) = leads
+        .iter()
+        .find_map(|(lead, kind)| {
+            let prefix = text.get(..lead.len())?;
+            prefix
+                .eq_ignore_ascii_case(lead)
+                .then_some((*kind, &text[lead.len()..]))
+        })
+        .or_else(|| request.map(|detail| (Kind::Fact, detail)))?;
     let detail = detail
         .trim()
         .trim_end_matches(['.', '?', '!', '。', '？', '！'])

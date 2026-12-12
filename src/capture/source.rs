@@ -319,6 +319,11 @@ pub(super) fn excludes(text: &str) -> bool {
         "don't store",
         "not for memory",
         "forget this",
+        "forget what i said",
+        "keep this private",
+        "keep this between us",
+        "never store",
+        "never retain",
         "never save",
         "never remember",
         "do not memorize",
@@ -398,6 +403,19 @@ fn fragments(words: &[String]) -> Vec<String> {
         .windows(words.len().min(2))
         .map(|window| window.join(" "))
         .collect()
+}
+
+/// Only unwrap a direct request for classification. The selected source and
+/// its byte offsets always describe the original wording.
+pub(super) fn remembered(text: &str) -> Option<&str> {
+    let text = text.trim();
+    ["please remember that ", "remember that "]
+        .iter()
+        .find_map(|prefix| {
+            text.get(..prefix.len())?
+                .eq_ignore_ascii_case(prefix)
+                .then(|| text[prefix.len()..].trim_start())
+        })
 }
 
 pub(super) fn selection(role: &str, text: &str) -> Option<(Kind, String, String)> {
@@ -506,7 +524,15 @@ pub(super) fn uncertain(text: &str) -> bool {
         " undecided ",
         " just today ",
         " only today ",
+        " only for this ",
+        " just this once ",
+        " si ",
+        " tal vez ",
+        " quizás ",
         " por ahora ",
+        " kalau ",
+        " jika ",
+        " mungkin ",
         " buat masa ini ",
     ]
     .iter()
@@ -519,8 +545,17 @@ pub(super) fn uncertain(text: &str) -> bool {
 pub(super) fn sensitive(text: &str) -> bool {
     let normalized = text.to_lowercase().replace(['-', '_'], " ");
     let normalized = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| matches!(word, "otp" | "pin"))
+    {
+        return true;
+    }
     [
         "password",
+        "passcode",
+        "verification code",
+        "security code",
         "passphrase",
         "secret",
         "credential",

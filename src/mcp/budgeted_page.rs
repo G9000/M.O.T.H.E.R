@@ -75,6 +75,7 @@ fn header(source: &Value, bytes: usize, include_extras: bool) -> Value {
                 "reason",
                 "scope",
                 "answerEvidence",
+                "identifierPolicy",
             ],
         );
     }

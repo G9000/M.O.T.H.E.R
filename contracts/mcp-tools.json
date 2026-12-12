@@ -136,7 +136,7 @@
   },
   {
     "name": "mother_search_context",
-    "description": "Search visible records locally. Hybrid (default) combines BM25 and meaning, keeps phrases first and requires text for standalone codes with - or _. Verify search.answerEvidence.ids in full records. If empty, abstain on this page. Use leadOnly hits for follow-up clues. Literal finds phrases, aliases and words. Semantic uses only the local model. Missing models fall back to literal. Check coverage. Filter by update time, actor, status or basis. Follow pagination.nextCursor or restart on CURSOR_STALE. For stable enumeration use mother_get_context with order created.",
+    "description": "Search visible records locally. Hybrid (default) combines BM25 and meaning, keeps phrases first and requires text for standalone codes with - or _. Verify search.answerEvidence.ids in full records. If empty, abstain on this page. Use leadOnly hits for follow-up. Literal finds phrases, aliases and words. Semantic ranks by similarity and favors exact codes. Missing models fall back to literal. Check coverage. Filter by update time, actor, status or basis. Follow pagination.nextCursor or restart on CURSOR_STALE. For enumeration use mother_get_context with order created.",
     "inputSchema": {
       "type": "object",
       "properties": {

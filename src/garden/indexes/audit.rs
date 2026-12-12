@@ -420,30 +420,13 @@ fn audit_receipts(
                 .get(history::time_key(committed_at)?)
                 .map_err(storage_error)?
                 .is_none_or(|value| value.value() != seq)
-            || receipt.results.len() != records.len()
         {
             return Err(corrupt());
         }
         window.observe(seq)?;
-        let mut result_ids = BTreeSet::new();
-        for result in &receipt.results {
-            if !result_ids.insert(result.reference.id.as_str()) {
-                return Err(corrupt());
-            }
-            let bytes = history
-                .get((result.reference.id.as_str(), seq))
-                .map_err(storage_error)?
-                .ok_or_else(corrupt)?;
-            let historical: GardenRecord =
-                serde_json::from_slice(bytes.value()).map_err(storage_error)?;
-            if result.revision != historical.metadata.revision
-                || result.reference.kind != historical.draft.kind()
-                || historical.metadata.actor != receipt.actor
-                || !records.contains(&historical)
-            {
-                return Err(corrupt());
-            }
-        }
+        let result_ids = crate::garden::store::backup_audit::audit_items(
+            tx, &history, &request, &receipt, &records,
+        )?;
         let mut historical_count = 0_usize;
         for entry in sequences
             .range((seq, "")..=(seq, "\u{10ffff}"))

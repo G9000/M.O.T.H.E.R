@@ -62,7 +62,7 @@ fn name(text: &str) -> bool {
 
 pub(crate) fn person(passage: &Passage) -> Option<Person<'_>> {
     (passage.speaker == Speaker::User)
-        .then(|| parse(&passage.text))
+        .then(|| parse(source::remembered(&passage.text).unwrap_or(&passage.text)))
         .flatten()
 }
 
@@ -94,8 +94,10 @@ fn recognize(text: &str) -> Option<Person<'_>> {
     }
     let (candidate, relationship) = if let Some((who, relation)) = text.split_once(" is my ") {
         (who, Some(relation))
-    } else if let Some((relation, who)) =
-        text.strip_prefix("My ").and_then(|s| s.split_once(" is "))
+    } else if let Some((relation, who)) = text
+        .strip_prefix("My ")
+        .or_else(|| text.strip_prefix("my "))
+        .and_then(|s| s.split_once(" is "))
     {
         (who, Some(relation))
     } else {

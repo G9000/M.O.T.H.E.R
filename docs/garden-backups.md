@@ -17,6 +17,8 @@ Stop the owner service before direct database commands, then restart it afterwar
 
 ## Bundle format
 
+Both the database audit and backup verification match each graph receipt item to its original operation and historical revision. They check the requested mutation, resolved references, resulting content and lifecycle. Direct edits must preserve contributor and approval history. Swapping item identifiers or inventing approvals fails verification even when the chunk checksums agree. These consistency checks use the existing format and do not authenticate the origin of a bundle.
+
 `GardenStore::backup_to` creates a new private directory. One read transaction covers validation and every exported row, so concurrent commits do not mix different canonical snapshots. The manifest is written after the chunks. A failed or interrupted bundle is rejected when its files, manifest or checksums are incomplete.
 
 The format consists of `manifest.json` and numbered JSONL chunk files. The manifest records format and required-extension versions, workspace identity and generation, per-section row totals, and each chunk's section, byte length, row count and SHA-256. Each row contains its canonical key and a hexadecimal encoding of the stored value bytes. This preserves unknown optional graph extension payloads without interpreting them.

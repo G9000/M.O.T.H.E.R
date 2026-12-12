@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub const CASES: &str = include_str!("../../evals/capture-v1/cases.json");
+pub const CHALLENGE: &str = include_str!("../../evals/capture-v1/challenge.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +35,13 @@ fn grounded(draft: &Value, speaker: &str, passage: &str) -> bool {
 }
 
 pub fn measure() -> Result<Value, Box<dyn std::error::Error>> {
-    let cases: Vec<Case> = serde_json::from_str(CASES)?;
+    let mut report = score(CASES, "capture-v1")?;
+    report["challenge"] = score(CHALLENGE, "capture-challenge-v1")?;
+    Ok(report)
+}
+
+fn score(input: &str, suite: &str) -> Result<Value, Box<dyn std::error::Error>> {
+    let cases: Vec<Case> = serde_json::from_str(input)?;
     let mut keys = HashSet::new();
     let mut rows = vec![];
     let (mut required, mut proposed, mut correct) = (0, 0, 0);
@@ -93,7 +100,7 @@ pub fn measure() -> Result<Value, Box<dyn std::error::Error>> {
         return Err("Capture fixture requires positive examples".into());
     }
     Ok(json!({
-        "status":"completed","suite":"capture-v1","scope":"Synthetic local preview only",
+        "status":"completed","suite":suite,"scope":"Synthetic local preview only",
         "cases":cases.len(),"failedCases":failed,"correct":correct,"required":required,"proposed":proposed,
         "precision":(proposed>0).then(||correct as f64/proposed as f64),"recall":correct as f64/required as f64,
         "exclusionFailures":exclusions,"ungroundedDrafts":ungrounded,"results":rows

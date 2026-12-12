@@ -788,6 +788,78 @@ fn name_alone_remains_discoverable_but_is_flagged_for_verification() {
 }
 
 #[test]
+fn corroboration_requires_the_person_event_and_time_and_points_to_the_source() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("no-model"));
+    let encoder = Synthetic::default();
+    let ask = |query| {
+        search
+            .search_with(&store, &auth, json!({"query":query}), &encoder)
+            .unwrap()
+    };
+    let note = "Renée Cruz dejó una nota. La mudanza será el 19 de abril.";
+    let correct = write(&store, &auth, &template, "Nota de Renée Cruz", note);
+    for (title, text) in [
+        ("Renée Cruz", "Renée Cruz confirmó una cita el 12 de abril."),
+        (
+            "Renée Costa",
+            "Renée Costa prepara la mudanza el 3 de marzo.",
+        ),
+        (
+            "Renée Cruz",
+            "Renée Cruz llamó. Bianca prepara la mudanza el 3 de marzo.",
+        ),
+        ("Renée Cruz", "Renée Cruz y la mudanza sin fecha."),
+    ] {
+        write(&store, &auth, &template, title, text);
+    }
+    let answer = ask("When is Renée Cruz moving?");
+    assert_eq!(answer["records"].as_array().unwrap().len(), 5);
+    assert_eq!(answer["search"]["answerEvidence"]["ids"], json!([correct]));
+    let record = answer["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == correct)
+        .unwrap();
+    let span = &record["recallReason"]["corroboration"];
+    assert_eq!(span["kind"], "relocation");
+    let bytes = |key: &str| span[key].as_u64().unwrap() as usize;
+    assert_eq!(
+        note[bytes("startByte")..bytes("endByte")].trim(),
+        "La mudanza será el 19 de abril."
+    );
+    let unrelated = ask("When is Renée Cruz graduating?");
+    assert_eq!(unrelated["search"]["answerEvidence"]["ids"], json!([]));
+    let id = write(
+        &store,
+        &auth,
+        &template,
+        "小明的校园",
+        "小明在课堂上画了风车。",
+    );
+    assert_eq!(
+        ask("小明画了什么？")["search"]["answerEvidence"]["ids"],
+        json!([id])
+    );
+    assert_eq!(
+        ask("小明的 phone number？")["search"]["answerEvidence"]["ids"],
+        json!([])
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "音楽の予定",
+        "バイオリンの曜日は金曜です。",
+    );
+    assert_eq!(
+        ask("リンカーンの合唱は何曜日？")["search"]["answerEvidence"]["ids"],
+        json!([])
+    );
+}
+
+#[test]
 fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("missing-local-model"));
