@@ -242,11 +242,17 @@ async function launch() {
     land.textContent = 'Opening your garden…';
     try {
       if (params.has('nowebgl')) throw Error();
-      const { createSanctuary } = await import('../pond/main.js');
+      const { createWalk, loadGarden } = await import('../eden/main.js');
       if (token !== page) return;
+      const garden = await loadGarden();
+      if (token !== page) {
+        garden.dispose();
+        return;
+      }
       land.replaceChildren();
       walked = all().filter(eligible);
-      scene = createSanctuary(land, {
+      scene = createWalk(land, {
+        garden,
         records: walked,
         filters: $('.filters'),
         onRead: (key, ids) => read(key, document.activeElement, ids),

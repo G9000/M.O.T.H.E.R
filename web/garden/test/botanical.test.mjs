@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { illustration, pageWindow } from '../src/pond/botanical.js';
+import { illustration, pageWindow } from '../src/eden/botanical.js';
 import { gardenAppearance, companionAppearance, FORMS, COMPANIONS } from '../src/garden/seed.js';
-import { visiblePlants, gazePlant, hitPlant, markers } from '../src/pond/sight.js';
+import { visiblePlants, gazePlant, hitPlant, markers } from '../src/eden/sight.js';
 
 test('bookmarks reproduce every seed family without embedding record data or external assets',()=>{
   const unknown = new Set([...FORMS,...COMPANIONS]);

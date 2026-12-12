@@ -18,9 +18,11 @@ async function bundle(out) {
   // Vite can retain duplicate CR characters around injected HTML on CRLF checkouts.
   const html = path.join(out, 'index.html');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(/\r+\n/g, '\n'));
-  // Remove redundant padding in Babylon's multiline shaders without changing GLSL tokens.
+  // Normalize whitespace in bundled Three.js GLSL without changing its tokens.
   const walk = path.join(out, 'assets/main.js');
-  fs.writeFileSync(walk, fs.readFileSync(walk, 'utf8').replace(/[ \t]+$/gm, ''));
+  fs.writeFileSync(walk, fs.readFileSync(walk, 'utf8')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/^[ \t]+/gm, indent => indent.replaceAll('\t', '  ')));
 
   for (const name of pages) {
     fs.copyFileSync(path.join(here, 'public', name), path.join(out, name));

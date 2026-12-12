@@ -1,6 +1,6 @@
 # Memory Garden
 
-Open the **Reading room** to look for an account. Choose **Walk there** to find its flower or stone beside the lake. Both views use the same record ID. Only the walk needs WebGL 2.
+Open the **Reading room** to look for an account. Choose **Walk there** to find its flower or stone in the rose garden. Both views use the same record ID. Only the walk needs WebGL 2.
 
 ## Open it
 
@@ -78,9 +78,11 @@ Use **A−** and **A+** for text size. Use the arrow keys, Home and End on reade
 
 Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
 
-Walk in first person with **WASD** or select a destination on the path. The garden finds a route around the pond or over the footbridge. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
+Walk beneath the rose-covered arches with **WASD**, or click a spot on the path. The garden finds a route around the columns, planted borders and statue. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
-Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to another bank, or open the reading room and gallery.
+Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to a bed, or open the reading room and gallery.
+
+Choose **Scenery only** in the menu or press **F** for an unobstructed view. The memory plants and controls disappear while you look around. You can still walk with **WASD**, turn and zoom. Tap the view or press **F** or **Escape** to bring the memories back.
 
 ### Finding memories
 
@@ -90,11 +92,11 @@ Choose **Read** to keep the illuminated flower beside the text, or above it on a
 
 Drag across the flower to turn the camera and scroll over it to zoom. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 
-Butterflies visit the bridge by day and fireflies appear along the banks at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
+Butterflies visit the entrance and circle the statue by day. Fireflies appear among the roses at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
 
 Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
-The book button or **L** opens Memories. Search titles within the current selection. Cherry walk holds pinned accounts, the lily pond holds saved reflections, and the east bank holds work. The fern grove holds artifacts and visible keepsakes. Other memories grow in the north garden. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
+The book button or **L** opens Memories. Search titles within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds work. Fern walk holds artifacts and visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
 ## Timeline
 
@@ -156,12 +158,12 @@ For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an ow
 
 ## What is ours and what is borrowed
 
-The map layout and drawing code live in `src/garden/constellation.js` and `src/garden/map.js`. The first-person walk in `src/pond/` loads Babylon.js and its art on demand. The bridge, trees, lilies, water and memory specimens are generated locally. The packaged plant, stone and bench models, ground textures and sky come from [Poly Haven](https://polyhaven.com/license). See [Garden credits](../web/garden/GARDEN-CREDITS.md) for the individual CC0 sources. No model or texture requests leave the device.
+The map layout and drawing code live in `src/garden/constellation.js` and `src/garden/map.js`. The first-person walk in `src/eden/` loads Three.js and the Blender scene on demand. Cycles supplies baked indirect light. The browser renders the scene, shadows, mist and individual memory plants locally. See [Making the rose garden](garden-art.md) for the editable source and [Garden credits](../web/garden/GARDEN-CREDITS.md) for the CC0 figure, foliage and textures. No model or texture requests leave the device.
 
-The older Three.js walk and the historical Painted Valley implementation by @blendi on Patch remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
+The historical Sanctuary and Painted Valley implementations remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
 
 ## Rebuilding the page
 
 From `web/garden`, run `npm run build` after editing the page. The build validates the bundle in a temporary directory and updates only changed files in `assets/garden-explorer/`. Unchanged files keep their timestamps so Cargo can reuse the previous build. Keep runtime file names in sync with the allowlist in `src/explorer.rs`.
 
-Run `npm run check` to test the frontend and verify the embedded files. If the files are stale, the check refreshes them, lists the differences and exits with an error. Review the changes, rerun the check and commit the generated files alongside the source. The executable embeds the page and needs only Cargo to build. See [Garden verification](garden-reborn-verification.md) for the acceptance evidence.
+Run `npm run check` to test the frontend and verify the embedded files. If the files are stale, the check refreshes them, lists the differences and exits with an error. Review the changes, rerun the check and commit the generated files alongside the source. The executable embeds the page and needs only Cargo to build. See the [rose garden checks](garden-art.md#recheck-a-change) for the current walk. The [earlier verification report](garden-reborn-verification.md) covers the preceding version.

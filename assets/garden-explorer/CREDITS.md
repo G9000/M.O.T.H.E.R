@@ -1,16 +1,19 @@
 # Memory Garden
 
-M.O.T.H.E.R. supplies the reading room, lake illustration, garden layout, cedar bridge, cherry and maple trees, lotus beds, water, and individual plants grown from the Garden seed. The walk uses Babylon.js. Library licences are in THIRD-PARTY-NOTICES.md.
+M.O.T.H.E.R. supplies the reading room, garden plan, Blender masonry and planting, custom lighting, wildlife and individual specimens grown from memory seeds. Three.js runs the walk. Library licences are in THIRD-PARTY-NOTICES.md.
 
 ## Garden assets
 
-[Poly Haven](https://polyhaven.com/license) supplied the following CC0 assets. Their individual pages credit the artists.
+The draped figure on the plinth is adapted from [Greek Goddess Marble Statue](https://mint.gg/free-3d-models/greek-goddess-marble-statue) on Mint, released under CC0. The mesh has a new stone material and base.
 
-* [Fern 02](https://polyhaven.com/a/fern_02), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) and [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01)
-* [Gazania](https://polyhaven.com/a/flower_gazania), [Heliophila](https://polyhaven.com/a/flower_heliophila) and [Periwinkle Plant](https://polyhaven.com/a/periwinkle_plant)
-* [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) and [Painted Wooden Bench](https://polyhaven.com/a/painted_wooden_bench)
-* [Gravelly Sand](https://polyhaven.com/a/gravelly_sand), [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) and [Symmetrical Garden 02](https://polyhaven.com/a/symmetrical_garden_02)
+[Poly Haven](https://polyhaven.com/license) supplied these CC0 assets. Each page credits its artists.
 
-The local GLBs contain selected meshes from the 1K glTF releases with embedded WebP colour and opacity maps. The path textures and sky panorama are resized for offline use.
+* [Fern 02](https://polyhaven.com/a/fern_02) and [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) for the garden floor
+* [Shrub 01](https://polyhaven.com/a/shrub_01) for leaf colour and opacity
+* [Plaster Stone Wall 01](https://polyhaven.com/a/plaster_stone_wall_01) and [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) for masonry and paving
+* [Bark Willow](https://polyhaven.com/a/bark_willow) and [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) for bark and moss
+* [Epping Forest 01](https://polyhaven.com/a/epping_forest_01) for the distant woodland panorama
+
+Geometry, processed WebP textures and lighting are bundled for offline use. The entrance photograph that inspired the composition is not included.
 
 The earlier Garden used Painted Valley by @blendi on Patch. Its rendering code, textures, models and sound recordings are outside this runtime build. The original attribution and licence notes accompany the historical sources.

@@ -1,30 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
-import { Scene } from '@babylonjs/core/scene.js';
-import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { plant, specimen, portrait } from '../src/pond/memories.js';
-import { bloomLight } from '../src/pond/glow.js';
+import { Scene, PerspectiveCamera, Vector3 } from 'three';
+import { plant, specimen, portrait } from '../src/eden/memories.js';
+import { bloomLight } from '../src/eden/glow.js';
 
-// The browser supplies the garden's sky and shadow functions. Keep this
-// NullEngine fixture independent of browser image imports.
-const atmosphere = 'uniform vec3 eye; uniform float hour; vec3 tint(vec3 c){return c;} '+
-  'vec3 mist(){return vec3(1.);} float patches(vec3 p){return 1.;}';
+const drop=mesh=>{
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+};
 
 function setup(t) {
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  scene.useRightHandedSystem = true;
-  const camera = new FreeCamera('Walker', new Vector3(0,1.64,11.5), scene);
-  scene.activeCamera = camera;
-  const glow = bloomLight(scene,atmosphere);
-  const air = scene.meshes[0];
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const glow = bloomLight(scene,{});
+  const air = scene.children[0];
   const plot = plant(scene,glow.material,Array.from({length:16},(_,i)=>({id:'bloom-'+i})));
   const stop = plot.cuttings[0];
   camera.position.set(...stop.eye);
-  camera.setTarget(Vector3.FromArray(stop.center));
-  t.after(()=>{scene.dispose(); engine.dispose();});
+  camera.lookAt(...stop.center);
+  t.after(()=>{drop(plot.mesh); if(air.parent)glow.dispose();});
   return {camera,scene,glow,air,plot,stop};
 }
 
@@ -33,9 +27,9 @@ test('each flower, companion and entrance cutting has distinct light coordinates
   const crowns = [...plot.stops,...plot.cuttings].flatMap(s=>s.crowns);
   const slots = crowns.map(head=>head.slot);
   assert.equal(new Set(slots).size, crowns.length);
-  const tags = plot.mesh.getVerticesData('uv');
-  const coords = plot.mesh.getVerticesData('uv2');
-  assert.equal(tags.length,2*plot.mesh.getTotalVertices());
+  const tags = plot.mesh.geometry.attributes.uv.array;
+  const coords = plot.mesh.geometry.attributes.petal.array;
+  assert.equal(tags.length,2*plot.mesh.geometry.attributes.position.count);
   assert.ok(coords.every(n=>n>=0 && n<=1));
   const regions=new Set(), luminous=new Set();
   for(let i=0;i<tags.length;i+=2){
@@ -44,101 +38,102 @@ test('each flower, companion and entrance cutting has distinct light coordinates
   }
   assert.deepEqual(luminous,new Set(slots));
   assert.deepEqual(regions,new Set([0,1,2,3,4]));
-  assert.equal(air.isEnabled(),false);
+  assert.equal(air.visible,false);
   for(const mode of ['gaze','hover','selected','reading']){
-    glow.update(camera,0,2,stop,mode,null);
-    scene.render();
-    assert.equal(scene.getActiveMeshes().length,2);
-    const lit = glow.material.serialize().vectors2.litSlots;
+    glow.update(camera,0,stop,mode,null);
+    scene.updateMatrixWorld();
+    assert.equal(scene.children.filter(m=>m.visible).length,2);
+    const lit = glow.material.uniforms.litSlots.value.toArray();
     assert.deepEqual(lit,stop.crowns.map(c=>c.slot));
     const original=plot.stops.find(s=>s.record.id===stop.record.id);
     assert.ok(original.crowns.every(c=>!lit.includes(c.slot)));
-    assert.deepEqual(air.material.serialize().vectors4.firstHead.slice(0,3),stop.crowns[0].center);
+    assert.deepEqual(air.material.uniforms.firstHead.value.toArray().slice(0,3),stop.crowns[0].center);
   }
 });
 
 test('orbit uses the transformed close-up crown and clears the other light', t=>{
   const {camera,scene,glow,air,plot,stop} = setup(t);
-  plot.mesh.setEnabled(false);
+  plot.mesh.visible=false;
   for(const pair of [false,true]){
     const lens={...specimen(scene,glow.material,stop,pair),pair};
     lens.mesh.position.set(stop.x,stop.y,stop.z);
     lens.mesh.rotation.y=.81;
-    glow.update(camera,0,0,stop,'reading',lens);
-    scene.render();
-    const {crown}=lens.mesh.metadata;
+    glow.update(camera,0,stop,'reading',lens);
+    scene.updateMatrixWorld();
+    const {crown}=lens.mesh.userData;
     assert.equal(crown.slot,stop.crowns[Number(pair)].slot);
-    assert.deepEqual(glow.material.serialize().vectors2.litSlots,[crown.slot,-1]);
-    const expected=Vector3.TransformCoordinates(Vector3.FromArray(crown.center),lens.mesh.getWorldMatrix());
-    const values=air.material.serialize();
-    assert.deepEqual(values.vectors4.firstHead.slice(0,3),expected.asArray());
-    assert.deepEqual(values.vectors4.secondHead,[0,0,0,0]);
-    assert.equal(values.floats.seconds,0);
-    lens.mesh.dispose();
+    assert.deepEqual(glow.material.uniforms.litSlots.value.toArray(),[crown.slot,-1]);
+    const expected=lens.mesh.localToWorld(new Vector3(...crown.center));
+    const values=air.material.uniforms;
+    assert.deepEqual(values.firstHead.value.toArray().slice(0,3),expected.toArray());
+    assert.deepEqual(values.secondHead.value.toArray(),[0,0,0,0]);
+    assert.equal(values.seconds.value,0);
+    drop(lens.mesh);
   }
 });
 
 test('nearby idle glimmers yield both lights to the flower being read',t=>{
   const {scene,camera,plot,glow,air,stop}=setup(t);
   const visible=plot.cuttings.map((s,i)=>({stop:s,distance:i+2}));
-  glow.update(camera,0,0,null,'none',null,visible);
-  assert.ok(air.isEnabled());
-  assert.ok(air.material.serialize().vectors2.invitation.every(v=>v>0));
-  assert.deepEqual(glow.material.serialize().vectors2.litSlots,[-1,-1]);
-  glow.update(camera,0,0,stop,'selected',null,visible);
-  assert.deepEqual(air.material.serialize().vectors2.invitation,[0,0]);
-  assert.ok(glow.material.serialize().floats.focusRange>0);
-  plot.mesh.setEnabled(false);
-  const count=scene.meshes.length;
+  glow.update(camera,0,null,'none',null,visible);
+  assert.ok(air.visible);
+  assert.ok(air.material.uniforms.invitation.value.toArray().every(v=>v>0));
+  assert.deepEqual(glow.material.uniforms.litSlots.value.toArray(),[-1,-1]);
+  glow.update(camera,0,stop,'selected',null,visible);
+  assert.deepEqual(air.material.uniforms.invitation.value.toArray(),[0,0]);
+  assert.ok(glow.material.uniforms.focusRange.value>0);
+  plot.mesh.visible=false;
+  const count=scene.children.length;
   for (const s of [...plot.cuttings,...plot.stops]){
     const pair=portrait(scene,glow.material,s);
-    glow.update(camera,0,1,pair,'reading',null,visible);
-    const shader=glow.material.serialize();
-    assert.equal(shader.floats.focusRange,0);
-    assert.deepEqual(shader.vectors2.litSlots,s.crowns.map(c=>c.slot));
+    glow.update(camera,0,pair,'reading',null,visible);
+    const shader=glow.material.uniforms;
+    assert.equal(shader.focusRange.value,0);
+    assert.deepEqual(shader.litSlots.value.toArray(),s.crowns.map(c=>c.slot));
     assert.ok(pair.crowns.every(c=>c.center.every(Number.isFinite)&&c.radius>0));
-    assert.deepEqual(air.material.serialize().vectors4.secondHead.slice(0,3),pair.crowns[1].center);
-    pair.mesh.dispose();
+    assert.deepEqual(air.material.uniforms.secondHead.value.toArray().slice(0,3),pair.crowns[1].center);
+    drop(pair.mesh);
   }
-  assert.equal(scene.meshes.length,count);
-  glow.update(camera,0,0,null,'none',null,[{stop,distance:8.9}]);
-  assert.equal(air.isEnabled(),false);
+  assert.equal(scene.children.length,count);
+  glow.update(camera,0,null,'none',null,[{stop,distance:8.9}]);
+  assert.equal(air.visible,false);
 });
 
 test('a stationary clock holds the emission and removing focus releases the extra draw',t=>{
   const {camera,scene,glow,air,stop}=setup(t);
-  const pulse=()=>glow.material.serialize().floats.pulse;
-  glow.update(camera,0,0,stop,'selected',null);
+  const pulse=()=>glow.material.uniforms.pulse.value;
+  glow.update(camera,0,stop,'selected',null);
   const still=pulse();
-  glow.update(camera,1,0,stop,'selected',null);
+  glow.update(camera,1,stop,'selected',null);
   assert.notEqual(pulse(),still);
-  glow.update(camera,0,0,stop,'selected',null);
+  glow.update(camera,0,stop,'selected',null);
   assert.equal(pulse(),still);
-  assert.deepEqual(glow.material.serialize().vectors2.breeze,[0,0]);
-  glow.update(camera,0,0,null,'none',null);
-  scene.render();
+  assert.deepEqual(glow.material.uniforms.breeze.value.toArray(),[0,0]);
+  glow.update(camera,0,null,'none',null);
+  scene.updateMatrixWorld();
   assert.equal(pulse(),0);
-  assert.equal(scene.getActiveMeshes().length,1);
-  assert.equal(air.isEnabled(),false);
-  assert.equal(air.isPickable,false);
-  const airMaterial=air.material;
+  assert.equal(scene.children.filter(m=>m.visible).length,1);
+  assert.equal(air.visible,false);
+  let released=0;
+  for (const resource of [air.geometry,air.material,glow.material])
+    resource.addEventListener('dispose',()=>released++);
   glow.dispose();
-  assert.ok(air.isDisposed());
-  assert.ok(!scene.materials.includes(airMaterial) && !scene.materials.includes(glow.material));
+  assert.equal(air.parent,null);
+  assert.equal(released,3);
 });
 
 test('portrait breeze leaves attachment points, crowns and minerals anchored',t=>{
-  const {camera,glow,plot}=setup(t);
+  const {camera,scene,glow,plot}=setup(t);
   const {mesh,stops}=plot;
-  const tags=mesh.getVerticesData('uv'), coords=mesh.getVerticesData('uv2');
-  const positions=mesh.getVerticesData('position');
+  const tags=mesh.geometry.attributes.uv.array, coords=mesh.geometry.attributes.petal.array;
+  const positions=mesh.geometry.attributes.position.array;
   const stoneSlots=new Set(stops.filter(s=>s.appearance.stone).map(s=>s.crowns[0].slot));
   assert.ok(stoneSlots.size);
   let roots=0, blades=0, tips=0;
-  for(let i=0;i<mesh.getTotalVertices();i++){
+  for(let i=0;i<mesh.geometry.attributes.position.count;i++){
     const slot=tags[2*i], kind=tags[2*i+1], flex=coords[2*i+1];
     if(stoneSlots.has(slot))assert.equal(kind,4);
-    if(kind===0 && positions[3*i+1]===0){
+    if(kind===0 && Math.abs(positions[3*i+1]-.018)<1e-7){
       assert.equal(flex,0);
       roots++;
     }
@@ -146,16 +141,16 @@ test('portrait breeze leaves attachment points, crowns and minerals anchored',t=
     if(kind===1 && flex===1)tips++;
   }
   assert.ok(roots && blades && tips);
-  const pair=portrait(camera.getScene(),glow.material,stops[0]);
+  const pair=portrait(scene,glow.material,stops[0]);
   const first=pair.crowns[0].center.slice();
-  const geometry=pair.mesh.getVerticesData('position').slice();
+  const geometry=pair.mesh.geometry.attributes.position.array.slice();
   for(const seconds of [0,1,2,0]){
-    glow.update(camera,seconds,0,pair,'reading',null);
-    const {breeze}=glow.material.serialize().vectors2;
+    glow.update(camera,seconds,pair,'reading',null);
+    const breeze=glow.material.uniforms.breeze.value.toArray();
     assert.ok(breeze.every(x=>Math.abs(x)<=1));
     assert.equal(breeze.every(x=>x===0),seconds===0);
     assert.deepEqual(pair.crowns[0].center,first);
   }
-  assert.deepEqual(pair.mesh.getVerticesData('position'),geometry);
-  pair.mesh.dispose();
+  assert.deepEqual(pair.mesh.geometry.attributes.position.array,geometry);
+  drop(pair.mesh);
 });

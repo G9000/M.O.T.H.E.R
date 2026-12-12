@@ -3,13 +3,17 @@
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-// Babylon includes lazy internal loaders. Keep all of them in the walk
-// chunk so the native owner can serve its fixed, offline asset inventory.
+// Keep the 3D engine and its baked assets out of the reading room's startup
+// path. The owner serves exactly one lazy walk chunk, with no CDN loaders.
 const names = {
   entryFileNames: 'assets/[name].js',
   chunkFileNames: 'assets/[name].js',
   assetFileNames: 'assets/[name][extname]',
-  codeSplitting: { groups: [{ name: 'main', includeDependenciesRecursively: false, test: /@babylonjs|[\\/]src[\\/](?:pond|sanctuary)[\\/]/ }] },
+  codeSplitting: { groups: [{
+    name: 'main',
+    includeDependenciesRecursively: false,
+    test: /[\\/]three[\\/]|[\\/]src[\\/](?:eden|sanctuary)[\\/]/,
+  }] },
 };
 
 export default {
@@ -23,9 +27,9 @@ export default {
     assetsInlineLimit: 0,
     cssCodeSplit: false,
     modulePreload: { polyfill: false },
-    chunkSizeWarningLimit: 8000,
+    chunkSizeWarningLimit: 10000,
     rolldownOptions: { output: names },
-    // Babylon's notice, and any other library's, into the page's files
+    // Ship dependency licences with the embedded page.
     license: { fileName: 'THIRD-PARTY-NOTICES.md' },
   },
 };
