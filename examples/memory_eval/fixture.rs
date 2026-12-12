@@ -7,7 +7,7 @@ use mother::{
         access::GardenAccess,
         contracts::{BatchRequest, ExternalReference, GetRequest, QueryRequest},
         store::{Clock, GardenStore},
-        v1_search::NativeSearch,
+        v1_search::{LocalModel, NativeSearch},
     },
 };
 use serde_json::{Value, json};
@@ -102,8 +102,9 @@ pub struct Fixture {
     // Keep the owned directory alive until after the database handle is dropped.
     pub store: GardenStore,
     pub search: NativeSearch,
-    /// True when a real local model was requested for this fixture.
-    pub model: bool,
+    /// Expected host-selected model. Never infer it from the returned IDs.
+    pub model: Option<LocalModel>,
+    pub index_stats: Value,
     pub ids: BTreeMap<String, String>,
     pub graph: BTreeMap<String, ExternalReference>,
     pub canonical: BTreeMap<String, Value>,
@@ -112,9 +113,9 @@ pub struct Fixture {
     _dir: tempfile::TempDir,
 }
 impl Fixture {
-    pub fn new(corpus: &Corpus, model_dir: Option<&Path>) -> EvalResult<Self> {
-        if let Some(model_dir) = model_dir
-            && mother::embedding::status(model_dir)?["ready"] != true
+    pub fn new(corpus: &Corpus, assets: Option<(&Path, LocalModel)>) -> EvalResult<Self> {
+        if let Some((model_dir, model)) = assets
+            && model.status(model_dir)?["ready"] != true
         {
             return Err(format!(
                 "Local embedding model assets are not ready in {}",
@@ -232,17 +233,36 @@ impl Fixture {
         let record = serde_json::to_value(store.get(&owner, &get)?.record)?;
         historical.insert(("person".into(), 2), record.clone());
         canonical.insert("person".into(), record);
-        let search = match model_dir {
-            Some(model_dir) => NativeSearch::new(model_dir.to_path_buf()),
+        let search = match assets {
+            Some((dir, model)) => NativeSearch::with_model(dir.to_path_buf(), model),
             None => NativeSearch::new(dir.path().join("deliberately-absent-model")),
         };
-        if let Some(model_dir) = model_dir {
+        let mut index_stats = Value::Null;
+        if let Some((model_dir, model)) = assets {
+            let started = std::time::Instant::now();
             index_everything(&search, &store, model_dir)?;
+            let elapsed = started.elapsed();
+            let status = search.index_status(&store, None)?;
+            if status["model"]["id"] != model.id()
+                || status["model"]["profile"] != model.profile().profile
+                || status["complete"] != true
+            {
+                return Err("Incomplete or mismatched index profile".into());
+            }
+            index_stats = json!({
+                "loadAndIndexMs": elapsed.as_secs_f64() * 1000.0,
+                "profileFingerprint":model.profile().fingerprint(),
+                "vectorRowBytes":status["vectorRowBytes"], "vectorPassages":status["vectorPassages"],
+                "indexedRecords":status["indexedRecords"],"eligibleRecords":status["eligibleRecords"],
+                "partiallyIndexedRecords":status["partiallyIndexedRecords"],
+                "unembeddableRecords":status["unembeddableRecords"]
+            });
         }
         Ok(Self {
             store,
             search,
-            model: model_dir.is_some(),
+            model: assets.map(|(_, model)| model),
+            index_stats,
             ids,
             graph,
             canonical,

@@ -75,7 +75,7 @@ pub trait Encoder {
 }
 impl Encoder for LocalEmbedder {
     fn profile(&self) -> EmbeddingProfile {
-        crate::embedding::profile()
+        LocalEmbedder::profile(self)
     }
     fn query(&self, text: &str) -> Result<Vec<f32>> {
         LocalEmbedder::query(self, text)
@@ -106,9 +106,42 @@ enum Audience<'a> {
     Explorer(Option<Area>),
 }
 
+/// A trusted host chooses the pinned asset set. A search request cannot select one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalModel {
+    MiniLm,
+    MultilingualE5,
+}
+impl LocalModel {
+    pub fn profile(self) -> EmbeddingProfile {
+        match self {
+            Self::MiniLm => crate::embedding::profile(),
+            Self::MultilingualE5 => crate::embedding::e5_profile(),
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::MiniLm => crate::embedding::MODEL_ID,
+            Self::MultilingualE5 => crate::embedding::E5_ID,
+        }
+    }
+
+    /// Verify the selected assets without loading a model.
+    /// # Errors
+    /// Returns a configuration error for a relative directory.
+    pub fn status(self, dir: &std::path::Path) -> Result<Value> {
+        match self {
+            Self::MiniLm => crate::embedding::status(dir),
+            Self::MultilingualE5 => crate::embedding::e5_status(dir),
+        }
+    }
+}
+
 /// Reusable optional local model; loading verifies installed assets and never downloads anything.
 #[derive(Debug)]
 pub struct NativeSearch {
+    choice: LocalModel,
     model_dir: Option<PathBuf>,
     gate: Mutex<()>,
     model: Mutex<Option<LocalEmbedder>>,
@@ -126,21 +159,20 @@ pub struct NativeSearch {
 impl NativeSearch {
     /// Select explicit local assets without loading them.
     pub fn new(model_dir: PathBuf) -> Self {
-        Self {
-            model_dir: Some(model_dir),
-            gate: Mutex::new(()),
-            model: Mutex::new(None),
-            background: AtomicBool::new(false),
-            model_error: Mutex::new(None),
-            terms: Terms::default(),
-            vectors: Mutex::new(VectorCache::default()),
-            search_writes: AtomicU64::new(0),
-        }
+        Self::with_model(model_dir, LocalModel::MiniLm)
+    }
+    /// Explicit host configuration for isolated comparisons. No asset autodetection.
+    pub fn with_model(model_dir: PathBuf, choice: LocalModel) -> Self {
+        Self::configured(Some(model_dir), choice)
     }
     /// Resolve the configured local model directory without accessing a provider or network.
     pub fn from_environment() -> Self {
+        Self::configured(crate::embedding::model_directory().ok(), LocalModel::MiniLm)
+    }
+    fn configured(model_dir: Option<PathBuf>, choice: LocalModel) -> Self {
         Self {
-            model_dir: crate::embedding::model_directory().ok(),
+            choice,
+            model_dir,
             gate: Mutex::new(()),
             model: Mutex::new(None),
             background: AtomicBool::new(false),
@@ -240,7 +272,10 @@ impl NativeSearch {
                     "No local embedding model directory is configured",
                 )
             })
-            .and_then(LocalEmbedder::load);
+            .and_then(|path| match self.choice {
+                LocalModel::MiniLm => LocalEmbedder::load(path),
+                LocalModel::MultilingualE5 => LocalEmbedder::load_e5(path),
+            });
         let mut error = self.model_error.lock().unwrap_or_else(|e| e.into_inner());
         match loaded {
             Ok(loaded) => {
@@ -276,7 +311,7 @@ impl NativeSearch {
     /// # Errors
     /// Authorization and storage failures.
     pub fn index_status(&self, store: &GardenStore, auth: Option<&Auth>) -> Result<Value> {
-        let mut status = index_status(store, auth, &crate::embedding::profile())?;
+        let mut status = index_status(store, auth, &self.choice.profile())?;
         let loaded = self.model.try_lock().map(|m| m.is_some()).unwrap_or(true);
         let error = self
             .model_error
@@ -343,6 +378,7 @@ impl NativeSearch {
 
 /// One decoded vector row.
 struct Row {
+    bytes: usize,
     revision: u64,
     digest: String,
     entry: Entry,
@@ -350,6 +386,7 @@ struct Row {
 fn decode_row(bytes: &[u8], dimensions: usize) -> Result<Row> {
     let (revision, digest, entry) = cache::decode(bytes, dimensions)?;
     Ok(Row {
+        bytes: bytes.len(),
         revision,
         digest,
         entry,
@@ -904,7 +941,7 @@ fn run(
         tx.commit().map_err(unavailable)?;
         Ok((current, false))
     })();
-    let current = match publication {
+    let mut current = match publication {
         Ok((snapshot, true)) => {
             return snapshot.literal_response(query, Some("workspace_changed"));
         }
@@ -919,19 +956,17 @@ fn run(
         .unwrap_or_else(|e| e.into_inner())
         .remember(&scope, limits.bytes, published);
     let temporary = query.plan.as_ref().map(|_| std::mem::take(&mut progress));
-    let mut response =
-        search::semantic_response_validated(current, query, &cached, &vectors, &progress)?;
+    // Equal coverage counts can describe very different rankings. Preserve default
+    // cursor compatibility while binding every other ranking to its exact profile.
+    if profile != crate::embedding::profile() {
+        current.fingerprint.push_str(&scope);
+    }
+    let mut response = search::semantic_response_validated(
+        current, query, &cached, &vectors, &progress, &profile,
+    )?;
     if let Some(temporary) = temporary {
         response["search"]["temporaryRecords"] = json!(temporary.new_records);
         response["search"]["semanticPhrasings"] = json!(vectors.len());
-    }
-    if response["search"]["semanticUsed"] == true {
-        response["search"]["model"] = json!(if profile == crate::embedding::profile() {
-            crate::embedding::MODEL_ID.to_owned()
-        } else {
-            profile.model
-        });
-        response["search"]["profile"] = json!(profile.profile);
     }
     Ok(response)
 }
@@ -1001,22 +1036,41 @@ fn eligible(tx: &impl View, allowed: impl Fn(&str) -> bool) -> Result<Vec<Eligib
         .collect()
 }
 
-fn read_state(tx: &redb::ReadTransaction) -> Result<IndexState> {
+// Preserve the existing production key. An encoder failure must never suppress
+// another profile's retry for the same record revision.
+fn state_key(profile: &EmbeddingProfile) -> String {
+    if *profile == crate::embedding::profile() {
+        "status".to_owned()
+    } else {
+        format!("status:{}", scope(profile))
+    }
+}
+fn read_state(tx: &redb::ReadTransaction, profile: &EmbeddingProfile) -> Result<IndexState> {
     let table = match tx.open_table(INDEX_STATE) {
         Ok(table) => table,
         Err(redb::TableError::TableDoesNotExist(_)) => return Ok(IndexState::default()),
         Err(e) => return Err(unavailable(e)),
     };
-    match table.get("status").map_err(unavailable)? {
+    match table
+        .get(state_key(profile).as_str())
+        .map_err(unavailable)?
+    {
         Some(row) => Ok(serde_json::from_slice(row.value())?),
         None => Ok(IndexState::default()),
     }
 }
 
-fn write_state(tx: &redb::WriteTransaction, state: &IndexState) -> Result<()> {
+fn write_state(
+    tx: &redb::WriteTransaction,
+    profile: &EmbeddingProfile,
+    state: &IndexState,
+) -> Result<()> {
     let mut table = tx.open_table(INDEX_STATE).map_err(unavailable)?;
     table
-        .insert("status", serde_json::to_vec(state)?.as_slice())
+        .insert(
+            state_key(profile).as_str(),
+            serde_json::to_vec(state)?.as_slice(),
+        )
         .map_err(unavailable)?;
     Ok(())
 }
@@ -1057,8 +1111,8 @@ fn retry_due(failure: &Failure, record: &Eligible, now: chrono::DateTime<chrono:
             .unwrap_or(true)
 }
 
-/// Remove vectors for retracted, superseded, deleted or revised records and for other
-/// embedding profiles. Derived data only; canonical records are never touched.
+/// Remove stale vectors in this profile only. Other profiles may have already
+/// indexed a newer revision and maintain independent usage and progress.
 fn prune(
     store: &GardenStore,
     scope: &str,
@@ -1067,48 +1121,35 @@ fn prune(
 ) -> Result<usize> {
     let tx = store.db.begin_write().map_err(unavailable)?;
     let mut usage = read_usage(&tx, scope)?;
-    let mut other_scopes = std::collections::BTreeSet::new();
     let removed;
     {
         let mut table = tx.open_table(VECTORS).map_err(unavailable)?;
         let mut stale = Vec::new();
-        for row in table.iter().map_err(unavailable)? {
+        for row in table.range((scope, "")..).map_err(unavailable)? {
             let (key, value) = row.map_err(unavailable)?;
             let (row_scope, id) = key.value();
-            let current = row_scope == scope
-                && keep.get(id).is_some_and(|(revision, digest)| {
-                    decode_row(value.value(), dimensions)
-                        .is_ok_and(|row| row.revision == *revision && row.digest == *digest)
-                });
+            if row_scope != scope {
+                break;
+            }
+            let current = keep.get(id).is_some_and(|(revision, digest)| {
+                decode_row(value.value(), dimensions)
+                    .is_ok_and(|row| row.revision == *revision && row.digest == *digest)
+            });
             if !current {
-                if row_scope == scope {
-                    usage.bytes = usage.bytes.saturating_sub(value.value().len());
-                    usage.passages = usage
-                        .passages
-                        .saturating_sub(cache::passages_in(value.value()));
-                } else {
-                    other_scopes.insert(row_scope.to_owned());
-                }
-                stale.push((row_scope.to_owned(), id.to_owned()));
+                usage.bytes = usage.bytes.saturating_sub(value.value().len());
+                usage.passages = usage
+                    .passages
+                    .saturating_sub(cache::passages_in(value.value()));
+                stale.push(id.to_owned());
             }
         }
-        for (row_scope, id) in &stale {
-            table
-                .remove((row_scope.as_str(), id.as_str()))
-                .map_err(unavailable)?;
+        for id in &stale {
+            table.remove((scope, id.as_str())).map_err(unavailable)?;
         }
         removed = stale.len();
     }
     if removed > 0 {
         write_usage(&tx, scope, usage)?;
-        // Every row of another profile is gone, and so are its totals.
-        let mut state = tx.open_table(INDEX_STATE).map_err(unavailable)?;
-        for other in &other_scopes {
-            state
-                .remove(usage_key(other).as_str())
-                .map_err(unavailable)?;
-        }
-        drop(state);
         tx.commit().map_err(unavailable)?;
     } else {
         tx.abort().map_err(unavailable)?;
@@ -1116,11 +1157,29 @@ fn prune(
     Ok(removed)
 }
 
+fn record_index_failure(
+    state: &mut IndexState,
+    record: &Eligible,
+    now: chrono::DateTime<chrono::Utc>,
+    error: &Error,
+) {
+    state.failures.insert(
+        record.id.clone(),
+        Failure {
+            revision: record.revision,
+            digest: record.digest.clone(),
+            error: error.code().to_owned(),
+            at: now.to_rfc3339_opts(SecondsFormat::Secs, true),
+        },
+    );
+    state.last_error = Some(format!("{}: {}", error.code(), error));
+}
+
 /// One durable, incremental indexing step through a trusted local encoder: prune stale
 /// vectors, then embed up to `max_records` pending records (newest first). Each vector
 /// is published only if the record's revision and text are unchanged at commit time.
 /// # Errors
-/// Storage failures; encoder failures are recorded per record and retried later.
+/// Storage failures. Encoding and capacity failures are recorded per revision and retried later.
 pub fn index_with(
     store: &GardenStore,
     encoder: &dyn Encoder,
@@ -1129,13 +1188,14 @@ pub fn index_with(
     let profile = encoder.profile();
     validate_profile(&profile)?;
     let scope = scope(&profile);
+    let limits = cache::limits(profile.dimensions);
     let now = store.clock.now();
     let (records, rows, mut state) = {
         let tx = store.db.begin_read().map_err(unavailable)?;
         (
             eligible(&tx, |_| true)?,
             cached_rows(&tx, &scope, profile.dimensions)?,
-            read_state(&tx)?,
+            read_state(&tx, &profile)?,
         )
     };
     let mut report = IndexReport::default();
@@ -1153,6 +1213,7 @@ pub fn index_with(
     state.failures.retain(|id, f| {
         keep.get(id)
             .is_some_and(|(revision, digest)| *revision == f.revision && *digest == f.digest)
+            && !row_matches(rows.get(id), f.revision, &f.digest)
     });
     let mut pending: Vec<&Eligible> = records
         .iter()
@@ -1189,23 +1250,11 @@ pub fn index_with(
             Ok(entry) => entry,
             Err(error) => {
                 report.failed += 1;
-                state.failures.insert(
-                    record.id.clone(),
-                    Failure {
-                        revision: record.revision,
-                        digest: record.digest.clone(),
-                        error: error.code().to_owned(),
-                        at: now.to_rfc3339_opts(SecondsFormat::Secs, true),
-                    },
-                );
-                state.last_error = Some(format!("{}: {}", error.code(), error));
+                record_index_failure(&mut state, record, now, &error);
                 continue;
             }
         };
         let bytes = cache::encode(record.revision, &record.digest, &entry)?;
-        if bytes.len() > cache::limits(profile.dimensions).bytes / 64 {
-            return Err(invalid("Native embedding entry is too large"));
-        }
         let mut tx = store.db.begin_write().map_err(unavailable)?;
         tx.set_durability(Durability::Immediate)
             .map_err(unavailable)?;
@@ -1241,6 +1290,23 @@ pub fn index_with(
                 .passages
                 .saturating_sub(old.1)
                 .saturating_add(entry.vectors.len());
+            // Check the replacement against the current totals while holding the writer.
+            // A rejected row leaves the existing vectors and their counters intact.
+            if bytes.len() > limits.bytes / 64
+                || usage.bytes > limits.bytes
+                || usage.passages > limits.passages
+            {
+                drop(table);
+                tx.abort().map_err(unavailable)?;
+                report.failed += 1;
+                record_index_failure(
+                    &mut state,
+                    record,
+                    now,
+                    &Error::domain("INDEX_CAPACITY", "Local embedding index capacity reached"),
+                );
+                continue;
+            }
             table
                 .insert((scope.as_str(), record.id.as_str()), bytes.as_slice())
                 .map_err(unavailable)?;
@@ -1252,14 +1318,14 @@ pub fn index_with(
     }
     report.pending = pending.len().saturating_sub(report.indexed + report.failed);
     state.last_run_at = Some(now.to_rfc3339_opts(SecondsFormat::Secs, true));
-    if report.indexed > 0 || (report.pending == 0 && report.failed == 0) {
+    if report.indexed > 0 || (report.pending == 0 && state.failures.is_empty()) {
         state.last_success_at = state.last_run_at.clone();
-        if report.failed == 0 {
+        if state.failures.is_empty() {
             state.last_error = None;
         }
     }
     let tx = store.db.begin_write().map_err(unavailable)?;
-    write_state(&tx, &state)?;
+    write_state(&tx, &profile, &state)?;
     // JSON rows of the previous layout are derived; this pass replaces them.
     tx.delete_table(PREVIOUS_VECTORS).map_err(unavailable)?;
     tx.commit().map_err(unavailable)?;
@@ -1285,7 +1351,7 @@ pub fn index_status(
         .transpose()?;
     let records = eligible(&tx, |id| access.as_ref().is_none_or(|a| a.allows(id)))?;
     let rows = cached_rows(&tx, &scope, profile.dimensions)?;
-    let state = read_state(&tx)?;
+    let state = read_state(&tx, profile)?;
     let (mut indexed, mut partial, mut unembeddable, mut failed, mut pending) = (0, 0, 0, 0, 0);
     let mut failed_ids = Vec::new();
     for r in &records {
@@ -1322,7 +1388,7 @@ pub fn index_status(
                 .any(|r| r.id == **id && row_matches(Some(row), r.revision, &r.digest))
         })
         .count();
-    Ok(json!({
+    let mut status = json!({
         "eligibleRecords": eligible,
         "indexedRecords": indexed,
         "partiallyIndexedRecords": partial,
@@ -1335,12 +1401,27 @@ pub fn index_status(
         "complete": pending == 0 && failed == 0,
         "lastRunAt": state.last_run_at,
         "lastSuccessAt": state.last_success_at,
-        "lastError": state.last_error,
-        "model": {"id": if *profile == crate::embedding::profile() {crate::embedding::MODEL_ID.to_owned()} else {profile.model.clone()},
+        // A custom encoder's diagnostic may quote a different caller's record.
+        // Grant-scoped callers already have filtered failure codes above.
+        "lastError": if access.is_none() {state.last_error} else {None},
+        "model": {"id": search::model_id(profile),
             "profile": profile.profile, "dimensions": profile.dimensions},
         "scope": if access.is_some() {"authorized_records"} else {"all_recallable_records"},
         "localOnly": true,
-    }))
+    });
+    // Owner-only totals of decoded vector payloads. No grant-scoped response
+    // should reveal storage consumed by memories the caller cannot read.
+    if access.is_none() {
+        status["vectorRowBytes"] =
+            json!(rows.values().flatten().map(|row| row.bytes).sum::<usize>());
+        status["vectorPassages"] = json!(
+            rows.values()
+                .flatten()
+                .map(|row| row.entry.vectors.len())
+                .sum::<usize>()
+        );
+    }
+    Ok(status)
 }
 
 /// Owner repair: discard every derived vector and indexing record so the next indexing

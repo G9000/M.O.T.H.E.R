@@ -10,6 +10,16 @@ The current executable has no `model install` or general owner `search` command.
 
 `MOTHER_MODEL_DIR` selects an absolute model directory. Existing verified all-MiniLM-L6-v2 assets can remain usable; the loader checks the pinned files/profile rather than trusting arbitrary model content. Model absence, corruption or an invalid path setting leaves ordinary context reads/writes and literal search available. The English model's relevance and multilingual quality require their own evaluation.
 
+Only an explicit in-process `NativeSearch::with_model` selection or the
+[synthetic evaluator](memory-evaluation.md#comparing-the-two-pinned-local-profiles)
+can choose the experimental multilingual E5 small profile. There is no new
+MCP argument, background download or implicit switch based on filenames.
+E5 uses the pinned tokenizer with different query and passage prefixes.
+Passage offsets still describe the original text. Cursors, vector keys,
+storage accounting and failed-index retries distinguish profiles, even
+when dimensions and coverage match. The default process and graph
+preparation continue to use MiniLM.
+
 Selected graph preparation remains an explicit owner command:
 
 ```powershell
@@ -35,7 +45,14 @@ With an available model, hybrid preserves the literal order of whole-phrase matc
 
 Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and reports `search.identifierRequiresText`. This also affects standalone hyphenated words. Use a full question for a paraphrase. Literal mode never invokes a model.
 
-With a usable index, semantic mode ordinarily ranks by similarity at a 0.35 cosine floor. For a standalone code it first returns eligible whole-token matches in descending update order, then alternatives scoring at least 0.50 in similarity order. The stricter alternative floor limits weak matches when a code carries little context. Both thresholds are heuristics. Even exact codes need a qualifying vector. See `search.identifierPolicy`, `search.stages` and `recallReason.exactIdentifier`. Restart a stale cursor after a policy change.
+With a usable index, semantic mode ordinarily ranks by similarity at a 0.35 cosine floor. For a standalone code MiniLM first returns eligible whole-token matches in descending update order, then alternatives scoring at least 0.50 in similarity order. The stricter alternative floor limits weak matches when a code carries little context. Both thresholds are heuristics. Even exact codes need a qualifying vector. See `search.identifierPolicy`, `search.stages` and `recallReason.exactIdentifier`. Restart a stale cursor after a policy change.
+
+When explicitly testing E5, a standalone ASCII code with hyphens or
+underscores requires a case-insensitive whole-token match in semantic mode.
+`search.identifierPolicy.exactOnly` records that decision. E5 assigned high
+scores to unrelated codes in development. Its general semantic scores are
+also uncalibrated. Questions containing a code and other words continue
+to use ordinary semantic search.
 
 Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match. When the only matched words are an adjacent sequence capitalized in the question or the source, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
 
@@ -51,10 +68,33 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `name_only` | Only a possible name matched in a longer question. |
 | `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
 | `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
+| `missing_attribute` | The experimental multilingual check found a shared topic without the requested property, time of day or action. |
+| `fragment_only` | The experimental multilingual check found disconnected words or incomplete character matches. |
+
+The experimental E5 configuration reports `search.evidencePolicy` as
+`multilingual-v2`. It checks some direct property and timing questions in
+the same clause, and limits when one sentence can carry a subject into
+the next. For some naming and location questions it checks a matching
+owner, object and predicate in short plain text. An exact basic katakana
+transcription can resolve a missing subject when the heading and statement
+both confirm it. The resulting byte range belongs to the current revision's
+content. These checks are limited by vocabulary, grammar and possible
+ambiguities. The default profile and literal fallback use the existing
+rules. If a cursor predates a policy change, restart the search.
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 
 For name-only and meaning-only leads the local check inspects up to 2,048 UTF-8 bytes of plain content. It can recognize a matching subject with a dated event, opening hours, a German deadline or shared Chinese details outside the subject. It skips structured capture envelopes. These language rules are deliberately limited. They never change the candidate order or run another model. When a lead qualifies, `recallReason.corroboration` identifies the cue and a half-open UTF-8 byte range in that revision's `content`. Read the full record before quoting it. The name warning can remain visible because it describes the original word match.
+
+When the winning embedding extends past the first 2,048 bytes of content,
+the check uses up to 64 bytes for the original header and up to 1,984 bytes
+around that match. It considers complete sentences overlapping the match,
+keeps citation offsets relative to the original content, and skips a header
+that cannot rule out structured metadata. A late named event needs an
+explicit subject. Competing matching event sentences in the window keep
+the result as a lead. Clipped sentences and indirect phrasing may still be
+missed. This check cannot find a record missing from the candidate list
+or resolve contradictions elsewhere in a long source.
 
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 
@@ -86,8 +126,8 @@ The running owner service keeps the v1 semantic index current on its own, so cov
 - The indexer runs as one low-priority thread in `mother garden service`. It embeds one record at a time, newest first, and releases the model between records so searches can use it. When work is pending it pauses 100 ms between records. When idle it checks every 10 seconds.
 - Vectors live in one derived table shared by all clients, `garden_v1_vectors_v3`, keyed by embedding profile and record ID. Each row is binary: the record's revision and text digest, then each passage's byte span and little-endian `f32` values. Each vector is valid only for the exact revision and text digest it was computed from. A vector is published only if the record is unchanged when the write commits. Visibility is still decided per caller by the authorized snapshot; the cache never selects records. The first indexing pass, `--repair` and a reset delete the earlier JSON rows in `garden_v1_vectors_v2`.
 - The search service also keeps vectors it has read or written in memory, for the same revision and digest only. A later search reads a row from disk only for a record whose vectors memory lacks, so a damaged row affects only a search that reads it; that search falls back with `cache_unavailable`, and the indexer's prune removes the row. A search with nothing new to publish rechecks the snapshot in a read transaction and opens no write transaction. The memory and the table are each bounded by the profile's limits: 32,000 passages and `32,000 × (dimensions × 4 + 64)` bytes (about 51 MiB at 384 dimensions), with one record's row at most a sixty-fourth of that. Running totals are kept beside the indexing state, so publishing does not rescan every row. `mother_get_capabilities` reports `searchWriteTransactions` in `semanticIndex`.
-- Revised records are re-embedded. Vectors for retracted, superseded or deleted records, and for other embedding profiles, are pruned.
-- Progress and per-record failures are stored in the database, so a restart resumes where indexing stopped. A failed record is retried when it changes, or after six hours.
+- Each indexing pass prunes stale vectors in its own profile. A revision or retraction immediately makes the old vector ineligible for search. When several profiles share a store, the next pass for each profile clears its own obsolete rows. An explicit owner reset clears all profiles.
+- Progress, retries and pagination are scoped to the embedding profile. A failed record is retried when it changes, or after six hours. Restricted readers see failure codes for accessible records only. Full diagnostics and storage totals are owner-only.
 - With no verified local model installed, the indexer stays idle and literal search covers every authorized record. Mother never downloads a model or sends memory text anywhere. Set `MOTHER_SEMANTIC_INDEX=off` for the service to disable background indexing.
 
 `mother_get_capabilities` reports `semanticIndex` for the caller's authorized records: eligible, indexed, partially indexed, unembeddable, pending and failed counts, progress, model and profile, model state, whether background indexing is running, and the last run, success and error. Searches still embed up to eight missing records inline when the background indexer hasn't reached them yet.

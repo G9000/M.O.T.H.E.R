@@ -1,11 +1,14 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
+mod attribute;
 pub(crate) mod cache;
+mod claims;
 mod evidence;
 pub(crate) mod question;
+mod rerank;
 pub(crate) mod terms;
 use crate::{
     contracts::{self, Kind},
-    embedding::{MODEL_ID, PROFILE},
+    embedding::EmbeddingProfile,
     error::{Result, invalid},
 };
 use cache::Entry;
@@ -25,6 +28,16 @@ pub fn embedding_profile() -> crate::embedding::EmbeddingProfile {
 /// Shared cache identity for callers keeping separate rebuildable derived indexes.
 pub fn embedding_profile_fingerprint() -> String {
     cache::profile_fingerprint()
+}
+
+pub(crate) fn model_id(profile: &EmbeddingProfile) -> &str {
+    if *profile == crate::embedding::profile() {
+        crate::embedding::MODEL_ID
+    } else if *profile == crate::embedding::e5_profile() {
+        crate::embedding::E5_ID
+    } else {
+        &profile.model
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +198,7 @@ impl Record {
 impl Snapshot {
     pub(crate) fn literal_response(self, query: &Query, reason: Option<&str>) -> Result<Value> {
         let eligible = self.records.iter().filter(|r| query.includes(r)).count();
-        let hits = self
+        let mut hits: Vec<_> = self
             .records
             .iter()
             .enumerate()
@@ -197,6 +210,7 @@ impl Snapshot {
                 span: None,
             })
             .collect();
+        self.rank(&mut hits, Mode::Literal);
         let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
         self.response(query, hits, metadata)
     }
@@ -293,10 +307,6 @@ impl Snapshot {
                 metadata["lexicalRanking"] = Value::Null;
                 metadata["minimumMatchedUnits"] = Value::Null;
                 if query.is_identifier() {
-                    metadata["identifierPolicy"] = json!({
-                        "exactMatchesFirst":true, "exactOrder":"updated_desc",
-                        "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR
-                    });
                     json!(["meaning", "identifier"])
                 } else {
                     json!(["meaning"])
@@ -306,15 +316,26 @@ impl Snapshot {
                 metadata["fusion"] =
                     json!({"method":"rrf","k":RRF_K,"wordWeight":WORD_WEIGHT,"meaningWeight":1});
                 // For a single code-like lookup, require at least the usual
-                // word match. Explicit semantic mode still permits paraphrases.
+                // word match. Semantic alternatives depend on the profile.
                 if query.is_identifier() {
-                    hits.retain(|hit| self.records[hit.ordinal].literal);
                     metadata["identifierRequiresText"] = json!(true);
                 }
                 json!(["words", "meaning"])
             }
         };
-        self.rank(&mut hits, mode);
+        if let Some(reranking) = metadata.get("reranking") {
+            // Old offsets refer to the unmodified ranking even when the
+            // model, coverage and corpus are unchanged.
+            self.fingerprint.push_str(&reranking.to_string());
+            metadata["stages"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!("rerank"));
+        }
+        let multilingual = metadata.get("evidencePolicy").is_some();
+        if multilingual {
+            self.fingerprint.push_str(evidence::MULTILINGUAL);
+        }
         if let Some(plan) = &query.plan {
             plan.arrange(&mut self, &mut hits);
             self.base["plan"]["kind"] = json!(query.kind);
@@ -362,11 +383,27 @@ impl Snapshot {
                     p["recallReason"]["exactIdentifier"] = json!(true);
                 }
                 if query.mode == Mode::Hybrid
-                    && let Some(reason) = r.lead_only(&query.text, asks_when)
+                    && let Some(reason) = r.lead_only(&query.text, asks_when, multilingual, h.span)
                 {
-                    if matches!(reason, "meaning_only" | "name_only")
-                        && let Some(clue) = evidence::corroboration(r, &query.text)
-                    {
+                    let clue = match reason {
+                        "meaning_only" | "name_only" => {
+                            evidence::corroboration(r, &query.text, h.span, multilingual).or_else(
+                                || {
+                                    multilingual
+                                        .then(|| claims::corroborate(r, &query.text))
+                                        .flatten()
+                                },
+                            )
+                        }
+                        "missing_name"
+                            if multilingual
+                                && !r.lexical.as_ref().is_some_and(|m| m.missing_name) =>
+                        {
+                            claims::corroborate(r, &query.text)
+                        }
+                        _ => None,
+                    };
+                    if let Some(clue) = clue {
                         p["recallReason"]["corroboration"] = clue;
                     } else {
                         p["leadOnly"] = json!(reason);
@@ -399,22 +436,19 @@ impl Snapshot {
 impl Record {
     // Similarity can be very high for a shared subject alone. Never let it
     // override a missing subject or turn a name into support for a detail.
-    fn lead_only(&self, question: &str, asks_when: bool) -> Option<&'static str> {
+    fn lead_only(
+        &self,
+        question: &str,
+        asks_when: bool,
+        multilingual: bool,
+        span: Option<(usize, usize)>,
+    ) -> Option<&'static str> {
         if !self.phrase && self.alias.is_none() {
-            // One katakana bigram can be shared by unrelated names. If the
-            // question starts with an explicit possessive, check the full name.
-            if let Some((name, _)) = question.split_once('の')
-                && name.chars().count() >= 4
-                && name.chars().all(|c| matches!(c, 'ァ'..='ヿ'))
-                && !self.value["title"]
-                    .as_str()
-                    .is_some_and(|t| t.contains(name))
-                && !crate::capture::search_content(
-                    self.value["content"].as_str().unwrap_or_default(),
-                )
-                .contains(name)
-            {
-                return Some("missing_name");
+            if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
+                return Some(reason);
+            }
+            if multilingual && attribute::unsupported(self, question, span) {
+                return Some("missing_attribute");
             }
             match &self.lexical {
                 None => return Some("meaning_only"),
@@ -565,7 +599,7 @@ fn context_span(text: &str, start: usize, end: usize) -> (usize, usize) {
         expanded_start + offset + trimmed.len(),
     )
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Hit {
     ordinal: usize,
     exact_identifier: bool,
@@ -657,6 +691,7 @@ pub(crate) fn semantic_response_validated(
     cached: &HashMap<String, std::sync::Arc<Entry>>,
     query_vectors: &[Vec<f32>],
     progress: &Progress,
+    profile: &EmbeddingProfile,
 ) -> Result<Value> {
     let mut hits = vec![];
     let mut eligible = 0;
@@ -664,6 +699,9 @@ pub(crate) fn semantic_response_validated(
     let mut partial = 0;
     let mut unembeddable = 0;
     let identifier = query.mode == Mode::Semantic && query.is_identifier();
+    // A stand-alone code is an identity lookup. MiniLM's similarity threshold
+    // for alternatives cannot be transferred to E5's much narrower score range.
+    let exact_only = identifier && *profile == crate::embedding::e5_profile();
     for (ordinal, r) in snapshot
         .records
         .iter()
@@ -695,7 +733,8 @@ pub(crate) fn semantic_response_validated(
             let exact_identifier = identifier && r.contains_identifier(&query.text);
             if identifier
                 && !exact_identifier
-                && semantic.is_some_and(|(score, _, _)| score < IDENTIFIER_ALTERNATIVE_FLOOR)
+                && (exact_only
+                    || semantic.is_some_and(|(score, _, _)| score < IDENTIFIER_ALTERNATIVE_FLOOR))
             {
                 continue;
             }
@@ -729,7 +768,27 @@ pub(crate) fn semantic_response_validated(
     } else {
         None
     };
-    let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":MODEL_ID,"profile":PROFILE,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+    let mut metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":query.mode.name(),"semanticUsed":true,"reason":reason,"model":model_id(profile),"profile":profile.profile,"similarityFloor":0.35,"eligibleRecords":eligible,"indexedRecords":indexed,"unindexedRecords":eligible-indexed,"partialRecords":partial,"unembeddableRecords":unembeddable,"newlyIndexedRecords":progress.new_records,"newlyIndexedPassages":progress.new_passages,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
+    if identifier {
+        metadata["identifierPolicy"] = if exact_only {
+            json!({"exactMatchesFirst":true, "exactOrder":"updated_desc","exactOnly":true})
+        } else {
+            json!({"exactMatchesFirst":true, "exactOrder":"updated_desc",
+                "alternativeSimilarityFloor":IDENTIFIER_ALTERNATIVE_FLOOR})
+        };
+    }
+    if query.mode == Mode::Hybrid && query.is_identifier() {
+        hits.retain(|hit| snapshot.records[hit.ordinal].literal);
+    }
+    snapshot.rank(&mut hits, query.mode);
+    if *profile == crate::embedding::e5_profile() {
+        if !query.is_identifier() {
+            metadata["reranking"] = rerank::apply(&snapshot, query, &mut hits, cached);
+        }
+        if query.mode == Mode::Hybrid {
+            metadata["evidencePolicy"] = json!(evidence::MULTILINGUAL);
+        }
+    }
     snapshot.response(query, hits, metadata)
 }
 #[cfg(test)]

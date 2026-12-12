@@ -77,18 +77,29 @@ fn code(error: &(dyn std::error::Error + 'static)) -> String {
     }
     format!("EVALUATOR_ERROR: {error}")
 }
+/// Both evaluations request the same first five. Only the depth diagnostic follows cursors.
+pub(super) fn search_page(
+    f: &Fixture,
+    request: &Request,
+    mode: &str,
+    cursor: Option<&str>,
+) -> EvalResult<Value> {
+    let mut args = json!({"query":request.query,"mode":mode,"limit":5});
+    if let Some(kind) = &request.kind {
+        args["kind"] = json!(kind);
+    }
+    if let Some(cursor) = cursor {
+        args["cursor"] = json!(cursor);
+    }
+    Ok(f.search
+        .search(&f.store, f.auth(&request.principal), args)?)
+}
+
 fn execute(f: &Fixture, request: &Request, mode: &str) -> EvalResult<Value> {
-    let auth = f.auth(&request.principal);
     match request.operation.as_str() {
-        "search" => {
-            let mut args = json!({"query":request.query,"mode":mode,"limit":5});
-            if let Some(kind) = &request.kind {
-                args["kind"] = json!(kind);
-            }
-            Ok(f.search.search(&f.store, auth, args)?)
-        }
+        "search" => search_page(f, request, mode, None),
         "get" => Ok(f.store.v1_call(
-            auth,
+            f.auth(&request.principal),
             "mother_get_record",
             json!({"id":f.ids[request.target.as_deref().ok_or("Missing target")?]}),
         )?),
@@ -348,12 +359,15 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
             row.failures
                 .push("Literal fallback claims semantic participation".into());
         }
-        let honest = if f.model {
+        let honest = if let Some(model) = f.model {
             row.search["requestedMode"] == mode
                 && if mode == "literal" {
                     row.search["effectiveMode"] == "literal" && row.search["semanticUsed"] == false
                 } else {
-                    row.search["semanticUsed"] == true && !row.search["model"].is_null()
+                    row.search["semanticUsed"] == true
+                        && row.search["effectiveMode"] == mode
+                        && row.search["model"] == model.id()
+                        && row.search["profile"] == model.profile().profile
                 }
         } else {
             row.search["requestedMode"] == mode
@@ -364,7 +378,7 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         };
         if !honest {
             row.failures.push(
-                if f.model {
+                if f.model.is_some() {
                     "Model run fell back or misreported its mode"
                 } else {
                     "No-model run misreported mode or fallback reason"

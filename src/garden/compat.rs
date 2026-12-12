@@ -3,6 +3,8 @@
 mod curation;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
+#[path = "linked_recall.rs"]
+pub mod linked_recall;
 #[path = "memory_controls.rs"]
 pub mod memory_controls;
 #[path = "memory_query.rs"]
