@@ -10,7 +10,11 @@ export function createJournal(initial, read) {
   let snapshot = initial;
   let draft = null;
   let panel = null;
+  let expanded = false;
   let fileRequest = 0;
+  let sourceVersion = 0;
+  let hidden = false;
+  let warningActive = false;
   let selectedWeek = '';
   let savedText = null;
   const textState = () => JSON.stringify([draft?.title, draft?.body]);
@@ -21,11 +25,16 @@ export function createJournal(initial, read) {
   };
   const field = name => panel.querySelector('[data-journal-' + name + ']');
   const status = text => {field('status').textContent = text;};
+  const sameGarden = () => draft?.workspace === snapshot.workspaceId && draft?.generation === (snapshot.generation ?? null);
 
   function protection() {
-    if (unsaved()) window.addEventListener('beforeunload', warnBeforeLeaving);
-    else window.removeEventListener('beforeunload', warnBeforeLeaving);
-    if (panel) field('unsaved').textContent = !draft ? '' : unsaved() ?
+    const dirty = unsaved();
+    if (dirty !== warningActive) {
+      if (dirty) window.addEventListener('beforeunload', warnBeforeLeaving);
+      else window.removeEventListener('beforeunload', warnBeforeLeaving);
+      warningActive = dirty;
+    }
+    if (panel) field('unsaved').textContent = !draft ? '' : dirty ?
       'Unsaved journal. Save your file before leaving. After downloading, reopen it to verify your saved copy.' :
       'Journal matches the opened file.';
   }
@@ -36,39 +45,51 @@ export function createJournal(initial, read) {
     return false;
   }
 
-  function sources() {
-    if (!panel) return;
-    const sameGarden = draft?.workspace === snapshot.workspaceId && draft?.generation === (snapshot.generation ?? null);
-    const resolved = draft ? journalSources(draft, sameGarden ? snapshot.records ?? [] : []) : [];
+  function sources(resolved) {
+    const version = ++sourceVersion;
+    const order = resolved.filter(s => s.state !== 'unavailable').map(s => s.id);
     field('sources').replaceChildren(...resolved.map((source, index) => {
       const item = document.createElement('li');
-      item.append(node('span', '[' + (index + 1) + '] ' + source.title + ' · saved revision ' + source.revision +
-        (source.state === 'revised' ? ' · revised, current revision ' + source.record.revision :
-          source.state === 'unavailable' ? ' · unavailable in this view' : ' · current')));
+      item.append(node('span', '[' + (index + 1) + '] ' + (source.state === 'unavailable' ?
+        'Source unavailable in this view' : source.title + ' · saved revision ' + source.revision +
+        (source.state === 'revised' ? ' · revised, current revision ' + source.record.revision : ' · current'))));
       if (source.state !== 'unavailable') {
         const open = node('button', 'Open source [' + (index + 1) + ']');
         open.type = 'button';
-        open.onclick = () => read(source.id, open, resolved.filter(s => s.state !== 'unavailable').map(s => s.id));
+        open.onclick = () => {if (panel && version === sourceVersion) read(source.id, open, order);};
         item.append(open);
       }
       return item;
     }));
   }
 
-  function render() {
+  function render(refresh = false) {
     if (!panel) return;
-    field('title').value = draft?.title ?? '';
-    field('body').value = draft?.body ?? '';
-    field('title').disabled = !draft;
-    field('body').disabled = !draft;
-    field('save').disabled = !draft;
+    const resolved = draft ? journalSources(draft, sameGarden() ? snapshot.records ?? [] : []) : [];
+    // A source can leave this view after curation. Preserve the owner's text in
+    // memory without continuing to show a private quotation or saved title.
+    const wasHidden = hidden;
+    if (sameGarden()) hidden = resolved.some(source => source.state === 'unavailable');
+    else if (draft && draft.workspace !== snapshot.workspaceId) hidden = true;
+    if (!refresh || wasHidden !== hidden) {
+      field('title').value = hidden ? '' : draft?.title ?? '';
+      field('body').value = hidden ? '' : draft?.body ?? '';
+      status('');
+    }
+    field('title').disabled = !draft || hidden;
+    field('body').disabled = !draft || hidden;
+    field('save').disabled = !sameGarden();
+    field('save').textContent = hidden ? 'Download private draft…' : 'Save journal file';
     field('generate').hidden = !!draft;
     field('replace').hidden = !draft;
-    field('attribution').textContent = draft ? (draft.edited ?
+    field('attribution').textContent = hidden ?
+      'Draft hidden because a supporting account is unavailable here. Your edits are retained. Return to a view containing all sources or download a private copy.' :
+      draft ? (draft.edited ?
       'Edited journal artifact. Its text is owner-controlled; source accounts remain unchanged.' :
       'Local composition from preserved accounts. Saved assistant reflections and their authors are labelled in the text.') +
       ' Recording calendar: ' + draft.timeZone + '.' : '';
-    sources();
+    if (draft && !sameGarden()) status('Garden identity changed. Your draft is retained, but its sources are unavailable here. Reopen the matching Garden before saving this journal.');
+    sources(resolved);
     protection();
   }
 
@@ -85,7 +106,9 @@ export function createJournal(initial, read) {
   }
 
   function mount(root) {
+    if (panel) unmount();
     panel = root;
+    panel.open = expanded;
     panel.innerHTML = '<summary>Weekly journal</summary>' +
       '<p>Create a local draft from accessible saved memories and letters. Nothing is added to or changed in the Garden.</p>' +
       '<div class="journal-controls"><label>Week starting<input data-journal-week type="date"></label>' +
@@ -107,7 +130,7 @@ export function createJournal(initial, read) {
     field('week').value = selectedWeek;
     field('week').oninput = event => {selectedWeek = event.target.value; fileRequest++;};
     for (const name of ['title', 'body']) field(name).oninput = event => {
-      if (!draft) return;
+      if (!draft || hidden) return;
       draft[name] = event.target.value;
       draft.edited = true;
       fileRequest++;
@@ -129,7 +152,7 @@ export function createJournal(initial, read) {
         selectedWeek = draft.from;
         field('week').value = selectedWeek;
         render();
-        status('Opened ' + draft.title + '.');
+        status(hidden ? 'Opened a private journal with unavailable sources.' : 'Opened ' + draft.title + '.');
       } catch (error) {
         if (panel === root && request === fileRequest) status(error instanceof SyntaxError ? 'Invalid journal file.' : error.message);
       }
@@ -143,7 +166,8 @@ export function createJournal(initial, read) {
         if (action === 'generate' && draft) return status('Use Replace draft from selected week to replace this journal.');
         if (action === 'generate' || action === 'replace') return generate();
         if (action === 'load') return field('file').click();
-        if (action !== 'save' || !draft) return;
+        if (action !== 'save' || !sameGarden()) return;
+        if (hidden && !window.confirm('This file includes the full private draft and saved titles for accounts outside this view. Download it to this device?')) return;
         const saved = parseJournal(JSON.stringify(draft), snapshot.workspaceId, snapshot.generation ?? null);
         const url = URL.createObjectURL(new Blob([JSON.stringify(saved)], {type: 'application/json'}));
         const link = document.createElement('a');
@@ -157,15 +181,27 @@ export function createJournal(initial, read) {
     render();
   }
 
-  return {mount,
+  function unmount() {
+    if (!panel) return;
+    expanded = panel.open;
+    fileRequest++;
+    sourceVersion++;
+    panel.onclick = null;
+    for (const name of ['title', 'body', 'week']) field(name).oninput = null;
+    field('file').onchange = null;
+    panel.innerHTML = '';
+    panel = null;
+    // The unload warning belongs to this unsaved draft, even while off screen.
+  }
+
+  return {mount, unmount,
     update(next) {
       if (snapshot.workspaceId !== next.workspaceId || snapshot.generation !== next.generation) {
         fileRequest++;
-        if (panel && draft) status('Garden identity changed. Your draft is retained, but its sources are unavailable here. Reopen the matching Garden before saving this journal.');
+        if (panel) status('');
       }
       snapshot = next;
-      sources();
+      render(true);
     },
-    unmount() {fileRequest++; panel = null;},
   };
 }

@@ -8,14 +8,13 @@ const names = { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[nam
 export default {
   root: here,
   base: './',
-  publicDir: 'public',
-  resolve: { alias: [{ find: /^patch-block$/, replacement: `${here}src/garden/no-block.js` }] },
-  worker: { format: 'es', rolldownOptions: { output: names } },
+  publicDir: false,
   build: {
     target: 'es2022',
     outDir: `${here}../../assets/garden-explorer`,
     emptyOutDir: true,
     assetsInlineLimit: 0,
+    cssCodeSplit: false,
     modulePreload: { polyfill: false },
     chunkSizeWarningLimit: 8000,
     rolldownOptions: { output: names },

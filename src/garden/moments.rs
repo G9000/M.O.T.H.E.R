@@ -6,6 +6,11 @@ use serde_json::json;
 use std::collections::BTreeSet;
 
 const STOP: &str = "a an and are at by can day did do find for from i in it me moment my of on please recall remember show that the this to was we when where with you";
+pub(super) fn clue_terms(normalized: &str) -> impl Iterator<Item = &str> {
+    normalized
+        .split_whitespace()
+        .filter(|t| !STOP.split_whitespace().any(|s| s == *t))
+}
 fn references(r: &Value, id: &str) -> bool {
     r["references"]
         .as_array()
@@ -31,10 +36,7 @@ pub(super) fn find(
         .transpose()?
         .unwrap_or(false);
     let normalized = settings::words(clue);
-    let terms: BTreeSet<_> = normalized
-        .split_whitespace()
-        .filter(|t| !STOP.split_whitespace().any(|s| s == *t))
-        .collect();
+    let terms: BTreeSet<_> = clue_terms(&normalized).collect();
     if terms.is_empty() {
         return Err(invalid("Include a distinctive word from the moment."));
     }

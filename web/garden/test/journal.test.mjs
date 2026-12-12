@@ -84,6 +84,13 @@ test('incomplete structured conversations are omitted with explicit limits rathe
  assert.ok(!draft.body.includes('"format"'));
  assert.equal(draft.sources.length,0);
 });
+test('a truncated conversation counts as incomplete in its event week only',()=>{
+ const partial=record('partial',{eventDate:null,capturedEventDate:'2026-09-04',createdAt:'2026-10-02T00:00:00Z',truncated:true,
+  content:'{"format":"mother.selected-conversation.v1","originals":['});
+ const view={...snapshot,records:[partial],total:1};
+ assert.match(journal.draftJournal(view,'2026-09-01').body,/incomplete structured material/);
+ assert.doesNotMatch(journal.draftJournal(view,'2026-10-01').body,/incomplete structured material/);
+});
 test('preserved conversation passages retain both named author and user or assistant role',()=>{
  const recordWithRoles=record('roles',{content:JSON.stringify({format:'mother.selected-conversation.v1',originals:[
   {speaker:'user',author:'River',text:'The lamps were bright.'},

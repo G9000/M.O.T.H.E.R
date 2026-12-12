@@ -25,13 +25,12 @@ use subtle::ConstantTimeEq;
 
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_REVIEW_BODY: usize = 96 * 1024;
+const MAX_SEARCH_BODY: usize = 4096;
 const MAX_CONNECTIONS: usize = 32;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const JS: &str = "text/javascript; charset=utf-8";
 const JSON: &str = "application/json";
 const TEXT: &str = "text/plain; charset=utf-8";
-const JPEG: &str = "image/jpeg";
-const OGG: &str = "audio/ogg";
 /// Everything the page may load comes from this server; nothing may leave it.
 const POLICY: &str = "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -49,25 +48,10 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/trust.js" => (JS, asset!("trust.js")),
         "/memory-controls.js" => (JS, asset!("memory-controls.js")),
         "/assets/index.js" => (JS, asset!("assets/index.js")),
-        "/assets/bake.worker.js" => (JS, asset!("assets/bake.worker.js")),
-        "/glasshouse-pool.jpg" => (JPEG, asset!("glasshouse-pool.jpg")),
-        "/cherry-bough.glb" => ("model/gltf-binary", asset!("cherry-bough.glb")),
-        "/textures/Ground048_Color.jpg" => (JPEG, asset!("textures/Ground048_Color.jpg")),
-        "/textures/Ground048_NormalGL.jpg" => (JPEG, asset!("textures/Ground048_NormalGL.jpg")),
-        "/textures/Ground103_Color.jpg" => (JPEG, asset!("textures/Ground103_Color.jpg")),
-        "/textures/Ground103_NormalGL.jpg" => (JPEG, asset!("textures/Ground103_NormalGL.jpg")),
-        "/audio/manifest.json" => (JSON, asset!("audio/manifest.json")),
-        "/audio/footstepOnGrass1Medium.ogg" => (OGG, asset!("audio/footstepOnGrass1Medium.ogg")),
-        "/audio/footstepOnGrass2Medium.ogg" => (OGG, asset!("audio/footstepOnGrass2Medium.ogg")),
-        "/audio/footstepOnGrass3Medium.ogg" => (OGG, asset!("audio/footstepOnGrass3Medium.ogg")),
-        "/audio/footstepOnGrass4Medium.ogg" => (OGG, asset!("audio/footstepOnGrass4Medium.ogg")),
-        "/audio/footstepOnGrass5Medium.ogg" => (OGG, asset!("audio/footstepOnGrass5Medium.ogg")),
-        // the notices that travel with the valley's code and art
-        "/LICENSE.txt" => (TEXT, asset!("LICENSE.txt")),
-        "/LICENCE-NOTES.md" => (TEXT, asset!("LICENCE-NOTES.md")),
+        "/assets/main.js" => (JS, asset!("assets/main.js")),
+        "/assets/style.css" => ("text/css; charset=utf-8", asset!("assets/style.css")),
         "/THIRD-PARTY-NOTICES.md" => (TEXT, asset!("THIRD-PARTY-NOTICES.md")),
         "/CREDITS.md" => (TEXT, asset!("CREDITS.md")),
-        "/LICENSES/CC0-1.0.txt" => (TEXT, asset!("LICENSES/CC0-1.0.txt")),
         _ => return None,
     })
 }
@@ -289,7 +273,7 @@ impl Site {
             return Reply::refuse(403, "Requests from other sites are refused.");
         }
         let bearer = header("authorization").and_then(|value| value.strip_prefix("Bearer "));
-        // (the page reads its own drawing options, such as ?quality=low, from the address)
+        // The browser reads view options such as ?view=walk from the address.
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         if let Some(reply) = self.gallery_reply(method, path, bearer) {
             return reply;
@@ -302,8 +286,8 @@ impl Site {
                     .is_some_and(|live| live.attachment_root.is_some()) =>
             {
                 let html = String::from_utf8_lossy(asset!("index.html")).replacen(
-                    r#"<button class="btn glass" aria-label="Reading Path" id="pathBtn""#,
-                    r#"<a class="btn glass" href="/attachments" aria-label="Attachment review" title="Attachment review" style="color:inherit;text-decoration:none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a4 4 0 0 1-6-6l7-7"/></svg></a><a class="btn glass" href="/trust" aria-label="Agent trust" title="Agent trust" style="color:inherit;text-decoration:none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/></svg></a><button class="btn glass" aria-label="Reading Path" id="pathBtn""#,
+                    r#"<span id="owner-links"></span>"#,
+                    r#"<span id="owner-links"><a href="/attachments" aria-label="Attachment review">Attachment review</a><a href="/trust" aria-label="Agent trust">Agent trust</a></span>"#,
                     1,
                 );
                 Reply {
@@ -510,6 +494,36 @@ impl Site {
                     }
                 }
             }
+            ("POST", "/api/garden/search") => {
+                if !self.signed_in(bearer) {
+                    return Reply::refuse(401, "Open the live Garden first.");
+                }
+                let Some(live) = &self.live else {
+                    return Reply::refuse(404, "Full search requires the live owner Garden.");
+                };
+                if origin.is_none() {
+                    return Reply::refuse(403, "A same-origin owner request is required.");
+                }
+                if header("content-type") != Some("application/json")
+                    || body.len() > MAX_SEARCH_BODY
+                {
+                    return Reply::refuse(400, "Expected a bounded JSON body.");
+                }
+                let result = serde_json::from_str(body)
+                    .map_err(Error::from)
+                    .and_then(|request| live.store()?.v1_garden_search(request));
+                match result {
+                    Ok(value) => Reply {
+                        status: 200,
+                        kind: JSON,
+                        body: Cow::Owned(value.to_string().into_bytes()),
+                    },
+                    Err(error) if error.code() == "INVALID_INPUT" => {
+                        Reply::refuse(400, "Invalid search request.")
+                    }
+                    Err(_) => Reply::refuse(503, "The live Garden is unavailable."),
+                }
+            }
             ("POST", "/api/garden/curation") => {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the live Garden first.");
@@ -606,7 +620,9 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
         return None;
     }
     let headers = std::str::from_utf8(&head[..end]).ok()?;
-    if headers.starts_with("POST /api/attachments ")
+    let search = headers.starts_with("POST /api/garden/search ");
+    if search
+        || headers.starts_with("POST /api/attachments ")
         || headers.starts_with("POST /api/trust ")
         || headers.starts_with("POST /api/garden/curation ")
     {
@@ -624,7 +640,12 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
                 }
             }
         }
-        let length = length.filter(|length| (1..=MAX_REVIEW_BODY).contains(length))?;
+        let max_body = if search {
+            MAX_SEARCH_BODY
+        } else {
+            MAX_REVIEW_BODY
+        };
+        let length = length.filter(|length| (1..=max_body).contains(length))?;
         if head.len() > end + length {
             return None;
         }
@@ -1112,13 +1133,12 @@ mod tests {
         body["session"].as_str().unwrap().to_owned()
     }
 
-    #[test]
-    fn curation_body_is_read_completely_from_the_socket() {
+    fn assert_socket_body(path: &str) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let body = json!({"padding":"x".repeat(3000)}).to_string();
         let header = format!(
-            "POST /api/garden/curation HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\n\r\n",
+            "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\n\r\n",
             body.len()
         );
         let expected = header.clone() + &body;
@@ -1132,6 +1152,61 @@ mod tests {
         let (mut stream, _) = listener.accept().unwrap();
         assert_eq!(read_head(&mut stream).unwrap(), expected);
         sender.join().unwrap();
+    }
+
+    #[test]
+    fn curation_body_is_read_completely_from_the_socket() {
+        assert_socket_body("/api/garden/curation");
+    }
+
+    #[test]
+    fn garden_search_reads_the_whole_body_and_requires_a_live_local_session() {
+        let path = "/api/garden/search";
+        assert_socket_body(path);
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(
+            GardenStore::initialize(
+                temp.path().join("test.redb"),
+                &uuid::Uuid::new_v4().to_string(),
+                &uuid::Uuid::new_v4().to_string(),
+            )
+            .unwrap(),
+        );
+        store.v1_initialize("Synthetic soul").unwrap();
+        let mut site = site();
+        let bearer = format!("Authorization: Bearer {}", session(&site));
+        let kind = "Content-Type: application/json";
+        let headers = [&*bearer, ORIGIN, kind];
+        let body =
+            json!({"clue":"pier","includeKeepsakes":false,"area":"all","offset":0}).to_string();
+        let post = |headers: &[&str], body: &str| request("POST", path, headers) + body;
+        assert_eq!(site.respond(&post(&headers, &body)).status, 404);
+        site.live = Some(LiveView {
+            store: Arc::downgrade(&store),
+            activity: Arc::default(),
+            limit: 1,
+            attachment_root: None,
+        });
+        assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
+        assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
+        assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);
+        assert_eq!(
+            site.respond(&post(&[&bearer, "Origin: https://other.test", kind], &body))
+                .status,
+            403
+        );
+        assert_eq!(site.respond(&post(&[&bearer, ORIGIN], &body)).status, 400);
+        for bad in ["{}".to_owned(), "x".repeat(4097), "{".to_owned()] {
+            assert_eq!(site.respond(&post(&headers, &bad)).status, 400);
+        }
+        let result = site.respond(&post(&headers, &body));
+        assert_eq!(result.status, 200);
+        assert_eq!(result.kind, JSON);
+        let response: serde_json::Value = serde_json::from_slice(&result.body).unwrap();
+        assert_eq!(response["total"], 0);
+        assert_eq!(response["records"], json!([]));
+        drop(store);
+        assert_eq!(site.respond(&post(&headers, &body)).status, 503);
     }
 
     #[test]
@@ -1224,10 +1299,26 @@ mod tests {
         });
         let home = site.respond(&request("GET", "/", &[]));
         let html = std::str::from_utf8(&home.body).unwrap();
-        assert!(html.contains("Garden atlas"));
+        assert!(html.contains("Reading room"));
+        assert!(html.contains("Garden walk"));
+        assert!(html.contains(r#"href="/trust" aria-label="Agent trust""#));
         assert!(html.contains(r#"href="/attachments" aria-label="Attachment review""#));
-        for asset_path in ["/cherry-bough.glb", "/glasshouse-pool.jpg"] {
-            assert_eq!(site.respond(&request("GET", asset_path, &[])).status, 200);
+        for asset_path in [
+            "/cherry-bough.glb",
+            "/glasshouse-pool.jpg",
+            "/assets/bake.worker.js",
+        ] {
+            assert_eq!(site.respond(&request("GET", asset_path, &[])).status, 404);
+        }
+        for (path, mime) in [
+            ("/assets/index.js", JS),
+            ("/assets/main.js", JS),
+            ("/assets/style.css", "text/css; charset=utf-8"),
+        ] {
+            let reply = site.respond(&request("GET", path, &[]));
+            assert_eq!(reply.status, 200);
+            assert_eq!(reply.kind, mime);
+            assert!(!reply.body.is_empty());
         }
         let path = "/api/attachments";
         assert_eq!(site.respond(&request("GET", path, &[])).status, 401);

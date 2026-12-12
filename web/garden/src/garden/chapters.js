@@ -1,5 +1,6 @@
 import { attachmentBlob } from './session.js';
 import { describe } from './media.js';
+import { eligible } from './browse.js';
 
 const MAX_RECORDS = 100;
 const validId = /^[a-zA-Z0-9-]{1,80}$/;
@@ -17,6 +18,7 @@ function validPeriod(from, through) {
 /** Use an explicitly recorded event date, keeping recording time separate. */
 export function chapterEventDate(record) {
   if (validDate(record.eventDate?.value)) return {value: record.eventDate.value, source: 'owner'};
+  if (validDate(record.capturedEventDate)) return {value: record.capturedEventDate, source: 'selected conversation'};
   try {
     const source = JSON.parse(record.content);
     if (source?.format === 'mother.selected-conversation.v1' && validDate(source.eventDate))
@@ -55,15 +57,23 @@ export function chapterEntries(chapter, records, media) {
   });
 }
 
-function accountText(record) {
+/** Never present a partial capture's JSON as an account or journal passage. */
+export function preservedText(record) {
   try {
     const source = JSON.parse(record.content);
     if (source?.format === 'mother.selected-conversation.v1' && Array.isArray(source.originals))
-      return source.originals.map(passage => (passage.author ?? passage.speaker) + '\n' + passage.text).join('\n\n');
+      return source.originals.filter(p => typeof p?.text === 'string').map(p =>
+        (typeof p.speaker === 'string' ? p.speaker : 'Unattributed role') +
+        (typeof p.author === 'string' ? ' · ' + p.author : '') +
+        ':\n' + p.text).join('\n\n');
   } catch {
-    // Display ordinary account text as recorded.
+    if (record.truncated && String(record.content).trimStart().startsWith('{')) return null;
   }
-  return record.content;
+  return record.content ?? '';
+}
+
+export function accountPreview(record) {
+  return preservedText(record) ?? 'Open the full account to read this conversation.';
 }
 
 const element = (tag, text) => {
@@ -78,6 +88,7 @@ export function createChapters(snapshot, read) {
   let records = [];
   let media = [];
   let panel = null;
+  let expanded = false;
   let fileRequest = 0;
   let includeUndated = false;
   let renderVersion = 0;
@@ -92,25 +103,27 @@ export function createChapters(snapshot, read) {
     urls = [];
   }
 
-  function openAccount(id, button) {
+  function openAccount(id, button, version) {
+    if (!panel || version !== renderVersion) return;
     read(id, button, chapterEntries(chapter, records, media).filter(entry => entry.record).map(entry => entry.id));
   }
 
   function mediaCard(item, id) {
+    const version = renderVersion;
     const description = describe(item);
     const figure = document.createElement('figure');
     figure.append(element('figcaption', description.title));
     const source = element('button', 'Open supporting account');
     source.type = 'button';
-    source.onclick = () => openAccount(id, source);
+    source.onclick = () => openAccount(id, source, version);
     figure.append(source);
     const preview = element('button', 'Show ' + (description.kind === 'image' ? 'photo' : description.kind));
     preview.type = 'button';
-    const version = renderVersion;
     preview.onclick = async () => {
+      if (version !== renderVersion || !panel) return;
       preview.disabled = true;
       try {
-        const blob = await attachmentBlob(item.sha256);
+        const blob = item.blob ?? await attachmentBlob(item.sha256);
         if (version !== renderVersion || !panel) return;
         if (!blob) throw Error('Unavailable media');
         const url = URL.createObjectURL(blob);
@@ -140,7 +153,7 @@ export function createChapters(snapshot, read) {
     for (const record of records) {
       if (!selected.has(record.id)) picker.add(new Option(record.title, record.id));
     }
-    picker.value = prior;
+    picker.value = !selected.has(prior) && records.some(record => record.id === prior) ? prior : '';
   }
 
   function render() {
@@ -151,6 +164,7 @@ export function createChapters(snapshot, read) {
     if (signature === renderedEntries) return;
     renderedEntries = signature;
     release();
+    const version = renderVersion;
     let previousGroup;
     field('entries').replaceChildren(...entries.map(entry => {
       const card = document.createElement('article');
@@ -162,12 +176,12 @@ export function createChapters(snapshot, read) {
         const recorded = entry.record.createdAt?.slice(0, 10) ?? 'unknown';
         card.append(element('p', entry.event ? 'Event ' + entry.event.value + ' · ' + entry.event.source : 'Event date unknown'));
         card.append(element('p', 'Recorded ' + recorded + ' · ' + (entry.record.actor ?? 'Unknown author')));
-        const excerpt = element('p', accountText(entry.record));
+        const excerpt = element('p', accountPreview(entry.record));
         excerpt.className = 'chapter-excerpt';
         card.append(excerpt);
         const open = element('button', 'Open full account');
         open.type = 'button';
-        open.onclick = () => openAccount(entry.id, open);
+        open.onclick = () => openAccount(entry.id, open, version);
         card.append(open);
         for (const item of entry.media) card.append(mediaCard(item, entry.id));
       } else {
@@ -176,6 +190,7 @@ export function createChapters(snapshot, read) {
       const remove = element('button', 'Remove from chapter');
       remove.type = 'button';
       remove.onclick = () => {
+        if (!panel || version !== renderVersion) return;
         fileRequest++;
         chapter.records = chapter.records.filter(id => id !== entry.id);
         render();
@@ -195,7 +210,9 @@ export function createChapters(snapshot, read) {
   }
 
   function mount(root) {
+    if (panel) unmount();
     panel = root;
+    panel.open = expanded;
     renderedEntries = '';
     panel.innerHTML = `<summary>Life Chapters</summary>
       <div class="chapter-layout"><div class="chapter-editor">
@@ -255,7 +272,7 @@ export function createChapters(snapshot, read) {
         if (action === 'load') return field('file').click();
         if (action === 'add') {
           const id = field('pick').value;
-          if (!id) throw Error('Choose an account first.');
+          if (!records.some(record => record.id === id)) throw Error('Choose an account first.');
           if (chapter.records.length >= MAX_RECORDS) throw Error('A chapter holds up to 100 accounts.');
           if (!chapter.records.includes(id)) {fileRequest++; chapter.records.push(id);}
         } else if (action === 'gather') {
@@ -275,8 +292,8 @@ export function createChapters(snapshot, read) {
           const link = document.createElement('a');
           link.href = url;
           link.download = (chapter.name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'garden') + '.chapter.json';
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          try {link.click();}
+          finally {setTimeout(() => URL.revokeObjectURL(url), 1000);}
           return status('Chapter file ready to download.');
         } else return;
         render();
@@ -285,9 +302,19 @@ export function createChapters(snapshot, read) {
     render();
   }
 
-  return {
-    mount,
-    update(nextRecords, nextMedia) {records = nextRecords; media = nextMedia; render();},
-    unmount() {fileRequest++; release(); panel = null;},
+  function unmount() {
+    if (!panel) return;
+    expanded = panel.open;
+    fileRequest++;
+    release();
+    renderedEntries = '';
+    panel.onclick = null;
+    for (const name of ['name', 'from', 'through', 'undated']) field(name).oninput = null;
+    field('file').onchange = null;
+    panel.innerHTML = '';
+    panel = null;
+  }
+  return {mount, unmount,
+    update(nextRecords, nextMedia) {records = nextRecords.filter(eligible); media = nextMedia; render();},
   };
 }

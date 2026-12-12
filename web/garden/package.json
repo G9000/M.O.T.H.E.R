@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The memory garden page served by `mother garden explore`: Patch's painted valley (MIT/CC0) with the owner's records planted in it.",
+  "description": "Local reading room and original walkable memory garden for M.O.T.H.E.R.",
   "scripts": {
     "dev": "vite --config vite.config.mjs --host 127.0.0.1 --port 5384 --strictPort",
     "build": "node build.mjs",
+    "sample": "node sample.mjs",
     "test": "node --test test/*.test.mjs",
     "check:assets": "node check-assets.mjs",
     "check": "npm test && npm run check:assets"

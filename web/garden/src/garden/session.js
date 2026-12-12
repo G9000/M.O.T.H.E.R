@@ -32,12 +32,12 @@ export async function loadSnapshot() {
 }
 
 /** One record's full reading (its whole text, provenance and links), or null when it cannot be had. */
-export async function fetchReading(id) {
+export async function fetchReading(id, media) {
   if (!session) return null;
   const res = await fetch(`./api/garden/records/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${session}` } });
   if (!res.ok) return null;
   const reading = await res.json();
-  const listing = await attachmentListing();
+  const listing = media ?? await attachmentListing();
   reading.attachments = (listing.images ?? []).flatMap(item =>
     (item.memoryLinks ?? []).filter(link => link.memoryId === id).map(link => ({
       sha256: item.sha256, originalSha256: item.originalSha256, mediaType: item.mediaType,
@@ -66,6 +66,19 @@ export async function fetchSnapshot(since) {
   const path = since ? `./api/garden?since=${encodeURIComponent(since)}` : './api/garden';
   const res = await fetch(path, { headers: { Authorization: `Bearer ${session}` } });
   return res.ok ? res.json() : null;
+}
+
+// Keep private search text out of URLs, history and referrers.
+export async function searchGarden({clue, area, includeKeepsakes, offset, limit, actor, kind}, signal) {
+  if (!session) throw Error('Reopen the live Garden to search.');
+  const res = await fetch('./api/garden/search', {
+    method: 'POST', signal,
+    headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
+    body: JSON.stringify({clue,area,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined}),
+  });
+  if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
+    'Full search is unavailable. Check the connection to the running owner.');
+  return res.json();
 }
 
 /** Explicit owner curation; no automatic retry after an uncertain outcome. */

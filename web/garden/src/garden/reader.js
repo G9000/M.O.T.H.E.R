@@ -122,7 +122,7 @@ export function fromSnapshot(src, all) {
  * @param order () => record IDs in reading order, newest first; one open may bring its own order instead
  * @param walk (id) => stands the walker beside that record's flower; left out where there is no garden to walk
  */
-export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal }) {
+export function createReader(root, { fetchReading, snapshotOf, all, order, walk, signal, onClose, onCurate }) {
   let current = null;
   const curation = createCuration({ send: saveCuration });
   let curationNotice = '';
@@ -187,6 +187,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     render();
     try {
       await operation;
+      onCurate?.();
       if (ask === asked && !root.hidden) await load(r.recordId, 'Owner curation saved. Original account and recorded time are unchanged.');
     } catch (error) {
       if (ask !== asked || root.hidden) return;
@@ -338,7 +339,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       const name = esc(a.acquisition?.originalFilename || a.mediaType);
       const details = shown === 'archive'
         ? `<dl class="rfacts"><dt>Original SHA-256</dt><dd><code>${esc(a.originalSha256)}</code></dd><dt>Evidence</dt><dd>${esc(a.link.evidenceId)}</dd><dt>Source</dt><dd>${esc(a.acquisition?.source || 'Owner-selected file')}</dd><dt>Approved</dt><dd>${esc(a.link.approvedAt)}</dd><dt>Event date</dt><dd>${esc(a.acquisition?.eventTime?.at || 'Unknown')}</dd></dl>` : '';
-      return `<figure><button data-attachment="${i}">Open ${name}</button><figcaption>${esc(a.variant)} · Owner-approved</figcaption>${details}</figure>`;
+      return `<figure><button data-attachment="${i}">Open ${name}</button><figcaption>${esc(a.variant)} · ${a.sample ? 'Sample' : 'Owner-approved'}</figcaption>${details}</figure>`;
     }).join('');
     return `<section aria-label="Moments captured"><h3>Moments captured</h3>${media}${r.mediaWithheld ? '<p>Media not available in this view.</p>' : ''}</section>`;
   }
@@ -347,7 +348,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (!a) return;
     button.disabled = true;
     try {
-      const blob = await attachmentBlob(a.sha256);
+      const blob = a.blob ?? await attachmentBlob(a.sha256);
       if (!button.isConnected) return;
       if (!blob) throw Error();
       const kind = a.mediaType.split('/')[0];
@@ -426,7 +427,12 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (src) show({ ...fromSnapshot(src, all()), loading: true });
     const full = await fetchReading(id).catch(() => null);
     if (ask !== asked || root.hidden) return;
-    if (full) show(full);
+    if (full?.filtered) {
+      clearMedia();
+      current = null;
+      root.innerHTML = '<div class="sheet"><button class="close" data-close aria-label="Close the reader">×</button><p role="status">This account is outside the current selection. Check your area and keepsake filters.</p></div>';
+      root.querySelector('[data-close]').focus();
+    } else if (full) show(full);
     else if (src) show(fromSnapshot(src, all()));
     else {
       root.innerHTML = `<div class="sheet"><div class="rbar"><span></span><button class="close" data-close aria-label="Close the reader">×</button></div><p class="rempty">This record could not be read.</p></div>`;
@@ -435,12 +441,16 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   }
 
   /** @param ids the order Later and Earlier step through for this reading, when not the garden's own */
-  function open(id, from = document.activeElement, ids = null) {
+  function open(id, from = document.activeElement, ids = null, perspective) {
     if (root.hidden) {
       opener = from;
       sequence = ids;
     }
     document.pointerLockElement && document.exitPointerLock();
+    if (LENSES.some(([key]) => key === perspective)) {
+      shown = perspective;
+      pickedFor = id;
+    }
     root.hidden = false;
     load(id);
   }
@@ -454,6 +464,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     sequence = null;
     const back = opener;
     opener = null;
+    onClose?.();
     if (back?.isConnected) back.focus();
   }
 
