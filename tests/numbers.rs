@@ -23,8 +23,6 @@ fn integral_json_numbers_replay_typescript_golden_hashes_and_receipts_on_native_
         )
         .unwrap();
 
-    // These requests must recompute the original TypeScript operation hashes:
-    // numerically integral floats and JavaScript trimming are equivalent inputs.
     for index in [0, 1] {
         let mut request = fixture["requests"][index].clone();
         request["expectedRevision"] = json!(index as f64);

@@ -64,7 +64,6 @@ impl Plan {
     pub(super) fn arrange(&self, snapshot: &mut Snapshot, hits: &mut Vec<Hit>) {
         snapshot.base["plan"] = json!(self);
         if self.order != Order::Relevance {
-            // Stable sort keeps the relevance order for ties and undated results.
             hits.sort_by(|a, b| {
                 let date =
                     |h: &Hit| snapshot.records[h.ordinal].value["eventDate"]["value"].as_str();
@@ -76,7 +75,6 @@ impl Plan {
             });
         }
         if self.compare.is_some() {
-            // Interleave before slicing the page so a busy period cannot crowd out the other.
             let (earlier, later): (Vec<_>, Vec<_>) = hits
                 .drain(..)
                 .partition(|h| snapshot.records[h.ordinal].value["period"] == "earlier");

@@ -113,8 +113,6 @@ fn seed_step(
         Ok(values::resolve(authored, names, None)?)
     };
     let request = |record: Value| json!({"workspaceId":WORKSPACE,"generation":GENERATION,"operationId":operation,"expectedRevision":0,"record":record});
-    // A revision is read from the store, never counted here: superseding a
-    // checkpoint revises a second record.
     let revise = |id: &str, draft: &dyn Fn(&Value) -> EvalResult<Value>| -> EvalResult<Value> {
         let export = store.v1_export()?;
         let now = current(&export, id).ok_or("seeded record is missing")?;

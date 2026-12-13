@@ -33,8 +33,6 @@ fn read_budget(name: &str, args: &Value) -> Result<Option<usize>> {
     }
 }
 
-// Preserve the v1 catalog through the native compatibility view while
-// advertising the current MCP schema dialect.
 fn advertised_tools() -> Result<Vec<Tool>> {
     let mut tools: Vec<Value> = serde_json::from_str(include_str!("../contracts/mcp-tools.json"))?;
     tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(

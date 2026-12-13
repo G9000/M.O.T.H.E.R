@@ -16,7 +16,6 @@ export function editorFields(panel, prefix, tags) {
 
 export function selectedFile({target}) {
   const file = target?.files?.[0];
-  // Reset before the read so its completion cannot clear a newer selection.
   if (file) target.value = '';
   return file;
 }

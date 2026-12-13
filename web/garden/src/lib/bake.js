@@ -1,6 +1,3 @@
-// Reading a ground into the field's two maps. In a file of its own, with nothing imported, so a worker can do it
-// off the page's thread without carrying the rest of the library.
-
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /** Rows from..to of the height map and the map of what grows where. */

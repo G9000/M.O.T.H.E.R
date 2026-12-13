@@ -374,7 +374,6 @@ fn native_scrub_shared_references_and_never_implicitly_share_saved_new_proposals
                 .unwrap()["inventory"]["totalRecords"],
             1
         );
-        // Admission is immutable; its historic payload grants no new canonical read.
         let admission = backend
             .call(
                 &shared,
@@ -538,7 +537,6 @@ fn native_full_backup_preserves_all_v1_auxiliary_state_and_blocks_old_generation
         restored.inbox_get(pending["id"].as_str().unwrap())["status"],
         "pending"
     );
-    // A new canonical write and another backup preserve the complete old audit trail.
     let request = restored.request(&fresh, memory("Post restore fact"));
     restored
         .call(&fresh, "mother_write_record", request)

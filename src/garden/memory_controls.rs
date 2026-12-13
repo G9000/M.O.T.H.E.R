@@ -150,7 +150,6 @@ pub(super) fn owner_areas(tx: &impl View) -> Result<impl Fn(&Value) -> Area> {
 pub(super) fn exclude_unsafe_derivations(records: &[Value], allowed: &mut BTreeSet<String>) {
     let ids: HashSet<&str> = records.iter().filter_map(|r| r["id"].as_str()).collect();
     let lengths: BTreeSet<usize> = ids.iter().map(|id| id.len()).filter(|&n| n > 0).collect();
-    // Every record ID occurring as a substring of `text`, by sliding each ID length.
     let mentioned = |text: &str| -> Vec<&str> {
         let mut found = Vec::new();
         for &n in &lengths {
@@ -719,8 +718,6 @@ mod tests {
             ..Policy::default()
         };
         let empty_size = serde_json::to_vec(&policy).unwrap().len();
-        // Each UUID key has equal width. Include its quotes, colon and comma;
-        // the first entry does not need a leading comma.
         let entry_size = 36 + 4 + serde_json::to_vec(&classification).unwrap().len();
         let count = (1_048_576 - empty_size + 1) / entry_size;
         for index in 0..count {

@@ -1,6 +1,3 @@
-// Brushwork, as a picture that repeats: dabs and short strokes, some lighter than the ground they lie on and some
-// darker, and a scatter of stones. The ground reads it at several sizes, so a meadow seen from off is made of
-// marks at every scale, as a painted one is. Red is the tone (half is none); blue is where a stone lies.
 import * as THREE from 'three';
 
 function mulberry(seed) {
@@ -33,7 +30,6 @@ export function createStrokes(renderer, size = 512) {
       }
     }
   };
-  // broad soft patches first, then strokes on them, then small dabs
   for (let i = 0; i < 70; i++) mark(random() * size, random() * size, 26 + random() * 44, 12 + random() * 20, random() * Math.PI, `rgba(${random() < 0.5 ? 86 : 172},0,0,0.5)`);
   for (let i = 0; i < 420; i++) {
     const tone = random() < 0.52 ? 40 + random() * 60 : 160 + random() * 80;
@@ -43,7 +39,6 @@ export function createStrokes(renderer, size = 512) {
     const tone = random() < 0.5 ? 30 + random() * 60 : 170 + random() * 85;
     mark(random() * size, random() * size, 2 + random() * 4, 1 + random() * 2, random() * Math.PI, `rgb(${Math.round(tone)},0,0)`);
   }
-  // stones, in loose groups
   g.globalCompositeOperation = 'lighter';
   for (let k = 0; k < 9; k++) {
     const cx = random() * size;
@@ -58,7 +53,6 @@ export function createStrokes(renderer, size = 512) {
   texture.generateMipmaps = true;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  // (always seen at a low angle)
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return texture;
 }

@@ -407,7 +407,6 @@ fn classification_is_additive_revision_bound_and_policies_invalidate_cursors() {
         )
         .is_err()
     );
-    // Revisions with new content need a new classification decision; old sidecars cannot bless it.
     let mut update = f.request("First personal", "CHANGED_UNCLASSIFIED");
     update["id"] = first["record"]["id"].clone();
     update["expectedRevision"] = json!(1);
@@ -435,7 +434,6 @@ fn work_extracts_cannot_link_private_originals_and_preferences_survive_reopen() 
         "expectedRevision":f.store.memory_controls_overview().unwrap()["revision"],"action":"classify",
         "id":unsafe_extract["record"]["id"],"recordRevision":1,"destination":work(),"workExtract":true});
     assert!(f.store.set_memory_controls(request).is_err());
-    // Even ordinary work classification cannot turn a source link into an access bypass.
     f.classify(&unsafe_extract["record"], work());
     let safe_extract = f.write(
         "Atlas standalone work extract",
@@ -480,8 +478,6 @@ fn exclusion_follows_chains_of_references_and_source_links() {
     let hidden = f.write("Private original", "CHAIN_PRIVATE_ORIGINAL");
     f.classify(&hidden["record"], json!({"area":"personal"}));
     let id = |r: &Value| r["record"]["id"].as_str().unwrap().to_owned();
-    // hidden <- by source link <- by reference <- by source link: each step is
-    // derived from the previous one, so the whole chain stays out of work context.
     let mut previous = hidden.clone();
     let mut chain = Vec::new();
     for (n, by_source) in [true, false, true].into_iter().enumerate() {

@@ -5,8 +5,6 @@ import { occluded, statueView } from './navigation.js';
 const [x, z] = layout.statue;
 const holdTime = 800, litTime = 2300;
 
-// Check sightlines before testing the carved outlines. Empty gaps between
-// feathers still let a tap fall through to the path.
 export function statuePicker(root, camera) {
   const members = [];
   root.traverse(mesh => {
@@ -31,8 +29,6 @@ export function withinReach(p, aspect) {
     p.pitch>-.32 && p.pitch<Math.atan2(2.1,distance)+.36 && !occluded(p,{x,z});
 }
 
-// A gesture is owned by one key or pointer. Completing it once requires
-// another deliberate press, even after the light has faded.
 export function greeting(onGreet) {
   let owner=null, start=0, litAt=-Infinity;
   function advance(now) {
@@ -107,7 +103,6 @@ export function createGreeting(button, canvas, signal) {
     keyboard=null;
   });
   listen(button,'blur',()=>{if(keyboard)cancel();});
-  // Screen readers may activate a button without sending its key events.
   listen(button,'click',e=>{ if(e.detail===0 && !e.pointerType)begin('assist'); });
   listen(document,'visibilitychange',()=>{ if(document.hidden)cancel(); });
 

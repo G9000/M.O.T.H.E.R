@@ -86,7 +86,6 @@ fn provenance(record: &Value, approvals: &HashMap<(String, u64), Value>) -> Prov
             review: "reviewed",
             attribution: p["source"].clone(),
         },
-        // Approved by the owner, but the proposal that carried the writer is no longer kept.
         None if *actor == inbox::OWNER_ACTOR => Provenance {
             written_at,
             writer: Value::Null,
@@ -215,8 +214,6 @@ impl GardenStore {
         let mut all = super::summary_review::records(&tx, |_| true)?;
         let safety = BrowseSafety::new(&all, &settings, &area);
         all.retain(|r| super::engineering::show(r, area(r)));
-        // Preserve the owner's selected browsing filters when following links or
-        // opening a reflection beyond the original snapshot.
         let label = |r: &Value, mut preview: Value| {
             let id = r["id"].as_str().unwrap_or_default();
             preview["area"] = json!(area(r));
@@ -232,7 +229,6 @@ impl GardenStore {
             .iter()
             .filter_map(|r| Some((r["id"].as_str()?, r)))
             .collect();
-        // Who names each wanted record, newest first.
         let mut named_by: HashMap<&str, Vec<&Value>> = HashMap::new();
         for r in &all {
             let mut seen = HashSet::new();

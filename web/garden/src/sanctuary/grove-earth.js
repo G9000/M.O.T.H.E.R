@@ -9,8 +9,6 @@ export const gap = (x, z) => {
     Math.abs(x - (z > 0 ? trail(z) : 0)), Math.abs(z));
 };
 
-// A tile of broken, overlapping strokes, used in the soil and the bark.
-// The per-vertex color supplies the broader pools of light and shade.
 function patina() {
   if (typeof document === 'undefined') return null;
   const surface = document.createElement('canvas');
@@ -51,7 +49,6 @@ export function lawn() {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
     const r = Math.hypot(x,z);
-    // Keep close, detailed radial spacing where people can walk.
     const t = (r - SHORE) / (86 - SHORE), k = (SHORE + (86 - SHORE) * (.29 * t + .71 * t ** 3)) / r;
     pos.setXYZ(i, x*k, r*k > 37 ? Math.abs(Math.sin(x*k*.12)*Math.cos(z*k*.16))*2.1 : 0, z*k);
     shape.attributes.uv.setXY(i,x*k*.4,z*k*.4);
@@ -84,8 +81,6 @@ export function plantLawn(mesh, p) {
   colors.needsUpdate = true;
 }
 
-// Curving woody limbs, exposed roots and broken masonry share a single
-// indexed mesh. Every cross-section carries its own grain and rim light.
 export function masonry() {
   const positions = [], tex = [], colors = [], indices = [], randomize = random(7129);
   const color = new T.Color();

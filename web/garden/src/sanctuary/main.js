@@ -176,7 +176,6 @@ export function createSanctuary(root, { records = [], onRead, onExit, onGallery,
     page = previous >= 0 ? Math.floor(previous / BATCH) : Math.min(page, Math.max(0, Math.ceil(choices.length / BATCH) - 1));
     drawRecords();
     if (previous >= 0) {
-      // Background refresh must not move focus away from the reader or a filter.
       active = stops[previous % BATCH];
       world.choose(active);
       if (restoreLens) {

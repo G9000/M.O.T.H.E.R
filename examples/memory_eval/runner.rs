@@ -200,8 +200,6 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         _ => vec![],
     };
     if input.operation == "search" {
-        // Keep each returned hit's evidence in rank order, without copying
-        // excerpts or treating missing similarities as zero.
         row.observation = Some(Value::Array(
             records
                 .iter()
@@ -326,8 +324,6 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
     }
     if input.operation == "search" {
         if mode == "hybrid" {
-            // Check the actual API selection against the returned page. Unknown,
-            // repeated, off-page or reordered IDs must never count as abstention.
             let evidence = &mut row.search["answerEvidence"];
             let ids: Vec<_> = records
                 .iter()
@@ -343,7 +339,6 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
                 row.failures
                     .push("Inconsistent answer evidence or abstention stage".into());
             } else {
-                // Use fixture aliases here too so fresh-store runs are comparable.
                 let sources: Vec<_> = ids.iter().filter_map(|id| f.alias(id.as_str()?)).collect();
                 row.evidence_ranking = metrics::rank(&sources, &case.relevant, k);
                 evidence["ids"] = json!(sources);
@@ -409,8 +404,6 @@ pub fn run_case(f: &Fixture, case: &Case, mode: &str, pass: &str, k: usize) -> R
         row.hard_failure |= case.gate != "quality";
     }
     if bounds_only(case) {
-        // Any eligible edge may fill the bound; traversal visits equally eligible
-        // edges in random-ID order, so only the count is a stable result.
         let count = json!({"eligibleEdgeCount": actual.len()});
         row.actual = count.clone();
         row.revisions = count;

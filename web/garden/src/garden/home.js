@@ -397,7 +397,6 @@ async function launch() {
     const epoch = page;
     refreshing = true;
     try {
-      // Curation of a live search hit beyond the snapshot may leave its digest unchanged.
       const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision);
       if (!next) throw Error();
       if (next.unchanged) {

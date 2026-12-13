@@ -45,7 +45,6 @@ fn native_accepts_ten_thousand_and_first_record_and_full_backup_retains_them_all
     let generation = bundle["workspace"]["generation"].as_str().unwrap();
     let store =
         GardenStore::initialize(dir.path().join("source.redb"), workspace, generation).unwrap();
-    // Import goes through the ordinary small v1 validator before entering native storage.
     store.import_v1_bundle(bundle.clone()).unwrap();
     let auth = store
         .v1_grant(

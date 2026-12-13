@@ -17,7 +17,6 @@ def point_light(name, position, energy, color, radius):
 
 
 def render(name):
-    # Keep the arch on the right on desktop, above the title on a phone.
     for crop, size, shift, lens in [
         ('wide', (2560, 1536), (-.354, -.018), 21.8),
         ('tall', (1008, 1728), (-.002, -.195), 12.3),

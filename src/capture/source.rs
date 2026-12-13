@@ -419,7 +419,6 @@ pub(super) fn remembered(text: &str) -> Option<&str> {
 }
 
 pub(super) fn selection(role: &str, text: &str) -> Option<(Kind, String, String)> {
-    // The original is stored verbatim, including boundary whitespace.
     if text.encode_utf16().count() > 1024 {
         return None;
     }

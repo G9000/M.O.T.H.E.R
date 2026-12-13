@@ -58,11 +58,9 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
             return Err(format!("Incompatible baseline at {path}").into());
         }
     }
-    // Old reports hashed the checked-out bytes. Accept either Git line-ending
-    // convention for these JSON files, while retaining both original hashes.
     let capture = match baseline["lanes"]["captureQuality"]["status"].as_str() {
         Some("completed") if report["lanes"]["captureQuality"]["status"] == "completed" => true,
-        Some("not_run") => false, // Historical retrieval-only reports.
+        Some("not_run") => false,
         _ => return Err("Incompatible capture lane".into()),
     };
     let mut fixtures = vec![("cases", dataset::CASES), ("corpus", dataset::CORPUS)];
@@ -124,8 +122,6 @@ pub fn against(report: &mut Value, baseline: &Value) -> EvalResult<()> {
                 better.push("hardFailure");
             }
         }
-        // Historical reports only measured candidate retrieval. Once a baseline
-        // includes the evidence check, compare its selection independently.
         let evidence = old["search"]["answerEvidence"].is_object();
         if evidence && new["status"] != "error" && old["expected"]["empty"] == true {
             let empty = |row: &Value| {

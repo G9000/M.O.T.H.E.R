@@ -6,7 +6,6 @@ import { readingTitle, markerDetail } from '../garden/identity.js';
 // assigned as text only. They never enter the canvas or a browser URL.
 export function highlights(root,{choose,highlight,listen}) {
   const buttons=new Map(),byButton=new WeakMap();
-  // Delegate the events so leaving a bed releases its record references.
   function target(e){
     return byButton.get(e.target.closest('button'));
   }
@@ -79,7 +78,6 @@ export function highlights(root,{choose,highlight,listen}) {
   };
 }
 
-// Capture the thumb independently of the pointer looking around.
 export function joystick(element,world,listen,hideHint){
   let pointer;
   function move(e){

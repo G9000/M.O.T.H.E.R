@@ -228,8 +228,6 @@ pub(super) fn reply(mut source: Value, bytes: usize) -> Option<CallToolResult> {
     }
     let source = full.structured_content?;
     let records = source["records"].as_array()?;
-    // Give the best match a useful excerpt before allocating space to subsequent hits.
-    // Shorter prefixes and omission of optional sections are fallbacks for tight budgets.
     for (extras, excerpt_bytes) in [(true, 240), (false, 120), (false, 32)] {
         let mut base = header(&source, bytes, extras);
         if excerpt_bytes == 32 {
@@ -240,8 +238,6 @@ pub(super) fn reply(mut source: Value, bytes: usize) -> Option<CallToolResult> {
             .map(|r| {
                 let card = preview(r, excerpt_bytes);
                 if excerpt_bytes == 32 {
-                    // Preserve the ordering keys so the continuation starts precisely after
-                    // this record. Omit detailed ranking spans in the smallest presentation.
                     fields(
                         &card,
                         &[
@@ -271,7 +267,6 @@ pub(super) fn reply(mut source: Value, bytes: usize) -> Option<CallToolResult> {
         } else {
             None
         };
-        // The last page can be smaller because it does not need a continuation token.
         if cards.len() > minimum {
             let last = CallToolResult::structured(candidate(&base, &source, &cards, cards.len())?);
             if fits(&last, bytes) {

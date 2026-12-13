@@ -91,8 +91,6 @@ export function specimens(records) {
 }
 
 export function pointerHit(stops, camera, u, v, width, height) {
-  // Project both halves of each pair. A small touch tolerance lets a
-  // visitor choose a bloom without hitting the narrow mesh of a petal.
   let found = null, best = Infinity;
   const point = new T.Vector3();
   for (const stop of stops) {

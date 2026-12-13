@@ -203,7 +203,6 @@ fn ingest_deduplicates_bytes_and_appends_provenance() {
     assert_eq!(names.len(), 2);
     assert!(names.contains(&"first.png") && names.contains(&"copy.png"));
 
-    // Mismatched type, unsupported format and oversized input change nothing.
     let mut declared = input.clone();
     declared.declared_media_type = Some("image/jpeg".into());
     assert_eq!(
@@ -312,7 +311,6 @@ fn attach_revises_the_assertion_atomically_and_rejects_stale_revisions() {
         "a failed attach stores no bytes or provenance"
     );
 
-    // One asset, many memories: the second link reuses the stored bytes.
     let (_, second) = f.memory();
     let sha256 = result["ingest"]["sha256"].as_str().unwrap().to_owned();
     f.store
@@ -330,7 +328,6 @@ fn attach_revises_the_assertion_atomically_and_rejects_stale_revisions() {
     let per_record = f.store.media_owner_list(Some(&second)).unwrap();
     assert_eq!(per_record["assets"][0]["asset"]["sha256"], sha256.as_str());
 
-    // A locator that disagrees with the stored asset is refused by the graph writer.
     let bad = f.batch(json!([{"itemKey":"e","mutation":"create","expectedRevision":0,"draft":{"kind":"evidence",
         "source":{"type":"artifact","sha256":sha256,"sizeBytes":1,"mediaType":"image/png"},"excerpt":null,
         "observedTime":{"at":null,"sourceTimezone":null,"precision":"unknown"},"extensions":{}}}]));
@@ -376,7 +373,6 @@ fn metadata_and_bytes_are_separately_scoped_and_visibility_bound() {
         GardenErrorCode::Forbidden
     );
 
-    // An allowlisted client that cannot see the citing evidence learns nothing.
     let narrow = f.grant(
         "narrow",
         &["garden:read", "media:meta", "media:bytes"],
@@ -399,7 +395,6 @@ fn metadata_and_bytes_are_separately_scoped_and_visibility_bound() {
         GardenErrorCode::NotFound
     );
 
-    // Bytes: metadata-bearing originals need a derivative or an explicit originals grant.
     let bytes = f.grant(
         "bytes",
         &["garden:read", "media:meta", "media:bytes"],
@@ -442,7 +437,6 @@ fn metadata_and_bytes_are_separately_scoped_and_visibility_bound() {
     assert_eq!(got["variant"], "original");
     assert_eq!(got["data"], mother::media::base64(&jpeg_with_gps(2)));
 
-    // A stripped derivative is served by default and matches its digest.
     let (_, second) = f.memory();
     let clean = f.attach(&f.file("strip.jpg", &jpeg_with_gps(3)), &second, 1, true);
     let original = clean["ingest"]["sha256"].as_str().unwrap();
@@ -455,7 +449,6 @@ fn metadata_and_bytes_are_separately_scoped_and_visibility_bound() {
     assert_eq!(got["sha256"], derivative);
     assert_eq!(got["originalSha256"], original);
 
-    // Oversized images are refused rather than truncated.
     let (_, third) = f.memory();
     let large = f.attach(&f.file("large.png", &png(2_200_000)), &third, 1, false);
     let large = large["ingest"]["sha256"].as_str().unwrap();
@@ -467,7 +460,6 @@ fn metadata_and_bytes_are_separately_scoped_and_visibility_bound() {
         GardenErrorCode::LimitExceeded
     );
 
-    // Scope chains and shared-client limits are enforced at grant time.
     let refused = |scopes: &[&str], mode: AccessMode| {
         f.store
             .grant(
@@ -543,7 +535,6 @@ fn conversation_attachments_wait_for_the_owner_original() {
         Some("Two people on a synthetic beach at sunset"),
     );
 
-    // A pending marker can never become canonical directly.
     assert_eq!(
         f.store.apply(&f.writer, &request).unwrap_err().code,
         GardenErrorCode::InvalidInput
@@ -602,12 +593,10 @@ fn conversation_attachments_wait_for_the_owner_original() {
     );
     assert_eq!(f.store.media_verify().unwrap()["ok"], true);
 
-    // Backups of an approved attachment proposal remain auditable.
     f.store
         .backup_to(&f.dir.path().join("after-review"))
         .unwrap();
 
-    // Dismissing a different pending proposal stores no bytes.
     let (_, other) = f.memory();
     let second = f
         .store
@@ -758,7 +747,6 @@ fn bundles_written_before_media_support_still_restore() {
     let restored = GardenStore::restore_backup(&bundle, &f.dir.path().join("legacy.redb")).unwrap();
     assert_eq!(restored.media_verify().unwrap()["ok"], true);
 
-    // Unknown sections are still refused.
     manifest["sections"]["garden_media_unknown"] = json!(0);
     std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
     assert!(GardenStore::verify_backup(&bundle).is_err());
@@ -851,7 +839,6 @@ fn media_export_round_trips_into_another_garden_and_reports_missing_bytes() {
     assert_eq!(again["acquisitionsAlreadyPresent"], 2);
     let _ = derivative;
 
-    // A tampered file commits nothing.
     let third = Fixture::new();
     std::fs::write(out.join(format!("{original}.jpg")), jpeg_with_gps(8)).unwrap();
     assert_eq!(
@@ -923,7 +910,6 @@ fn mp3(frames: usize) -> Vec<u8> {
 fn recordings_stream_into_the_store_and_keep_their_metadata_report() {
     let f = Fixture::new();
     let (_, memory) = f.memory();
-    // Larger than both 4 MiB scan windows: the location atom is only in the tail.
     let video = mp4(9 * 1024 * 1024);
     let path = f.file("clip.mp4", &video);
     let attached = f.attach(&path, &memory, 1, true);
@@ -1041,7 +1027,6 @@ fn staged() -> IngestOptions {
 fn large_recordings_are_staged_across_transactions_and_published_atomically() {
     let f = Fixture::new();
     let (_, memory) = f.memory();
-    // 20 MiB above a 1 MiB threshold: two 16-chunk staging transactions.
     let video = mp4(20 * 1024 * 1024);
     let path = f.file("long.mp4", &video);
     let sequence = f.store.audit(&f.writer).unwrap().sequence;
@@ -1073,7 +1058,6 @@ fn large_recordings_are_staged_across_transactions_and_published_atomically() {
         .backup_to(&f.dir.path().join("staged-backup"))
         .unwrap();
 
-    // The same bytes again are reused without restaging.
     let again = f
         .store
         .media_add(
@@ -1114,7 +1098,6 @@ fn a_failed_publish_discards_its_stage() {
 fn interrupted_stages_are_reported_block_backups_and_are_cleaned_up() {
     let f = Fixture::new();
     let (_, memory) = f.memory();
-    // A published recording whose bytes an interrupted stage must never remove.
     let kept = mp4(2 * 1024 * 1024);
     let published = f.attach(&f.file("kept.mp4", &kept), &memory, 1, false);
     let interrupted = f.file("cut.mp4", &mp4(5 * 1024 * 1024 + 7));
@@ -1147,7 +1130,6 @@ fn interrupted_stages_are_reported_block_backups_and_are_cleaned_up() {
         .unwrap();
     assert_eq!(std::fs::read(out).unwrap(), kept);
 
-    // A stage left behind for bytes that were later published keeps those bytes.
     let racing = f.file("race.mp4", &mp4(3 * 1024 * 1024));
     let leftover = f
         .store
@@ -1223,7 +1205,6 @@ fn interpretations_are_listed_with_their_media_and_found_by_search() {
         first.receipt.results[0].reference.id
     );
 
-    // A retracted interpretation leaves the media and the other reading in place.
     f.store
         .apply(
             &f.writer,
@@ -1240,7 +1221,6 @@ fn interpretations_are_listed_with_their_media_and_found_by_search() {
     query.text = Some("harbour".into());
     assert!(f.store.query(&f.writer, &query).unwrap().hits.is_empty());
 
-    // A reader that cannot see the interpretation does not get it.
     let narrow = f.grant(
         "narrow",
         &["garden:read", "media:meta"],
@@ -1269,7 +1249,6 @@ fn interpretations_are_listed_with_their_media_and_found_by_search() {
 fn an_interrupted_stage_resumes_when_the_same_file_is_added_again() {
     let f = Fixture::new();
     let (_, memory) = f.memory();
-    // 40 MiB: three staging batches; stop after the first.
     let video = mp4(40 * 1024 * 1024);
     let path = f.file("resume.mp4", &video);
     let stage = f
@@ -1281,7 +1260,6 @@ fn an_interrupted_stage_resumes_when_the_same_file_is_added_again() {
     assert_eq!(report["problems"][0]["kind"], "interrupted_stage");
     assert_eq!(report["problems"][0]["written"], 16);
 
-    // A different file never adopts that stage.
     let other = f.file("other.mp4", &mp4(3 * 1024 * 1024));
     let unrelated = f
         .store

@@ -24,7 +24,6 @@ export function snapshotAssets(root, {repairInvalidText = false} = {}) {
         try {
           content = utf8.decode(bytes).replace(/\r\n/g, '\n');
         } catch (error) {
-          // Only old output can be repaired. Its raw bytes cannot match valid UTF-8.
           if (!repairInvalidText || !(error instanceof Error && 'code' in error &&
               error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA')) throw error;
         }

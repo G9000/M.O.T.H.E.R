@@ -379,7 +379,6 @@ fn omitted_only_batch_fields_reject_explicit_nulls_and_long_instants() {
 fn approved_receipt_maps_all_original_item_keys_and_marks_owner_additions() {
     use mother::garden::contracts::GardenResponse;
     let mut response = samples()[4].2.clone();
-    // The full visible proposal makes complete immutable item-key coverage checkable.
     response["receipt"]["results"].as_array_mut().unwrap().pop();
     assert!(GardenResponse::parse(GardenTool::GetProposal, &response).is_err());
     response["receipt"]["results"] = json!([

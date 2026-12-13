@@ -260,7 +260,6 @@ def grade(answers, key, labels, data):
 
 
 def invoke(exe, arm, model, payload, folder):
-    # The Windows kernel retains the peak until the process handle closes.
     from ctypes import wintypes as win
     class Counters(ctypes.Structure):
         _fields_ = [("cb", win.DWORD), ("faults", win.DWORD), ("peak", ctypes.c_size_t),

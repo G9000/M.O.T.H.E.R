@@ -1,18 +1,11 @@
-// The sky and the light that goes with it, from one number: the hour, from noon to sunset. The dome is a painted
-// gradient, deep blue overhead and pale at the horizon, with the clouds laid over it from their cube map and the
-// far mountains over those; the same colours light the grass, the far land, the clouds and the mountains.
-// Colours are in linear light and meant to be seen as written: the frame's tone curve leaves everything below
-// white alone.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { createBackdrop } from './backdrop.js';
 import { createClouds } from './clouds.js';
 import { HERO } from './world.js';
 
-// e: degrees the sun is above the horizon
 const KEYS = [
   {
-    // sunset
     e: 2,
     sun: [2.5, 0.95, 0.34],
     amb: [0.2, 0.24, 0.5],
@@ -31,7 +24,6 @@ const KEYS = [
     exposure: 1.12,
   },
   {
-    // golden hour
     e: 11,
     sun: [3.0, 1.9, 0.9],
     amb: [0.3, 0.36, 0.62],
@@ -153,10 +145,8 @@ void main() {
   float sd = max(dot(d, uSunDir), 0.0);
   col += uGlow * (pow(sd, 6.0) * 0.05 + pow(sd, 90.0) * 0.3 + pow(sd, 1400.0) * 1.4) + uSunColor * smoothstep(0.99988, 0.99996, sd) * 8.0;
   vec4 c = texture(tClouds, d);
-  // towards the sun a cloud's edge is lit through
   c.rgb += uGlow * pow(sd, 40.0) * 0.5 * c.a * (1.0 - c.a) * 4.0;
   col = col * (1.0 - c.a) + c.rgb;
-  // the far country stands in front of the clouds, mixed from its paint with this hour's light
   float v = (asin(clamp(d.y, -1.0, 1.0)) - uBackdropEl.x) / (uBackdropEl.y - uBackdropEl.x);
   float done = 0.0;
   if (v < 1.0) {
@@ -166,14 +156,12 @@ void main() {
       vec4 b1 = textureLod(tBack1, uv, 0.0);
       vec4 b2 = textureLod(tBack2, uv, 0.0);
       float inv = 1.0 / b0.a;
-      // how much of what is here is the bank of cloud, and how much the land behind it
       float bank = clamp(b2.b * inv, 0.0, 1.0);
       float w = inv / max(1.0 - bank, 1e-3);
       vec3 ambient = uSkyColor * 0.6 + dot(uSkyColor, vec3(0.38));
       vec3 inLight = b0.rgb * w;
       vec3 inShade = b1.rgb * w;
       vec3 land = mix(inShade * inShade * ambient, inLight * inLight * (uSunColor * 0.42 + uSkyColor * 0.35), clamp(b1.a * w, 0.0, 1.0));
-      // (towards a low sun the far country warms, but it is not set alight)
       vec3 air = mix(uFogColor, uFogSunColor, pow(sd, 6.0) * 0.45);
       land = mix(land, air, 1.0 - pow(1.0 - clamp(b2.r * w, 0.0, 0.996), uFogDensity / 0.00015));
       land = mix(land, vec3(0.86, 0.92, 1.0) * (uSkyColor * 0.5 + uSunColor * 0.26), clamp(b2.g * w, 0.0, 1.0));
@@ -183,7 +171,6 @@ void main() {
       done = b0.a * (1.0 - bank);
     }
   }
-  // (alpha marks what is painted already and wants no more of the brush: the far country)
   outC = vec4(col, 1.0 - 0.75 * done);
 }
 `;

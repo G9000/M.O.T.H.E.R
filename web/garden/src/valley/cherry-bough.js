@@ -28,7 +28,6 @@ export async function loadCherryBough(field) {
       in vec2 surface;
       in vec3 pigment, at, facing;
       layout(location = 0) out vec4 outC;
-      // Fade a repeated vein into the base pigment once it is smaller than a pixel.
       float veinLine(float phase, float width) {
         float footprint = max(fwidth(phase), 0.001);
         float d = abs(fract(phase + 0.5) - 0.5);

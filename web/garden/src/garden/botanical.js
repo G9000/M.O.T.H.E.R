@@ -1,5 +1,3 @@
-// A botanical plate for the reading and loading screens. Drawn once per
-// canvas so the text-only Garden has artwork even without a WebGL context.
 export function illustrateWisteria(canvas) {
   const g = canvas.getContext('2d');
   if (!g) return;

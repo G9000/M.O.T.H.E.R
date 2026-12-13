@@ -1,5 +1,3 @@
-// What a painter puts in a hillside so it is a place: grey stones lying in the grass in loose groups, and the
-// wind made visible, as seed fluff and petals carried past on the gusts.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { fromValley, gardenRadius, heightAt, inGarden, pathDistance, tarnDistance } from './world.js';
@@ -74,7 +72,6 @@ function stoneGeometry(seed) {
     v.fromBufferAttribute(base, i).normalize();
     const p = shape(v.x, v.y, v.z);
     position.set(p, i * 3);
-    // its slope there, from two points close by on the ball
     t1.set(v.y, -v.x, 0);
     if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0);
     t1.normalize();
@@ -119,17 +116,14 @@ void main() {
   vec3 N = normalize(vNormal);
   float n1 = texture(tNoise, vObj.xy * 0.31 + vObj.z * 0.17).r;
   float n2 = texture(tNoise, vObj.zx * 1.1 + vObj.y * 0.4).g;
-  // light and shade as two paints with a narrow turn; under a tree or a cloud it is all in shade
   float open = cloudAt(vWorld.xz);
   float lit = smoothstep(0.02, 0.2, dot(N, uSunDir) + (n1 - 0.5) * 0.28) * smoothstep(0.42, 0.78, open);
   vec3 light = mix(vec3(0.36, 0.35, 0.33), vec3(0.54, 0.51, 0.45), n2 * 0.6 + n1 * 0.4);
   vec3 shade = mix(vec3(0.27, 0.3, 0.3), vec3(0.36, 0.38, 0.37), n2);
-  // lichen where it looks at the sky, moss low down
   float lichen = smoothstep(0.52, 0.66, N.y * 0.45 + n1 * 0.7);
   light = mix(light, vec3(0.42, 0.47, 0.2), lichen * 0.75);
   shade = mix(shade, vec3(0.09, 0.19, 0.12), lichen * 0.75);
   vec3 col = mix(shade * (uSkyColor * 1.25 + dot(uSkyColor, vec3(0.08))), light * (uSunColor * 0.36 + uSkyColor * 0.4), lit);
-  // it stands in grass: green comes up it, and its foot is dark
   float foot = 1.0 - smoothstep(0.0, 0.45, vWorld.y - groundAt(vWorld.xz));
   col = mix(col, vec3(0.03, 0.1, 0.035) * (uSkyColor + uSunColor * 0.25 * open), foot * 0.7);
   outC = vec4(applyFog(col, vWorld), 1.0);
@@ -139,7 +133,6 @@ void main() {
 /** Stones about the walk, in loose groups. Returns the mesh group and the ones too big to walk through. */
 export function createStones(field) {
   const random = mulberry(424);
-  // loose groups on the downs round the hill, none among the records' flowers
   const groups = [];
   for (let k = 0; k < 28; k++) {
     const a = random() * TAU;
@@ -155,7 +148,6 @@ export function createStones(field) {
       const d = spread * Math.sqrt(random());
       const [x, z] = fromValley(u + Math.cos(a) * d, v + Math.sin(a) * d);
       if (pathDistance(x, z) < 1.7 || tarnDistance(x, z) < 1.12 || inGarden(x, z)) continue;
-      // one or two big ones to a group, the rest small
       const size = i < 2 ? 0.7 + 0.9 * random() : 0.2 + 0.45 * random();
       stones.push([x, z, size, random() * TAU, Math.floor(random() * 3), 0.7 + 0.5 * random(), (random() - 0.5) * 0.3]);
     }
@@ -173,7 +165,6 @@ export function createStones(field) {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn);
       tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean);
       q.multiply(tilt);
-      // sunk a little, as a stone that has lain there is
       matrix.compose(new THREE.Vector3(x, heightAt(x, z) + size * 0.08, z), q, new THREE.Vector3(size, size * tall, size));
       mesh.setMatrixAt(i, matrix);
     });
@@ -189,10 +180,9 @@ in vec4 aSeed;
 uniform vec3 uBox;
 out vec2 vQ;
 out vec3 vWorld;
-out vec2 vLook;  // how much of it shows, petal or fluff
+out vec2 vLook;
 void main() {
   float petal = step(0.72, aSeed.w);
-  // carried on the wind, each at its own pace, in a box that goes with you
   vec2 gone = uWind.xy * uWind.z * uTime * (0.4 + 0.5 * fract(aSeed.w * 7.0));
   vec2 xz = aSeed.xz * uBox.xz + gone;
   xz = mod(xz - uCamPos.xz + uBox.xz * 0.5, uBox.xz) - uBox.xz * 0.5 + uCamPos.xz;
@@ -201,18 +191,15 @@ void main() {
   float y = groundAt(xz) + 0.35 + aSeed.y * aSeed.y * uBox.y + sin(uTime * (0.5 + aSeed.w) + aSeed.x * 40.0) * 0.4 + gust * 0.7;
   vec3 at = vec3(xz.x, y, xz.y);
   float dist = distance(at, uCamPos);
-  // never smaller than a pixel or so, or it flickers
   float size = max(mix(0.011, 0.019, fract(aSeed.w * 13.0)), dist * 0.001);
   vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 cu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-  // a petal turns over as it falls
   float turn = uTime * (2.0 + 3.0 * aSeed.x) + aSeed.z * 20.0;
   vec2 q = position.xy;
   if (petal > 0.5) q = vec2(q.x * cos(turn) - q.y * sin(turn), (q.x * sin(turn) + q.y * cos(turn)) * (0.35 + 0.65 * abs(sin(turn * 0.7))));
   vec3 world = at + (cr * q.x + cu * q.y) * size;
   vQ = position.xy;
   vWorld = world;
-  // they come with the gusts, and are gone in the lulls
   vLook = vec2((1.0 - smoothstep(13.0, 19.0, dist)) * smoothstep(1.2, 3.5, dist) * (0.25 + 0.75 * smoothstep(0.3, 0.8, gust)), petal);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }

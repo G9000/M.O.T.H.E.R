@@ -7,8 +7,6 @@ use redb::{ReadTransaction, ReadableTable};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-// The compatibility receipt table has no record index. Scan at most once per historical
-// question and refuse an incomplete proof. Current recall never scans the receipt table.
 const MAX_RECEIPTS: usize = 10_000;
 const MAX_RECEIPT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_REVISIONS: u64 = 100;

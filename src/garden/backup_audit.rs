@@ -79,8 +79,6 @@ pub(crate) fn audit_items<'a>(
     require(
         request.items.len() == receipt.results.len() && records.len() == receipt.results.len(),
     )?;
-    // Request and receipt validation already enforce unique item keys. Resolve
-    // forward references against the complete mapping, as the writer does.
     let resolved: BTreeMap<_, _> = receipt
         .results
         .iter()

@@ -3,8 +3,6 @@ import { COMMON } from '../lib/glsl.js';
 import { paintedInstances } from './arbor.js';
 import { TARN } from './world.js';
 
-// Each pair is a radius and elevation above the water. Ribs and glazing use
-// the same profile so every pane meets its frame, including the roof lantern.
 const profile = [
   [3.85, 0.48], [3.85, 2.65], [3.85, 3.45], [3.70, 3.68],
   [3.38, 4.40], [2.68, 5.10], [1.72, 5.60], [0.78, 5.86],
@@ -46,7 +44,6 @@ export function createGlasshouse(field) {
       const accent = j === 1 || j === 7;
       pane(p, r, q, s, new THREE.Color(accent ? (i % 4 < 2 ? '#d3b3d7' : '#ebc991') : '#8ac7ba'));
     }
-    // A pointed fanlight above each bay, traced in brass.
     const crown = at((a + b) / 2, 3.80, 3.40);
     for (const angle of [a, b]) {
       const corner = at(angle, 3.85, 2.65);
@@ -60,7 +57,6 @@ export function createGlasshouse(field) {
     const m = new THREE.Matrix4().makeScale(r, h, r).setPosition(0, y, 0);
     plinth.push([m, new THREE.Color(tint)]);
   }
-  // The palm silhouettes give the transparent lower bays depth.
   for (const [x, z, height] of [[0.4, 0.2, 3.6], [-1.5, 0.8, 2.3], [1.6, -0.9, 2.65]]) {
     const top = new THREE.Vector3(x, height, z);
     rod(new THREE.Vector3(x - 0.18, 0.46, z), top, 0.09, iron);
@@ -78,8 +74,6 @@ export function createGlasshouse(field) {
       }
     }
   }
-  // Climbers wrap alternating pillars. Leave the other bays clear so a walker
-  // on either bank can see through the glass to the palms.
   const vine = new THREE.Color('#47674f');
   const blossom = ['#cfaccd', '#b395c2', '#e6d5df'].map(hex => new THREE.Color(hex));
   for (let i = 0; i < bays; i += 4) {

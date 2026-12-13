@@ -149,7 +149,6 @@ impl Filter {
         let through_bound = self.through.map(day_end);
         let start = event.from.map(timestamp).transpose()?;
         let end = event.until_exclusive.map(timestamp).transpose()?;
-        // A validity interval can have either endpoint open. A source observation is an instant.
         let overlaps_start = match event.basis {
             "source_observation" => start.zip(from_bound).is_none_or(|(at, bound)| at >= bound),
             _ => end
@@ -284,7 +283,6 @@ fn entry<'a>(
         ),
     };
     let mut sources = Vec::new();
-    // The native read has already checked the complete current and historical footprint.
     for reference in evidence.iter().take(EVIDENCE_LIMIT) {
         let RecordRef::Existing { id, kind } = reference else {
             return Err(restart());

@@ -776,7 +776,6 @@ pub fn owner_request(
         return Ok(json!({"items":items,"maxFileBytes":MAX_BYTES,"maxChunkBytes":CHUNK}));
     }
     if action == "activity" {
-        // Every recent operation, automatic or manual, with its recorded authorization.
         let mut all = sessions(root)?;
         all.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.created));
         let mut items = Vec::new();
@@ -791,7 +790,6 @@ pub fn owner_request(
     let dir = root.join(uuid(contracts::string(args, "operationId")?)?);
     let mut session = load(&dir)?;
     if action == "retract" {
-        // Removes the active link only; the original asset, evidence and receipt remain.
         let plan = match (&session.phase, &session.plan) {
             (Phase::Published, Some(plan)) => plan.clone(),
             _ => return Err(conflict("Only a published attachment can be retracted")),
@@ -1264,7 +1262,6 @@ mod tests {
         assert_eq!(f.call(UPLOAD, first).unwrap()["receivedBytes"], CHUNK);
         let changed =
             json!({"operationId":id,"transferToken":token,"offset":0,"contentBase64":"AA=="});
-        // The first byte of an MP4 box length is zero, so use a different byte.
         let mut changed = changed;
         changed["contentBase64"] = json!("/w==");
         assert_eq!(f.call(UPLOAD, changed).unwrap_err().code(), "CONFLICT");
@@ -1430,18 +1427,15 @@ mod tests {
             None,
         )
         .unwrap();
-        // The pre-fix creation path inherits the read grant and is fenced.
         let inherited = parent.path().join("inherited");
         fs::create_dir(&inherited).unwrap();
         let error = crate::private_paths::owner_directory(&inherited).unwrap_err();
         assert_eq!(error.code(), "MIGRATION_FENCED");
         assert!(error.to_string().contains("0x001200a9"), "{error}");
-        // An existing insecure directory is never repaired, so it still fails closed.
         assert_eq!(
             private_directory(&inherited).unwrap_err().code(),
             "MIGRATION_FENCED"
         );
-        // A newly created staging root is owner-only and its sessions inherit that.
         let staging = parent.path().join("attachment-sessions-synthetic");
         private_directory(&staging).unwrap();
         crate::private_paths::owner_directory(&staging).unwrap();
@@ -1479,7 +1473,6 @@ mod tests {
             Ok(bytes.clone())
         };
         let client = Direct(&f, &f.transfer);
-        // A credential without media:attach is refused before anything is staged.
         assert_eq!(
             import_with(&Direct(&f, &f.reader), &host_file(&id), |_| Ok(
                 bytes.clone()
@@ -1497,7 +1490,6 @@ mod tests {
             format!("{:x}", Sha256::digest(&bytes))
         );
         assert_eq!(staged["sourceLocator"], "file_00000000synthetic");
-        // Unapproved media is not canonical: the narrative record is unchanged.
         assert_eq!(
             f.store
                 .v1_call(&f.writer, "mother_get_record", json!({"id":target["id"]}))
@@ -1505,7 +1497,6 @@ mod tests {
             target
         );
         assert_eq!(f.store.media_verify().unwrap()["assetsChecked"], 0);
-        // A retry of the same operation reconciles without downloading again.
         let retry = import_with(&client, &host_file(&id), |_| -> Result<Vec<u8>> {
             panic!("an existing operation must not download again")
         })
@@ -1520,7 +1511,6 @@ mod tests {
             .unwrap();
         assert_eq!(approved["verification"]["verified"], true);
         assert_eq!(approved["verification"]["link"]["memoryId"], target["id"]);
-        // The same original for another memory reuses the stored bytes.
         let second_target = f.write(None);
         let second_id = Uuid::new_v4().to_string();
         let mut second = host_file(&second_id);
@@ -1538,7 +1528,6 @@ mod tests {
             approved["verification"]["sha256"]
         );
         assert_eq!(f.store.media_verify().unwrap()["assetsChecked"], 1);
-        // A cancelled import publishes nothing.
         let third_target = f.write(None);
         let third_id = Uuid::new_v4().to_string();
         let mut third = host_file(&third_id);
@@ -1580,7 +1569,6 @@ mod tests {
             let cancelled = f.call(CANCEL, json!({"operationId":id})).unwrap();
             assert_eq!(cancelled["status"], "cancelled");
         }
-        // Bounds still apply before any download.
         let id = Uuid::new_v4().to_string();
         let args = json!({"operationId":id,"memoryId":target["id"],"expectedRevision":target["revision"],
             "file":{"download_url":"https://files.oaiusercontent.com/x","file_id":"x".repeat(481)}});
@@ -1600,7 +1588,6 @@ mod tests {
         use super::super::host_file::import_with;
         use crate::garden::store::trust::TrustMode;
         let f = Fixture::new();
-        // A synthetic PNG without embedded metadata, so it can be shown as the original.
         let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
         for (kind, data) in [
             (&b"IHDR"[..], &[0u8, 0, 0, 5, 0, 0, 0, 7, 8, 2, 0, 0, 0][..]),
@@ -1637,7 +1624,6 @@ mod tests {
         let other = |association: &str, initiation: Option<&str>| {
             send_as(&f.other, association, initiation, &bytes, "image/png")
         };
-        // Escalated operations are cancelled once checked, keeping within pending quotas.
         let cancel = |auth: &Auth, staged: &Value| {
             let cancelled = dispatch(
                 &f.store,
@@ -1649,14 +1635,12 @@ mod tests {
             .unwrap();
             assert_eq!(cancelled["status"], "cancelled");
         };
-        // Default: manual review, even for a confirmed match.
         let (_, staged) = next("confirmed", None);
         assert_eq!(staged["status"], "pending_owner_review");
         assert_eq!(staged["reviewReason"], "trust_policy_manual_review");
         cancel(&f.transfer, &staged);
         let caps = capabilities(&f.store, &f.transfer);
         assert_eq!(caps["trust"]["routineAttachments"], "owner_review");
-        // Trust never substitutes for authorization, and revisions guard every change.
         assert_eq!(
             f.store
                 .set_trust_policy("reader", TrustMode::TrustedCompanion, 5, 1 << 20, 0)
@@ -1679,12 +1663,10 @@ mod tests {
         let caps = capabilities(&f.store, &f.transfer);
         assert_eq!(caps["trust"]["routineAttachments"], "automatic");
         assert_eq!(caps["trust"]["autonomousBackfill"], false);
-        // Another credential's policy is untouched.
         assert_eq!(
             capabilities(&f.store, &f.other)["trust"]["routineAttachments"],
             "owner_review"
         );
-        // A confirmed, owner-requested attachment commits with a verified receipt.
         let (target, committed) = next("confirmed", Some("owner_request"));
         assert_eq!(committed["status"], "approved");
         assert_eq!(committed["verification"]["verified"], true);
@@ -1698,31 +1680,25 @@ mod tests {
             committed["authorization"]["policy"]["clientId"],
             "codex-test"
         );
-        // The narrative memory is not revised by attaching evidence.
         assert_eq!(
             f.store
                 .v1_call(&f.writer, "mother_get_record", json!({"id":target["id"]}))
                 .unwrap(),
             target
         );
-        // Media with unstrippable embedded metadata still needs the owner's display decision.
         let (_, tagged) = send_as(&f.transfer, "confirmed", None, &video(), "video/mp4");
         assert_eq!(tagged["reviewReason"], "embedded_metadata_display");
         cancel(&f.transfer, &tagged);
-        // Escalations: uncertain match, self-started work under companion trust.
         let (_, uncertain) = next("uncertain", None);
         assert_eq!(uncertain["reviewReason"], "association_review_required");
         let (_, autonomous) = next("confirmed", Some("autonomous"));
         assert_eq!(autonomous["reviewReason"], "autonomous_work_not_permitted");
         cancel(&f.transfer, &autonomous);
-        // The daily limit (2) counts only automatic commits.
         let (_, second) = next("confirmed", None);
         assert_eq!(second["status"], "approved");
         let (_, limited) = next("confirmed", None);
         assert_eq!(limited["reviewReason"], "daily_commit_limit");
         cancel(&f.transfer, &limited);
-        // Autonomous gardening (second credential) allows self-started work;
-        // returning to manual review applies to the very next submission.
         f.store
             .set_trust_policy(
                 "claude-test",
@@ -1744,11 +1720,9 @@ mod tests {
         let (_, revoked) = other("confirmed", None);
         assert_eq!(revoked["reviewReason"], "trust_policy_manual_review");
         cancel(&f.other, &revoked);
-        // Agents have no tool that changes trust or approves.
         for name in ["mother_trust_set", "approve"] {
             assert_eq!(f.call(name, json!({})).unwrap_err().code(), "INVALID_INPUT");
         }
-        // The owner can still approve an escalated one manually, recorded as such.
         let manual = f
             .owner(
                 "approve",
@@ -1760,7 +1734,6 @@ mod tests {
             "owner_manual_approval"
         );
         assert!(manual["authorization"]["policy"].is_null());
-        // Owner activity shows every operation with its mechanism.
         let activity = f.owner("activity", &json!({})).unwrap();
         let mechanisms: Vec<_> = activity["items"]
             .as_array()
@@ -1782,7 +1755,6 @@ mod tests {
                 .count(),
             1
         );
-        // Retracting one automatic link keeps the shared original for the others.
         let retracted = f
             .owner(
                 "retract",
@@ -1796,7 +1768,6 @@ mod tests {
                 .unwrap()["verification"]["verified"],
             true
         );
-        // Backups accept the trust table and never export it.
         let out = f._directory.path().join("backup");
         f.store.backup_to(&out).unwrap();
         let listing = fs::read_dir(&out)

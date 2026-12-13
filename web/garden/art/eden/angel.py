@@ -11,8 +11,6 @@ IVORY = 0xfff7ea
 PEARL = 0xfff9f7
 GOLD = 0xe2b573
 
-# Each pair has a bent leading edge and a fan of flight feather tips.
-# Positive local Y folds behind the shoulder. The long lower quills curl in.
 WINGS = [
     ('Crown', [
         (.09,.13,2.03),(.33,.20,2.46),(.60,.34,2.88),(.84,.42,3.04),
@@ -87,7 +85,6 @@ def wing(shape, lead, tips, tier, hand, rng):
         arc = sin(pi*u)*(.072+.15*t)
         return a.lerp(b,u)+Vector((hand*arc*(1.1-t), -.042*sin(pi*u), arc*(.35+.58*t)))
 
-    # The folded bone joins the scapula to the first row of coverts.
     for j in range(29):
         t = j/28
         center = at(t,.15)
@@ -118,8 +115,6 @@ def wing(shape, lead, tips, tier, hand, rng):
                     rng.uniform(.94,1.055),layer==0)
 
 
-# The reference veil comes down over the eyes. Sculpt the lower face and
-# turn the head gently toward the open hand, keeping the original neck.
 PIVOT = Vector((0,.021,2.505))
 BOW = Matrix.Rotation(.24,3,'Z') @ Matrix.Rotation(.09,3,'Y') @ Matrix.Rotation(.245,3,'X')
 
@@ -136,7 +131,6 @@ def cameo(figure):
             v.co = (x*(1-.45*f),y*(1-.43*f)+.032*f,z-(z-2.28)*f*.32)
     figure.data.update()
     face = Shape()
-    # vertical position, half-width, depth, centre of each horizontal slice
     rows = [(-.181,.002,.001,-.070),(-.173,.041,.05,-.061),
             (-.150,.074,.096,-.025),(-.107,.094,.128,-.001),
             (-.065,.112,.147,.008),(-.016,.124,.156,.012),
@@ -151,7 +145,6 @@ def cameo(figure):
             u = abs(x)
             def g(cx,cz,w,h):
                 return exp(-((u-cx)/w)**2-((z-cz)/h)**2)
-            # A continuous profile keeps the lips, ala and cheeks in one mesh.
             seam = -.107+.003*exp(-((u-.014)/.009)**2)-.003*(u/.042)**2
             color = tint(IVORY)
             if cos(a)>0:
@@ -186,7 +179,6 @@ def daisy(sh, p, n, r, rng, petals=8):
 def veil(rng):
     silk, wreath = Shape(), Shape()
     color = 0xfff7f2
-    # A pleated hood, a scalloped embroidered brow and a falling train.
     def hood(a, t):
         b = t*(1.51+.142*cos(a)+.04*cos(a*14))
         drape = .006*t*t*cos(18*a)+.006*sin(9*a+t)*t
@@ -195,7 +187,6 @@ def veil(rng):
     silk.grid(100,18,lambda u,v:(hood(tau*u,max(.001,v)),color))
     def seam(a):
         return hood(a,1)
-    # Leave the face open below the circlet. Fullness follows the shoulders.
     def fall(t,h):
         angle = 1.02+.59*min(1,max(0,(h-.21)/.29))**1.5
         a = (2*t-1)*(pi-angle)+pi
@@ -222,7 +213,6 @@ def veil(rng):
             p=fall(t,j/36)
             if j in (4,9,12):
                 daisy(wreath,p,Vector((.4-idx*.8,-1,.16)).normalized(),rng.uniform(.022,.04),rng)
-        # A pair of loose locks beside each cheek.
         for lock in range(3):
             path=[]
             for j in range(32):

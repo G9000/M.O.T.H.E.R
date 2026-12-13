@@ -275,7 +275,6 @@ impl Site {
             return Reply::refuse(403, "Requests from other sites are refused.");
         }
         let bearer = header("authorization").and_then(|value| value.strip_prefix("Bearer "));
-        // The browser reads view options such as ?view=walk from the address.
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
         if let Some(reply) = self.gallery_reply(method, path, bearer) {
             return reply;
@@ -868,7 +867,6 @@ pub(crate) fn run(
         let store = GardenStore::open_active(db)?;
         let view = store.v1_garden_view(limit)?;
         let readings = offline_readings(&store, &view)?;
-        // The garden's photo grove: attached media, read in the same visit to the store.
         let media = gallery(&store, originals).unwrap_or_else(|error| {
             eprintln!("Attached media could not be read for this snapshot: {error}");
             Gallery::empty()
@@ -1021,7 +1019,6 @@ pub(crate) fn live_database_matches(
     let binding = live_address_path(endpoint, &info.service_id)?.with_added_extension("database");
     mother::config::check_private_output(&binding)?;
     if !binding.try_exists()? {
-        // The default layout can reuse an installed owner that predates the binding.
         if allow_legacy_binding {
             return LocalService::database_has_owner(database);
         }
@@ -1618,8 +1615,6 @@ mod tests {
         store
             .apply_attachment(temp.path(), &plan, &plan.operation_id)
             .unwrap();
-        // FFmpeg writes a tag container even for this synthetic clip. The ordinary
-        // session names the affected memory without publishing the original bytes.
         let private = gallery(&store, false).unwrap();
         let listing: serde_json::Value = serde_json::from_slice(&private.listing).unwrap();
         assert_eq!(listing["unavailableMemories"], json!([id]));
@@ -1690,7 +1685,6 @@ mod tests {
             .reference
             .id
             .clone();
-        // A JPEG whose EXIF block carries a GPS pointer.
         let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 30];
         jpeg.extend_from_slice(&[
             b'E', b'x', b'i', b'f', 0, 0, b'I', b'I', b'*', 0, 8, 0, 0, 0, 1, 0, 0x25, 0x88, 2, 0,
@@ -1968,7 +1962,6 @@ mod tests {
             405
         );
         assert_eq!(site.respond("nonsense\r\n\r\n").status, 400);
-        // Refusals never spend the link.
         session(&site);
     }
 }

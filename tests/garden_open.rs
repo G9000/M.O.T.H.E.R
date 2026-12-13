@@ -61,7 +61,6 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        // macOS's per-user temporary directory can exceed its Unix socket path limit.
         #[cfg(target_os = "macos")]
         let temp_root = PathBuf::from("/tmp");
         #[cfg(not(target_os = "macos"))]
@@ -111,7 +110,6 @@ impl Fixture {
         };
         #[cfg(windows)]
         let mut launcher = {
-            // Cargo adds an inherited copy of its own stdio handles on Windows.
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
                 .args([
@@ -152,7 +150,6 @@ impl Fixture {
         let eof_deadline = Instant::now() + Duration::from_secs(5);
         let mut stdout = collect_pipe(stdout, first.clone(), eof_deadline, "stdout");
         if cfg!(windows) {
-            // The wrapper's own test harness may print its result after the CLI exits.
             stdout = first;
         }
         let stderr = collect_pipe(stderr, Vec::new(), eof_deadline, "stderr");
@@ -167,8 +164,6 @@ impl Fixture {
     }
 
     fn run(&self, command: &mut Command) -> Output {
-        // A detached descendant may inherit a write handle. Regular files allow
-        // reading the launcher's output as soon as it exits without waiting for EOF.
         let stdout = tempfile::NamedTempFile::new_in(self.home.path()).unwrap();
         let stderr = tempfile::NamedTempFile::new_in(self.home.path()).unwrap();
         let mut child = Process(
@@ -437,7 +432,6 @@ fn explore_endpoint_refuses_the_address_of_a_stopped_owner() {
     };
     assert_explorer_responds(&live_url(explore()));
 
-    // A killed owner leaves its descriptor and live address files behind.
     drop(owner);
     let output = explore();
     assert!(!output.status.success());

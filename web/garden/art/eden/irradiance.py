@@ -7,8 +7,6 @@ import numpy as np
 
 from geometry import ART
 
-# The garden spans [-16,16] on both horizontal axes. The first sample is
-# just above the path, the last is at the top of the arcade.
 N, LAYERS = 64, 14
 SPACING, BASE = 32/N, .095
 
@@ -81,21 +79,16 @@ def bake(scene, sun, samples):
             raise RuntimeError('Invalid probe bake')
         return data
 
-    # Indirect includes sun reflected from walls, paths and plants.
-    # Retain skylight and diffuse fill. Direct sun is shadowed at runtime.
     indirect = trace('INDIRECT')
     sun.hide_render = True
     sky = trace('DIRECT')
     sun.hide_render = False
     bpy.data.objects.remove(receiver, do_unlink=True)
-    # Small separable tent filter to reduce Monte Carlo noise. Clamp edge taps.
     value = indirect+sky
     for dim in (1,2,3):
         src = value
         p = np.arange(src.shape[dim])
         value = (.58*src+.21*src.take(p-1,axis=dim,mode='clip')+.21*src.take(p+1,axis=dim,mode='clip'))
-    # Square-root encoding gives deep shadows extra precision. The first 16
-    # bytes contain the loading contract in little-endian order.
     header = struct.pack('<4sHHff',b'GI01',N,LAYERS,SPACING,BASE)
     rgb = np.rint(255*np.sqrt(np.clip(value*.25,0,1))).astype('u1')
     (ART/'sky.bin.gz').write_bytes(gzip.compress(header+rgb.tobytes(),mtime=0))

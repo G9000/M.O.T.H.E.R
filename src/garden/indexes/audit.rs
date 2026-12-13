@@ -168,8 +168,6 @@ pub(crate) fn audit_read(tx: &ReadTransaction) -> Result<StoreStats> {
         }
         superseded += u64::from(replacement.is_some());
     }
-    // Keys include the canonical ID and are unique per record. Once every
-    // expected row matches, equal counts rule out extra rows.
     for (table, expected) in legacy.iter().zip(legacy_counts) {
         if table.len().map_err(storage_error)? != expected {
             return Err(corrupt());
@@ -311,7 +309,6 @@ struct AuditOperation {
     records: Vec<GardenRecord>,
 }
 
-// Rescan receipt sequences in windows to bound the uniqueness bitmap at 8 KiB.
 const RECEIPT_WINDOW: u64 = 65_536;
 const RECEIPT_WORDS: usize = RECEIPT_WINDOW as usize / 64;
 
@@ -467,8 +464,6 @@ fn audit_receipts(
             {
                 return Err(corrupt());
             }
-            // A terminal source has one canonical commit sequence. Unique receipt
-            // sequences and request targets make these forward matches disjoint.
             supersedes += 1;
         }
     }

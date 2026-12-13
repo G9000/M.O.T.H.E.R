@@ -663,7 +663,6 @@ fn native_runtime_exceeds_legacy_record_capacity_and_requires_full_backup() {
     s.import_v1_bundle(b.clone()).unwrap();
     let auth = grant(&s);
     drop(s);
-    // Synthetic canonical seed avoids ten thousand individual fsyncs; admission is tested at the boundary.
     let db = redb::Database::open(&path).unwrap();
     let tx = db.begin_write().unwrap();
     {

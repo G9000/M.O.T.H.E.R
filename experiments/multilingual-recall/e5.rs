@@ -1,5 +1,3 @@
-// Included beside the private encoder in a scratch copy of src/embedding.rs.
-// Delegate both model paths to the pinned loader under test.
 pub struct ProbeEncoder(LocalEmbedder);
 
 impl ProbeEncoder {

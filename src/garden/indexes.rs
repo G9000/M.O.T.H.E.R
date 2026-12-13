@@ -307,8 +307,6 @@ pub(crate) fn dependents(
 mod audit;
 pub(crate) use audit::audit_read;
 
-// Typed, versioned query indexes are derived from canonical revisions in the same
-// transaction. Old G4 memberships remain unchanged for compatibility audits.
 const QUERY_CURRENT: TableDefinition<(u8, &str, &str, u64), u8> =
     TableDefinition::new("garden_query_current_v1");
 const QUERY_HISTORY: TableDefinition<(u8, &str, &str, u64), u8> =
@@ -359,7 +357,6 @@ fn reference_term(reference: &ExternalReference) -> Result<String> {
     serde_json::to_string(reference).map_err(storage_error)
 }
 fn property_term(namespace: &str, value: &Value) -> String {
-    // f64 equality treats signed zero as equal; derived keys must do the same.
     fn normalize(value: &Value) -> Value {
         match value {
             Value::Number(number) if number.is_f64() && number.as_f64() == Some(0.0) => json!(0.0),

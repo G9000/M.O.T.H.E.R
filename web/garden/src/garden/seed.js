@@ -1,4 +1,3 @@
-// Changing the draw order changes the appearance of existing records.
 export const FORMS = ['daisy', 'tulip', 'poppy', 'bellflower', 'sunflower', 'rose', 'river stone', 'slate cairn'];
 export const COMPANIONS = ['hydrangea', 'camellia', 'winterberry', 'bearded iris', 'foxglove', 'lavender'];
 const petals = [
@@ -31,13 +30,11 @@ export function appearanceFromSeed(seed) {
 }
 
 export function gardenAppearance(id) {
-  // FNV-1a over the stable ID bytes. Revisions, content, pins and neighbours can all change.
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(id)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
   return appearanceFromSeed(hash);
 }
 
-// A separate sequence lets the border gain species without rerolling an established record.
 export function companionAppearance(seed) {
   const bits = BigInt(seed) ^ 0x719b3c5a8d02e6f1n;
   const a = appearanceFromSeed(bits);

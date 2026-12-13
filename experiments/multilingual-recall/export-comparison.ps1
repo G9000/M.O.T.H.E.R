@@ -1,5 +1,4 @@
 #Requires -Version 7.5
-# Export the complete open comparison. Refuse a single-pass or drifting report.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Comparison,

@@ -51,7 +51,6 @@ export function grove(ground, season) {
     if (rnd() < .34) purple.push([x,y-h*.73,z,w*1.53]);
   }
 
-  // Six principal limbs, each splitting into smaller falling boughs.
   function wisteria() {
     const x = -25;
     branch([[x,0,0],[x+.4,2.2,-.35],[x-.4,4.7,.23],[x+.2,7.6,.1],[x,10,0]],1.63,.38);
@@ -78,11 +77,7 @@ export function grove(ground, season) {
   }
   wisteria();
 
-  // Two old trees reaching in from the banks, leaving a window over
-  // the water. Shorter sprays close to the path frame the distant spires.
   for (const side of [-1,1]) {
-    // Keep roots on a stone shelf inside the shore, clear of the
-    // innermost flower bed and its viewing positions at radius 12.75.
     const x=side*5.5, z=10.07;
     rock(x,z,1.42,1.48,.39,.3,'#504158');
     branch([[x,-.1,z],[x+side*.35,2,z],[x,4.1,z],[x-side*1.5,6.4,z-.55],
@@ -123,8 +118,6 @@ export function grove(ground, season) {
     crown(x,1.18,z,5,false,.64);
   }
 
-  // Weathered flagstones on the landing. Deliberately offset joins and
-  // hand-sized fragments let the grassy edge show through.
   const stones = ['#dfae91','#daaa93','#bb8e88','#edc5a3','#bc918c'];
   for (let z=12.25;z<28;z+=.67+rnd()*.24) {
     const x=trail(z), join=(rnd()-.5)*.94;
@@ -155,8 +148,6 @@ export function grove(ground, season) {
     if (rnd()<.18) clump(pick([4,5,6,7]),x,z,size*.64,h*1.36,.93+rnd()*.53);
   }
 
-  // Build patches in layers from the soil up. The small warm blooms
-  // trace the path, with luminous taller drifts under the trees.
   for (const side of [-1,1]) {
     for (let i=0;i<490;i++) {
       const x=side*(1.83+rnd()*5.85),z=11.98+rnd()*9.62, s=.36+rnd()*.7;
@@ -187,7 +178,6 @@ export function grove(ground, season) {
       gold.push([x,.39,z,.49]);
     }
   }
-  // Keep the palace reflection unobstructed down the middle of the lake.
   for (const bearing of [-2.36,-1.73,-1.19,-.33,.4,.94,1.72,2.65]) {
     for (let j = 0; j < 14; j++) {
       const a = bearing + (rnd()-.5)*.24, r = 9.65 + rnd()*2.17;

@@ -174,7 +174,6 @@ fn descriptor(path: &Path) -> Result<ServiceInfo> {
     }
     let valid_address = info.address == address(parent, &info.service_id)?;
     #[cfg(unix)]
-    // Version-1 upgrades may retain a descriptor using the former exact derived pathname.
     let valid_address = valid_address
         || unix_address(parent, &format!(".mother-{}.sock", info.service_id))
             .is_ok_and(|legacy| info.address == legacy);
@@ -193,7 +192,6 @@ fn address(parent: &Path, service_id: &str) -> Result<String> {
     #[cfg(unix)]
     {
         use sha2::{Digest, Sha256};
-        // Keep 96 digest bits in the pathname; the full UUID remains in the owner proof.
         let digest = format!("{:x}", Sha256::digest(service_id.as_bytes()));
         unix_address(parent, &format!(".m-{}", &digest[..24]))
     }
@@ -203,7 +201,6 @@ fn address(parent: &Path, service_id: &str) -> Result<String> {
 fn unix_address(parent: &Path, filename: &str) -> Result<String> {
     let path = parent.join(filename);
     let address = path.to_str().ok_or_else(invalid)?;
-    // Validate the target's sun_path capacity without binding or creating owner state.
     std::os::unix::net::SocketAddr::from_pathname(address).map_err(|_| {
         Error::domain(
             "INVALID_INPUT",
@@ -234,7 +231,6 @@ fn connect(info: &ServiceInfo) -> Result<Connection> {
             local_socket::Stream,
             os::windows::named_pipe::{DuplexPipeStream, pipe_mode::Bytes},
         };
-        // The generic Windows constructor in 2.4.8 ignores ConnectOptions::wait_mode.
         let pipe = DuplexPipeStream::<Bytes>::connect_by_path_with_wait_mode(
             format!(r"\\.\pipe\{}", info.address),
             ConnectWaitMode::Timeout(protocol::IO_TIMEOUT),
@@ -400,7 +396,6 @@ impl LocalClient {
         protocol::write_frame(&mut stream.0, &request)?;
         let response: Response =
             protocol::read_frame_with_timeout(&mut stream.0, std::time::Duration::from_secs(30))?;
-        // This acknowledgement lets Windows discard the pipe without a lingering flush worker.
         let _ = protocol::acknowledge(&mut stream.0);
         response.into_result()
     }
@@ -452,7 +447,6 @@ impl Default for BridgeActivity {
 impl BridgeActivity {
     /// Join current grants with selected fields for the authenticated owner view.
     pub fn trust_overview(&self, store: &GardenStore) -> Result<Value> {
-        // The first owner GET waits for the digest, independently of IPC and observations.
         let binary_sha256 = self.binary_sha256.get_or_init(|| {
             let mut executable = self.executable.lock().ok()?.take()?;
             let mut digest = Sha256::new();
@@ -511,7 +505,6 @@ impl BridgeActivity {
 }
 
 fn open_owner_executable() -> io::Result<File> {
-    // Linux exposes the process's actual executable even after its path is replaced.
     #[cfg(target_os = "linux")]
     let path = PathBuf::from("/proc/self/exe");
     #[cfg(not(target_os = "linux"))]
@@ -734,13 +727,10 @@ impl LocalService {
             }
         };
         self.search.set_background(true);
-        // Let the service accept its first connections before loading the model.
         pause(Duration::from_secs(2));
         while !done() {
             match self.search.index_next(&self.store) {
-                // Busy model: a search is running. Yield briefly.
                 Ok(None) => pause(Duration::from_millis(250)),
-                // Pace work so one CPU core is never saturated for long.
                 Ok(Some(report)) if report.indexed + report.failed > 0 => {
                     pause(Duration::from_millis(100))
                 }
@@ -766,7 +756,6 @@ impl LocalService {
             for _ in 0..READ_WORKERS {
                 scope.spawn(|| {
                     loop {
-                        // The lock is released as soon as one connection is taken.
                         let next = receiver.lock().unwrap_or_else(|e| e.into_inner()).recv();
                         match next {
                             Ok((stream, hello)) => self.answer(stream, hello),
@@ -823,7 +812,6 @@ impl LocalService {
         let authenticated_owner = matches!(proof, OwnerProof::Proof { .. });
         protocol::write_frame(&mut stream.0, &proof).ok()?;
         if !authenticated_owner {
-            // Keep an explicit denial available long enough for the client to consume it.
             let _ = protocol::read_acknowledgement(&mut stream.0);
             return None;
         }

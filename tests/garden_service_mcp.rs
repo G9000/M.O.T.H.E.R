@@ -240,7 +240,6 @@ fn bridge_waits_for_a_late_owner_and_refreshes_its_catalog_after_restart() {
     };
     let (mut bridge, owner) = thread::scope(|scope| {
         let bridge = scope.spawn(|| Harness::new(&config));
-        // Simulate two independent sign-in jobs, with the harness launching first.
         thread::sleep(Duration::from_millis(350));
         let owner = start();
         (
@@ -842,7 +841,6 @@ fn owner_recall_preview_matches_the_restricted_harness_without_refreshing_it() {
 #[test]
 fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart() {
     let mut fixture = tempfile::Builder::new();
-    // macOS temporary paths leave little room for the owner's Unix socket name.
     fixture.prefix("g-");
     #[cfg(unix)]
     {

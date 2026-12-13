@@ -1,5 +1,3 @@
-// A double-ribbed trellis at the entrance. The opening faces the valley; its
-// feet stand between the lantern ring and the first turn of the record path.
 import * as THREE from 'three';
 import { COMMON } from '../lib/index.js';
 import { fromValley, HERO } from './world.js';
@@ -14,7 +12,6 @@ uniform float uBlossom;
 void main() {
   mat4 m = modelMatrix * instanceMatrix;
   vec4 world = m * vec4(position, 1.);
-  // Each pendant moves as a spray, with the lowest florets swinging furthest.
   world.xz += uWind.xy * uBlossom * (0.014 + 0.009 * sin(world.y * 3.))
     * sin(uTime * 1.2 + world.z * 1.6 + world.x);
   vWorld = world.xyz;
@@ -44,7 +41,6 @@ void main() {
     paint = mix(paint * vec3(0.47, 0.32, 0.64), paint, smoothstep(0.0, 0.73, t));
     paint *= 1.0 + 0.09 * ridge;
     if (uDetail < 1.5) {
-      // Veins fan out from the base, splitting as the petal widens.
       float fan = s * (2.2 + 1.65 * t) + 0.15 * sin(5.0 * t + 2.5 * s);
       float footprint = max(fwidth(fan), 0.001);
       float vein = (1.0 - smoothstep(0.018, 0.07 + footprint, abs(fract(fan + 0.5) - 0.5)))
@@ -80,8 +76,6 @@ export function paintedInstances(field, geometry, batch, blossom = 0, detail = 0
   return mesh;
 }
 
-// A banner petal spreads above two curved wings and a forward keel.
-// The same strips also give the compound leaves a folded, tapered blade.
 function wisteriaGeometry(leaf = false) {
   const positions = [], uvs = [], indices = [];
   const petals = leaf ? [[0, 1, 1, 0.2]] : [[0, 1.28, 1.15, 0.88], [-1.22, 0.84, 0.65, -0.32],
@@ -138,7 +132,6 @@ export function createArbor(field, quality) {
     dummy.rotation.set(0, turn, tilt);
     piece(batch, colour);
   }
-  // Piers and collars, paired curved rails and a diagonal lattice between ribs.
   for (const side of [-1, 1]) {
     for (const depth of [-0.56, 0.56]) {
       const foot = v(side * half, 0, depth);

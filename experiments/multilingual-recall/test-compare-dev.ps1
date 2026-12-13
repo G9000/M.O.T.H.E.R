@@ -1,5 +1,4 @@
 #Requires -Version 7.5
-# Synthetic report shapes only. No dataset, model, database or native gate.
 $ErrorActionPreference = 'Stop'
 $work = Join-Path $PSScriptRoot "../../target/compare-dev-self-test-$([guid]::NewGuid())"
 [void][IO.Directory]::CreateDirectory($work)

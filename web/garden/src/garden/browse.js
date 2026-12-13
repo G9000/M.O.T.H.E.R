@@ -17,7 +17,6 @@ export function visible(record, { area, includeKeepsakes }) {
 // Hold dependent records back until the live search confirms them.
 export function inArea(records, scope) {
   const rows = records.filter((record) => visible(record, scope));
-  // The native projection inspects dependencies against the entire store before paging.
   if (
     rows.every(
       (r) => (scope.area === 'all' || r.areaSafe === true) && (scope.includeKeepsakes || r.keepsakeSafe === true)
@@ -71,7 +70,6 @@ export function scopedMedia(listing, records, scope) {
   return { ...listing, images, unavailableMemories: (listing.unavailableMemories ?? []).filter((id) => ids.has(id)) };
 }
 
-// Only standalone hashtags are filters. A word like C# remains ordinary prose.
 export function splitClue(input) {
   const tags = new Set();
   const words = [];
@@ -87,8 +85,6 @@ export function hasTags(record, tags) {
     record.tags?.includes(tag) || record.tagAliases?.some(pair => pair.alias === tag));
 }
 
-// The caller supplies only the current area's visible snapshot. Keep aliases
-// local to the memory that supplied them and suggest the canonical spelling.
 export function tagSuggestions(records, input) {
   const match = /(?:^|\s)#([^\s#]*)$/u.exec(input);
   if (!match) return [];
@@ -127,7 +123,6 @@ export function snapshotPage(records, params) {
   return { records: found.slice(offset, end), total: found.length, nextOffset: end < found.length ? end : null };
 }
 
-// Only the latest request may replace the current list, including after clearing the search.
 export function searchPages(request) {
   let token = 0,
     controller;

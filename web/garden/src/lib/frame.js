@@ -26,17 +26,15 @@ uniform vec3 uCamUp;
 uniform vec3 uCamFwd;
 uniform vec2 uTan;
 uniform mat4 uProj;
-uniform vec4 uBox;     // x0, z0, x1, z1 of everything alight, or x1 < x0 for nothing
-uniform vec2 uBoxY;    // the ground under it, lowest and highest
-uniform float uFlameH; // metres, a tall flame
-uniform vec4 uTorch;   // a flame held in the hand: its foot xyz and its height, 0 for none
+uniform vec4 uBox;
+uniform vec2 uBoxY;
+uniform float uFlameH;
+uniform vec4 uTorch;
 
 float vol(vec3 p) { return texture(tVol, p).r; }
 
-// density and temperature of the grass fire at p, hag metres above the ground
 vec2 flame(vec3 p, float hag) {
   float U = uWind.z;
-  // flames lean with the wind, more the higher they reach, and wander as they rise
   vec2 q = p.xz - uWind.xy * min(U * 0.15, 1.4) * hag * (0.45 + 0.4 * hag);
   float w1 = vol(vec3(q.x * 0.19, hag * 0.15 - uTime * 0.33, q.y * 0.19));
   float w2 = vol(vec3(q.y * 0.19 + 0.5, hag * 0.15 - uTime * 0.29, q.x * 0.19 + 0.25));
@@ -49,13 +47,11 @@ vec2 flame(vec3 p, float hag) {
   float u = hag / max(tall, 0.05);
   float f = heat * 1.3 * (1.0 - u) + (n3 - 0.5) * (0.45 + 0.6 * u) - 0.16 - 0.1 * u;
   if (f <= 0.0) return vec2(0.0);
-  // nothing loose above the flames: scraps that small only show as speckle
   float dens = smoothstep(0.0, 0.22, f) * smoothstep(-0.04, 0.1, hag) * (1.0 - smoothstep(0.85, 1.2, u));
   float T = 0.16 + 0.72 * f + 0.3 * heat * (1.0 - u) * (1.0 - u) + 0.36 * (n3 - 0.5);
   return vec2(dens, T);
 }
 
-// the hand torch: one teardrop of flame
 vec2 torch(vec3 l) {
   float y = l.y;
   if (y < -0.05 || y > 1.0) return vec2(0.0);
@@ -122,7 +118,6 @@ void main() {
         if (t >= t1 || Tr < 0.02) break;
         vec3 p = ro + rd * t;
         float ds = max(0.045, t * 0.011);
-        // 2 m cells say whether any fire is near: step straight over the ones with none
         if (texture(tGlow, stateUv(p.xz)).r < 0.004) { t += max(ds, 0.8); continue; }
         float hag = p.y - groundAt(p.xz);
         if (hag > topH) {
@@ -153,14 +148,14 @@ void main() {
 
 const puffVertex = /* glsl */ `
 ${COMMON}
-in vec4 aPos;    // centre, size
-in vec4 aLook;   // turn, opacity, warmth (lit by fire from below), seed
+in vec4 aPos;
+in vec4 aLook;
 uniform vec3 uCamRight;
 uniform vec3 uCamUp;
 uniform vec3 uCamFwd;
 uniform vec2 uTan;
 uniform vec2 uRes;
-uniform float uMinPx;   // never drawn smaller than this many pixels across: dimmer instead (0 for no limit)
+uniform float uMinPx;
 out vec2 vUv;
 out vec4 vLook;
 out vec3 vWorld;
@@ -203,17 +198,14 @@ float lin(float d) { return uProj[3][2] / (d * 2.0 - 1.0 + uProj[2][2]); }
 void main() {
   float r2 = dot(vUv, vUv);
   if (r2 > 1.0) discard;
-  // a ragged ball of smoke: two noises eat into its edge
   vec2 nuv = vUv * 0.075 + vLook.w * vec2(7.3, 3.1);
   float n = texture(tNoiseHi, nuv).r * 0.62 + texture(tNoiseHi, nuv * 2.6 + 0.4).g * 0.38;
   float body = (1.0 - r2) * smoothstep(0.34, 0.72, n * 0.85 + (1.0 - r2) * 0.42);
-  // where it meets the ground or the grass it fades instead of cutting
   float scene = lin(texture(tDepth, gl_FragCoord.xy / uRes).r);
   float mine = lin(gl_FragCoord.z);
   float soft = clamp((scene - mine) / 0.6, 0.0, 1.0) * clamp((mine - 0.4) / 3.0, 0.0, 1.0);
   float a = body * vLook.y * soft;
   if (a < 0.003) discard;
-  // lit as a ball: the sun on one side, the sky on top, the fire underneath
   vec3 N = normalize(vRight * vUv.x + vUp * vUv.y + cross(vRight, vUp) * sqrt(max(1.0 - r2, 0.0)));
   float sun = clamp(dot(N, uSunDir) * 0.6 + 0.4, 0.0, 1.0);
   vec3 albedo = mix(vec3(0.2, 0.185, 0.17), vec3(0.58, 0.56, 0.54), smoothstep(0.2, 0.8, n)) * mix(0.5, 1.0, 1.0 - vLook.z);
@@ -267,13 +259,11 @@ function createParticles(field, uniforms) {
   const scene = new THREE.Scene();
   scene.add(smoke.mesh, sparks.mesh);
 
-  // smoke: x y z, vx vy vz, age, life, size, turn, spin, warmth, seed, thin
   const S = 14;
   const puffs = new Float32Array(SMOKE * S);
   let puffCount = 0;
   const order = new Uint16Array(SMOKE);
   const depth = new Float32Array(SMOKE);
-  // sparks: x y z, vx vy vz, age, life, size, seed
   const K = 10;
   const dots = new Float32Array(SPARKS * K);
   let dotCount = 0;
@@ -294,7 +284,6 @@ function createParticles(field, uniforms) {
       const wind = field.uniforms.uWind.value;
       const wx = wind.x * wind.z;
       const wz = wind.y * wind.z;
-      // more fire, more smoke, up to what the pools hold
       const alight = state.burning;
       owedSmoke += dt * Math.min(55, alight * 0.012 + (alight ? 4 : 0));
       owedSparks += dt * Math.min(140, alight * 0.04);
@@ -346,7 +335,6 @@ function createParticles(field, uniforms) {
           puffCount--;
           continue;
         }
-        // rises fast off the flames, then slows and goes with the wind
         const carried = Math.min(1, age * 0.5);
         puffs[o + 3] += (wx * 0.85 - puffs[o + 3]) * Math.min(1, dt * 0.9) * carried;
         puffs[o + 5] += (wz * 0.85 - puffs[o + 5]) * Math.min(1, dt * 0.9) * carried;
@@ -383,7 +371,6 @@ function createParticles(field, uniforms) {
           dotCount--;
           continue;
         }
-        // tossed about by the hot air, then left to the wind
         const seed = dots[o + 9];
         dots[o + 3] += (wx * 0.7 - dots[o + 3]) * Math.min(1, dt * 1.6) + Math.sin(age * 9 + seed) * 4 * dt;
         dots[o + 5] += (wz * 0.7 - dots[o + 5]) * Math.min(1, dt * 1.6) + Math.cos(age * 7 + seed * 1.7) * 4 * dt;
@@ -457,7 +444,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
     uniform sampler2D tScene, tFire;
     uniform vec2 uFireRes;
     void main() {
-      // a one pixel tent evens out the march's jitter
       vec2 px = 0.75 / uFireRes;
       vec4 f = 0.25 * (texture(tFire, vUv + px * vec2(-1, -1)) + texture(tFire, vUv + px * vec2(1, -1)) + texture(tFire, vUv + px * vec2(-1, 1)) + texture(tFire, vUv + px * vec2(1, 1)));
       outC = vec4(texture(tScene, vUv).rgb * (1.0 - f.a) + f.rgb, texture(tScene, vUv).a);
@@ -505,16 +491,10 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
     head +
       /* glsl */ `
     uniform sampler2D tHdr, tBloom; uniform float uBloom, uExposure, uVignette, uPaint; uniform vec2 uPaintTexel; uniform highp sampler2D tDepth;
-    // The frame as paint: round each point, four overlapping patches; the calmest of them gives its colour. Edges
-    // stay where they are and everything between them goes flat, as a loaded brush leaves it.
     vec3 painted(vec2 uv) {
-      // a finer brush for what is near: grass at your feet keeps its blades, the far country goes to flat paint
       float away = 0.12 / max(1.0 - textureLod(tDepth, uv, 0.0).r, 1e-6);
       int r = int(uPaint);
-      // (what is painted already keeps its detail)
       bool done = textureLod(tHdr, uv, 0.0).a < 0.6;
-      // The brush is broadest in the middle distance, where grass is a mass. Near, it leaves the strokes of the
-      // blades alone; far off, where a house is a few pixels across, it leaves those alone too.
       r = min(r, 2);
       if (away < 16.0 || away > 140.0) r = 1;
       if (done) r = 0;
@@ -539,7 +519,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
         vec3 mean = m[k] / n;
         vec3 var = abs(s[k] / n - mean * mean);
         float v = var.r + var.g + var.b;
-        // (the calmest patch nearly alone, but never a hard choice: a hard one flickers)
         float w = 1.0 / (1e-7 + v * v * v * v * 1e12);
         sum += mean * w;
         total += w;
@@ -547,8 +526,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
       vec3 o = sum / total;
       return o / (1.0 - min(o, vec3(0.985)));
     }
-    // The inked line round a figure. A figure's parts each write a small alpha of their own (valley/wanderer.js),
-    // smaller than anything else writes; where one of those meets a different alpha, there is a line.
     float inkAt(vec2 uv) {
       float a = textureLod(tHdr, uv, 0.0).a;
       float da = textureLod(tDepth, uv, 0.0).r;
@@ -558,8 +535,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
         vec2 o = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
         float b = textureLod(tHdr, uv + o * w, 0.0).a;
         if (min(a, b) >= 0.23) continue;
-        // (a line where the figure stands in front of something, or one of its parts meets another: none where a
-        // blade of grass stands in front of it, or every blade would be inked)
         float db = textureLod(tDepth, uv + o * w, 0.0).r;
         if (max(a, b) >= 0.23 && (a < b ? db < da : da < db)) continue;
         e = max(e, abs(a - b));
@@ -570,12 +545,10 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
     vec3 toSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     void main() {
       vec3 c = (uPaint > 0.5 ? painted(vUv) : texture(tHdr, vUv).rgb) + texture(tBloom, vUv).rgb * uBloom;
-      // (the line is the colour under it, gone dark and a little warm: never a black wire)
       c = mix(c, min(c, vec3(1.2)) * vec3(0.2, 0.14, 0.15), inkAt(vUv) * 0.92);
       vec2 d = vUv - 0.5;
       c *= 1.0 - uVignette * dot(d, d) * 1.6;
       c *= uExposure;
-      // a painter's curve: what is below white stays as it was mixed, and only the brightest lights are eased in
       vec3 hi = max(c - 0.62, 0.0);
       c = min(c, 0.62) + 0.38 * (1.0 - exp(-hi / 0.38));
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -703,7 +676,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
           c.port1.onmessage = () => r();
           c.port2.postMessage(0);
         });
-      // one drawable for each material in the scene, and every texture any of them reads
       const first = new Map();
       const textures = new Set([view.tVol.value]);
       const collect = (material) => {
@@ -721,8 +693,6 @@ export function createFrame(renderer, field, { samples = 4, fireScale = 0.5, blo
         onStep?.(++done, steps);
         await turn();
       };
-      // textures first: once the shaders are linking the GPU's thread is busy for a while, and a big upload sent
-      // then waits for it, with the page
       for (const texture of textures) {
         renderer.initTexture(texture);
         await step();

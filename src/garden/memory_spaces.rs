@@ -30,8 +30,6 @@ pub(super) fn references(record: &Value) -> impl Iterator<Item = &str> {
         .filter_map(Value::as_str)
 }
 
-// A lexical mention is only a lead. Don't search the author, the source label,
-// generated notes or other fields of a selected-conversation envelope.
 fn mentions_name(text: &str, name: &str) -> bool {
     let text = text.to_lowercase();
     let part = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '\'' | '’');
@@ -192,8 +190,6 @@ pub(super) fn recall(
         BTreeSet::new()
     };
 
-    // Revision fixes the text and labels. Only the owner's date, visible links
-    // and media can change independently. Keep those in the cursor snapshot.
     let mut cards = Vec::new();
     for (&id, &record) in &by_id {
         if let Some(anchor) = related
@@ -280,7 +276,6 @@ pub(super) fn recall(
             "records":page,"mediaCoverage":coverage,"pagination":{"matchingRecords":total,
             "returnedRecords":page.len(),"hasMore":end<total,
             "nextCursor":(end<total).then(||pagination::search_cursor(&binding,&stamp,end))}});
-        // Account for both the structured and text representations on the wire.
         if page.len() <= 1
             || serde_json::to_vec(&rmcp::model::CallToolResult::structured(result.clone()))?.len()
                 <= 48 * 1024

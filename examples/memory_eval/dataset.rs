@@ -39,7 +39,6 @@ pub struct Case {
     pub split: String,
     pub category: String,
     pub language: String,
-    // Flattening request fields is avoided so fixture validation can reject typos.
     #[serde(default)]
     pub query: Option<String>,
     #[serde(default)]

@@ -1,6 +1,5 @@
 import { occluded } from './navigation.js';
 
-// Screen coordinates use CSS pixels, independent of the internal render scale.
 export function visiblePlants(stops,eye,project,width,height) {
   const candidates=[];
   for(const stop of stops) {
@@ -8,8 +7,6 @@ export function visiblePlants(stops,eye,project,width,height) {
     const distance=Math.hypot(dx,dz);
     if(distance>9 || distance<.14)continue;
     if(occluded(eye,stop))continue;
-    // Drooping blooms and tall spikes can sit well away from the stem
-    // endpoint. Use the actual illuminated crown for both gaze and touch.
     const tips=stop.crowns ? stop.crowns.map(crown=>{
       const [x,y,z]=crown.center;
       const point=project(crown.center);
@@ -24,15 +21,12 @@ export function visiblePlants(stops,eye,project,width,height) {
     const x=top.x,y=top.y;
     if(x < -50 || x>width+50 || y < -80 || y>height+50)continue;
     const radius=Math.max(18,Math.min(62,height*.185/Math.max(1,distance)));
-    // Lift the thread above the petals, even on a large or zoomed display.
     const lift=Math.min(height*.22,Math.max(5,top.span || Math.abs(base.y-y)*.23));
     candidates.push({stop,x,y,tips:visible,base,distance,radius,lift});
   }
   return candidates.sort((a,b)=>a.distance-b.distance);
 }
 
-// Give nearby plants widely spaced, easy-to-tap markers. The unmarked
-// plants remain selectable by touching a petal or through the book.
 export function markerWidth(width, titles) {
   return titles ? Math.min(190, Math.max(118, Math.floor((width - 36) / 2))) : 42;
 }
@@ -50,8 +44,6 @@ export function markers(plants,width,height,titles=false,priority=null) {
     const p={...plant,y:plant.y-(plant.lift||0)};
     if(p.y<top || plant.y>height-15 || p.x<23 || p.x>width-23)continue;
     const pad=size/2+(width>650?28:10);
-    // Across an open view, lead the eye outwards from the actual crown.
-    // Leave edge and portrait labels directly above their stems.
     const side=p.x<width/2 ? -1 : 1;
     const reach=titles && width>840 && height>500 ? Math.min(width*.14,194) : 0;
     const left=Math.max(pad,Math.min(p.x+side*reach,width-pad));
@@ -67,8 +59,6 @@ export function hitPlant(plants,x,y) {
   let closest=Infinity,hit=null;
   for(const p of plants){
     for(const tip of p.tips){
-      // Include the stem as well as the flower head, but never extend
-      // the target below the ground or over to the neighbouring row.
       const end=p.base.z<1?Math.min(p.base.y,tip.y+p.radius*2.5):tip.y;
       const delta=Math.hypot(x-tip.x,Math.max(0,tip.y-y,y-end));
       const score=delta+.3*Math.abs(y-tip.y);
@@ -88,8 +78,6 @@ export function focusPlant(plants,width,height) {
   return stop;
 }
 
-// Smaller than the "visit nearest" search. Empty views stay quiet, and
-// a little hysteresis keeps adjacent pairs from flickering as you turn.
 export function gazePlant(plants,width,height,previous=null) {
   const reach=Math.min(width,height)*.102;
   let best=Infinity,stop=null;

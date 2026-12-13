@@ -4,8 +4,6 @@ use serde_json::{Value, json};
 #[path = "budgeted_page.rs"]
 mod budgeted_page;
 
-// Leaves room for the receiving harness's 16 KiB result envelope. A structured
-// reply can also contain the same JSON as escaped text on the MCP wire.
 const PREVIEW_BYTES: usize = 12 * 1024;
 const READ_REPLY_BYTES: usize = 48 * 1024;
 
@@ -30,8 +28,6 @@ fn increment(value: &mut Value, key: &str) -> Option<()> {
 fn removal_index(value: &Value, collection: &str) -> Option<usize> {
     let items = value[collection].as_array()?;
     if collection == "records" && value["selection"]["order"] == "balanced" {
-        // Domain selection grants seats by category, then displays newest first.
-        // Trim the most represented category, not the globally oldest record.
         let seats = [
             "checkpoint",
             "task",
@@ -55,8 +51,6 @@ fn removal_index(value: &Value, collection: &str) -> Option<usize> {
     }
 }
 
-// Reduce only presentation excerpts. Keep every pin's identity and attribution,
-// and size the serialized JSON so multilingual text and escaping count correctly.
 fn compact_pins(value: &mut Value) -> Option<()> {
     if value.get("responseBudget").is_none() {
         value["responseBudget"] = json!({"omittedItems":0,"reason":"byte_budget"});
@@ -219,8 +213,6 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
             .as_array()
             .is_some_and(|pins| !pins.is_empty());
     let mut best: Option<(Value, usize)> = None;
-    // Each level keeps more of the persona and pins at the cost of fewer records; the
-    // persona text gives way only when not even one compact record would fit beside it.
     for (pins, persona, need) in [
         (false, false, floor),
         (true, false, floor),
@@ -232,7 +224,6 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
             continue;
         }
         let mut candidate = value.clone();
-        // Past the first level, fixed explanatory notes give way before pins or persona.
         if pins || persona || need < floor {
             compact_notes(&mut candidate);
         }
@@ -240,12 +231,10 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
             continue;
         }
         if pins {
-            // Shorten pinned excerpts only as far as the guaranteed compact floor needs.
             let mut probe = candidate.clone();
             let records = probe["records"].as_array_mut()?;
             records.truncate(need);
             records.iter_mut().for_each(compact_record);
-            // Reserve room for the budget report and a re-minted cursor.
             probe["_reserve"] = json!("x".repeat(384));
             if compact_pins(&mut probe).is_none() {
                 continue;
@@ -261,11 +250,7 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
             .filter(|b| b.is_object())
             .map(Value::take)
             .unwrap_or_else(|| json!({}));
-        // Budget notes and re-minted cursors take bytes too: drop further records until the
-        // finished response fits.
         let finished = loop {
-            // Dropping every match would rewind the cursor to the same position.
-            // Try the next layout, preserving genuinely empty domain pages.
             if kept == 0 && requested > 0 {
                 break None;
             }
@@ -368,7 +353,6 @@ pub(super) fn is_read(name: &str) -> bool {
 }
 
 fn project_reply(mut value: Value) -> CallToolResult {
-    // Check the complete MCP envelope, including the SDK's second, textual representation.
     loop {
         let reply = CallToolResult::structured(value.clone());
         if fits(&reply, PREVIEW_BYTES) {
@@ -644,7 +628,6 @@ mod tests {
                 .unwrap();
             let mut expected = original_records[position].clone();
             if actual["compact"] == true {
-                // Compact previews keep every identity field and drop only the excerpt.
                 expected["excerpt"] = json!("");
                 expected["compact"] = json!(true);
             }
@@ -746,7 +729,6 @@ mod tests {
 
     #[test]
     fn preview_large_persona_and_pins_never_empty_matching_records() {
-        // Mirrors a live workspace: an 8 KiB persona and a long pin left zero previews.
         let mut original = context();
         original["persona"]["content"] = json!("p".repeat(8_100));
         original["pinned"] = json!([{"id":uuid::Uuid::new_v4().to_string(),"kind":"memory",
@@ -933,7 +915,6 @@ mod tests {
             }
             all.insert(id);
         }
-        // The default overview keeps the persona and still returns previews.
         let overview = data(&result(
             "mother_get_context",
             store
@@ -943,13 +924,10 @@ mod tests {
         assert!(fits(&overview, BUDGET));
         assert_eq!(overview["contextSections"]["persona"], "included");
         assert!(overview["persona"]["omitted"].is_null());
-        // An 8 KiB persona leaves room for at least one compact record beside it.
         assert!(!overview["records"].as_array().unwrap().is_empty());
         assert_eq!(overview["responseBudget"]["personaOmitted"], false);
         assert_eq!(overview["pagination"]["order"], "balanced");
 
-        // Required assignment metadata fits alone but leaves no space for the
-        // first compact card. Dropping it would rewind the cursor to its start.
         let mut crowded = store
             .v1_call(
                 &auth,
@@ -968,7 +946,6 @@ mod tests {
             "READ_RESULT_TOO_LARGE"
         );
 
-        // Full enumeration through budget-trimmed pages: re-minted cursors lose nothing.
         for args in [
             json!({"kind":"memory","order":"created","limit":100}),
             json!({"kind":"memory","limit":50,"includePersona":false,"includePinned":false,"previewMaxChars":120}),

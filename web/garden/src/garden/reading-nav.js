@@ -20,8 +20,6 @@ const paths = {
 export const icon = name => `<svg class="ricon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 export const study = id => `<span class="rstudy">${illustration(gardenAppearance(id))}</span>`;
 
-// Relationship labels follow reference direction. A shared tag or a nearby
-// planting alone never creates a link.
 export function connections(r, available = (_id) => true, limit = Infinity) {
   const links = new Map();
   function add(record, direction) {

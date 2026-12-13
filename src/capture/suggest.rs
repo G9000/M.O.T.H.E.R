@@ -150,7 +150,6 @@ fn link_corrections(drafts: &mut [Draft]) {
 pub(super) fn suggest(input: impl Read, workspace: Option<&Value>) -> Result<Value> {
     let conversation: Conversation = read_conversation(input)?;
     validate_originals(&conversation.originals, conversation.source_ref.as_deref())?;
-    // This on-demand preview does not attempt to interpret the boundaries of an exclusion.
     if conversation
         .originals
         .iter()
@@ -214,8 +213,6 @@ pub(super) fn suggest(input: impl Read, workspace: Option<&Value>) -> Result<Val
         }
     }
     link_corrections(&mut candidates);
-    // When the preview fills, retain recent corrections ahead of reflections.
-    // Always present the retained evidence in conversation order.
     let omitted = candidates.len().saturating_sub(MAX_SUGGESTIONS);
     if omitted > 0 {
         candidates.sort_by_key(|draft| (draft.kind.priority(), Reverse(draft.evidence)));
@@ -320,7 +317,6 @@ fn sentences(original: &str) -> Vec<(usize, &str)> {
     let mut start = 0;
     let mut push = |start: usize, end: usize| {
         let section = &original[start..end];
-        // Keep the original byte slice, excluding a list marker at a line start.
         let mut trimmed = section.trim();
         if (start == 0 || original[..start].ends_with('\n'))
             && let Some(item) = trimmed.strip_prefix(['-', '*', '•'])

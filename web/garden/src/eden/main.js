@@ -141,8 +141,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     const back=action('back'), more=action('more'), focused=document.activeElement;
     back.disabled = page === 0;
     more.disabled = start + stops.length >= number;
-    // Disabling the focused pager returns focus to the document. Keep
-    // Escape and the book shortcuts working at both ends of the list.
     if (panel==='find' && ((focused===back && back.disabled) || (focused===more && more.disabled))) {
       const target = !back.disabled ? back : !more.disabled ? more : ui('search');
       target.focus({preventScroll:true});
@@ -182,7 +180,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     }
     if (panel === 'find' && refreshing) list.scrollTop = oldScroll;
     if (previous >= 0) {
-      // Background refresh must not move focus away from the reader or a filter.
       active = (atEntrance && world.cutting(keepId)) || stops[previous % BATCH];
       world.choose(active);
       if (restoreLens) {
@@ -214,7 +211,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       drawRecords();
     }
     if (inReader) {
-      // Follow the reader across pages without taking focus from its dialog.
       active = world.cutting(choices[index].id) || stops[index % BATCH];
       inspecting = partner = false;
       world.choose(active);

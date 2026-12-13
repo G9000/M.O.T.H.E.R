@@ -103,8 +103,6 @@ fn unhex(value: &str) -> Vec<u8> {
         .collect()
 }
 
-// Refresh all transport hashes/counts after tampering, so these tests exercise
-// canonical validation rather than merely detecting a damaged JSONL checksum.
 fn edit_rows(bundle: &Path, section: &str, edit: impl FnOnce(&mut Vec<Value>)) {
     let mut value = manifest(bundle);
     let chunk = value["chunks"]
@@ -179,8 +177,6 @@ fn checksummed_receipt_cannot_swap_the_people_created_by_two_batch_items() {
     GardenStore::verify_backup(&f.bundle).unwrap();
     edit_rows(&f.bundle, "garden_receipts", |rows| {
         edit_payload(&mut rows[0], |payload| {
-            // Keep the request, its hash, the result keys and all historical
-            // records intact, but bind each item to the other person's ID.
             let results = payload["receipt"]["results"].as_array_mut().unwrap();
             let (first, second) = results.split_at_mut(1);
             std::mem::swap(&mut first[0]["reference"], &mut second[0]["reference"]);
@@ -208,7 +204,6 @@ fn matching_history_and_receipt_cannot_invent_contributors_or_owner_review() {
             f.store.apply(&f.auth, &edit).unwrap();
         }
         f.snapshot();
-        // All copies agree, so only the writer's attribution rules expose the forgery.
         for section in ["garden_current", "garden_history", "garden_receipts"] {
             edit_rows(&f.bundle, section, |rows| {
                 for row in rows {
@@ -298,7 +293,6 @@ fn manifest_cannot_hide_blob_bytes_required_only_by_a_pending_proposal() {
             true
         }
     });
-    // Renumber remaining chunk files to retain an otherwise valid manifest.
     for (index, chunk) in value["chunks"]
         .as_array_mut()
         .unwrap()

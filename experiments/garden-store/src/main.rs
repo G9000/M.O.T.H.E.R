@@ -150,7 +150,6 @@ fn crash_child(stage_name: &str) -> Result<()> {
             io::stdout()
                 .flush()
                 .expect("private barrier stdout must flush");
-            // The parent kills this process. No unwind or clean transaction drop runs.
             loop {
                 std::thread::park();
             }

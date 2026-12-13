@@ -152,7 +152,6 @@ fn known_tables() -> BTreeSet<String> {
             [
                 "garden_principals",
                 "garden_project_visits",
-                // Owner curation receipts/counters are generation-local; settings are exported.
                 "garden_owner_curation",
                 // Trust policies follow grants: never exported, never restored.
                 "garden_trust_policies",

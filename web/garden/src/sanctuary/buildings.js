@@ -90,7 +90,6 @@ function lamps() {
     lamp(x,13.5,2.16,.86);
     lamp(x,16.8,2.39,.88);
     for(let i=1;i<=5;i++) lamp(x,16.8+i*2.8,2.39+i*.15);
-    // Strings begin behind the entrance view to keep a clear path to the lake.
     let previous = [x, 2.68, 16.8];
     for (let i = 1; i <= 25; i++) {
       const p = [x, 2.68 + i*.03 - Math.abs(Math.sin(i*Math.PI/5))*.45, 16.8 + i*.56];

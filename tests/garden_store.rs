@@ -298,7 +298,6 @@ fn grants_are_graph_native_and_current_footprints_bound_history() {
         .unwrap();
     let request:GetRequest=serde_json::from_value(json!({"version":2,"workspaceId":workspace,"generation":generation,"requiredExtensions":{},"reference":objects[2],"revision":1,"knownAt":null})).unwrap();
     assert!(store.get(&shared, &request).is_ok());
-    // Hiding evidence also hides the assertion, including an older revision.
     let reduced = store
         .grant(
             "shared",

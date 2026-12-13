@@ -74,7 +74,6 @@ pub(super) fn retain_browsable(
         });
         records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
     }
-    // Check dependencies against the complete set before narrowing the reading list.
     records.retain(|r| super::recallable(r) && super::engineering::show(r, area(r)));
 }
 
@@ -241,7 +240,6 @@ impl<'a> Search<'a> {
         if !phrase.is_empty() && terms.is_empty() {
             return Ok((0, Vec::new()));
         }
-        // Run against current full records. Build excerpts only for the requested page.
         let mut ranked = Vec::new();
         for r in records {
             if self.kind.is_some_and(|kind| r["kind"] != kind.name()) || !self.filters.matches(&r) {
@@ -291,7 +289,6 @@ impl<'a> Search<'a> {
         let mut page = Vec::new();
         for (_, at, mut record) in ranked.into_iter().skip(self.offset).take(self.limit) {
             record["matchedWords"] = json!(terms);
-            // The match position is in the evidence text, not serialized JSON.
             let text = crate::capture::search_content(string(&record, "content")?);
             record["matchExcerpt"] = json!(match_excerpt(&text, at.unwrap_or(0)));
             page.push(record);
@@ -349,7 +346,6 @@ impl GardenStore {
             (total, records)
         };
 
-        // Search does not scan or expose old revisions. They are available on explicit open.
         let mut snapshots = if search.is_none() {
             let ids = records.iter().filter_map(|r| r["id"].as_str()).collect();
             revisions(&tx, generation, ids)?
@@ -393,8 +389,6 @@ impl GardenStore {
                 if let Some(review) = r.get("sourceReview") {
                     out["sourceReview"] = review.clone();
                 }
-                // The selected conversation JSON may be incomplete in a 4,000-unit preview.
-                // Keep its explicit date separate from an owner's editable override.
                 if content.trim_start().starts_with('{')
                     && let Ok(source) = serde_json::from_str::<Value>(content)
                     && source["format"] == "mother.selected-conversation.v1"

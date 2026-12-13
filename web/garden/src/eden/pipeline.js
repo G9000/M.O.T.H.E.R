@@ -29,8 +29,6 @@ const buffers = `
   }
 `;
 
-// Quarter-resolution single scattering. Step through the actual light-space
-// depth map instead of painting fixed sunbeams on the camera.
 const scatter = buffers+`
   uniform mat4 screenToSun;
   uniform vec3 lightEye;
@@ -63,7 +61,6 @@ const finish = buffers+`
   uniform float fidelity;
   uniform vec3 radiance;
   vec3 shoulder(vec3 x) {
-    // Filmic shoulder with separate bright roll-off for pale limestone.
     x=max(vec3(0.),x-.008);
     return clamp(x*(2.1*x+.18)/(x*(2.04*x+.71)+.18),0.,1.);
   }
@@ -187,7 +184,6 @@ export function pipeline(canvas,garden) {
     restore() { needsShadow=true; },
     draw(t,hour,focus,moved,plants) {
       light.update(t,hour);
-      // On small GPUs keep the static depth map across every page change.
       if(compact)plants=null;
       if (needsShadow || plants!==caster) {
         light.bakeShadow(view,plants);

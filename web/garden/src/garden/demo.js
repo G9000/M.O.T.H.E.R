@@ -1,4 +1,3 @@
-// Synthetic records for development and the standalone sample.
 function seeded(seed = 1) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -13,8 +12,6 @@ const WORDS = 'river lantern quiet harbor orchard letter morning thread compass 
 const HARNESSES = ['claude-code', 'codex', 'chatgpt', 'owner', 'cursor'];
 
 function sampleSize() {
-  // Start the standalone walk with the linked stories, including the ferry
-  // and its reflection. Larger stress fixtures are still available by URL.
   const requested = Number(new URLSearchParams(location.search).get('records'));
   return requested || (document.documentElement.dataset.start === 'walk' ? 12 : 420);
 }

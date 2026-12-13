@@ -469,7 +469,6 @@ fn reflections_are_attributed_and_owner_accounts_are_never_verbatim() {
         "active does not mean approved"
     );
     assert_eq!(unreviewed["writer"], "synthetic-harness");
-    // the retracted one is still listed, as history, among the records that name this one
     let named: Vec<&Value> = workshop["referencedBy"]
         .as_array()
         .unwrap()
@@ -479,7 +478,6 @@ fn reflections_are_attributed_and_owner_accounts_are_never_verbatim() {
     assert_eq!(named.len(), 3);
     assert!(named.contains(&&json!(f.retracted)));
 
-    // a reflection read on its own is Mother's Eyes about itself, and names no owner account
     let letter = read(&f.approved);
     assert_eq!(letter["defaultLens"], "mother");
     assert_eq!(letter["account"]["form"], "interpretation");
@@ -523,7 +521,6 @@ fn reflections_are_attributed_and_owner_accounts_are_never_verbatim() {
         "no media without a verified association"
     );
 
-    // the snapshot preview is cut short; the reading carries the whole record
     let view = garden.store.v1_garden_view(500).unwrap();
     let preview = view["records"]
         .as_array()
@@ -652,7 +649,6 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
     assert_eq!(body["length"], 9_008);
     assert_eq!(body["truncated"], false);
 
-    // the oldest record is outside this nine-record snapshot: it reads as unknown
     assert_eq!(
         get(&format!("/api/garden/records/{}", f.workshop), session).0,
         404

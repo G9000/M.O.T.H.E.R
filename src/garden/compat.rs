@@ -62,7 +62,6 @@ const INBOX_OPERATIONS: TableDefinition<&str, &[u8]> =
     TableDefinition::new("garden_v1_inbox_operations");
 const PINS: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v1_pins");
 const ASSIGNMENTS: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v1_assignments");
-// Rebuildable lookup: proposal IDs carry no admission UUID in the v1 payload.
 const ADMISSIONS: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v1_admissions");
 const PENDING: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v1_pending_dedup");
 const TABLES: [TableDefinition<&str, &[u8]>; 7] = [
@@ -1824,8 +1823,6 @@ fn context(
             .flatten()
     };
     let words_query = q.map(crate::lexical::Query::new);
-    // With a search service's term cache, prepare every recallable record's terms at
-    // once, reusing those of unchanged records.
     let prepared: std::collections::HashMap<&str, crate::search::terms::Prepared> = match (terms, q)
     {
         (Some(terms), Some(_)) => {
@@ -1859,7 +1856,6 @@ fn context(
         }
         _ => std::collections::HashMap::new(),
     };
-    // Why a record matches the query: the phrase, a project alias or shared words.
     let query_reason = |r: &Value| -> Option<Value> {
         let (q, words_query) = (q?, words_query.as_ref()?);
         let title = r["title"].as_str().unwrap_or_default();
@@ -1896,8 +1892,6 @@ fn context(
             None => alias.map(|_| json!("query phrase")),
         }
     };
-    // The Garden reading preference limits previews. Inventory, pins and unsettled
-    // work always use the full set visible to this client and profile.
     let reading_areas = (kind == Some("memory") || (q.is_none() && kind.is_none()))
         .then(|| memory_controls::owner_areas(tx))
         .transpose()?;
@@ -2395,7 +2389,6 @@ fn comparison_evidence(
             return Err(stale());
         }
         let record = tx.get(RECORDS, id)?.ok_or_else(stale)?;
-        // Admission receipts and resolved proposals preserve earlier versions for authorized readers.
         if !require_current {
             continue;
         }

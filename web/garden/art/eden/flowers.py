@@ -45,7 +45,6 @@ def spray(rng, index, distant=False):
         a = tau*k/5+.17*rng.random()
         axis = xy(a, rng.uniform(.16,.32), rng.uniform(-.12,.225))
         stem = lambda t: axis*t + Z*(.039*sin(pi*t))
-        # A thin rachis on the brown strip of the atlas.
         leaves.grid(1, 3, lambda u, v: (stem(v)+xy(a+pi/2, (u-.5)*.006),
                                          0x969355, (.41+u*.08,.015+v*.02)))
         for i in range(7):

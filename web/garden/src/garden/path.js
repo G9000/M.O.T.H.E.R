@@ -1,9 +1,3 @@
-// The Reading Path: every record of the snapshot as text, newest first, to search, choose and read one after another.
-// It needs no WebGL, no pointer capture and no walking. Over the garden it is a page of its own that the garden waits
-// behind; where the garden can't be drawn, or when asked for with ?view=read, it is the whole page.
-//
-// Read-only like the rest: it shows the snapshot it was given and opens records in the reader. Nothing it holds is
-// kept in browser storage.
 import { createReader } from './reader.js';
 import { rankMoments } from './moments.js';
 import { createWalks } from './walks.js';
@@ -245,11 +239,10 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     }
   });
   on('keydown', (e) => {
-    // while the path is up, the garden's own keys (walking, time of day, sound) are not pressed
     if (closeable) e.stopPropagation();
     const inSearch = e.target.id === 'rp-q';
     if (e.key === 'Escape') {
-      if (inSearch && e.target.value) return; // the search box clears itself
+      if (inSearch && e.target.value) return;
       if (closeable) {
         e.preventDefault();
         close();
@@ -261,7 +254,6 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
       root.querySelector('#rp-q').focus();
       return;
     }
-    // up and down step from one record to the next; from the search box, down goes to the first
     const all = entries();
     const at = all.indexOf(e.target);
     let to = -1;
@@ -281,7 +273,6 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     draw();
     root.hidden = false;
     void refreshPhotos();
-    // over the garden, what is behind can't be reached by Tab or a screen reader; the reader stays reachable
     if (closeable) {
       behind = [...root.parentElement.children].filter((el) => el !== root && el.id !== 'reader' && !el.inert && !['SCRIPT', 'NOSCRIPT'].includes(el.tagName));
       for (const el of behind) el.inert = true;
@@ -374,7 +365,6 @@ export function startReadingPage({ snapshot, fetchSnapshot, fetchReading, reason
       snapshot = next;
       path.update(next);
     } catch {
-      // keep what is shown if the owner or the browser is briefly unavailable
     } finally {
       setTimeout(refresh, 5000);
     }

@@ -316,7 +316,6 @@ fn connections_check_each_private_config_without_recording_host_activity() {
     assert_eq!(report["connections"][0]["error"], "GENERATION_MISMATCH");
     assert_eq!(report["connections"][1]["stage"], "complete");
 
-    // Never treat a second link to a private credential as an independent agent.
     std::fs::hard_link(&config, root.join("alias.service.json")).unwrap();
     let (ok, report) = run(&args);
     assert!(!ok);
@@ -441,7 +440,6 @@ fn service_checks_current_credential_workspace_generation_and_revoke_after_resta
     let store = GardenStore::open(&fixture.db).unwrap();
     store.revoke(&fixture.config.client_id).unwrap();
     drop(store);
-    // Start without waiting for credential readiness: the revoked client must stay revoked.
     let service = LocalService::bind(&fixture.db, &fixture.endpoint).unwrap();
     let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let control = stopped.clone();
@@ -606,7 +604,6 @@ fn a_stale_read_cursor_keeps_its_code_across_the_service() {
     assert!(next["cursor"].is_string(), "{first}");
     write("Synthetic cursor three");
 
-    // A read that must restart is not an uncertain write.
     let error = client.call("mother_search_context", &next).unwrap_err();
     assert_eq!(error.code(), "CURSOR_STALE");
 }
@@ -834,13 +831,10 @@ fn read_frame_raw(peer: &mut interprocess::local_socket::Stream) -> Value {
 fn an_authenticated_client_that_stalls_does_not_block_another_client() {
     let fixture = Fixture::new();
     let _owner = fixture.start();
-    // A raw peer completes Hello, reads the owner proof, then never sends its request.
     let mut peer = raw_connect(&fixture.endpoint);
     peer.write_all(&frame(&hello_for(&fixture))).unwrap();
     let proof = read_frame_raw(&mut peer);
     assert_eq!(proof["status"], "proof");
-    // The stalled peer holds its connection until the 500 ms I/O deadline. Connecting,
-    // checking the owner and making a call must all finish well inside that window.
     let started = Instant::now();
     let client = LocalClient::new(fixture.config.clone()).unwrap();
     client.call("mother_get_capabilities", &json!({})).unwrap();
@@ -883,7 +877,6 @@ fn an_owner_that_never_answers_the_proof_is_reported_busy_not_unauthorized() {
         .create_sync()
         .unwrap();
     std::fs::write(&fixture.endpoint, serde_json::to_vec(&info).unwrap()).unwrap();
-    // A silent owner: it accepts the connection and never answers.
     let silent = thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {

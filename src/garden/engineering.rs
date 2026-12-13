@@ -52,7 +52,6 @@ fn tooling(text: &str) -> bool {
     {
         return true;
     }
-    // PR #42, PR42, and PR 42. Require a word boundary before PR.
     text.match_indices("pr").any(|(at, _)| {
         !text[..at].ends_with(char::is_alphanumeric)
             && text[at + 2..]
@@ -148,8 +147,6 @@ fn personal(text: &str) -> bool {
     .any(|phrase| text.contains(phrase))
 }
 
-// Handoffs often put the actual build and verification notes in the work
-// fields. Ordinary memories never go through these project-specific checks.
 fn project_log(record: &Value, title: &str, body: &str) -> bool {
     let completed = record["completed"]
         .as_array()
@@ -250,8 +247,6 @@ pub(super) fn show(record: &Value, area: Area) -> bool {
     }
     let body = crate::capture::search_content(content).to_ascii_lowercase();
     if project && project_log(record, &title, &body) {
-        // Status reports can mention an interview feature or exhausted retries.
-        // Look for a person's experience, not an isolated subject or adjective.
         return [&title, &body].into_iter().any(|text| {
             personal(text)
                 && has_word(

@@ -1,7 +1,5 @@
 import { DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Sphere } from 'three';
 
-// One frustum test per plant, never per leaf. Original transforms are immutable
-// so the shadow view and the walking camera can share the same instance buffers.
 export function batches(root) {
   const lod = new Map(), originals = [];
   root.traverse(mesh => {
@@ -37,8 +35,6 @@ export function batches(root) {
     }
     const meadow=mesh.name==='Grove_Meadow';
     const range = meadow ? 18 : ({ Grass:16, Fern:20, Leaf:26, Rose:26 }[surface] ?? Infinity);
-    // These two meshes consist of independent blades or leaves in a
-    // shuffled order. End a shortened draw on a complete leaf.
     const stride=meadow||mesh.name.startsWith('Grove_Crown') ? 12 : 0;
     const groundcover=meadow || surface==='Grass' || surface==='Fern';
     return { mesh, far, source, bounds, range, stride, groundcover };

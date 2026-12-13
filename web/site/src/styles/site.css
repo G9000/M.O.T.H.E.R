@@ -183,7 +183,6 @@ em { font-weight: 500; color: var(--rose); letter-spacing: -.022em; }
 .lighting button[aria-pressed=true] { background: #fff5e5; color: #18251e; }
 .lighting button:focus-visible { outline: 2px solid #ffdfb1; outline-offset: 1px; }
 
-/* The reading room and setup guide */
 .section { max-width: 1310px; padding-block: clamp(88px, 10.25vw, 170px); }
 .split { display: grid; grid-template-columns: .85fr 1fr; gap: clamp(56px, 9vw, 155px); align-items: center; }
 .copy { max-width: 32rem; }
@@ -251,7 +250,6 @@ footer .button { margin: 36px auto 0; }
 }
 .colophon .brand { font-size: 21px; }
 
-/* Mount the isolated sample only after an explicit visit. */
 html:has(dialog[open]) { overflow: hidden; }
 #demo {
   position: fixed;

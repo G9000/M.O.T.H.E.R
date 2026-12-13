@@ -120,8 +120,6 @@ impl Response {
                     "OWNER_BUSY" => "OWNER_BUSY",
                     "SEARCH_CACHE" => "SEARCH_CACHE",
                     "FULL_BACKUP_REQUIRED" => "FULL_BACKUP_REQUIRED",
-                    // Read outcomes: the caller restarts or narrows the read, with no
-                    // write to reconcile.
                     "CURSOR_STALE" => "CURSOR_STALE",
                     "READ_RESULT_TOO_LARGE" => "READ_RESULT_TOO_LARGE",
                     _ => "STORE_UNAVAILABLE",
@@ -162,8 +160,6 @@ fn read_exact_until(stream: &mut Stream, mut bytes: &mut [u8], deadline: Instant
             ));
         }
         match stream.read(bytes) {
-            // PIPE_NOWAIT's ERROR_NO_DATA can become BrokenPipe, which interprocess
-            // downgrades to an empty read. Both idle and closed pipes stay deadline-bound.
             #[cfg(windows)]
             Ok(0) => thread::sleep(POLL_INTERVAL),
             #[cfg(not(windows))]
@@ -189,8 +185,6 @@ fn write_all_until(stream: &mut Stream, mut bytes: &[u8], deadline: Instant) -> 
         if Instant::now() >= deadline {
             return Err(io_error());
         }
-        // PIPE_NOWAIT can report a zero-length send when the entire requested write
-        // does not fit. The portable listener's Windows pipe buffer hint is 512 bytes.
         #[cfg(windows)]
         let chunk = &bytes[..bytes.len().min(512)];
         #[cfg(not(windows))]

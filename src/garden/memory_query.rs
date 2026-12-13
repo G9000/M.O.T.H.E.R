@@ -19,8 +19,6 @@ impl Query {
         if fields.values().any(Value::is_null) {
             return Err(invalid("Omit unused filters instead of passing null"));
         }
-        // Serde also accepts positional sequences for structs. JSON clients
-        // must label both periods and their bounds to avoid reversing them.
         if let Some(compare) = fields.get("compare")
             && (!compare["earlier"].is_object() || !compare["later"].is_object())
         {
@@ -45,8 +43,6 @@ impl Query {
                 search[key] = value;
             }
         }
-        // Deserialize the remaining fields strictly. A future search option
-        // cannot silently enable extra behavior on this tool.
         let mut plan: Plan = serde_json::from_value(args)
             .map_err(|_| invalid("Invalid question filters or comparison windows"))?;
         let mut query = Query::parse(search)?;
@@ -160,8 +156,6 @@ pub(super) fn select(
             outside += 1;
             continue;
         }
-        // These fields exist only in the read snapshot. Hash them along with
-        // the record so an owner date edit invalidates a continuation.
         record["eventDate"] = event.unwrap_or(Value::Null);
         record["memorySpace"] = json!(space);
         selected.push(record);

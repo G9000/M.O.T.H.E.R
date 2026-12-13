@@ -23,7 +23,6 @@ pub(super) fn unsupported(
     }
     let raw = record.value["content"].as_str().unwrap_or_default();
     let content = crate::capture::search_content(raw);
-    // Encoder ranges address title + newline + raw content, never projected text.
     let offset = record.value["title"].as_str().unwrap_or_default().len() + 1;
     let range = span.filter(|_| content == raw).and_then(|(start, end)| {
         (end > offset).then(|| (start.saturating_sub(offset), end - offset))
@@ -70,8 +69,6 @@ fn reject(question: &str, body: &str, span: Option<(usize, usize)>) -> bool {
         .trim_end_matches(['?', '？'])
         .to_lowercase()
         .replace('’', "'");
-    // For a direct 的…是什么… question the object precedes the interrogative.
-    // Require a predicate or attribute outside that object in the same claim.
     if let Some((object, attribute)) = q.split_once("是什么")
         && object.contains('的')
         && let Some(suffix) = attribute.chars().next_back()
@@ -98,14 +95,12 @@ fn reject(question: &str, body: &str, span: Option<(usize, usize)>) -> bool {
     if !(asks_clock || asks_property) || q.contains(" and ") || q.contains(" or ") {
         return false;
     }
-    // Use the original question, not just words that happened to match the record.
     let filler = |w: &str| {
         matches!(
             w,
             "what" | "which" | "is" | "was" | "s" | "the" | "a" | "an"
         ) || asks_clock && matches!(w, "time" | "does" | "do" | "did" | "will")
     };
-    // Normalize inflected naming predicates, but retain the object and attribute.
     fn normalize(w: &str) -> &str {
         match w {
             "called" | "named" => "name",

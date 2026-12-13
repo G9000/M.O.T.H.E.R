@@ -413,7 +413,6 @@ function backupCheck(root, {workspaceId, generation}) {
         const checking = inspectBundle(files, workspaceId, generation, cancelled, (done, total) => {
           if (!cancelled()) output.textContent = 'Checked ' + done + ' of ' + total + ' chunks.';
         });
-        // The inventory has already copied only the selected File handles into its map.
         picker.value = '';
         const counts = await checking;
         if (!cancelled()) output.textContent = 'The selected files match this Garden identity, inventory and checksums. ' +

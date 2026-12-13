@@ -111,7 +111,6 @@ fn direct_graph_transactions_refuse_reads_writes_and_replays_after_scope_is_enab
     let query: QueryRequest = serde_json::from_value(json!({"version":2,"workspaceId":f.workspace,"generation":f.generation,"requiredExtensions":{},"ids":[],"kinds":[],"limit":10})).unwrap();
     let changes: ChangesRequest = serde_json::from_value(json!({"version":2,"workspaceId":f.workspace,"generation":f.generation,"requiredExtensions":{},"limit":10})).unwrap();
     f.off();
-    // Missing or model-selected conversation IDs cannot bypass the graph gate.
     for conversation in [None, Some("conversation:off"), Some("conversation:other")] {
         let mut auth = f.auth.clone();
         auth.conversation_id = conversation.map(str::to_owned);

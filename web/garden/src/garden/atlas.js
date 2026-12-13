@@ -109,7 +109,6 @@ export function createAtlas({ heightAt, goTo, beforeOpen, beforeTravel, times, h
     const records = specimens();
     if (record && !records.includes(record)) records.unshift(record);
     if (!records.length) return;
-    // Lead with different families, then allow browsing through every remaining record.
     const seen = new Set(), rest = [];
     collection = [];
     for (const r of records) {
@@ -155,8 +154,6 @@ export function createAtlas({ heightAt, goTo, beforeOpen, beforeTravel, times, h
     dialog.close();
     document.getElementById('walkBtn').focus();
   });
-  // Native dialog navigation and Escape remain active. Garden hotkeys are
-  // document listeners, so keep keystrokes from reaching the walk beneath it.
   dialog.addEventListener('keydown', e => e.stopPropagation());
   return {
     get open() { return dialog.open; },

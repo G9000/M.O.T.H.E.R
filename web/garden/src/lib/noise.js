@@ -1,4 +1,3 @@
-// Noise the shaders read as textures, made once on the CPU. All of it tiles.
 import * as THREE from 'three';
 
 export function mulberry(seed) {

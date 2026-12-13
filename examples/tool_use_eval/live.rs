@@ -271,7 +271,6 @@ impl Session {
                     let call = Call {
                         tool: ours.unwrap_or(name).to_owned(),
                         arguments: block["input"].clone(),
-                        // Until its result arrives a call has not succeeded.
                         is_error: true,
                         result: json!({"error":{"code":"NO_RESULT","message":"The session ended before this call returned."}}),
                     };
@@ -436,7 +435,6 @@ fn run_harness(
             fail("harness", message, "", None)
         })?;
     if let Some(mut stdin) = child.stdin.take() {
-        // A harness that exits early closes the pipe; its stream says why.
         let turn = case.turns.first().map(String::as_str).unwrap_or_default();
         let _ = stdin.write_all(turn.as_bytes());
     }
@@ -495,7 +493,6 @@ fn run_harness(
     if stopped.is_some() {
         let _ = child.kill();
     }
-    // The harness stops its MCP server as it exits; the Garden is free after this.
     let status = child.wait();
     drop(lines);
     if let Some((kind, message)) = stopped {
@@ -620,7 +617,6 @@ pub fn run_live(suite: &Suite, mother_bin: &Path, options: &LiveOptions) -> Eval
     if instructions.trim().is_empty() || instructions.starts_with('-') {
         return Err("the session instructions must be text that does not start with '-'".into());
     }
-    // Local and offline: the harness prints its version without starting a session.
     let version = Command::new(&options.harness_bin)
         .arg("--version")
         .stdin(Stdio::null())
@@ -637,7 +633,6 @@ pub fn run_live(suite: &Suite, mother_bin: &Path, options: &LiveOptions) -> Eval
             format!("cannot create the new directory {}: {error}", dir.display())
         })?;
     }
-    // The MCP configuration names the binary by its full path.
     let mother_bin = &std::fs::canonicalize(mother_bin).unwrap_or_else(|_| mother_bin.to_owned());
     let gardens = Gardens::build(suite, mother_bin)?;
 

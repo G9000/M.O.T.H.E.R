@@ -435,7 +435,6 @@ pub(crate) fn validate_persona(v: &Value) -> Result<()> {
     }
     Ok(())
 }
-// serde_json's default ordered map sorts these closed ASCII field names exactly as v1.
 pub(crate) fn canonical(v: &Value) -> String {
     v.to_string()
 }

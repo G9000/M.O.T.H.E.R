@@ -227,8 +227,6 @@ fn a_dotted_name_must_match_the_whole_acronym() {
         );
         assert_eq!(hits["records"][0]["id"], target);
     }
-    // Other records may match the word "preserve", but a longer name
-    // must not collect the exact phrase bonus at either end.
     for question in ["P.A.R.K preserve", "Preserve P.A.R.K"] {
         let hits = f.query(json!({"question":question,"mode":"literal"}));
         assert_eq!(hits["records"][0]["id"], target, "{question}: {hits}");

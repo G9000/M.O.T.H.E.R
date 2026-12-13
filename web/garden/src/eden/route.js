@@ -3,7 +3,6 @@ import { floorAt } from './navigation.js';
 const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.z) && floorAt(p.x, p.z) !== null;
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-// Check both edges between steps, tapering the margin near the destination.
 function clear(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const length = Math.hypot(dx, dz);
@@ -19,8 +18,6 @@ function clear(a, b) {
   return true;
 }
 
-// The garden layout is fixed. Cache only the half-metre grid cells and links
-// explored by a walk, keeping the search state local to each new destination.
 const spacing = .5, cells = new Map();
 function cell(x, z) {
   const key = x + ',' + z;
@@ -62,7 +59,6 @@ export function route(from, to) {
     if (cost >= (costs.get(point) ?? Infinity)) return;
     costs.set(point, cost);
     previous.set(point, parent);
-    // A* with a Euclidean lower bound. Keep the smallest score at the end.
     const score = cost + distance(point, to);
     let lo = 0, hi = open.length;
     while (lo < hi) {
@@ -88,8 +84,6 @@ export function route(from, to) {
   return [];
 }
 
-// u,v are fractions of the canvas CSS bounds, measured from its top left.
-// Construct the same right-handed ray as the walking camera without a renderer.
 export function groundPoint(p, u, v, fov, aspect) {
   if (!p || ![p.x, p.z, p.yaw, p.pitch, u, v, fov, aspect].every(Number.isFinite) ||
       u < 0 || u > 1 || v < 0 || v > 1 || fov <= 0 || fov >= Math.PI || aspect <= 0) return null;

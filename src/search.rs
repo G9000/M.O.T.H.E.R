@@ -15,8 +15,6 @@ use cache::Entry;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 const MIN_SIMILARITY: f32 = 0.35;
-// Standalone codes have little context. Require stronger similarity when the
-// identifier itself is absent, while still allowing semantic alternatives.
 const IDENTIFIER_ALTERNATIVE_FLOOR: f32 = 0.5;
 const RRF_K: usize = 60;
 const WORD_WEIGHT: usize = 2;
@@ -142,7 +140,6 @@ impl Query {
         self.includes_value(&r.value)
     }
     pub(crate) fn includes_value(&self, value: &Value) -> bool {
-        // Stored and bound times share one fixed-width UTC form, so text order is time order.
         let updated = value["updatedAt"].as_str().unwrap_or_default();
         self.kind
             .as_ref()
@@ -181,8 +178,6 @@ pub(crate) struct Snapshot {
     pub(crate) fingerprint: String,
 }
 impl Record {
-    // An exact code in the searchable projection is stronger than a prefix
-    // of another code. Keep source-envelope fields out of this decision.
     fn contains_identifier(&self, code: &str) -> bool {
         let contains = |text: &str| {
             text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_'))
@@ -258,8 +253,6 @@ impl Snapshot {
         if mode == Mode::Literal {
             return;
         }
-        // Rank the complete eligible lists before pagination. A one-sided hit
-        // contributes only to the list it actually qualified for.
         let mut scores = vec![0.0_f64; self.records.len()];
         let mut accumulate = |hit: &Hit, rank: usize, weight: usize| {
             scores[hit.ordinal] += weight as f64 / (RRF_K + rank + 1) as f64;
@@ -272,8 +265,6 @@ impl Snapshot {
             accumulate(hit, rank, WORD_WEIGHT);
         }
         hits.sort_unstable_by(meaning);
-        // The encoder can produce identical scores for different inputs,
-        // especially outside its vocabulary. Give ties the same contribution.
         let mut previous = None;
         let mut rank = 0;
         for (index, hit) in hits.iter().filter(|h| h.similarity.is_some()).enumerate() {
@@ -284,8 +275,6 @@ impl Snapshot {
             accumulate(hit, rank, 1);
         }
         hits.sort_unstable_by(|a, b| {
-            // Exact lookups keep the literal order even on a partially indexed
-            // store. Capture relies on a contiguous prefix of phrase hits.
             if self.records[a.ordinal].phrase || self.records[b.ordinal].phrase {
                 return words(a, b);
             }
@@ -315,8 +304,6 @@ impl Snapshot {
             Mode::Hybrid => {
                 metadata["fusion"] =
                     json!({"method":"rrf","k":RRF_K,"wordWeight":WORD_WEIGHT,"meaningWeight":1});
-                // For a single code-like lookup, require at least the usual
-                // word match. Semantic alternatives depend on the profile.
                 if query.is_identifier() {
                     metadata["identifierRequiresText"] = json!(true);
                 }
@@ -324,7 +311,6 @@ impl Snapshot {
             }
         };
         if let Some(reranking) = metadata.get("reranking") {
-            // Reranking invalidates offsets even when the corpus is unchanged.
             self.fingerprint.push_str(&reranking.to_string());
             stages.push("rerank");
         }
@@ -338,8 +324,6 @@ impl Snapshot {
             self.base["plan"]["kind"] = json!(query.kind);
             self.base["plan"]["filters"] = query.filters.describe();
         }
-        // Pages are offsets into one ranking; the stamp changes with records, grant,
-        // index coverage and effective mode, and an outdated cursor is refused.
         let mut binding = crate::pagination::binding(&json!([
             self.base["workspace"]["generation"],
             self.access_binding,
@@ -431,8 +415,6 @@ impl Snapshot {
     }
 }
 impl Record {
-    // Similarity can be very high for a shared subject alone. Never let it
-    // override a missing subject or turn a name into support for a detail.
     fn lead_only(
         &self,
         question: &str,
@@ -454,8 +436,6 @@ impl Record {
                 Some(_) => {}
             }
         }
-        // Don't use the record's update time or a selection's capture timestamp
-        // as the event date. A time clue alone never promotes a weak match.
         (asks_when
             && !time_clue(self.value["title"].as_str().unwrap_or_default())
             && !time_clue(&crate::capture::search_content(
@@ -465,8 +445,6 @@ impl Record {
     }
 }
 
-// A narrow check for direct English timing questions. Multi-part questions
-// can legitimately need a separate record for the other part.
 fn time_question(text: &str) -> bool {
     let text = text.to_lowercase();
     [
@@ -544,11 +522,7 @@ pub fn page_evidence(records: &[Value]) -> Value {
     json!({"ids":ids, "abstainedAt":abstained_at})
 }
 
-// A short matched sentence may depend on its neighbour. Include whole adjacent
-// sentences only when the resulting navigation excerpt still fits its UTF-16 budget.
 fn context_span(text: &str, start: usize, end: usize) -> (usize, usize) {
-    // A run of terminators (".\n", "?!", "...") ends one sentence. A segment
-    // without any word would otherwise stand in for the neighbouring sentence.
     let mut boundaries = vec![0];
     let mut close = |at: usize| {
         let last = boundaries.len() - 1;
@@ -696,8 +670,6 @@ pub(crate) fn semantic_response_validated(
     let mut partial = 0;
     let mut unembeddable = 0;
     let identifier = query.mode == Mode::Semantic && query.is_identifier();
-    // A stand-alone code is an identity lookup. MiniLM's similarity threshold
-    // for alternatives cannot be transferred to E5's much narrower score range.
     let exact_only = identifier && *profile == crate::embedding::e5_profile();
     for (ordinal, r) in snapshot
         .records
@@ -743,8 +715,6 @@ pub(crate) fn semantic_response_validated(
             });
         }
     }
-    // With no eligible records there is nothing left to index, so the empty
-    // result below is complete rather than a fallback.
     if indexed == 0 && eligible > 0 {
         let reason = if progress.capacity {
             "index_capacity"

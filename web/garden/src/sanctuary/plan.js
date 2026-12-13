@@ -1,7 +1,5 @@
 import { chapterEventDate } from '../garden/chapters.js';
 
-// World coordinates are metres. The beds curve around the lake, inside
-// the ring of buildings. Bearing zero is the pier on the southern bank.
 export const SHORE = 12;
 export const BATCH = 96;
 export const PLACES = {
@@ -33,9 +31,6 @@ export function filtered(records, { kind = '', place = '', pinned = false, date 
   ).sort((a, b) => when(b).localeCompare(when(a)) || (b.createdAt || '').localeCompare(a.createdAt || ''));
 }
 
-// Page rather than overlap specimens in dense collections. Reserve the
-// centre of each bed for the path. Within a row the viewing position lies
-// in the clear space between the two rings.
 export function beds(records) {
   const counts = new Map();
   return records.slice(0, BATCH).map(record => {
@@ -54,7 +49,6 @@ export function beds(records) {
   });
 }
 
-// Keep the visitor on land, outside the solid trunk and buildings.
 export function walkable(x, z) {
   const radius = Math.hypot(x, z);
   if (radius < SHORE + .35 || radius > 35) return false;

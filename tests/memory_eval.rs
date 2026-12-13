@@ -180,14 +180,11 @@ fn dev_report_is_isolated_and_scores_only_eligible_cases() {
 fn remove_timings(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
-            // This contract case permits either equally eligible edge. The report
-            // keeps which one a store chose, but two fresh stores may choose differently.
             if fields.get("id").is_some_and(|id| id == "graph-budget")
                 && let Some(serde_json::Value::Object(observation)) = fields.get_mut("observation")
             {
                 observation.remove("chosenEdge");
             }
-            // Snapshot lease IDs are opaque random capabilities, not ranked results.
             for key in [
                 "milliseconds",
                 "p50Ms",
@@ -319,7 +316,6 @@ fn comparisons_flag_individual_losses_even_when_the_average_is_identical() {
     assert_eq!(rows.len(), 3);
     let mut candidate = baseline.clone();
     candidate["results"].as_array_mut().unwrap().reverse();
-    // Compare an LF report with the same dataset checked out with CRLF.
     use sha2::{Digest, Sha256};
     for (field, source) in [
         ("cases", evaluation::dataset::CASES),
@@ -379,7 +375,6 @@ fn comparisons_flag_individual_losses_even_when_the_average_is_identical() {
 fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_misses() {
     let mut first = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
     let mut second = evaluation::run_splits(None, &["dev", "seen"]).unwrap();
-    // Include the report in a failure message to diagnose real API behavior, not tune gold.
     assert_eq!(
         first["gates"]["hardGatesPass"],
         true,
@@ -435,8 +430,6 @@ fn independent_fresh_stores_produce_identical_baselines_and_do_not_hide_quality_
     assert_eq!(evaluation::exit_code(&second, false), 1);
     second["provenance"]["compiledInputSha256"]["capture_cases"] = serde_json::Value::Null;
     assert!(evaluation::compare::against(&mut second, &first).is_err());
-    // Neither the original rankings nor the original gates change here.
-    // The evidence-only comparison must still notice both kinds of loss.
     let mut changed = first.clone();
     for row in changed["results"]
         .as_array_mut()
@@ -473,12 +466,10 @@ fn scale_lane_measures_a_small_synthetic_garden() {
     assert!(report["queries"].as_u64().unwrap() >= 10);
     assert!(report["p95Ms"].as_f64().unwrap() >= report["p50Ms"].as_f64().unwrap());
     assert!(report["firstMs"].as_f64().is_some());
-    // Every query after the first reuses the cached terms of all 40 records.
     for row in &rows {
         assert_eq!(row["termCacheRecords"], 40, "{row}");
         assert_eq!(row["termDocumentsBuilt"], 40, "{row}");
     }
-    // Each mode is timed on short records and on records of about 2,000 characters.
     let chars = |row: &serde_json::Value| row["recordChars"].as_u64().unwrap();
     for mode in ["literal", "hybrid"] {
         let rows: Vec<_> = rows.iter().filter(|row| row["mode"] == mode).collect();
@@ -488,7 +479,6 @@ fn scale_lane_measures_a_small_synthetic_garden() {
             rows.iter().any(|row| (1_900..2_200).contains(&chars(row))),
             "{mode}"
         );
-        // With no model, hybrid falls back to literal.
         assert!(rows.iter().all(|row| row["effectiveMode"] == "literal"));
     }
 }

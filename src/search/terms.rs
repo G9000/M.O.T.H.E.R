@@ -140,7 +140,6 @@ impl Terms {
         }
         self.built.fetch_add(built.len() as u64, Ordering::Relaxed);
         if !built.is_empty() {
-            // Sized outside the lock; only the bookkeeping happens under it.
             let sized: Vec<_> = built
                 .into_iter()
                 .map(|(key, prepared)| {
@@ -148,7 +147,6 @@ impl Terms {
                     (key, prepared, bytes)
                 })
                 .collect();
-            // Entries dropped to stay in budget are freed after the lock is released.
             let (mut replaced, mut cleared) = (Vec::new(), Vec::new());
             let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
             for (key, prepared, bytes) in sized {
@@ -157,7 +155,6 @@ impl Terms {
                     replaced.push(old);
                 }
                 if bytes > self.budget {
-                    // Too large to keep at all; this search still uses it.
                     continue;
                 }
                 if cache.bytes + bytes > self.budget {
@@ -224,7 +221,6 @@ mod tests {
                 &terms.prepare(&[changed])[0].document
             ));
         }
-        // The same text split differently between title and content is a different record.
         let split = terms.prepare(&[TermKey {
             id: "b",
             revision: 1,
@@ -255,8 +251,6 @@ mod tests {
 
     #[test]
     fn the_term_cache_counts_bytes_and_never_outgrows_its_budget() {
-        // Chinese text yields far more terms per character than English, so the same
-        // number of records costs far more memory; the budget must see that.
         let english = format!(
             "ferry\n{}",
             "the harbour ferry leaves early on sunday morning ".repeat(40)
@@ -282,10 +276,8 @@ mod tests {
             chinese_bytes > 10 * english_bytes,
             "{chinese_bytes} vs {english_bytes}"
         );
-        // Text bytes count too: the stored text and its lowercased copy.
         assert!(english_bytes > 2 * english.len(), "{english_bytes}");
 
-        // A budget that fits three Chinese records.
         let budget = chinese_bytes * 3 + chinese_bytes / 2;
         let terms = Terms::with_budget(budget);
         let ids: Vec<String> = (0..10).map(|n| format!("r{n}")).collect();
@@ -304,13 +296,11 @@ mod tests {
             assert!(bytes <= budget, "{bytes} > {budget}");
             assert!((1..=3).contains(&records), "{records}");
         }
-        // Many records in one search: every one is answered, the cache stays in budget.
         let fresh = Terms::with_budget(budget);
         assert_eq!(fresh.prepare(&keys).len(), keys.len());
         assert!(held(&fresh).1 <= budget);
         assert_eq!(fresh.stats().1, keys.len() as u64);
 
-        // Revising a record replaces its entry rather than adding to the total.
         let small = Terms::with_budget(budget);
         small.prepare(&keys[..1]);
         let before = held(&small);
@@ -320,7 +310,6 @@ mod tests {
         }]);
         assert_eq!(held(&small), before);
 
-        // A record larger than the whole budget is answered but never kept.
         let tiny = Terms::with_budget(english_bytes / 2);
         let big = TermKey {
             id: "big",

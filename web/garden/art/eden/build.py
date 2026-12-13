@@ -73,8 +73,6 @@ def surface(name, image=None, scale=None, strength=1, leaves=False):
         link(translucence.outputs[0], dual.inputs[2])
         shader = dual.outputs[0]
         if image:
-            # Opacity must clip the transmitted leaf light as well as the
-            # front surface, including on the baked shadow rays.
             cutout = nodes.new('ShaderNodeMixShader')
             cutout.location = (855, 136)
             clear = nodes.new('ShaderNodeBsdfTransparent')
@@ -113,8 +111,6 @@ def lighting(scene):
     x, y, z = LAYOUT['sun']
     light.location = Vector((x, -z, y))*12
     light.rotation_euler = (-light.location).to_track_quat('-Z', 'Y').to_euler()
-    # Broad fill under the leaves keeps the mouldings readable in the
-    # approach. This diffuse contribution lives in the baked field too.
     for i, (position, target, watts, size) in enumerate([
             ((-2.1,-6.7,5.85), (0,-3.6,2), 420, 6.5),
             ((.7,1.35,6.24), (0,2.8,1.8), 235, 5.2)]):
@@ -149,8 +145,6 @@ def lighting(scene):
 
 
 def mist():
-    # Cycles preview only. Three.js integrates the same shaft effect along
-    # view rays in the depth buffer, so neither export nor bake this medium.
     bpy.ops.mesh.primitive_cube_add(size=2, location=(0,0,5))
     box = bpy.context.object
     box.name = 'Morning mist'
@@ -220,7 +214,6 @@ def runtime_geometry(path):
                     continue
                 start = end + 8 + view.get('byteOffset', 0) + attr.get('byteOffset', 0)
                 points = memoryview(data)[start:start+12*attr['count']].cast('f')
-                # Keep the exact extrema recorded in the glTF accessor.
                 lo, hi = attr.get('min'), attr.get('max')
                 for i, value in enumerate(points):
                     q = round(value*scale)/scale
@@ -235,8 +228,6 @@ def runtime_geometry(path):
 
 def export(folder):
     path = folder / 'eden.glb'
-    # The full-detail linked objects are kept intact in the .blend. The
-    # browser uses these lighter templates when a flower spans a few pixels.
     from random import Random
     from flowers import rose, spray
     from geometry import place
@@ -246,7 +237,6 @@ def export(folder):
             lod = generator(rng,i,True)
             lod.name = lod.name.split('.')[0]+'_LOD'
             place(lod)
-    # Blender groups linked meshes under the same parent into glTF instances.
     parent = bpy.data.objects.new('Rose court', None)
     bpy.context.scene.collection.objects.link(parent)
     for obj in list(bpy.context.scene.objects):

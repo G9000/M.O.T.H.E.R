@@ -581,7 +581,6 @@ impl Snapshot {
                 return Err("current assertion differs from latest history".into());
             }
         }
-        // Empty canonical tables must not hide orphan index entries.
         for (definition, _) in current_indexes(Assertion {
             id: 0,
             subject: 0,
