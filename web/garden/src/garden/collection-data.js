@@ -1,5 +1,6 @@
 // Everything here operates on the records already selected by the owner.
 // An absent reference may be outside this view. Never try to fetch it by guessing IDs.
+import { accountLabels } from './labels.js';
 import { chapterEventDate } from './chapters.js';
 import { describe } from './media.js';
 import { eligible as current } from './browse.js';
@@ -15,18 +16,7 @@ const credit = record => reflection(record) ? 'Saved assistant reflection' :
 
 function passage(record, labels) {
   const content = record.content?.trim() ?? '';
-  if (!content.startsWith('{')) {
-    // Index explicit labels as written. Do not guess names or locations from free prose.
-    if (!reflection(record)) {
-      const lines = content.split(/\r?\n/);
-      if (record.truncated) lines.pop();
-      for (const line of lines) {
-        const label = line.trim().match(/^(Person|Place|Subject|Topic)\s*:\s*(.{1,80})$/i);
-        if (label) labels.add(label[1].toLowerCase() + ' · ' + label[2]);
-      }
-    }
-    return content;
-  }
+  if (!content.startsWith('{')) return content;
   // A clipped JSON object cannot preserve the attribution for each passage.
   if (record.truncated) return '';
   let data;
@@ -47,7 +37,7 @@ export function buildCollection(records, listing = {}) {
     const date = chapterEventDate(record) ?? (record.capturedEventDate &&
       chapterEventDate({eventDate: {value: record.capturedEventDate}}) ?
       {value: record.capturedEventDate, source: 'selected conversation'} : null);
-    const labels = new Set();
+    const labels = accountLabels(record);
     entries.set(record.id, {
       record, date, media: [], labels, text: passage(record, labels),
       incoming: [], outgoing: [], unavailable: 0, credit: credit(record),

@@ -121,6 +121,13 @@ body:has(.sg-walk) { overflow: hidden; }
 .sg-bar button svg,.sg-hints button svg {flex:none;width:18px;height:18px;}
 .sg-bar .sg-where svg:last-child {width:14px;}
 .sg-nav {display:flex;align-items:stretch;}
+.sg-nav kbd {
+  margin-left:6px;
+  padding:1px 4px;
+  border:1px solid var(--wire);
+  font:500 11px/1.2 var(--face);
+  vertical-align:1px;
+}
 .sg-walk .sg-nav button+button {border-left:0;}
 .sg-nav button:last-child {width:48px;padding:0;}
 .sg-bar button[aria-pressed=true] {box-shadow:inset 0 -2px white;}
@@ -189,6 +196,17 @@ body:has(.sg-walk) { overflow: hidden; }
   overflow-wrap:anywhere;
 }
 .sg-word small {font:400 11.5px/1.25 var(--face);color:#f3f4f6;text-wrap:balance;}
+.sg-linked {
+  flex:none;
+  display:flex;
+  align-items:center;
+  gap:3px;
+  color:#ffe9bd;
+  font:500 12px/1 var(--face);
+  margin-left:auto;
+}
+.sg-linked svg {width:13px;height:13px;}
+.sg-markers:not(.sg-titles) .sg-linked {display:none;}
 .sg-marker.sg-pin .sg-word small::before {content:"★ ";}
 .sg-titles .sg-seal {display:none;}
 .sg-titles .sg-marker {
@@ -312,8 +330,8 @@ body:has(.sg-walk) { overflow: hidden; }
 .sg-light select { width: 50%; }
 .sg-destinations { border-block: 1px solid var(--line); flex-wrap: wrap; padding: 9px 0; }
 .sg-destinations button { flex: 1 1 auto; }
-.sg-panel button:is([data-action="read"], [data-action="exit"]) { background: #faf9f6; color: #08090b; }
-.sg-panel button:is([data-action="read"], [data-action="exit"]):hover { background: #d7d9dd; }
+.sg-panel button:is([data-action="read"], [data-action="exit"], [data-action="follow"]) { background: #faf9f6; color: #08090b; }
+.sg-panel button:is([data-action="read"], [data-action="exit"], [data-action="follow"]):hover { background: #d7d9dd; }
 .sg-panel details { margin-top: 13px; font-size: 13px; }
 .sg-panel p { margin-top: 8px; color: var(--soft); }
 .sg-find {
@@ -342,7 +360,7 @@ body:has(.sg-walk) { overflow: hidden; }
 .sg-list button { width: 100%; display: block; text-align: left; overflow-wrap: anywhere; }
 .sg-list small { display: block; color: var(--soft); font-size: 12px; margin-top: .15em; }
 .sg-list button:focus-visible { outline-offset: -2px; }
-.sg-panel.sg-caption {
+.sg-panel.sg-caption, .sg-panel.sg-paths {
   width:min(525px,100% - 2 * var(--edge));
   top:auto;
   bottom:var(--bottom);
@@ -354,12 +372,62 @@ body:has(.sg-walk) { overflow: hidden; }
   border:1px solid var(--wire);
   box-shadow:none;
 }
+.sg-panel .sg-return {
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 16px;
+  border-bottom:1px solid var(--wire);
+  color:#ffebc0;
+  font-size:13px;
+}
+.sg-return span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.sg-return svg, .sg-settings svg {width:17px;height:17px;flex:none;}
+.sg-paths {--path-accent:#c1e6ff;}
+.sg-paths[data-direct] {--path-accent:#ffdfa5;}
+.sg-paths header {padding:4px 8px 4px 18px;border-bottom:1px solid var(--wire);}
+.sg-paths h2 {font-size:15px;letter-spacing:0;}
+.sg-paths [data-ui="pathPosition"] {margin-left:auto;font-size:12px;color:var(--soft);}
+.sg-path-detail {padding:16px 18px;}
+.sg-pair {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;}
+.sg-pair small {display:block;margin-bottom:4px;font:400 12px/1.3 var(--face);color:var(--soft);}
+.sg-pair strong {
+  display:-webkit-box;
+  overflow:hidden;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow-wrap:anywhere;
+  font:550 clamp(15px,1.5vw,19px)/1.25 var(--face);
+  letter-spacing:-.015em;
+}
+.sg-pair .sg-path-meta {margin:5px 0 0;text-wrap:balance;overflow-wrap:anywhere;}
+.sg-pair svg {width:18px;height:18px;align-self:center;color:var(--path-accent);}
+.sg-reason {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:13px;
+  color:var(--path-accent);
+  font-size:13px;
+  overflow-wrap:anywhere;
+}
+.sg-reason::before {content:"";width:18px;flex:none;border-top:1px solid;}
+.sg-paths:not([data-direct]) .sg-reason::before {border-top-style:dashed;}
 .sg-summary {display:flex;align-items:center;gap:16px;padding:20px 20px 20px 24px;}
 .sg-emblem {flex:none;display:grid;place-items:center;width:40px;}
 .sg-identity {flex:auto;min-width:0;}
 .sg-kind {display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap;font-size:12px;line-height:1.35;color:#ebecee;}
 .sg-kind [data-ui="kindLine"] {font-size:12px;}
-.sg-caption h2 {font:550 clamp(21px,1.9vw,28px)/1.22 var(--face);letter-spacing:-.025em;margin:6px 0 7px;}
+.sg-caption h2 {
+  font:550 clamp(21px,1.9vw,28px)/1.22 var(--face);
+  letter-spacing:-.025em;
+  margin:6px 0 7px;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+}
 .sg-botany {color:#dcdee4;font-size:13px;}
 .sg-botany::first-letter {text-transform:uppercase;}
 .sg-caption [data-action="deselect"] {align-self:flex-start;margin:-6px -6px 0 0;}
@@ -386,7 +454,8 @@ body:has(.sg-walk) { overflow: hidden; }
 .sg-find .sg-filters {margin:0;}
 .sg-filters summary {cursor:pointer;}
 .sg-filters .sg-choices,.sg-filters .sg-check {margin-top:10px;}
-.sg-walk .sg-setup {margin-top:10px; padding:7px 0;}
+.sg-settings {margin-top:10px;}
+.sg-settings button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1;padding-inline:4px;}
 .sg-menu .sg-scenery {
   display:grid; grid-template-columns:1fr auto; gap:3px 10px;
   width:100%; margin:12px 0; padding:10px 14px;
@@ -439,6 +508,10 @@ body:has(.sg-walk) { overflow: hidden; }
   .sg-find .sg-list { min-height: auto; overflow: visible; }
 }
 @media (max-width: 450px), (max-height: 490px) {
+  .sg-paths header {padding:0 4px 0 13px;}
+  .sg-path-detail {padding:12px 13px;}
+  .sg-pair {gap:8px;}
+  .sg-reason {margin-top:10px;}
   .sg-caption .sg-emblem {width:34px;height:34px;}
   .sg-caption .sg-emblem .sg-study {width:26px;height:26px;}
   .sg-tools button:not([aria-label]) svg {display:none;}
@@ -448,6 +521,10 @@ body:has(.sg-walk) { overflow: hidden; }
   .sg-caption .sg-tools button[aria-label] {min-width:36px;width:36px;padding:0;}
   .sg-caption h2 {font-size:20px;}
   .sg-caption .sg-kind {gap:3px 8px;}
+}
+@media (max-height: 490px) {
+  .sg-pair .sg-path-meta {display:none;}
+  .sg-caption h2 {-webkit-line-clamp:2;}
 }
 @media (max-height: 765px) {
   .sg-help {padding-block:12px;}

@@ -8,14 +8,17 @@ const left = icon('m15 5-7 7 7 7');
 const right = icon('m9 5 7 7-7 7');
 const glass = icon('M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5M7 10h7m-3.5-3.5v7');
 const pin = icon('M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
+const search = icon('M20 20l-5.2-5.2M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0');
+const link = icon('m9 15 6-6M7 11l-2 2a4.25 4.25 0 1 0 6 6l2-2M11 7l2-2a4.25 4.25 0 1 1 6 6l-2 2');
 const tag = icon('M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z');
 const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path d="M12 18C5 17 3 13 2 7c4 1 7 3 10 8 3-5 6-7 10-8-1 6-3 10-10 11Z"/>
   <path d="M7.5 10c.8-3.1 2.1-5.7 4.5-8 2.3 2.3 3.6 4.9 4.5 8M4 19c4 2 12 2 16 0"/>
 </svg>`;
+const butterfly=icon('M12 11C10 7 3 2 2 5c-1 4 1 8 5 8-4 1-3 7 0 7 2 0 4-3 5-6 1 3 3 6 5 6 3 0 4-6 0-7 4 0 6-4 5-8-1-3-8 2-10 6Zm0 0v5m0-6L10 6m2 4 2-4');
 const keyboard=icon('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8');
 export const controls = `
-  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. L opens memories. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
+  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. G follows the butterfly. Q asks about memories. L opens memories. C explores connections. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
   <div class="sg-markers" data-ui="markers" role="group" aria-label="Nearby memories"></div>
   <div class="sg-goal" data-ui="goal" hidden></div>
   <button type="button" class="sg-greet" data-ui="greet" aria-label="Hold to greet M.O.T.H.E.R" aria-live="polite" aria-keyshortcuts="E" hidden>
@@ -27,7 +30,7 @@ export const controls = `
     ${pin}<span data-ui="here">Garden entrance</span>${icon('m6 9 6 6 6-6')}
   </button>
   <div class="sg-nav">
-    <button data-action="labels" aria-label="Hide memory titles" aria-keyshortcuts="H" title="Hide memory titles · H" aria-pressed="true">${tag}<span>Labels</span></button>
+    <button data-action="ask" aria-label="Ask the Garden" aria-keyshortcuts="Q /" title="Ask the Garden · Q" aria-haspopup="dialog" aria-controls="ask">${search}<span>Ask <kbd>Q</kbd></span></button>
     <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${book}<span>Memories</span></button>
     <button data-action="menu" aria-label="Garden menu" title="Garden menu · Esc" aria-keyshortcuts="Escape" aria-expanded="false" aria-controls="eden-menu">${menu}</button>
   </div>
@@ -35,6 +38,14 @@ export const controls = `
   <div class="sg-hints">
     <button data-action="help" aria-controls="eden-help" aria-expanded="false" aria-keyshortcuts="?" title="Controls · ?">${keyboard} Controls</button>
     <span class="sg-hint">Click to walk <i></i> Drag to look <i></i> Select a memory to read</span>
+  </div>
+  <button type="button" class="sg-invitation" data-action="wander" title="Visit up to three memories · G" aria-keyshortcuts="G" hidden>
+    ${butterfly}<span>Follow the butterfly</span><kbd>G</kbd>
+  </button>
+  <div class="sg-flight" hidden data-ui="flight">
+    ${butterfly}<span data-ui="destinationBed" role="status"></span>
+    <button data-action="skip" title="Skip ahead · Space" aria-keyshortcuts="Space">Skip ahead ${right}</button>
+    <button data-action="stop" aria-label="End butterfly walk" title="End walk · Esc">${close}</button>
   </div>
   <div class="sg-stick" data-ui="stick" role="group" aria-label="Move">
     <span aria-hidden="true"></span>
@@ -47,6 +58,10 @@ export const controls = `
     <div class="sg-row"><h2>Controls</h2><button data-action="done" aria-label="Close controls">${close}</button></div>
     <p>Click a path to walk. Drag to look. On touchscreens, slide the thumbstick and swipe to look.</p>
     <div class="sg-shortcuts">
+      <div>Ask the Garden <kbd>Q</kbd></div>
+      <div data-ui="guideHelp">Follow the butterfly <kbd>G</kbd></div>
+      <div data-ui="flightHelp">Skip to the next stop <kbd>Space</kbd></div>
+      <div>Explore connections <kbd>C</kbd></div>
       <div>Walk <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
       <div>Look around <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
       <div>Walk faster <kbd>Shift</kbd></div>
@@ -75,12 +90,16 @@ export const controls = `
     <div class="sg-places" data-ui="places"></div>
     <button type="button" class="sg-court" data-action="court">Statue court <small>M.O.T.H.E.R</small>${right}</button>
     <label class="sg-light">Time of day <select data-ui="light"></select></label>
+    <button class="sg-wander-menu" data-action="guide" aria-keyshortcuts="G" title="Visit up to three memories · G" hidden>${butterfly} Follow the butterfly <kbd>G</kbd></button>
     <button class="sg-scenery" data-action="scenery" aria-keyshortcuts="F">Scenery only <kbd>F</kbd><small>Tap or press Esc to return</small></button>
     <div class="sg-destinations">
       <button data-action="gallery">Photos &amp; recordings</button>
       <button data-action="exit">Reading room</button>
     </div>
-    <button data-action="setup" class="sg-setup">${keyboard} Controls</button>
+    <div class="sg-row sg-settings">
+      <button data-action="labels" aria-keyshortcuts="H" aria-pressed="true">${tag}<span>Hide titles</span></button>
+      <button data-action="setup" class="sg-setup">${keyboard} Controls</button>
+    </div>
   </section>
   <section class="sg-panel sg-find" id="eden-find" aria-label="Memories" hidden>
     <div class="sg-row"><h2>Memories</h2><button data-action="close" aria-label="Close memories">${close}</button></div>
@@ -101,6 +120,11 @@ export const controls = `
     <div class="sg-list" data-ui="list" role="group" aria-label="Visit a memory"></div>
   </section>
   <section class="sg-caption sg-panel" aria-label="Selected memory" hidden>
+    <div class="sg-walk-step" data-ui="step" hidden>
+      <button data-action="previousStop" aria-label="Previous stop" title="Previous stop" aria-keyshortcuts="ArrowLeft" hidden>${left}</button>
+      ${butterfly}<span data-ui="progress"></span><span data-ui="clue" role="status"></span>
+    </div>
+    <button data-action="retrace" class="sg-return" hidden>${left}<span></span></button>
     <div class="sg-summary">
       <div class="sg-emblem">${flower}</div>
       <div class="sg-identity">
@@ -113,9 +137,43 @@ export const controls = `
     <div class="sg-row sg-tools">
       <button data-action="prev" aria-label="Previous memory">${left}</button>
       <button data-action="read">${book} Read</button>
+      <button data-action="paths" aria-keyshortcuts="C" aria-controls="eden-paths" aria-expanded="false" title="Explore connections · C" hidden>${link}<span data-ui="pathCount"></span></button>
       <button data-action="inspect">${glass} <span data-ui="inspectLabel">Inspect</span></button>
       <button data-action="pair" hidden>Companion</button>
       <button data-action="next" aria-label="Next memory">${right}</button>
+      <button data-action="continue" aria-keyshortcuts="G ArrowRight" hidden>Next stop ${right}</button>
+      <button data-action="album" aria-controls="eden-album" aria-expanded="false" aria-keyshortcuts="G ArrowRight" hidden>Finish walk ${right}</button>
+    </div>
+  </section>
+  <section class="sg-panel sg-album" id="eden-album" aria-labelledby="eden-souvenir" hidden>
+    <header class="sg-row">
+      ${butterfly}<h2 id="eden-souvenir">Your walk</h2>
+      <button data-action="doneWalking" aria-label="Back to the entrance" title="Back to entrance · Esc">${close}</button>
+    </header>
+    <div class="sg-studies" data-ui="studies" role="group" aria-label="Revisit a memory"></div>
+    <div class="sg-row sg-tools">
+      <button data-action="again" aria-keyshortcuts="G">Another walk ${right}</button>
+      <button data-action="returnHome">Return to entrance</button>
+    </div>
+  </section>
+  <section class="sg-panel sg-paths" id="eden-paths" aria-labelledby="eden-links" hidden>
+    <header class="sg-row">
+      <h2 id="eden-links">Connections</h2>
+      <span data-ui="pathPosition"></span>
+      <button data-action="unpair" aria-label="Close connections">${close}</button>
+    </header>
+    <div class="sg-path-detail" aria-live="polite" aria-atomic="true">
+      <div class="sg-pair">
+        <div><small>This memory</small><strong data-ui="origin"></strong><small class="sg-path-meta" data-ui="originDetail"></small></div>
+        ${link}
+        <div><small data-ui="relation"></small><strong data-ui="destination"></strong><small class="sg-path-meta" data-ui="destinationDetail"></small></div>
+      </div>
+      <div class="sg-reason"><span data-ui="reason"></span></div>
+    </div>
+    <div class="sg-row sg-tools">
+      <button data-action="previousPath" aria-label="Previous connection">${left}</button>
+      <button data-action="follow">Visit memory ${right}</button>
+      <button data-action="nextPath" aria-label="Next connection">${right}</button>
     </div>
   </section>
   <div class="sg-specimen" aria-hidden="true">

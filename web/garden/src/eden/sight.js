@@ -48,8 +48,12 @@ export function markers(plants,width,height,titles=false,priority=null) {
     const reach=titles && width>840 && height>500 ? Math.min(width*.14,194) : 0;
     const left=Math.max(pad,Math.min(p.x+side*reach,width-pad));
     if(p.y>height-60 && (left-size/2<164 || (width<=620 && left+size/2>width-135)))continue;
-    if(picked.some(q=>Math.abs(left-q.left)<gap && Math.abs(p.y-q.y)<(titles?102:70)))continue;
-    picked.push({...p,left,thread});
+    // Lift the entrance labels above the central statue in portrait view.
+    const length = titles && plant.stop?.cutting && width<650 && height>width
+      ? Math.max(thread,Math.min(p.y-height*.39,height*.23)) : thread;
+    const bottom=p.y-length;
+    if(picked.some(q=>Math.abs(left-q.left)<gap && Math.abs(bottom-(q.y-q.thread))<(titles?102:70)))continue;
+    picked.push({...p,left,thread:length});
     if(picked.length===(titles?4:6))break;
   }
   return picked;

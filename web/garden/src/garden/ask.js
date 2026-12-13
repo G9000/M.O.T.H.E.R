@@ -1,8 +1,11 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, visible, searchPages } from './browse.js';
-import { createMap } from './map.js';
-import { capacity } from './constellation.js';
+import { eligible, visible, inArea, searchPages } from './browse.js';
+import { snapshotQuestion, questionPassage } from './questions.js';
+import { areaName, recordDate, readingTitle, kindName } from './identity.js';
+import { icon, study } from './reading-nav.js';
 import { queryGarden, searchGarden } from './session.js';
+
+const capacity = 24;
 
 function windowOf(from, through) {
   if (!from || !through) throw Error('Choose both dates for each period.');
@@ -88,92 +91,46 @@ export function recentMemories(records, area, basis) {
     .slice(0, capacity);
 }
 
-function marker() {
-  const mark = node('i','','map-mark');
-  mark.setAttribute('aria-hidden','true');
-  return mark;
-}
-
-function resultRow(record, open) {
-  const button = node('button', '', 'ask-row');
-  const text = node('span');
-  const when = record.eventDate?.value ? 'Happened ' + date(record.eventDate.value) :
-    'Saved ' + new Date(record.createdAt).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
-  const label = perspective[record.basis] || record.kind;
-  const reason = record.recallReason;
-  const found = reason?.lexical && reason.semantic ? 'Words and meaning' : reason?.semantic ? 'Similar meaning' : 'Words';
-  const passage = record.match?.startByte > 0 && record.match.text ? record.match : null;
-  const excerpt = passage ? '…' + passage.text : record.excerpt;
-  text.append(node('small',label + '  ·  ' + when), node('strong',record.title),
-    node('span',excerpt + ((passage ?? record).truncated ? '…' : ''), 'ask-passage'),
-    node('small',found + '  ·  ' + record.actor + '  ·  Revision ' + record.revision));
-  button.append(marker(),text);
-  button.onclick = () => open(record,button);
-  return button;
-}
-
-export function createAsk(root, { snapshot, scope, read }) {
+export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk }) {
   const $ = s => root.querySelector(s);
   const form = $('#ask-form'), fields = form.elements, toggle = $('#ask-toggle'), filters = $('#ask-filters');
   const examples = $('#ask-examples'), results = $('#ask-results'), status = $('#ask-status');
-  const start = $('#ask-start'), list = $('#ask-recent');
+  const start = $('#ask-start'), list = $('#ask-recent'), pane = $('.ask-scroll');
   const switches = root.querySelectorAll('.ask-switch button');
-  const pane = $('.ask-scroll'), detail = $('#map-selection');
-  const entries = new Map();
-  const map = createMap($('.atlas'), (point,graph) => {
-    detail.hidden = !point;
-    detail.replaceChildren();
-    for (const part of [start,results,info,more,status]) part.classList.toggle('behind-map',!!point);
-    if (!point) return;
-    if (!filters.hidden) expand(false);
-    const back = node('button','← Back to list','map-back');
-    back.onclick = () => { map.choose(null); point.el.focus({preventScroll:true}); };
-    detail.append(back);
-    const heading = node('h3',point.record?.title ?? point.label);
-    heading.style.color = point.color ?? point.group.color;
-    detail.append(heading);
-    function related(other, why) {
-      const b = node('button','','map-item');
-      b.append(node('small',why),node('strong',other.record.title));
-      b.onclick = () => { map.choose(other); other.el.focus({preventScroll:true}); };
-      b.onpointerenter = () => map.highlight(other.record.id);
-      b.onpointerleave = () => map.highlight();
-      detail.append(b);
+  const info = $('#ask-info'), more = $('#ask-more');
+  const latest = searchPages(searchGarden), pages = questionPages(queryGarden);
+  const live = () => !!snapshot().liveRevision;
+  let rows = [], items = [], cursor = null, request, columns = {}, searching = false;
+
+  function entry(record, recent = false) {
+    const container = node('div', '', 'ask-entry');
+    const button = node('button', '', 'ask-row');
+    const title = readingTitle(record);
+    const body = node('span', '', 'ask-body');
+    const label = perspective[record.basis] || kindName(record);
+    const meta = [label, areaName(record), recordDate(record)].filter(Boolean).join(' · ');
+    body.append(node('strong', title), node('small', meta));
+    if (!recent) {
+      const excerpt = questionPassage(record);
+      if (excerpt) body.append(node('span', excerpt, 'ask-passage'));
+      if (record.recallReason?.semantic) body.append(node('small', record.recallReason.lexical ?
+        'Words and similar meaning' : 'Similar meaning'));
     }
-    if (point.record) {
-      const record = point.record;
-      const meta = (perspective[record.basis] || record.kind)+'  ·  '+new Date(record.createdAt).toLocaleDateString();
-      detail.append(node('small',meta));
-      if (record.excerpt) detail.append(node('p',record.excerpt+(record.truncated?'…':'')));
-      const readButton = node('button','Open record ↗','map-read');
-      readButton.onclick = () => open(record,readButton);
-      detail.append(readButton);
-      const group = node('button',(point.group.key ? 'Title word' : 'Group')+'  /  '+point.group.label+'  →','map-back');
-      group.onclick = () => map.choose(point.group);
-      detail.append(group);
-      for (const {a,b,reference,word} of graph.links) {
-        if (a!==point && b!==point) continue;
-        const other = a===point ? b : a;
-        related(other,reference ? (record.references?.includes(other.record.id) ? 'References' : 'Referenced by') : 'Shared title word · '+word);
-      }
-    } else {
-      const frame=node('button','Zoom to group','map-frame');
-      frame.onclick=()=>map.frame(point);
-      detail.append(frame);
-      for (const n of point.members) related(n,point.key ? 'Shared title word' : 'In this group');
+    button.innerHTML = study(record.id);
+    button.append(body);
+    button.onclick = () => read(record.id, button, (recent ? items : rows).map(r => r.id),
+      record.basis === 'model_inference' ? 'mother' : 'owner');
+    container.append(button);
+    if (canWalk()) {
+      const visit = node('button', '', 'ask-walk');
+      visit.innerHTML = icon('walk');
+      visit.append('Visit');
+      visit.title = 'Visit in the Garden';
+      visit.setAttribute('aria-label', 'Visit ' + title + ' in the Garden');
+      visit.onclick = () => walk(record.id);
+      container.append(visit);
     }
-    pane.scrollTop = 0;
-    if (matchMedia('(max-width:890px)').matches) detail.scrollIntoView({block:'nearest'});
-  });
-  function track(entry,record) {
-    entries.set(record.id,entry);
-    entry.onfocus = entry.onpointerenter = () => map.highlight(record.id);
-    entry.onblur = entry.onpointerleave = () => map.highlight();
-  }
-  function redraw(data,empty) {
-    const graph = map.show(data,empty);
-    for (const entry of entries.values()) entry.style.removeProperty('--color');
-    for (const n of graph.nodes) entries.get(n.record.id)?.style.setProperty('--color',n.group.color);
+    return container;
   }
   function selectList(id) {
     for (const button of switches) button.setAttribute('aria-pressed', String(button.getAttribute('aria-controls') === id));
@@ -181,43 +138,22 @@ export function createAsk(root, { snapshot, scope, read }) {
     examples.hidden = id !== examples.id;
   }
   for (const button of switches) button.onclick = () => selectList(button.getAttribute('aria-controls'));
-  const latest = searchPages(searchGarden);
-  let items = [], searching = false;
   async function recent() {
     const area = scope().area, basis = fields.basis.value;
     items = [];
-    list.replaceChildren();
-    if (!searching) {
-      entries.clear();
-      redraw([],start.hidden ? 'Search to map your results' : 'Loading memories…');
-    }
+    list.replaceChildren(node('p', 'Loading memories…'));
     try {
-      const page = await latest.run({clue:'',area,includeKeepsakes:false,kind:'memory',basis,
-        order:'saved',offset:0,limit:capacity},snapshot());
+      const page = live() ? await latest.run({clue:'',area,includeKeepsakes:false,kind:'memory',basis,
+        order:'saved',offset:0,limit:capacity},snapshot()) :
+        { records: inArea(snapshot().records, { area, includeKeepsakes:false }) };
       if (!page || root.hidden || area !== scope().area || basis !== fields.basis.value) return;
-      items = recentMemories(page.records,area,basis);
+      items = recentMemories(page.records, area, basis);
+      list.replaceChildren(...items.map(r => entry(r, true)));
+      if (!items.length) list.append(node('p','No recent memories in this view. Try a question or change the area.'));
     } catch {
-      if (!searching) redraw([],'Recent memories unavailable');
-      list.append(node('p','Could not load recent memories. Try a search above.'));
-      return;
+      list.replaceChildren(node('p','Could not load recent memories. Try a question above.'));
     }
-    for (const r of items) {
-      const entry = node('button');
-      const title = node('span','', 'ask-title');
-      title.append(node('strong', r.title), node('small', perspective[r.basis] || 'Memory'));
-      const saved = new Date(r.createdAt).toLocaleDateString(undefined,{day:'numeric', month:'short', year:'numeric'});
-      title.lastChild.append('  ·  '+saved);
-      entry.append(marker(), title);
-      if (!searching) track(entry,r);
-      entry.onclick = () => read(r.id,entry,items.map(item=>item.id),r.basis === 'model_inference' ? 'mother' : 'owner');
-      list.append(entry);
-    }
-    if (!searching && !start.hidden) redraw(items);
-    if (!items.length) list.append(node('p','No recent memories in this view. Search the full Garden above.'));
   }
-  const info = $('#ask-info'), more = $('#ask-more');
-  const pages = questionPages(queryGarden);
-  let rows = [], cursor = null, request, columns = {};
   function controls() {
     const type = fields.kind.value;
     const range = fields.period.value !== 'all';
@@ -228,21 +164,18 @@ export function createAsk(root, { snapshot, scope, read }) {
     $('#ask-dates fieldset:last-child').hidden = !compare;
     for (const input of root.querySelectorAll('input[type=date]')) input.disabled = !range || (!compare && input.name.startsWith('later'));
     const count = Number(type !== 'memory') + Number(type === 'memory' && !!fields.basis.value) +
-      Number(type === 'memory' && !!fields.person.value.trim()) + Number(fields.mode.value !== 'hybrid') + Number(range) + Number(fields.order.value !== 'relevance');
+      Number(type === 'memory' && !!fields.person.value.trim()) + Number(live() && fields.mode.value !== 'hybrid') + Number(range) + Number(fields.order.value !== 'relevance');
     $('#ask-toggle span').textContent = count ? 'Filters (' + count + ')' : 'Filters';
   }
   function clear() {
     pages.cancel();
     searching = false;
-    entries.clear();
-    list.querySelectorAll('button').forEach((entry,index) => track(entry,items[index]));
     rows = [];
     cursor = null;
     columns = {};
     more.hidden = true;
     more.disabled = false;
     start.hidden = fields.period.value !== 'all' || fields.kind.value !== 'memory' || !!fields.person.value.trim();
-    redraw(start.hidden ? [] : items,start.hidden ? 'Search to map your results' : 'No recent memories');
     status.textContent = start.hidden ? 'Enter a question to search with these filters.' : '';
     info.replaceChildren();
     results.replaceChildren();
@@ -280,9 +213,6 @@ export function createAsk(root, { snapshot, scope, read }) {
       }
     }
   }
-  function open(record, button) {
-    read(record.id,button,(searching ? rows : items).map(r=>r.id),record.basis === 'model_inference' ? 'mother' : 'owner');
-  }
   function reveal() {
     pane.scrollTop = 0;
   }
@@ -291,16 +221,13 @@ export function createAsk(root, { snapshot, scope, read }) {
     try {
       if (!append) request = buildQuery(Object.fromEntries(new FormData(form)),scope().area);
       searching = true;
-      if (!append) {
-        entries.clear();
-        redraw([],'Searching…');
-      }
       root.setAttribute('aria-busy','true');
       start.hidden = true;
       more.disabled = true;
       status.textContent = 'Searching your Garden…';
       const args = append ? { ...request, cursor } : request;
-      const value = await pages.run(args,snapshot(),rows.length);
+      const value = live() ? await pages.run(args,snapshot(),rows.length) :
+        snapshotQuestion(snapshot().records, args, rows.length);
       if (!value) return;
       if (!append) {
         expand(false);
@@ -310,23 +237,20 @@ export function createAsk(root, { snapshot, scope, read }) {
       cursor = p.hasMore ? p.nextCursor : null;
       let first;
       for (const r of value.records) {
-        const card = resultRow(r,open);
-        track(card,r);
-        first ??= card;
+        const card = entry(r);
+        first ??= card.querySelector('button');
         (columns[r.period] || results).append(card);
         rows.push({ ...r,content:r.excerpt });
       }
-      redraw(rows,'No matches');
       const count = p.hasMore ? rows.length + ' of ' + p.matchingRecords : p.matchingRecords;
       status.textContent = !rows.length ? 'No matches. Try a different phrase or broaden your filters.' :
-        count + (p.matchingRecords === 1 ? ' result' : ' results');
-      more.hidden = !cursor;
+        count + (p.matchingRecords === 1 ? ' matching record' : ' matching records');
+      more.hidden = !p.hasMore;
       if (append) first?.focus();
       else reveal();
     } catch (error) {
       clear();
       searching = true;
-      redraw([],'Could not map results');
       start.hidden = true;
       status.textContent = error instanceof TypeError ? 'The Garden could not respond. Check the connection and try again.' : errorMessage(error);
       reveal();
@@ -336,27 +260,86 @@ export function createAsk(root, { snapshot, scope, read }) {
   }
   toggle.onclick = () => expand(filters.hidden);
   more.onclick = () => run(true);
-  form.onsubmit = event => { event.preventDefault(); void run(false); };
+  // The offline demo runs in a sandbox that disallows form submissions.
+  function submitQuestion() {
+    if (form.reportValidity()) void run(false);
+  }
+  $('.ask-submit').onclick = submitQuestion;
+  form.onsubmit = event => { event.preventDefault(); submitQuestion(); };
+  form.onkeydown = event => {
+    if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement) {
+      event.preventDefault();
+      if (!event.repeat) submitQuestion();
+    }
+  };
   form.oninput = event => {
+    if (event.target.closest('#ask-scope')) return;
     controls();
-    if (event.target === fields.question && !searching && detail.hidden) return;
+    if (event.target === fields.question && !searching) return;
     clear();
-    if (event.target === fields.basis) recent();
+    if (event.target === fields.basis) void recent();
   };
   form.onreset = () => {
     pages.cancel();
     requestAnimationFrame(() => {
-      controls(); clear(); recent(); expand(false); fields.question.focus();
+      controls(); clear(); expand(false);
+      if (!root.hidden) { void recent(); fields.question.focus(); }
     });
   };
-  for (const b of examples.querySelectorAll('button')) b.onclick = () => {
-    fields.question.value = b.textContent;
-    fields.question.focus();
-    form.requestSubmit();
-  };
-  root.addEventListener('keydown',event=>{
-    if (event.key === 'Escape') { map.choose(null); map.expand(false); }
+  const suggestions = snapshot().demo ?
+    ['What did we keep from the ferry?', 'Where did we plant the lemon tree?', 'What did Mira play on Sundays?'] :
+    ['Which ideas keep coming back?', 'What did I enjoy making?', 'What do I remember about home?'];
+  for (const text of suggestions) {
+    const button = node('button', text);
+    button.onclick = () => {
+      fields.question.value = text;
+      fields.question.focus();
+      submitQuestion();
+    };
+    examples.append(button);
+  }
+  if (!live()) {
+    fields.mode.value = 'literal';
+    fields.mode.closest('label').hidden = true;
+    $('#ask-privacy').textContent = (snapshot().demo ? 'Sample' : 'Snapshot') + ' · Words only · Keepsakes excluded';
+  }
+  const close = $('#ask-close');
+  close.onclick = dismiss;
+  root.onclick = e => { if (e.target === root) dismiss(); };
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filters.hidden) dismiss();
+      else { expand(false); toggle.focus(); }
+    }
+    if (e.key === 'Tab') {
+      const controls = [...root.querySelectorAll('button, input, select, summary')]
+        .filter(el => !el.disabled && el.getClientRects().length);
+      const last = controls.at(-1);
+      if (e.shiftKey && document.activeElement === close) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); close.focus(); }
+    }
   });
   controls();
-  return { clear, recent, byId: id => rows.find(r=>r.id===id) ?? items.find(r=>r.id===id), focus: () => { if ($('.atlas').hasAttribute('data-wide')) map.expand(false); fields.question.focus(); } };
+  return {
+    clear() {
+      latest.cancel();
+      items = [];
+      list.replaceChildren();
+      clear();
+      if (!root.hidden) void recent();
+    },
+    open() {
+      root.hidden = false;
+      if (!items.length) void recent();
+      fields.question.focus({preventScroll:true});
+    },
+    close() {
+      latest.cancel();
+      if (root.hasAttribute('aria-busy')) clear();
+      root.hidden = true;
+    },
+    byId: id => rows.find(r=>r.id===id) ?? items.find(r=>r.id===id),
+  };
 }

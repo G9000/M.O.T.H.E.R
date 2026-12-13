@@ -1,5 +1,8 @@
 import './style.css';
 import './journal.css';
+import './wander.css';
+import { gardenAppearance } from '../garden/seed.js';
+import { walkPool, makeWalk } from './wander.js';
 import { BATCH, PLACES, eventOn, filtered, recordedOn, locationName } from './navigation.js';
 import { splitClue, hasTags } from '../garden/browse.js';
 import { LIGHTS } from './lighting.js';
@@ -8,8 +11,9 @@ import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
 import { illustration } from '../garden/specimen.js';
-import { areaName, kindName, recordDate, readingTitle } from '../garden/identity.js';
+import { areaName, kindName, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
 import { mountJournal } from './journal.js';
+import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
 
 function setOptions(select, items) {
@@ -23,7 +27,7 @@ const directions = {
   arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down',
 };
 
-export function createWalk(root, { garden, records, onRead, onExit, onGallery, filters }) {
+export function createWalk(root, { garden, records, onRead, onExit, onGallery, onAsk, filters }) {
   records ??= [];
   const stage = document.createElement('div');
   stage.className = 'sg-walk';
@@ -57,9 +61,13 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
   const greeting = createGreeting(ui('greet'), canvas, signal);
-  const pins=highlights(ui('markers'),{choose,highlight: stop=>world.highlight(stop),listen:listeners});
+  const trail = journey();
+  let links = pathIndex([]), related = [], linkAt = 0;
+  const pins = highlights(ui('markers'), {
+    choose, highlight: stop => world.highlight(stop), listen:listeners, connections: id => links.count(id),
+  });
   let resetStick, named=true;
-  const panels = { help: select('.sg-help'), find: drawer, menu: select('.sg-menu') };
+  const panels = { help: select('.sg-help'), find: drawer, menu: select('.sg-menu'), paths: select('.sg-paths'), album: select('.sg-album') };
   const walkLabel = canvas.getAttribute('aria-label');
   function scenery(enabled) {
     if (stage.hasAttribute('data-scenery')===enabled) return;
@@ -69,9 +77,108 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     world.configure({scenery:enabled});
     toCanvas();
   }
-  let panel = '';
+  let panel = '', asking = false;
+  let pool = [], walk = [], stopAt = 0;
+  const allowed = new Set();
+  const seen = new Set();
+
+  function endWalk() {
+    if (!walk.length) return;
+    walk = [];
+    world.endGuide();
+    delete stage.dataset.wander;
+    stage.classList.remove('sg-over-cutting');
+    ui('step').hidden = ui('flight').hidden = true;
+    action('continue').hidden = action('album').hidden = true;
+    ui('studies').replaceChildren();
+    ui('clue').title = ui('clue').textContent = '';
+  }
+  function startWalk() {
+    if (!pool.length) return;
+    const previous = walk[0]?.record.id;
+    const seed = !previous && active?.record.id;
+    openPanel();
+    endWalk();
+    trail.clear();
+    if (pool.every(row => seen.has(row.id))) {
+      seen.clear();
+      if (previous && pool.length > 1) seen.add(previous);
+    }
+    walk = makeWalk(pool,links,seen,seed);
+    stopAt = 0;
+    travel(walk[0].record.id === seed);
+  }
+  function travel(alreadyHere = false) {
+    const index = choices.findIndex(r => r.id === walk[stopAt].record.id);
+    if (index < 0) { endWalk(); return; }
+    if (page !== Math.floor(index / BATCH)) {
+      page = Math.floor(index / BATCH);
+      drawRecords(true);
+    } else deselect(true);
+    const stop = stops[index % BATCH];
+    stage.dataset.wander = 'flying';
+    ui('flight').hidden = false;
+    ui('destinationBed').textContent = (stopAt+1)+' / '+walk.length+' · '+PLACES[stop.place].name;
+    toCanvas();
+    world.fly(stop,alreadyHere);
+  }
+  function arrive(stop) {
+    stage.dataset.wander = 'visiting';
+    ui('flight').hidden = true;
+    const { record, reason } = walk[stopAt];
+    seen.add(record.id);
+    ui('step').hidden = false;
+    ui('progress').textContent = (stopAt+1)+' / '+walk.length;
+    ui('clue').title = ui('clue').textContent = reason;
+    action('previousStop').hidden = stopAt === 0;
+    action('continue').hidden = stopAt+1 === walk.length;
+    action('album').hidden = !action('continue').hidden;
+    choose(stop,false,true);
+  }
+  function previewCutting(index) {
+    const items = ui('studies').children;
+    if (index < 0 || !items[index] || items[index].hasAttribute('data-lit')) return;
+    for (let i=0;i<items.length;i++) items[i].toggleAttribute('data-lit', i===index);
+    world.highlightCutting(index);
+  }
+  function finishWalk() {
+    stage.dataset.wander = 'album';
+    action('again').hidden = pool.length < 2;
+    ui('studies').replaceChildren(...walk.map(({record},index)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.innerHTML=illustration(gardenAppearance(record.id));
+      const title=document.createElement('strong');
+      title.textContent=readingTitle(record);
+      const detail=document.createElement('small');
+      detail.textContent=recordDate(record);
+      button.append(title,detail);
+      button.title='Revisit '+title.textContent;
+      button.onfocus=button.onpointerenter=()=>previewCutting(index);
+      button.onclick=()=>{
+        openPanel();
+        selectIndex(choices.findIndex(r=>r.id===record.id));
+      };
+      return button;
+    }));
+    openPanel('album');
+    world.gather(walk.map(step=>step.record));
+  }
+  function nextStop(){
+    if (stopAt+1 >= walk.length) finishWalk();
+    else { stopAt++; travel(); }
+  }
+  function askVisible(value) {
+    asking = value;
+    world.pause(asking || !!panel);
+  }
   function openPanel(name = '') {
     scenery(false);
+    if (panel === 'paths' && name !== panel) world.compare(null);
+    if (panel === 'album' && name !== panel) {
+      deselect();
+      world.go('start');
+    }
     panel = name;
     action('where').setAttribute('aria-expanded',String(name === 'menu'));
     resetStick?.();
@@ -82,15 +189,17 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     }
     card.hidden = !!name || !active;
     stage.toggleAttribute('data-panel', !!name);
-    world.pause(!!name);
+    world.pause(asking || !!name);
     canvas.tabIndex = name ? -1 : 0;
     if (name==='find') ui('search').focus({preventScroll:true});
+    else if (name === 'paths') action('follow').focus({preventScroll:true});
     else if (name) panels[name].querySelector('button').focus({ preventScroll: true });
     else toCanvas();
   }
   const togglePanel = name => openPanel(panel === name ? '' : name);
   const hideHint = () => stage.classList.add('sg-moved');
-  function deselect() {
+  function deselect(keepWalk = false) {
+    if (!keepWalk) endWalk();
     active = null;
     inspecting = partner = false;
     card.hidden = true;
@@ -102,7 +211,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     const specimen = partner ? companion.form : appearance.form;
     const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
     here.textContent = placeName;
-    ui('title').textContent = readingTitle(record);
+    ui('title').title = ui('title').textContent = readingTitle(record);
     ui('species').textContent = specimen;
     ui('site').textContent = partner ? 'Companion to ' + appearance.form :
       (active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
@@ -112,23 +221,55 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     ui('bloom').textContent = specimen;
     ui('gardenPlace').textContent = (partner ? 'Companion · ' : active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
     select('.sg-emblem').innerHTML = illustration(partner ? companion : appearance);
+    related = links.from(record.id);
+    action('paths').hidden = inspecting || !related.length;
+    ui('pathCount').textContent = related.length + (related.length === 1 ? ' path' : ' paths');
+    const back = trail.previous && choices.find(r => r.id === trail.previous);
+    action('retrace').hidden = !back || inspecting;
+    if (back) action('retrace').querySelector('span').textContent = 'Back to ' + readingTitle(back);
     action('pair').hidden = !inspecting;
     action('pair').textContent = partner ? 'Original' : 'Companion';
     action('prev').hidden = action('next').hidden = choices.length < 2;
     stage.toggleAttribute('data-selected', !!active);
   }
-  function choose(stop) {
+  function showPath(position) {
+    if (!active || inspecting || !related.length) return;
+    linkAt = (position + related.length) % related.length;
+    const link = related[linkAt];
+    ui('pathPosition').textContent = (linkAt + 1) + ' of ' + related.length;
+    ui('origin').title = ui('origin').textContent = readingTitle(active.record);
+    ui('destination').title = ui('destination').textContent = readingTitle(link.record);
+    ui('originDetail').textContent = markerDetail(active.record);
+    ui('destinationDetail').textContent = markerDetail(link.record);
+    ui('relation').textContent = link.direct ? 'Saved link' : 'In common';
+    ui('reason').textContent = link.reason;
+    panels.paths.toggleAttribute('data-direct', link.direct);
+    action('previousPath').hidden = action('nextPath').hidden = related.length < 2;
+    if (panel !== 'paths') openPanel('paths');
+    world.compare(link);
+  }
+  function followPath(back) {
+    const to = back ? trail.back() : related[linkAt]?.record.id;
+    const index = choices.findIndex(r => r.id === to);
+    if (!active || index < 0) return;
+    if (!back) trail.follow(active.record.id, to);
+    openPanel();
+    selectIndex(index, false, true);
+  }
+  function choose(stop, linked = false, guided = false) {
     if (!stop) return;
+    if (!guided) endWalk();
+    if (!linked) trail.clear();
     scenery(false);
     hideHint();
     active = stop;
     inspecting = partner = false;
-    world.choose(stop);
+    world.choose(stop,guided);
     showCard();
     openPanel();
   }
-  function drawRecords() {
-    deselect();
+  function drawRecords(keepWalk = false) {
+    deselect(keepWalk);
     const start = page * BATCH;
     stops = world.plant(choices.slice(start, start + BATCH));
     for (const [key, count] of counters) {
@@ -154,12 +295,16 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       title.textContent = readingTitle(stop.record);
       const meta = document.createElement('small');
       meta.textContent = [areaName(stop.record), PLACES[stop.place].name, recordDate(stop.record)].filter(Boolean).join(' · ');
+      const count = links.count(stop.record.id);
+      if (count) meta.textContent += ' · ' + count + (count === 1 ? ' path' : ' paths');
       button.append(title,meta);
       return button;
     }));
     ui('list').scrollTop = 0;
   }
   function rebuild(keepId, refreshing = false) {
+    if (panel === 'album') openPanel();
+    endWalk();
     const restoreLens = inspecting, restoreCompanion = partner, atEntrance = active?.cutting;
     const focused = document.activeElement;
     const list = ui('list');
@@ -172,6 +317,14 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       date: ui('date').value, basis: ui('basis').value,
     }).filter(r=>hasTags(r, tags) && (!clue || (r.title || 'Untitled record').toLowerCase().includes(clue)));
     const previous = choices.findIndex(r => r.id === keepId);
+    const previousLink = panel === 'paths' ? related[linkAt]?.record.id : null;
+    links = pathIndex(choices);
+    pool = choices.filter(r=>allowed.has(r.id));
+    action('guide').hidden = ui('guideHelp').hidden = ui('flightHelp').hidden = !pool.length;
+    if (!pool.length) action('wander').hidden = true;
+    world.configure({guide:!!pool.length});
+    if (previous < 0) trail.clear();
+    else trail.prune(new Set(choices.map(r => r.id)));
     page = previous >= 0 ? Math.floor(previous / BATCH) : Math.min(page, Math.max(0, Math.ceil(choices.length / BATCH) - 1));
     drawRecords();
     if (focusedId) {
@@ -190,6 +343,11 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       showCard();
       card.hidden = !!panel;
     }
+    if (panel === 'paths') {
+      const index = related.findIndex(link => link.record.id === previousLink);
+      if (previous < 0 || index < 0) openPanel();
+      else showPath(index);
+    }
   }
   function refreshDates() {
     const date = ui('basis').value === 'event' ? eventOn : recordedOn;
@@ -199,30 +357,36 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
   function update(next) {
     if (signal.aborted) return;
     records = next;
+    allowed.clear();
+    for (const row of walkPool(next)) allowed.add(row.id);
+    for (const id of seen) if (!allowed.has(id)) seen.delete(id);
     const kinds = [...new Set(records.map(r => r.kind).filter(Boolean))].sort();
     setOptions(ui('kind'), [['', 'All kinds'], ...kinds.map(k => [k, k])]);
     refreshDates();
     rebuild(active?.record.id, true);
   }
-  function selectIndex(index, inReader = false) {
+  function selectIndex(index, inReader = false, linked = false) {
     if (index < 0 || index >= choices.length) return false;
     if (page !== Math.floor(index / BATCH)) {
       page = Math.floor(index / BATCH);
       drawRecords();
     }
     if (inReader) {
+      endWalk();
+      trail.clear();
       active = world.cutting(choices[index].id) || stops[index % BATCH];
       inspecting = partner = false;
       world.choose(active);
       showCard();
       card.hidden = false;
-    } else choose(stops[index % BATCH]);
+    } else choose((linked && world.cutting(choices[index].id)) || stops[index % BATCH], linked);
     return true;
   }
   function reading(id) {
     const match = id != null && (active?.record.id === id ||
       selectIndex(choices.findIndex(r => r.id === id), true));
     stage.toggleAttribute('data-reading', match);
+    world.pause(!match && (asking || !!panel));
     world.read(match);
     return match;
   }
@@ -264,12 +428,17 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     world?.dispose();
     stage.remove();
     active = world = null;
-    records = choices = stops = [];
+    records = choices = stops = pool = walk = [];
+    seen.clear();
+    allowed.clear();
   }
   try {
     world = createWorld(canvas, {
+      comparisonTop: () => panel === 'album' ? panels.album.offsetTop : panels.paths.offsetTop,
+      onGuide:startWalk, onLand:arrive, onInterrupt:endWalk,
       garden, signal, greeting, onPick: choose, onSight:pins.update, onHover:pins.hover,
-      onLocation(point) {
+      onLocation(point,entrance) {
+        action('wander').hidden = !entrance || !pool.length;
         const name = locationName(point);
         if (here.textContent !== name) here.textContent = name;
       },
@@ -300,6 +469,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     button.setAttribute('aria-pressed',String(enabled));
     button.setAttribute('aria-label',label);
     button.title=label+' · H';
+    button.querySelector('span').textContent = enabled ? 'Hide titles' : 'Show titles';
   }
   function configure(){
     const options={};
@@ -313,6 +483,10 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     world.configure(options);
   }
   const actions = {
+    wander:startWalk, guide:startWalk, again:startWalk, continue:nextStop, album:finishWalk,
+    previousStop:()=>{ if (stopAt>0) { stopAt--; travel(); } },
+    doneWalking:()=>openPanel(), returnHome:()=>openPanel(),
+    skip:()=>world.skipFlight(), stop:()=>{ endWalk(); toCanvas(); },
     labels: () => {
       if(!ui('marks').checked){ui('marks').checked=true;configure();}
       labelMode(!named);
@@ -320,6 +494,13 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       if(active)deselect();
       toCanvas();
     },
+    ask: () => { openPanel(); onAsk(); },
+    paths: () => showPath(0),
+    previousPath: () => showPath(linkAt - 1),
+    nextPath: () => showPath(linkAt + 1),
+    follow: () => followPath(false),
+    retrace: () => followPath(true),
+    unpair: () => openPanel(),
     help: () => togglePanel('help'),
     scenery: () => { openPanel(); scenery(true); },
     setup: () => openPanel('help'),
@@ -388,7 +569,20 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
   listeners(stage, 'keydown', e => {
     if (stage.closest('[inert], [hidden], [aria-hidden="true"]') || e.altKey || e.ctrlKey || e.metaKey) return;
     const key = e.key.toLowerCase();
-    if (!panel && key==='f' && !e.repeat) {
+    if (key==='g' && !e.repeat && pool.length && !e.target.closest('input,select,textarea')) {
+      if (panel === 'album' && pool.length > 1) startWalk();
+      else if (!panel && stage.dataset.wander === 'visiting') nextStop();
+      else if (panel === 'menu' || (!walk.length && !panel)) startWalk();
+    } else if (key===' ' && stage.dataset.wander==='flying' && e.target===canvas) {
+      if(!e.repeat)world.skipFlight();
+    } else if ((key==='q' || key==='/') && !e.repeat && !e.target.closest('input,select,textarea')) {
+      actions.ask();
+    } else if (panel === 'paths' && (key === 'arrowleft' || key === 'arrowright')) {
+      if (!e.repeat && related.length > 1) showPath(linkAt + (key === 'arrowright' ? 1 : -1));
+    } else if (key === 'c' && active && !inspecting && !e.repeat && (!panel || panel === 'paths')) {
+      if (panel) openPanel();
+      else actions.paths();
+    } else if (!panel && key==='f' && !e.repeat) {
       scenery(!stage.hasAttribute('data-scenery'));
     } else if (key === 'escape' && !e.repeat) {
       if (stage.hasAttribute('data-scenery')) scenery(false);
@@ -405,10 +599,14 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
       else actions.home();
     } else if (!panel && !active && key==='e' && !ui('greet').hidden) {
       if(!e.repeat)greeting.begin('e');
+    } else if (!panel && stage.dataset.wander === 'flying' && ['enter','e','r'].includes(key) && e.target===canvas) {
+      if(!e.repeat)world.skipFlight();
     } else if (!panel && (e.target === canvas || e.target.closest('[data-key]') ||
                (key!=='enter' && e.target.closest('.sg-caption')))) {
       if(key==='h'&&!e.repeat) { scenery(false); actions.labels(); }
-      else if(active && !inspecting && ['arrowleft','arrowright'].includes(key))
+      else if (stage.dataset.wander==='visiting' && ['arrowleft','arrowright'].includes(key)) {
+        if (!e.repeat) (key==='arrowleft' ? actions.previousStop : nextStop)();
+      } else if(active && !inspecting && ['arrowleft','arrowright'].includes(key))
         turn(key==='arrowleft'?-1:1);
       else if (inspecting && ['arrowleft', 'arrowright'].includes(key)) {
         world.orbit(active, partner, key === 'arrowleft' ? -.17 : .17);
@@ -432,8 +630,17 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
     world.keys.clear();
     if(!stage.contains(e.relatedTarget) || e.target===canvas)greeting.cancel();
   });
+  listeners(stage, 'pointermove', e => {
+    if (panel !== 'album') return;
+    const hit = e.target===stage ? world.cuttingAt(e.offsetX,e.offsetY) : -1;
+    stage.classList.toggle('sg-over-cutting',hit>=0);
+    if (hit>=0) previewCutting(hit);
+  });
   listeners(stage, 'click', e => {
-    if (panel && e.target === stage) openPanel();
+    if (!panel || e.target !== stage) return;
+    const hit = panel==='album' ? world.cuttingAt(e.offsetX,e.offsetY) : -1;
+    if (hit>=0) ui('studies').children[hit].click();
+    else openPanel();
   });
   listeners(canvas, 'pointermove', e => {
     if ((e.buttons & 1) && (e.movementX || e.movementY)) hideHint();
@@ -445,5 +652,5 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, f
   });
   listeners(canvas, 'webglcontextrestored', () => { ui('warning').hidden = true; });
   toCanvas();
-  return { destroy, update, focus, reading, journal };
+  return { destroy, update, focus, reading, journal, askVisible };
 }
