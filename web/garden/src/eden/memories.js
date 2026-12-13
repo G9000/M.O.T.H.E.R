@@ -27,7 +27,7 @@ function garden(detail=false) {
   function crown() {
     const center=low.map((v,i)=>(v+high[i])*.5);
     const radius=Math.max(...high.map((v,i)=>v-center[i]));
-    return {slot,center,radius,stone:region===4};
+    return {slot,center,radius,top:high[1],stone:region===4};
   }
   function surface(w,h,sample,closed=false) {
     const start=positions.length/3, stride=closed?w:w+1;
@@ -286,6 +286,8 @@ function bloom(b,x,y,z,a,scale=1) {
   return y+height;
 }
 
+const plantScale = stop => stop.cutting ? 1.08 : stop.record.pinned ? .97 : .78;
+
 export function plant(scene,material,records) {
   const b=garden(),stops=beds(records);
   const featured=stops.slice().sort((a,b)=>Number(!!b.record.pinned)-Number(!!a.record.pinned)).slice(0,2);
@@ -295,37 +297,136 @@ export function plant(scene,material,records) {
     return {...s,cutting:true,x,y:.316,z,eye:[.65*side,1.46,z+1.58]};
   });
   for(const s of [...stops,...cuttings]){
-    const {x,y,z,record}=s;
-    b.detail=!!s.cutting;
-    s.appearance=gardenAppearance(record.id);
+    const {x,y,z}=s;
+    b.detail=!!s.cutting || stops.length<=12;
+    s.appearance=gardenAppearance(s.record.id);
     s.companion=companionAppearance(s.appearance.seed);
-    if(s.cutting || ['sunflower','bellflower'].includes(s.appearance.form)) {
-      const bearing=Math.atan2(s.eye[0]-x,s.eye[2]-z);
-      s.appearance.turn=bearing;
-      s.companion.turn=bearing;
-    }
+    const bearing=Math.atan2(s.eye[0]-x,s.eye[2]-z);
+    s.appearance.turn=s.companion.turn=bearing;
     b.start();
-    s.center=[x,bloom(b,x,y,z,s.appearance,s.cutting ? 1.08 : record.pinned ? .97 : .78),z];
+    s.center=[x,bloom(b,x,y,z,s.appearance,plantScale(s)),z];
     s.crowns=[b.crown()];
     b.start();
-    s.partner=[x+.27,bloom(b,x+.27,y,z+.16,s.companion,.59),z+.16];
+    const gap=s.appearance.stone ? .36 : .29;
+    const px=s.cutting ? x+.27 : x+gap*cos(bearing)-.12*sin(bearing);
+    const pz=s.cutting ? z+.16 : z-gap*sin(bearing)-.12*cos(bearing);
+    s.partner=[px,bloom(b,px,y,pz,s.companion,s.cutting ? .59 : .48),pz];
     s.crowns.push(b.crown());
   }
   return {stops,cuttings,mesh:stops.length?b.finish('Memory plants',scene,material):null};
 }
 
-export function portrait(scene,material,stop) {
+export function portrait(scene,material,stop,inBed=false) {
   const b=garden(true), {x,y,z,eye,appearance,companion}=stop;
   const bearing=Math.atan2(eye[0]-x,eye[2]-z);
   b.start(stop.crowns[0].slot);
-  const height=bloom(b,x,y,z,{...appearance,turn:bearing},stop.cutting?1.08:1);
+  const height=bloom(b,x,y,z,{...appearance,turn:bearing},inBed ? plantScale(stop) : stop.cutting?1.08:1);
   const first=b.crown();
   b.start(stop.crowns[1].slot);
   const offset=appearance.stone ? .36 : .29;
-  bloom(b,x+offset*cos(bearing)-.12*sin(bearing),y,z-offset*sin(bearing)-.12*cos(bearing),
-    {...companion,turn:bearing},.62);
+  const px=inBed ? stop.partner[0] : x+offset*cos(bearing)-.12*sin(bearing);
+  const pz=inBed ? stop.partner[2] : z-offset*sin(bearing)-.12*cos(bearing);
+  bloom(b,px,y,pz,{...companion,turn:bearing},inBed ? .48 : .62);
   const crowns=[first,b.crown()];
   return {mesh:b.finish('Reading pair',scene,material),crowns,height};
+}
+
+export function cuttings(scene, material, stop, other) {
+  const b = garden(true);
+  const { x, y, z, eye } = stop;
+  const bearing = Math.atan2(eye[0] - x, eye[2] - z);
+  const crowns = [stop.appearance, gardenAppearance(other.id)].map((a, i) => {
+    const offset = (i ? 1 : -1) * (a.stone && stop.cutting ? .19 : .36);
+    b.start();
+    bloom(b, x + offset*cos(bearing), y, z - offset*sin(bearing), { ...a, turn:bearing }, .9);
+    return b.crown();
+  });
+  return { x, z, bearing, crowns, mesh:b.finish('Linked memories', scene, material) };
+}
+
+// Small ground cover and trailing vines leave the three memory shapes in silhouette.
+function groundCover(b,x,z) {
+  const rand=random(941);
+  b.region=4;
+  b.surface(96,20,(u,v)=>{
+    const r=.687*v, dx=r*sin(TAU*u), dz=r*cos(TAU*u);
+    const noise=.42*sin(13*dx+9*dz)+.28*cos(23*dz-17*dx)+.3*(2*rand()-1);
+    return [[x+dx,.668+.023*noise-.024*v*v,z+dz],mix(0x272919,0x665038,.5+noise*.46)];
+  },true);
+  b.region=0;
+  function leaf(base,angle,size,rise,tint){
+    const point=frame(base,angle), bend=rand()-.5;
+    b.surface(6,6,(u,v)=>{
+      const s=u*2-1;
+      const spread=size*(.021+sin(v*PI)**.68)*(.4-.17*v);
+      const w=spread*s*(1+.135*cos(v*16));
+      const y=size*(rise*v+.24*sin(PI*v))+Math.abs(w)*.37;
+      const vein=.27*Math.exp(-Math.abs(s)*14)+.068*cos(v*24-4*Math.abs(s));
+      return [point(bend*v*v,size*v,y,w),mix(tint,0xc5cd64,.086+.21*v+vein)];
+    });
+  }
+  // Staggered rosettes of different ages, with occasional tiny white flowers.
+  for(let i=0;i<82;i++){
+    const a=2.399*i+rand()*.2, r=.648*Math.sqrt((i+.5)/82);
+    const base=[x+r*sin(a),.653,z+r*cos(a)];
+    const tint=mix(0x123c2f,0x69852d,rand()), size=.07+.083*rand();
+    for(let j=0;j<5;j++)leaf(base,a+j*2.4,size*(.59+rand()*.55),.32+rand()*.68,tint);
+    if(r<.42 || rand()>.44)continue;
+    const point=frame([base[0],.67+size*.72,base[2]],a,.3+rand()*.6);
+    const width=.018+.024*rand();
+    b.surface(30,4,(u,v)=>{
+      const t=u*TAU, petal=.77-.23*cos(5*t);
+      return [point(t,width*v*petal,.008*v*v),v<.32?0xe1a120:0xfff9df];
+    },true);
+  }
+  for(let i=0;i<13;i++){
+    const az=TAU*(i+rand()*.76)/13, drop=.13+rand()*.33;
+    const curve=t=>{
+      const angle=az+.098*sin(5*t+i), radius=.54+.29*Math.sin(t*2.1);
+      return [x+radius*sin(angle),.645+.16*sin(PI*t)-drop*t**3,z+radius*cos(angle)];
+    };
+    b.surface(5,18,(u,v)=>{
+      const [px,y,pz]=curve(v);
+      return [[px+.004*sin(TAU*u),y,pz+.004*cos(TAU*u)],0x526b31];
+    },true);
+    for(let j=0;j<13;j++){
+      const t=.15+.07*j;
+      leaf(curve(t),az+(j%2?-1:1)*(.69+rand()),(.15-.076*t)*(.8+.35*rand()),
+        .48-1.25*t,mix(0x19462e,0x598638,rand()));
+    }
+  }
+}
+
+// The bowl is temporary. These cuttings share the same seeds as the plants in the beds.
+export function walkingBowl(scene,material,records) {
+  const b=garden(true), x=0, z=7.52;
+  const profile=[
+    [.01,.01],[.44,.01],[.48,.05],[.48,.08],[.445,.11],[.44,.14],[.33,.15],[.29,.19],
+    [.28,.23],[.33,.27],[.42,.28],[.43,.31],[.53,.335],[.6,.365],[.66,.41],[.7,.46],[.73,.51],[.74,.55],
+    [.775,.56],[.78,.59],[.75,.6],[.75,.612],[.756,.62],[.75,.628],[.75,.635],[.79,.65],[.79,.675],
+    [.76,.7],[.694,.7],[.67,.63],
+  ];
+  b.start(0);
+  b.region=4;
+  b.surface(160,profile.length-1,(u,v,_i,j)=>{
+    const [r,h]=profile[j], a=u*TAU;
+    const groove=(h>.32 && h<.55) ? sin((h-.32)/.23*PI)*(1-cos(a*32))*.5 : 0;
+    const radius=r-.035*groove;
+    const weight=.62+.1*sin(67*u+17*v)+.08*sin(82*v+8*sin(a*4))-.32*groove;
+    const stone=mix(0x95765b,0xf8efd8,weight);
+    const band=h>=.612 && h<=.628 ? mix(0x7b502c,0xd5a458,.5+.4*cos(40*a)) : stone;
+    return [[x+radius*sin(a),h,z+radius*cos(a)],band];
+  },true);
+  groundCover(b,x,z);
+  const crowns=records.map((record,i)=>{
+    const a=gardenAppearance(record.id);
+    const offset=(i-(records.length-1)/2)*(records.length===2 ? .67 : .46);
+    const middle=records.length===3 && i===1;
+    b.start();
+    bloom(b,x+offset,.65,z+(middle?-.24:.09),{...a,turn:offset*.46},middle?1.07:.82);
+    return b.crown();
+  });
+  return {x,z,bearing:0,album:true,crowns,mesh:b.finish('A walk in bloom',scene,material)};
 }
 
 export function specimen(scene,material,stop,pair) {

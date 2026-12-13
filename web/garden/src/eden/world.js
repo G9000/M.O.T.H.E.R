@@ -3,14 +3,17 @@ import { pipeline } from './pipeline.js';
 import { LIGHTS } from './lighting.js';
 import { walker, clamp, floorAt, statueView } from './navigation.js';
 import { statuePicker, withinReach } from './statue.js';
-import { plant, specimen, portrait } from './memories.js';
+import { pollenPath } from './pollen-path.js';
+import { butterflyGuide, perch, pickCutting } from './butterfly.js';
+import { flightPath, landingHeight } from './wander.js';
+import { plant, specimen, portrait, cuttings, walkingBowl } from './memories.js';
 import { bloomLight } from './glow.js';
 import { wildlife } from './wildlife.js';
 import { petalFall } from './petals.js';
 import { visiblePlants, hitPlant, focusPlant, gazePlant } from './sight.js';
 import { groundPoint,route } from './route.js';
 
-export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight,onHover,onTravel,onResume,onLocation}) {
+export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,onMove,onSight,onHover,onTravel,onResume,onLocation,onGuide,onLand,onInterrupt}) {
   const engine=pipeline(canvas,garden);
   const {scene,camera}=engine;
   const statueHit=statuePicker(garden.root,camera);
@@ -20,7 +23,8 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   let lastHit=-Infinity;
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let watch,plot,selected,lens,drag,animation,previousTime;
+  let watch,plot,selected,lens,drag,animation,previousTime,pair;
+  let guide,flight,rest;
   let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
   const fullQuality=engine.compact ? .65 : 1;
   let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,slow=0,quality=fullQuality,lastFrame=0;
@@ -30,7 +34,7 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   let landmark='start';
   let plants=[],hovered=null,redraw=false,path=[],ramp=0;
   const stick={x:0,y:0};
-  const options={pace:1,turn:1,reverse:false,tap:true,marks:true};
+  const options={pace:1,turn:1,reverse:false,tap:true,marks:true,guide:false};
   const V=(x,y,z)=>new Vector3(x,y,z);
   const listen=(el,name,handler,options={})=>el.addEventListener(name,handler,{signal,...options});
 
@@ -41,10 +45,12 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   function dispose(){
     watch?.disconnect();
     cancelAnimationFrame(animation);
+    endComparison();
     remove(plot);
     remove(spread);
     remove(lens);
     light?.dispose();
+    guide?.dispose();
     life?.dispose();
     petals?.dispose();
     engine.dispose();
@@ -62,11 +68,12 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       if(!selected)follow();
     }
     frameSize(w,h);
+    if(pair)frameComparison(w,h);
     dirty=true;
   }
   function frameSize(w,h){
     if(!w || !h)return;
-    const view=reading ? (lens?1.05:.72) : fov;
+    const view=pair ? .88 : reading ? (lens?1.05:.72) : fov;
     const base=clamp(view*Math.pow(h/w,reading ? .55 : .26),view,1.39);
     angle=clamp(base*(portraitView?.scale??1),.35,1.46);
     camera.fov=angle*180/Math.PI;
@@ -92,24 +99,35 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
     onHover(stop);
     redraw=true;
   }
+  function endGuide(){
+    flight=null;
+    rest=null;
+    guide?.hide();
+    dirty=true;
+  }
   function stopWalking(){
+    if(flight){
+      onInterrupt();
+      return true;
+    }
     if(!path.length)return false;
     path=[];
     dirty=true;
     onTravel(null);
     return true;
   }
-  function release(){
-    stopWalking();
+  function release(keepFlight=false){
+    if(!keepFlight || !flight)stopWalking();
     greeting.cancel();
     hoverPoint=null;
-    canvas.classList.remove('sg-over-statue');
+    canvas.classList.remove('sg-over-statue','sg-over-guide');
     keys.clear();
     stick.x=stick.y=ramp=0;
     drag=null;
     highlight(null);
   }
   function clear(){
+    endComparison();
     gaze=null;
     highlight(null);
 
@@ -131,29 +149,103 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   }
   function framePair(stop){
     const aim=V(...stop.center);
-    aim.y-=.14;
+    aim.y=rest ? landingHeight(stop) : aim.y-.14;
     look(V(...stop.eye),aim);
   }
-  function choose(stop){
+  // The caption docks on the right on short screens. Slide the camera framing with it.
+  const dock=(w,h)=>w>=520 && h<=510 ? Math.min(360,w*.54)+12 : 0;
+  function frameVisit(w,h){
+    const shift=rest && !reading && !lens && dock(w,h);
+    const amount=flight?.landing ?? (selected ? 1 : 0);
+    if(shift && amount)camera.setViewOffset(w,h,shift*amount*.5,-.137*h*amount,w,h);
+    else if(camera.view?.enabled)camera.clearViewOffset();
+  }
+  function frameComparison(w,h){
+    const {crowns,bearing} = pair;
+    const high=Math.max(...crowns.map(c=>c.center[1]+c.radius));
+    const aim = pair.album ? V(pair.x,high*.52,pair.z) :
+      V(...crowns[0].center).lerp(V(...crowns[1].center),.5);
+    const shift=pair.album ? dock(w,h) : 0;
+    const top = shift ? 0 : Math.min(60,h*.13), bottom = shift ? h : comparisonTop();
+    const margin = pair.album ? high*.56+.08 : Math.max(.49,Math.abs(crowns[0].center[1]-crowns[1].center[1])*.5+.37);
+    const frame = Math.max((pair.album?1.02:.81)*h/(w-shift),margin*h/Math.max(h*.25,bottom-top));
+    // Keep the eye on the path, even when a narrow screen needs a wider lens.
+    const distance = Math.min(pair.album?3.9:1.65,frame/Math.tan(angle/2));
+    camera.fov = 2*Math.atan(frame/distance)*180/Math.PI;
+    const tilt = pair.album ? .25 : crowns.some(c=>c.stone) ? .42 : .25;
+    const radius = Math.cos(tilt)*distance;
+    camera.setViewOffset(w,h,shift*.5,(h-bottom-top)*.5,w,h);
+    look(aim.clone().add(V(Math.sin(bearing)*radius,Math.sin(tilt)*distance,Math.cos(bearing)*radius)),aim);
+  }
+  function endComparison(){
+    if(!pair)return;
+    remove(pair);
+    pair.path?.dispose();
+    pair=null;
+    camera.clearViewOffset();
+    if(spread)spread.mesh.visible=true;
+    plot.mesh.visible=!spread && !options.scenery;
+    frameSize(canvas.clientWidth,canvas.clientHeight);
+    framePair(selected);
+  }
+  function compare(link){
+    endComparison();
+    if(!link || !selected)return;
+    pair=cuttings(scene,light.material,selected,link.record);
+    pair.path=pollenPath(scene,pair.crowns,link.direct);
+    if(spread)spread.mesh.visible=false;
+    plot.mesh.visible=false;
+    frameSize(canvas.clientWidth,canvas.clientHeight);
+    frameComparison(canvas.clientWidth,canvas.clientHeight);
+  }
+  function gather(records){
+    endComparison();
+    pair=walkingBowl(scene,light.material,records);
+    highlightCutting(Math.floor(records.length/2));
+    if(spread)spread.mesh.visible=false;
+    plot.mesh.visible=false;
+    frameSize(canvas.clientWidth,canvas.clientHeight);
+    frameComparison(canvas.clientWidth,canvas.clientHeight);
+  }
+  function highlightCutting(index){
+    const crown=pair?.album && pair.crowns[index];
+    if(!crown || pair.focus?.crowns[0]===crown)return;
+    if(pair.focus && !still())guide.hop(clock);
+    rest=perch(crown);
+    pair.focus={crowns:[crown]};
+    dirty=true;
+  }
+  function cuttingAt(x,y){
+    return pair?.album ? pickCutting(pair.crowns,camera,canvas.clientWidth,canvas.clientHeight,x,y) : -1;
+  }
+  function choose(stop,guided=false){
     release();
     clear();
     selected=stop;
-
+    rest=null;
+    if(guided){
+      spread=portrait(scene,light.material,stop,true);
+      plot.mesh.visible=false;
+      rest=perch(spread.crowns[0],Math.atan2(stop.eye[0]-stop.x,stop.eye[2]-stop.z));
+    }
     framePair(stop);
   }
   function read(value){
+    endComparison();
     release();
     if(portraitView && lens)look(portraitView.eye,portraitView.aim);
     portraitView=null;
     reading=value;
-    if(spread){
-      remove(spread);
-      spread=null;
-      plot.mesh.visible=true;
+    if(spread && !reading){
+      if(!rest){
+        remove(spread);
+        spread=null;
+        plot.mesh.visible=true;
+      }
       framePair(selected);
     }
     if(reading && !lens){
-      spread=portrait(scene,light.material,selected);
+      spread??=portrait(scene,light.material,selected);
       plot.mesh.visible=false;
       const [x,y,z]=spread.crowns[0].center;
       const aim=V(x,Math.min(spread.height,y)-.09,z);
@@ -208,21 +300,41 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
     Object.assign(p,{x,z,yaw,pitch:-.28});
   }
 
+  function skipFlight(){
+    if(!flight)return;
+    const {leg}=flight;
+    const {x,z,yaw,pitch}=leg.at(leg.duration);
+    Object.assign(p,{x,z,yaw,pitch});
+    flight=null;
+    onLand(leg.stop);
+  }
+  function fly(stop,alreadyHere=false){
+    release();
+    landmark=null;
+    fov=1.006;
+    frameSize(canvas.clientWidth,canvas.clientHeight);
+    const leg=flightPath(p,stop);
+    if(!leg){onLand(stop);return;}
+    flight={leg,time:0,origin:rest,takeoff:0,landing:0};
+    rest=perch(stop.crowns[0],Math.atan2(stop.eye[0]-stop.x,stop.eye[2]-stop.z));
+    if(still() || alreadyHere)skipFlight();
+    else follow();
+  }
   function refreshSight(){
     const width=canvas.clientWidth,height=canvas.clientHeight;
     camera.updateMatrixWorld();
-    greeting.show(!paused && !selected && !reading && !options.scenery &&
+    greeting.show(!flight && !paused && !selected && !reading && !options.scenery &&
       !path.length && withinReach(p,width/height));
     const project=xyz=>{
       const pt=V(...xyz).project(camera);
       return {x:(pt.x+1)*width*.5,y:(1-pt.y)*height*.5,z:(pt.z+1)*.5};
     };
-    plants=paused||selected||!plot||options.scenery?[]:visiblePlants([...plot.cuttings,...plot.stops],camera.position,project,width,height);
+    plants=flight||paused||selected||!plot||options.scenery?[]:visiblePlants([...plot.cuttings,...plot.stops],camera.position,project,width,height);
     const next=gazePlant(plants,width,height,gaze);
     if(next!==gaze){gaze=next;redraw=true;}
     if(hovered && !plants.some(p=>p.stop===hovered))highlight(null);
     onSight(options.marks?plants:[],width,height,gaze);
-    if (!selected && !paused) onLocation?.(p);
+    if (!selected && !paused) onLocation?.(p,landmark==='start');
     if(path.length){
       const goal=path.at(-1);
       const ground=floorAt(goal.x,goal.z);
@@ -231,9 +343,11 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       onTravel(target.z>0 && target.z<1?target:null);
     }
   }
-  function pick(x,y,statue){
+  function pick(x,y,statue,guideHit){
     if(lens||paused)return;
+    if(flight){stopWalking();return;}
     if(options.scenery){onResume();return;}
+    if(guideHit && options.guide && !selected){onGuide();return;}
     if(selected){onMove();return;}
     if(statue && withinReach(p,camera.aspect))return;
     const flower=hitPlant(plants,x,y);
@@ -253,6 +367,15 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   }
   function update(dt){
     const manual=stick.x||stick.y||keys.size>Number(keys.has('shift'));
+    if(flight && !manual){
+      flight.time+=dt*options.pace;
+      if(still() || flight.time>=flight.leg.duration){skipFlight();return;}
+      const {x,z,yaw,pitch,takeoff,landing}=flight.leg.at(flight.time);
+      Object.assign(p,{x,z,yaw,pitch});
+      Object.assign(flight,{takeoff,landing});
+      follow();
+      return;
+    }
     if(!manual && !path.length){ramp=0;return;}
     landmark=null;
     greeting.cancel();
@@ -293,20 +416,21 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
     previousTime=now;
     if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth){
       previousTime=null;
-      release();return;
+      release(true);return;
     }
     stalled=elapsed>.18 ? stalled+1 : Math.max(0,stalled-1);
     if(stalled>=3 && !onDemand){onDemand=true;dirty=true;}
-    if(!paused){clock+=dt;if(!reading)update(dt);}
+    if(!paused || pair)clock+=dt;
+    if(!paused && !reading)update(dt);
     if(hoverPoint && now-lastHit>=50){
       canvas.classList.toggle('sg-over-statue',onStatue(hoverPoint.x,hoverPoint.y));
       hoverPoint=null;
       lastHit=now;
     }
     if(greeting.update(now,still(),engine.uniforms.greeting.value))redraw=true;
-    const moving=keys.size||drag?.moved||path.length||stick.x||stick.y;
+    const moving=keys.size||drag?.moved||flight||path.length||stick.x||stick.y;
     if(quality<fullQuality && !moving){quality=fullQuality;resize();}
-    if(!dirty&&!redraw&&(paused||still()||now-lastFrame<(reading?52:32)))return;
+    if(!dirty&&!redraw&&((paused&&!pair)||still()||now-lastFrame<(reading?52:32)))return;
     if(portraitView && portraitView.scale!==portraitView.goal){
       const v=portraitView;
       const remaining=v.goal-v.scale;
@@ -320,13 +444,24 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
     const target=slow>2 && moving ? .48 : fullQuality;
     if(quality!==target){quality=target;resize();}
     const t=still()?0:clock;
-    if(dirty)refreshSight();
-    life.update(t,hour,reading||!!lens);
+    if(dirty){
+      if(!pair)frameVisit(canvas.clientWidth,canvas.clientHeight);
+      refreshSight();
+    }
+    life.update(t,hour,reading||!!lens||!!pair?.album);
+    const invited=options.guide && landmark==='start' && !selected && !path.length;
+    if(!reading && !lens && !options.scenery && ((!paused && (invited || flight || rest)) || pair?.album))
+      guide.update(t,hour,canvas.height,pair?.album ? {x:pair.x,z:pair.z,yaw:0} : p,flight,rest);
+    else guide.hide();
     petals.mesh.visible=!still()&&!selected&&!reading;
-    const mode=reading?'reading':selected?'selected':hovered?'hover':gaze?'gaze':'none';
-    light.update(camera,t,spread||selected||hovered||gaze,mode,lens,plants,canvas.height);
-    const focus=selected?camera.position.distanceTo(targetPoint):0;
-    engine.draw(t,hour,focus,dirty,lens?.mesh||spread?.mesh||(plot?.mesh?.visible?plot.mesh:null));
+    const arriving=flight?.landing ? flight.leg.stop : null;
+    const amount=arriving ? flight.landing : 1;
+    const mode=pair?'comparison':reading?'reading':spread||arriving?'visiting':selected?'selected':hovered?'hover':gaze?'gaze':'none';
+    pair?.path?.update(t);
+    light.update(camera,t,pair?.focus||pair||spread||selected||arriving||hovered||gaze,mode,lens,plants,canvas.height,amount);
+    const focus=arriving ? camera.position.distanceTo(V(arriving.x,landingHeight(arriving),arriving.z)) :
+      selected ? camera.position.distanceTo(targetPoint) : 0;
+    engine.draw(t,hour,focus,dirty,pair?.mesh||lens?.mesh||spread?.mesh||(plot?.mesh?.visible?plot.mesh:null),amount);
     dirty=redraw=false;
     lastFrame=now;
   }
@@ -337,6 +472,7 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
   try {
     light=bloomLight(scene,engine.uniforms);
     life=wildlife(scene,camera);
+    guide=butterflyGuide(scene,camera);
     petals=petalFall(scene,engine.uniforms);
     go('start');
     watch=new ResizeObserver(resize);
@@ -346,14 +482,17 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       canvas.focus({preventScroll:true});
       canvas.setPointerCapture(e.pointerId);
       hoverPoint=null;
-      const statue=!selected && !options.scenery && !hitPlant(plants,e.offsetX,e.offsetY) && onStatue(e.offsetX,e.offsetY);
+      const guideHit=guide.hit(e.offsetX,e.offsetY,canvas.clientWidth,canvas.clientHeight);
+      const statue=!flight && !selected && !options.scenery && !guideHit && !hitPlant(plants,e.offsetX,e.offsetY) && onStatue(e.offsetX,e.offsetY);
       if(statue)greeting.begin(e.pointerId);
-      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,statue};
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,statue,guideHit};
     });
     listen(canvas,'pointermove',e=>{
       if(!drag && !paused && !selected && !path.length && e.pointerType!=='touch'){
-        highlight(hitPlant(plants,e.offsetX,e.offsetY));
-        hoverPoint=options.scenery || hovered ? null : {x:e.offsetX,y:e.offsetY};
+        const nearGuide=guide.hit(e.offsetX,e.offsetY,canvas.clientWidth,canvas.clientHeight);
+        canvas.classList.toggle('sg-over-guide',nearGuide);
+        highlight(nearGuide?null:hitPlant(plants,e.offsetX,e.offsetY));
+        hoverPoint=nearGuide || options.scenery || hovered ? null : {x:e.offsetX,y:e.offsetY};
         if(!hoverPoint)canvas.classList.remove('sg-over-statue');
         return;
       }
@@ -375,19 +514,19 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       }
       drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:true};
     });
-    listen(canvas,'pointerleave',()=>{hoverPoint=null;highlight(null);canvas.classList.remove('sg-over-statue');});
+    listen(canvas,'pointerleave',()=>{hoverPoint=null;highlight(null);canvas.classList.remove('sg-over-statue','sg-over-guide');});
     listen(canvas,'contextmenu',e=>{if(drag?.statue)e.preventDefault();});
     for(const name of ['pointerup','pointercancel','lostpointercapture'])
       listen(canvas,name,e=>{
         if(drag?.id!==e.pointerId)return;
         const tap=!drag.moved && name==='pointerup';
-        const statue=drag.statue;
+        const {statue,guideHit}=drag;
         if(statue){
           if(tap)greeting.end(e.pointerId);
           else greeting.cancel();
         }
         drag=null;
-        if(tap)pick(e.offsetX,e.offsetY,statue);
+        if(tap)pick(e.offsetX,e.offsetY,statue,guideHit);
       });
     listen(canvas,'wheel',e=>{
       if(paused || selected || e.ctrlKey)return;
@@ -398,12 +537,13 @@ export function createWorld(canvas,{garden,signal,greeting,onPick,onMove,onSight
       fov=clamp(fov+e.deltaY*scale*.00085,.55,1.16);
       resize();
     },{passive:false});
-    listen(window,'blur',release);
+    listen(window,'blur',()=>release(true));
     listen(reduced,'change',()=>{dirty=true;});
     listen(canvas,'webglcontextrestored',()=>{engine.restore();stalled=0;onDemand=false;dirty=true;});
     animation=requestAnimationFrame(frame);
   } catch(error){dispose();throw error;}
-  return {keys,go,clear,choose,orbit,dispose,highlight,stick,stopWalking,release,
+  return {keys,go,clear,choose,compare,orbit,dispose,highlight,stick,stopWalking,release,
+    fly,skipFlight,endGuide,gather,highlightCutting,cuttingAt,
     firstFrame(){render(performance.now());},
     configure(settings){
       Object.assign(options,settings);

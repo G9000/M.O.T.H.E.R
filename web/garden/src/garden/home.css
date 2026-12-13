@@ -410,6 +410,18 @@ button {
 #next:hover {text-decoration:none;background:var(--tint);}
 #room-links {margin-top:27px;}
 
+#home:has(#loading) .mast, #home[data-walk] .mast, #home[data-walk] main > .filters {display:none;}
+#home #loading, #home[data-walk] #landscape:not(:has(.sg-walk)) {
+  margin:0;
+  padding:24px;
+  text-align:center;
+  display:grid;
+  place-content:center;
+  height:100dvh;
+  background:#080b10;
+  color:#eee;
+  font:400 15px/1.5 var(--face);
+}
 #landscape {
   height: clamp(520px, calc(100dvh - 135px), 900px);
 }

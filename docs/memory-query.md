@@ -1,6 +1,6 @@
 # Asking questions about memory
 
-In the [live Memory Garden](garden-explorer.md#ask-your-garden), choose **Map**, type a question and press **Enter**. Each result shows a passage and why it matched. Open it to read the original record. Choose **Filters** to look for a specific person or perspective. **Compare periods** groups dated accounts by period. In this form, each **Through** date includes the whole day.
+In the [live Memory Garden](garden-explorer.md#ask-your-garden), choose **Ask** or press **Q**, type a question and press **Enter**. Select a result to read the original record or use **Visit in the Garden** to see its flower. Choose **Filters** to look for a specific person or perspective. **Compare periods** groups dated accounts by period. In this form, each **Through** date includes the whole day.
 
 ## Ask through an assistant
 

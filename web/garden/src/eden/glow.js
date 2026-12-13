@@ -4,13 +4,13 @@ import {
 } from 'three';
 import { irradiance, shadows } from './lighting.js';
 
-const intensity = {none:0, gaze:.78, hover:.88, selected:1, reading:.96};
+const intensity = {none:0, gaze:.78, hover:.88, selected:1, visiting:.53, comparison:.56, reading:.96};
 
 function pigment(lighting) {
   return new ShaderMaterial({
     name:'Memory blooms', side:DoubleSide,
     uniforms:{
-      ...lighting, pulse:{value:0}, focusRange:{value:0},
+      ...lighting, pulse:{value:0}, focusRange:{value:0}, fade:{value:0},
       litSlots:{value:new Vector2(-1,-1)}, breeze:{value:new Vector2()},
     },
     vertexShader:`
@@ -36,10 +36,14 @@ function pigment(lighting) {
     fragmentShader:`
       varying vec3 dye,point,surfaceNormal;
       varying vec4 detail;
-      uniform float pulse,focusRange,hour;
+      uniform float pulse,focusRange,hour,fade;
       ${irradiance}
       ${shadows}
       void main(){
+        if(fade>0. && detail.w<.5){
+          float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+          if(grain<fade)discard;
+        }
         if(focusRange>0. && detail.w<.5 && distance(cameraPosition.xz,point.xz)<focusRange)discard;
         vec3 v=normalize(cameraPosition-point);
         vec3 n=normalize(surfaceNormal);
@@ -151,11 +155,12 @@ export function bloomLight(scene,lighting) {
     const radius=Math.max(.1,crown.radius);
     return target.set(point.x,point.y,point.z,crown.stone ? -radius : radius);
   }
-  function update(camera,t,stop,mode,lens,visible=[],height=1) {
+  function update(camera,t,stop,mode,lens,visible=[],height=1,amount=1) {
     const power=stop ? intensity[mode] || 0 : 0;
     let first=power && (lens ? lens.mesh.userData.crown : stop.crowns?.[0]);
     let second=first && !lens ? stop.crowns[1] : null;
-    const pulse=power*(.945+.055*Math.sin(t*1.68));
+    u.fade.value=mode==='visiting' ? amount : 0;
+    const pulse=power*amount*(.945+.055*Math.sin(t*1.68));
     u.focusRange.value=mode==='selected' && !lens && first ?
       Math.hypot(camera.position.x-stop.x,camera.position.z-stop.z)+.14 : 0;
     u.breeze.value.set(.73*Math.sin(1.13*t)+.27*Math.sin(2.41*t),Math.sin(1.74*t));

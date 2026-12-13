@@ -1,0 +1,181 @@
+.sg-walk .sg-over-guide, .sg-walk.sg-over-cutting {cursor:pointer;}
+.sg-walk .sg-invitation,
+.sg-flight {
+  position:absolute;
+  left:50%;
+  bottom:var(--bottom);
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-height:46px;
+  padding:0 16px;
+  border:1px solid var(--wire);
+  color:#fff;
+  background:#071016bd;
+  backdrop-filter:blur(16px);
+  font:500 14px/1.2 var(--face);
+  white-space:nowrap;
+}
+.sg-walk .sg-invitation:hover {background:#061016ec;border-color:#fff;}
+.sg-walk .sg-invitation kbd, .sg-wander-menu kbd {
+  border:1px solid var(--wire);
+  padding:2px 5px;
+  font:500 11px/1.1 var(--face);
+}
+:is(.sg-invitation,.sg-flight,.sg-walk-step,.sg-wander-menu,.sg-album header)>svg {
+  color:#a8edff;
+  flex:none;
+  width:21px;
+  height:21px;
+}
+.sg-walk:is([data-selected],[data-panel],[data-wander]) .sg-invitation,
+.sg-walk[data-wander="flying"] > :not(.sg-view,.sg-flight),
+.sg-walk[data-wander="album"] .sg-bar,
+.sg-walk:has(.sg-invitation:not([hidden])) .sg-hint {display:none;}
+.sg-walk .sg-wander-menu {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  width:100%;
+  padding:8px 0;
+  border-top:1px solid var(--line);
+}
+.sg-wander-menu kbd {margin-left:auto;}
+.sg-flight {padding:0 0 0 14px;max-width:calc(100% - var(--edge)*2);background:#070c12dc;}
+.sg-flight span {min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.sg-flight button {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  flex:none;
+  min-height:46px;
+  padding:0 13px;
+  border-left:1px solid var(--wire);
+}
+.sg-flight button svg {height:17px;width:17px;}
+.sg-flight button:hover {background:var(--hover);}
+.sg-flight [data-action="skip"] {color:#bcf3ff;}
+.sg-walk-step {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:9px 18px;
+  border-bottom:1px solid var(--wire);
+  color:#c0f0ff;
+  font:500 13px/1.4 var(--face);
+}
+.sg-walk-step [data-action="previousStop"] {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:36px;
+  min-height:36px;
+  margin:-8px -3px -8px -10px;
+  color:inherit;
+}
+.sg-walk-step [data-action="previousStop"]:not([hidden])+svg {display:none;}
+.sg-walk-step [data-action="previousStop"] svg {width:18px;height:18px;}
+.sg-walk-step [data-ui="progress"] {flex:none;font-variant-numeric:tabular-nums;}
+.sg-walk-step [data-ui="clue"] {
+  border-left:1px solid var(--wire);
+  padding-left:10px;
+  overflow:hidden;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow-wrap:anywhere;
+  color:var(--ink);
+}
+.sg-walk[data-wander="visiting"] .sg-caption :is([data-action="prev"],[data-action="next"],[data-action="inspect"]) {display:none;}
+.sg-walk[data-wander="visiting"] .sg-tools [data-action="read"] {background:transparent;color:white;}
+.sg-walk[data-wander="visiting"] .sg-tools [data-action="read"]:hover {background:var(--hover);}
+.sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]) {background:#f6fbfc;color:#0a1017;}
+.sg-walk .sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]):hover {background:#c9eaf1;}
+.sg-panel.sg-album {
+  width:min(570px,100% - 2 * var(--edge));
+  padding:0;
+  left:50%;
+  top:auto;
+  transform:translateX(-50%);
+  bottom:var(--bottom);
+  background:#070d12d1;
+  border-color:var(--wire);
+}
+.sg-album header {padding:4px 8px 4px 16px;}
+.sg-album h2 {margin-right:auto;font-size:16px;}
+.sg-studies {
+  display:grid;
+  grid-auto-columns:minmax(0,1fr);
+  grid-auto-flow:column;
+  border-top:1px solid var(--wire);
+}
+.sg-studies button {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:4px;
+  padding:12px 10px 14px;
+  min-width:0;
+}
+.sg-studies button+button {border-left:1px solid var(--line);}
+.sg-studies button[data-lit] {background:#88ddfa1c;box-shadow:inset 0 -2px #a8edff;}
+.sg-studies .sg-study {width:42px;height:42px;margin-bottom:2px;}
+.sg-studies strong {
+  font-weight:500;
+  overflow-wrap:anywhere;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.sg-studies small {color:var(--soft);font-size:12px;}
+@media (max-width:520px),(any-pointer:coarse) and (max-width:670px) {
+  .sg-walk .sg-invitation {
+    left:auto;
+    right:var(--right);
+    transform:none;
+    gap:7px;
+    padding-inline:10px;
+    font-size:13px;
+    bottom:calc(var(--bottom) + 51px);
+  }
+  .sg-invitation kbd {display:none;}
+  .sg-walk .sg-flight {font-size:13px;gap:7px;padding-left:10px;}
+  .sg-flight button {padding:0 10px;}
+  .sg-flight [data-action="skip"] svg {display:none;}
+  .sg-walk-step {padding:8px 12px;font-size:12px;}
+  .sg-studies button {font-size:13px;padding:10px 5px;}
+  .sg-studies small {font-size:11px;}
+  .sg-album .sg-tools button {font-size:13px;}
+}
+@media (max-width:359px) {
+  .sg-invitation svg,.sg-flight>svg {display:none;}
+}
+@media (max-height:500px) {
+  .sg-studies button {padding:6px;font-size:12px;}
+  .sg-studies .sg-study {width:26px;height:26px;}
+  .sg-studies small {display:none;}
+  .sg-album header {padding-block:0;}
+  .sg-album .sg-tools button {min-height:38px;}
+}
+/* Keep the flower clear of the controls in landscape. See dock() in world.js. */
+@media (min-width:520px) and (max-height:510px) {
+  .sg-walk[data-wander] :is(.sg-caption,.sg-album) {
+    width:min(360px,54vw);
+    left:auto;
+    right:var(--right);
+    transform:none;
+  }
+  .sg-walk[data-wander] .sg-caption {max-height:calc(100% - var(--bottom) - var(--top) - 54px);}
+  .sg-walk-step {padding:7px 12px;font-size:12px;}
+  .sg-walk[data-wander] .sg-caption .sg-summary {padding:10px;gap:8px;}
+  .sg-walk[data-wander] .sg-tools button {font-size:13px;padding-inline:6px;}
+  .sg-walk[data-wander] .sg-tools button svg {display:none;}
+  .sg-studies {grid-auto-flow:row;}
+  .sg-studies button {flex-direction:row;gap:12px;padding:6px 14px;text-align:left;}
+  .sg-studies button+button {border-left:0;border-top:1px solid var(--line);}
+  .sg-studies .sg-study {width:33px;height:33px;flex:none;margin:0;}
+  .sg-studies small {display:none;}
+}

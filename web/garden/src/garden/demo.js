@@ -91,6 +91,11 @@ export function demoSnapshot(count = sampleSize()) {
     Object.assign(row,{title,content,area,actor:'demo',revision:1,history:[],kind:'memory',status:'active',basis:'owner_statement',
       eventDate:event?{value:event}:null,createdAt:date,updatedAt:date,references:index===2?[records[6].id]:[],sources:[]});
   });
+  const tags = [
+    ['mementos'], ['greenhouse'], ['mementos', 'letters'], [], [],
+    ['field-guide'], ['field-guide'], ['greenhouse', 'field-guide'], ['field-guide'], ['letters'],
+  ];
+  records.slice(0,tags.length).forEach((record,i) => { record.tags = tags[i]; });
   return { workspaceId: 'demo',generation:'demo-generation',generatedAt: new Date(now).toISOString(), total: count, shown: count, records };
 }
 

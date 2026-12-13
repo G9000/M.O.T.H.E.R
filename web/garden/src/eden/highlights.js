@@ -1,10 +1,11 @@
+import { icon } from '../garden/reading-nav.js';
 import { markers, markerWidth } from './sight.js';
 import { illustration } from '../garden/specimen.js';
 import { readingTitle, markerDetail } from '../garden/identity.js';
 
 // Reuse the same small set of buttons as the user moves. Titles are
 // assigned as text only. They never enter the canvas or a browser URL.
-export function highlights(root,{choose,highlight,listen}) {
+export function highlights(root,{choose,highlight,listen,connections}) {
   const buttons=new Map(),byButton=new WeakMap();
   function target(e){
     return byButton.get(e.target.closest('button'));
@@ -29,7 +30,16 @@ export function highlights(root,{choose,highlight,listen}) {
     if (!name || !info) throw Error('Missing Garden marker labels.');
     name.textContent=title;
     info.textContent=detail;
-    button.setAttribute('aria-label','Visit '+title+' · '+detail+(stop.record.pinned?' · Pinned':''));
+    const count = connections(stop.record.id);
+    if (count) {
+      const cue = document.createElement('span');
+      cue.className = 'sg-linked';
+      cue.innerHTML = icon('link');
+      cue.append(String(count));
+      button.append(cue);
+    }
+    const paths = count ? ' · ' + count + (count === 1 ? ' path' : ' paths') : '';
+    button.setAttribute('aria-label','Visit '+title+' · '+detail+(stop.record.pinned?' · Pinned':'')+paths);
     button.classList.toggle('sg-pin',!!stop.record.pinned);
     byButton.set(button,stop);
     buttons.set(stop,button);

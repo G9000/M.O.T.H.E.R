@@ -47,6 +47,7 @@ test('the entrance keeps both names and their tips separate on phones and deskto
       assert.ok(name.left-width/2>=0 && name.left+width/2<=w);
       assert.equal(name.x,visible.find(tip=>tip.stop===name.stop).x);
       assert.ok(name.y-name.thread>60 && name.y<h);
+      if (w<650 && h>w) assert.ok(name.y-name.thread<=h*.4, 'labels leave the statue clear');
     }
   }
 });

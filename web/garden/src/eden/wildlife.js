@@ -79,7 +79,7 @@ function scales() {
   return material;
 }
 
-function butterfly(scene,material,id,pigment) {
+export function butterfly(scene,material,id,pigment) {
   const positions=[],colors=[],uvs=[],indices=[];
   function surface(w,h,sample,tag=0) {
     const start=positions.length/3;
@@ -117,8 +117,9 @@ function butterfly(scene,material,id,pigment) {
     for(const front of [false,true]){
       surface(8,32,(r,t)=>{
         const a=front ? -.22+1.38*t : -1.46+1.58*t;
+        const tail=id===4 ? .032*Math.exp(-((t-.205)**2)/.002) : 0;
         const length=front ? .047+.035*Math.exp(-((t-.61)**2)/.107) :
-          .039+.017*sin(t*PI)+.002*cos(7*t*turn);
+          .039+.017*sin(t*PI)+.002*cos(7*t*turn)+tail;
         const x=.002+r*length*cos(a);
         const y=(front ? .0011 : -.0011)+.0035*sin(r*PI)-.004*r*r*(1-t);
         return [side*x,y,(front ? .008 : .001)+r*length*sin(a),pigment];

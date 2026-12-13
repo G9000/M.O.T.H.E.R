@@ -45,8 +45,10 @@ async function launch() {
   }
   if (!snapshot.demo) listing = await attachmentListing();
   const home = $('#home'),
-    scope = () => ({ area: $('#area').value, includeKeepsakes: view !== 'ask' && $('#keepsakes').checked });
-  $('[data-view="ask"]').hidden = !snapshot.liveRevision;
+    scope = () => ({ area: $('#area').value, includeKeepsakes: $('#keepsakes').checked });
+  const questions = $('#ask'), areaLabel = $('#area').closest('label');
+  const questionScope = () => ({ area: scope().area, includeKeepsakes: false });
+  let returnTo, extra, askRows = new Map();
   const viewer = createViewer($('#viewer'));
   const state = {},
     editorSets = new Map();
@@ -62,13 +64,21 @@ async function launch() {
   let walked = [],
     galleryRequest = 0;
   function rescope() {
+    extra = null;
     scoped = inArea(snapshot.records, scope());
+    askRows = new Map((scope().includeKeepsakes ? inArea(snapshot.records, questionScope()) : scoped).map(r => [r.id,r]));
     media = scopedMedia(listing, scoped.filter(eligible), scope());
   }
   rescope();
-  const all = () => view === 'ask' ? scoped : [...new Map([...scoped, ...room.rows].map((r) => [r.id, r])).values()];
-  const get = (id) => view === 'ask' ? ask.byId(id) ?? scoped.find((r) => r.id === id) :
-    room.byId(id) ?? scoped.find((r) => r.id === id);
+  const all = () => questions.hidden ?
+    [...new Map([...scoped, ...room.rows, ...(extra ? [extra] : [])].map(r => [r.id, r])).values()] :
+    [...askRows.values()];
+  function get(id) {
+    if (questions.hidden) return extra?.id === id ? extra : room.byId(id) ?? scoped.find(r => r.id === id);
+    const stored = askRows.get(id), hit = ask.byId(id);
+    // Prefer the full snapshot over a clipped passage from the same revision.
+    return stored && !(hit?.revision > stored.revision) ? stored : hit;
+  }
   async function getFull(id) {
     if (snapshot.demo) {
       const row = get(id);
@@ -86,7 +96,7 @@ async function launch() {
     const info = await fetchReading(id, listing);
     if (!info) return null;
     if (document.documentElement.hasAttribute('data-readonly')) delete info.curation;
-    const current = readingInArea(info, scope(), new Set(all().map((r) => r.id)));
+    const current = readingInArea(info, questions.hidden ? scope() : questionScope(), new Set(all().map(r => r.id)));
     return current || { filtered: true };
   }
   const reader = createReader($('#reader'), {
@@ -130,8 +140,29 @@ async function launch() {
     getFull,
     changed: coverage,
   });
-  const ask = createAsk($('#ask'), { snapshot: () => snapshot, scope, read });
-  const areaLabel = $('#area').closest('label');
+  const ask = createAsk(questions, {
+    snapshot: () => snapshot, scope: questionScope, read, walk, dismiss: dismissAsk,
+    canWalk: () => !params.has('nowebgl') && !unavailable,
+  });
+  let unavailable = false;
+  function openAsk() {
+    if (!questions.hidden || home.inert || !view) return;
+    returnTo = document.activeElement;
+    $('.tools').open = false;
+    $('#ask-scope').append(areaLabel);
+    $('main').inert = $('.mast').inert = true;
+    scene?.askVisible(true);
+    ask.open();
+  }
+  function dismissAsk() {
+    if (questions.hidden) return;
+    ask.close();
+    scene?.askVisible(false);
+    $('#garden-scope').prepend(areaLabel);
+    $('main').inert = $('.mast').inert = false;
+    if (returnTo?.isConnected) returnTo.focus({preventScroll:true});
+    returnTo = null;
+  }
   function notice(message = '') {
     $('#notice').hidden = !message;
     $('#notice').textContent = message;
@@ -139,7 +170,6 @@ async function launch() {
   function coverage() {
     const label = snapshot.demo ? 'Sample Garden' : snapshot.liveRevision ? 'Live Garden' : 'Offline snapshot';
     const recent = snapshot.records.length + ' of ' + snapshot.total + ' records in snapshot';
-    if (view === 'ask') return;
     $('#coverage').textContent =
       label +
       '  ·  ' +
@@ -238,6 +268,16 @@ async function launch() {
   }
   $('#media-clue').oninput = gallery;
   function walk(id) {
+    const target = get(id);
+    dismissAsk();
+    const row = scoped.find(r => r.id === id);
+    if (target && eligible(target) && (!row || target.revision > row.revision)) {
+      extra = target;
+      if (scene && !walked.some(r => r.id === id && r.revision === target.revision)) {
+        walked = all().filter(eligible);
+        scene.update(walked);
+      }
+    }
     if (view === 'walk' && scene && scene.focus(id)) return;
     void show('walk', id);
   }
@@ -260,20 +300,26 @@ async function launch() {
         records: walked,
         filters: $('.filters'),
         onRead: (key, ids, lens) => read(key, document.activeElement, ids, lens),
+        onAsk: openAsk,
         onExit: () => show('read'),
         onGallery: () => show('gallery'),
       });
+      unavailable = false;
+      if (!questions.hidden) scene.askVisible(true);
       if (id && !scene.focus(id)) notice('The selected record is outside this walk.');
     } catch (error) {
       if (import.meta.env.DEV) console.error(error);
       if (token !== page) return;
+      unavailable = true;
       await show('read');
       notice(
         'The 3D walk could not open. You can still read and search here. Check WebGL 2 support before trying again.'
       );
     }
   }
-  async function show(next, id) {
+  async function show(next, id, keepAsk = false) {
+    if (next === 'ask') return openAsk();
+    if (!keepAsk) dismissAsk();
     const token = ++page;
     clearGallery();
     collection?.destroy();
@@ -289,25 +335,14 @@ async function launch() {
       }
       editors = null;
     }
-    const switchingAsk = (view === 'ask') !== (next === 'ask');
     view = next;
-    if (switchingAsk) {
-      if (view === 'ask') {
-        $('#ask-scope').append(areaLabel);
-      } else {
-        $('.filters').prepend(areaLabel);
-      }
-      rescope();
-    }
-    home.toggleAttribute('data-asking', view === 'ask');
+    home.toggleAttribute('data-walk', view === 'walk');
     home.toggleAttribute('data-room', view === 'read');
-    $('#keepsakes').closest('label').hidden = view === 'ask';
     $('.tools').open = false;
-    for (const button of document.querySelectorAll('button[data-view]'))
+    for (const button of document.querySelectorAll('button[data-view]:not([data-view="ask"])'))
       button.setAttribute('aria-pressed', String(button.getAttribute('data-view') === next));
     for (const [section, name] of Object.entries({
       room: 'read',
-      ask: 'ask',
       landscape: 'walk',
       gallery: 'gallery',
       library: 'library',
@@ -316,11 +351,6 @@ async function launch() {
     $('#collection').hidden = !['timeline', 'letters', 'preservation'].includes(view);
     notice();
     coverage();
-    if (view === 'ask') {
-      ask.recent();
-      if (matchMedia('(pointer: fine)').matches) ask.focus();
-      return;
-    }
     if (view === 'read') {
       if (!room.rows.length) await room.query();
       return;
@@ -351,15 +381,18 @@ async function launch() {
     });
   }
   function changeScope() {
-    ask.clear();
     room.reset();
     $('#media-clue').value = '';
     rescope();
-    if (view === 'walk' && scene) {
+    ask.clear();
+    if (view === 'walk') {
       walked = scoped.filter(eligible);
       coverage();
-      scene.update(walked);
-    } else void show(view);
+      scene?.update(walked);
+    } else if (view === 'read') {
+      coverage();
+      void room.query();
+    } else void show(view, undefined, true);
   }
   $('#area').onchange = $('#keepsakes').onchange = changeScope;
   for (const button of document.querySelectorAll('button[data-view]')) {
@@ -371,9 +404,8 @@ async function launch() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') $('.tools').open = false;
     if (
-      !home.inert &&
-      (view === 'read' || view === 'ask') &&
-      e.key === '/' &&
+      !home.inert && questions.hidden &&
+      (e.key.toLowerCase() === 'q' || (e.key === '/' && (view === 'walk' || view === 'read'))) &&
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
@@ -381,8 +413,8 @@ async function launch() {
       !e.target.closest('input,textarea,select,[contenteditable]')
     ) {
       e.preventDefault();
-      if (view === 'ask') ask.focus();
-      else $('#clue').focus();
+      if (view === 'read' && e.key === '/') $('#clue').focus();
+      else if (!e.repeat) openAsk();
     }
   });
   document.addEventListener('click', (e) => {
@@ -392,7 +424,7 @@ async function launch() {
   });
   // Never replace an open draft, selected files, the active reader or a pending search on a poll.
   async function refresh() {
-    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing) return;
+    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || !questions.hidden) return;
     if (!mustRefresh && view !== 'read' && view !== 'walk') return;
     const epoch = page;
     refreshing = true;
@@ -404,7 +436,7 @@ async function launch() {
         return;
       }
       const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
-      if (page !== epoch || reader.isOpen || viewer.isOpen) return;
+      if (page !== epoch || reader.isOpen || viewer.isOpen || !questions.hidden) return;
       if (next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation) {
         notice('The Garden identity changed. Open a fresh owner link before continuing.');
         return;
@@ -435,12 +467,10 @@ async function launch() {
   }
   $('#loading').remove();
   $('main').hidden = false;
-  const initial = params.get('view') ?? (sample ? document.documentElement.dataset.start : undefined);
-
-  await show(
-    (!initial || initial === 'ask') && snapshot.liveRevision ? 'ask' :
-      initial && ['walk', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial) ? initial : 'read'
-  );
+  const initial = params.get('view');
+  await show(initial && ['read', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial)
+    ? initial : 'walk');
+  if (initial === 'ask') openAsk();
   if (snapshot.liveRevision) setInterval(refresh, 5000);
 }
 launch().catch(() => {

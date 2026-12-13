@@ -57,7 +57,7 @@ const scatter = buffers+`
 
 const finish = buffers+`
   uniform sampler2D haze;
-  uniform float focus;
+  uniform float focus, aperture;
   uniform float fidelity;
   uniform vec3 radiance;
   vec3 shoulder(vec3 x) {
@@ -68,7 +68,7 @@ const finish = buffers+`
     float d=depthAt(coord);
     vec3 c=texture2D(colorBuffer,coord).rgb;
     float rnd=hash(gl_FragCoord.xy);
-    float blur=focus>0. ? smoothstep(.17,.92,abs(d-focus)/max(.5,focus)) : 0.;
+    float blur=focus>0. ? aperture*smoothstep(.17,.92,abs(d-focus)/max(.5,focus)) : 0.;
     float ao=0.;
     vec4 fog=texture2D(haze,coord)*3.;
     float footprint=clamp(.09/max(d,.1),.0025,.046);
@@ -161,7 +161,7 @@ export function pipeline(canvas,garden) {
     ...light.uniforms, colorBuffer:{value:color.texture}, zBuffer:{value:color.depthTexture},
     haze:{value:haze.texture}, lightEye:{value:new Vector3()},
     clipRange:{value:new Vector2(camera.near,camera.far)}, screenToSun:{value:new Matrix4()},
-    pixel:{value:new Vector2()}, fidelity:{value:1},
+    pixel:{value:new Vector2()}, fidelity:{value:1}, focus:{value:0}, aperture:{value:1},
   };
   function pass(fragmentShader) {
     const sheet=new Mesh(rectangle,new ShaderMaterial({
@@ -182,7 +182,7 @@ export function pipeline(canvas,garden) {
       uniforms.fidelity.value=quality;
     },
     restore() { needsShadow=true; },
-    draw(t,hour,focus,moved,plants) {
+    draw(t,hour,focus,moved,plants,aperture=1) {
       light.update(t,hour);
       if(compact)plants=null;
       if (needsShadow || plants!==caster) {
@@ -194,7 +194,10 @@ export function pipeline(canvas,garden) {
       if (moved) view.update(camera,uniforms.fidelity.value);
       dome.position.copy(camera.position);
       const sunClip=uniforms.sunClip.value;
+      // Ease the depth of field and move close foliage out of view as the guide lands.
+      light.uniforms.focus.value=focus*aperture;
       uniforms.focus.value=focus;
+      uniforms.aperture.value=aperture;
       uniforms.lightEye.value.copy(camera.position).applyMatrix4(sunClip).multiplyScalar(.5).addScalar(.5);
       uniforms.screenToSun.value.multiplyMatrices(sunClip,camera.matrixWorld).multiply(camera.projectionMatrixInverse);
       renderer.setRenderTarget(color);

@@ -1,6 +1,6 @@
 # Memory Garden
 
-Open the **Reading room** to look for an account. Choose **Walk there** to find its flower or stone in the rose garden. Both views use the same record ID. Only the walk needs WebGL 2.
+The Garden opens at the rose arch. Select a flower to read its memory, press **C** to explore a connection, or press **Q** to ask a question. The garden menu also opens the **Reading room**. Both views use the same record ID. Only the walk needs WebGL 2.
 
 ## Open it
 
@@ -28,29 +28,25 @@ Both modes require an existing native v1 view. Graph-only objects, inbox proposa
 
 ## Ask your Garden
 
-The live Garden opens on **Map**. Each small dot is a record. Select one to see its title and connections, then choose **Open record** to read the account, revisions and sources. Select a large globe to browse its group. Drag a large orb to move the entire group. Drag a small dot or its label to reposition one memory. Drag the background to pan, scroll to zoom, or press the percentage to fit the map. **Reading room** remains available from the header or with `?view=read`.
+Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses while the panel is open. **Recent memories** shows up to 24 eligible memories in the selected area and perspective, newest save first. **Try a question** offers examples.
 
-Select a globe and choose **Zoom to group** for a closer look. Use **Memory labels** to hide titles until you hover or select a dot. Use **Undo move** to step back or **Reset layout** to restore the original arrangement. With a point focused, press the arrow keys to move it, hold **Shift** for larger steps, or press **Ctrl+Z** to undo. **Escape** cancels a drag. Positions last only for the current result set and are never written to your records.
-
-**Recent memories** shows up to 24 eligible memories, newest save first, in the current area and perspective. Dotted lines group titles by repeated words or, where needed, by perspective or type. Dashed lines show shared title words across groups. Solid lines show saved references between visible records when the owner supplies them. Search results omit reference IDs. Grouping happens in this tab and writes nothing to the Garden.
-
-Type a question or phrase and press **Enter** to map the results. **Examples** offers searches to try. The list keeps all loaded results and the map shows the last 24 loaded. Close the reader to return to your results. Press **/** to focus search again.
+Enter a question or phrase and press **Enter**. Select a passage to read its account and sources. Close the reader to return to your results, or choose **Visit in the Garden** next to a result to go directly to its flower. **Escape** closes filters first, then the panel. Use `?view=ask` for a direct link to the panel or `?view=read` for the Reading room.
 
 - Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective, or choose another record type such as **Decisions**. **Words only** turns off local similarity matching.
 - Under **Filters**, change **Any time** to **Date range** or **Compare periods**. The displayed start and end dates are inclusive. A record needs an event date to appear in either window. The date it was saved cannot establish when an event happened.
 - Search again after changing filters. **Show more** continues the current ranking. If the Garden changes between pages, run the search again.
 
-The [question engine](memory-query.md) finds relevant accounts. A match alone cannot establish a fact or explain what changed. Questions go to the running owner through an authenticated, same-origin `POST /api/garden/query`. They stay out of the address bar. Offline snapshots support the Reading room.
+The [question engine](memory-query.md) finds relevant accounts. A match alone cannot establish a fact or explain what changed. Questions go to the running owner through an authenticated, same-origin `POST /api/garden/query`. They stay out of the address bar. Offline snapshots and the standalone sample search the available preview text for matching words in this tab. They may miss passages outside the snapshot.
 
 ## Find a moment
 
-Press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows the matching words and, for live clues, a passage from the account. Use **Filters** to choose a kind or an exact writer ID. Reset filters to search across record kinds.
+In the Reading room, press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows the matching words and, for live clues, a passage from the account. Use **Filters** to choose a kind or an exact writer ID. Reset filters to search across record kinds.
 
 - **Live Garden** reads eligible current titles and full content from the owner. It applies the selected area, keepsakes and record filters before pagination. Each meaningful clue word must match. Exact phrases, words in titles, pins and recency affect order. A blank clue browses all eligible records. A clue made only of ignored words returns no matches.
 - Search requests use an authenticated, same-origin `POST /api/garden/search` with a JSON body up to 4,096 bytes. Clues are limited to 320 UTF-8 bytes. The UI loads 50 results at a time. Each page reads the current store. Concurrent changes can shift page boundaries. Repeating the search refreshes the results.
 - **Show snapshot history** includes retired and review-needed rows in the selected snapshot. The clue searches the preview text, never old revision bodies. This mode and offline search may miss records and passages found by the live search. Errors are labeled separately from empty results.
 - The working snapshot holds up to 500 pinned and recent records by default, the first 4,000 UTF-16 units of each account and up to 20 revisions. The timeline, library, letters and preservation views describe that selection. The walk can also include loaded search hits. The reader fetches the full saved reading and up to 100 revisions by ID. The offline reading cache is capped at 64 MiB. Missing readings fall back to an explicitly partial preview.
-- The visible reading room and walk check the live snapshot about every five seconds. Open readers, media and editors keep their place. Save your files before reloading to pick up other changes.
+- The visible reading room and walk check the live snapshot about every five seconds. Open questions, readers, media and editors keep their place. Save your files before reloading to pick up other changes.
 
 Assistant retrieval is evaluated separately. See the [ranking experiment](garden-ranking-check.md) for the measurements behind keeping the existing similarity floor.
 
@@ -64,7 +60,7 @@ The filter looks for English operational wording and project handoff details. It
 
 The owner service checks references and record IDs in source addresses, including indirect dependencies beyond the current snapshot. Selected areas exclude records that depend on a different area or an unavailable current source. Hiding keepsakes also hides their dependent accounts. Linked readings, reflections and media follow the selection. Unlinked media has no area and appears only in All areas.
 
-These are browsing controls within an owner-authorized page. They do not change the store, create separate workspaces or grant access to a harness. The owner snapshot can contain records outside the selected area. Keep the page private. Use **More → Agent trust** for app permissions.
+These are browsing controls within an owner-authorized page. They do not change the store, create separate workspaces or grant access to a harness. The owner snapshot can contain records outside the selected area. Keep the page private. In the Reading room, use **Tools and settings → Agent trust** for app permissions.
 
 ## Reading a memory
 
@@ -82,7 +78,7 @@ Use **A−** and **A+** for text size. The expand button between **Previous** an
 
 ## Walking
 
-Choose **Garden walk** or add `?view=walk` before the link's fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
+The walk is the default. From the Reading room, choose **Garden walk** to return. A link can also include `?view=walk` before its fragment. The 3D code loads on demand. If WebGL is unavailable the page returns to the reading room. Use `?view=walk&nowebgl` to exercise the fallback.
 
 Walk beneath the rose-covered arches with **WASD**, or click a spot on the path. The garden finds a route around the columns, planted borders and statue. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
@@ -92,9 +88,17 @@ Open **Controls** or press **?** to change walking speed and look sensitivity, i
 
 Choose **Scenery only** in the menu or press **F** for an unobstructed view. The memory plants and controls disappear while you look around. You can still walk with **WASD**, turn and zoom. Tap the view or press **F** or **Escape** to bring the memories back.
 
+### Follow the butterfly
+
+At the entrance, select the blue butterfly or press **G** for a walk through up to three memories. You can also start from the garden menu, or select an eligible memory and press **G** to begin there. The guide follows the current filters across pages. It skips keepsakes, including when you have enabled them for manual browsing.
+
+The first stop favors a pin. Later stops favor saved links. If the connection is a tag, date or other shared detail, the caption names it and the earlier memory. An independent stop is marked **A different memory**. Choose **Read** to linger or **Next stop** to move on. Use the left and right arrow keys to move between stops or **G** to advance. Press **Space** or choose **Skip ahead** to land immediately. Reduced motion skips travel automatically. Press **Escape**, drag or start walking to leave the guide.
+
+Choose **Finish walk** to see the flowers and stones together in a temporary planter. Point at a flower or focus its title to move the butterfly. Select either to revisit that memory. **Another walk** favors a new starting point. The trail lasts only in the current Garden view and changes no saved records.
+
 ### Finding memories
 
-Nearby titles start visible. A thin line points from each title to its flower. A star marks a pinned memory. Choose **Labels** or press **H** to switch between titles and small markers. Select the location at the top left to see what grows in each bed and how many memories are there on the current page.
+Nearby titles start visible. A thin line points from each title to its flower. A star marks a pinned memory. Use **Hide titles** in the garden menu or press **H** to switch between titles and small markers. Select the location at the top left to see what grows in each bed and how many memories are there on the current page.
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
 
@@ -107,6 +111,15 @@ Butterflies visit the entrance and circle the statue by day. Fireflies appear am
 Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. Away from the statue prompt, **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
 The book button or **L** opens Memories. Search titles and `#tags` within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds work. Fern walk holds artifacts and visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
+
+### Following connections
+
+A link count on a marker shows how many other eligible memories connect to it in the current walk. Select the plant and choose its path count or press **C**. Two plants appear together. The first is the current memory. The second is the candidate, with a short explanation of the link.
+
+- **Saved link** uses a gold trail for a reference in either direction. The description identifies a reflection, its source or a direct reference when possible.
+- **In common** uses a sparser blue trail for a shared tag, an explicit person, place, topic or subject label, or the same event date. A common detail alone cannot establish that two accounts describe the same event.
+
+Use the left and right arrows to compare other connections. **Visit memory** follows one, even onto another page of the filtered walk. **Back to** retraces the path. **Escape** closes the comparison. Changing filters removes unavailable steps. The walk keeps this history in the open view and never writes a relationship to the store.
 
 ## Timeline
 
@@ -162,15 +175,15 @@ For a read-only preview against a compatible running owner, `node web/garden/pre
 
 ## Trying it without real data
 
-Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Try **blue ticket**, open the saved reflection, then choose **Walk there**.
+Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Press **Q**, try **blue ticket**, then choose **Visit in the Garden**.
 
-Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 12 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Add `?records=420` to try a larger garden. Omit `--walk` to start the standalone file in the regular browser view. Production builds exclude the demo.
+Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 12 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Add `?records=420` to try a larger garden. Omit `--walk` to open the larger sample by default. Production builds exclude the demo.
 
 For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
 
 ## What is ours and what is borrowed
 
-The map layout and drawing code live in `src/garden/constellation.js` and `src/garden/map.js`. The first-person walk in `src/eden/` loads Three.js and the Blender scene on demand. Cycles supplies baked indirect light. The browser renders the scene, shadows, mist and individual memory plants locally. See [Making the rose garden](garden-art.md) for the editable source and [Garden credits](../web/garden/GARDEN-CREDITS.md) for the CC0 figure, foliage and textures. No model or texture requests leave the device.
+The walk builds its connections in `src/eden/paths.js` and draws their trails in `src/eden/pollen-path.js`. The first-person walk in `src/eden/` loads Three.js and the Blender scene on demand. Cycles supplies baked indirect light. The browser renders the scene, shadows, mist and individual memory plants locally. See [Making the rose garden](garden-art.md) for the editable source and [Garden credits](../web/garden/GARDEN-CREDITS.md) for the CC0 figure, foliage and textures. No model or texture requests leave the device.
 
 The historical Sanctuary and Painted Valley implementations remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
 
