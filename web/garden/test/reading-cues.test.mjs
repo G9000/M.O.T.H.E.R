@@ -1,10 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { areaName, kindName, markerDetail, readingTitle, recordDate } from '../src/garden/identity.js';
+import { areaName, kindName, markerDetail, readingTitle, recordDate, readingLabel } from '../src/garden/identity.js';
 import { connections, navigation } from '../src/garden/reading-nav.js';
 import { conversation, conversationHtml } from '../src/garden/conversation.js';
+import { matchNote } from '../src/garden/prose.js';
 
 const entry = { id:'a', title:'A memory', kind:'memory', createdAt:'2024-02-28T23:00:00Z' };
+
+test('search keeps the reason for a match without repeating an account or showing capture data', () => {
+  const hit = {matchedWords:['photos'], matchExcerpt:'We found the photos.'};
+  assert.equal(matchNote(hit, 'We found\n\nthe photos. Later that day…'), 'Matched “photos”');
+  assert.equal(matchNote(hit, 'Our first day…'), 'Matched “photos”\nWe found the photos.');
+  assert.equal(matchNote({...hit, matchExcerpt:'{"originals":['}, null), 'Matched “photos”');
+  assert.equal(matchNote({}, ''), '');
+});
 const capture = data => ({ content:JSON.stringify({ format:'mother.selected-conversation.v1', ...data }) });
 
 test('a nameplate uses saved classifications and distinguishes an event from a save', () => {
@@ -20,6 +29,22 @@ test('a nameplate uses saved classifications and distinguishes an event from a s
   assert.equal(readingTitle(witness), 'My walk');
   assert.equal(kindName(witness), 'Reflection');
   assert.equal(readingTitle({ ...witness, basis:'owner_statement' }), witness.title);
+});
+
+test('known catalog labels leave the title without changing the saved words or guessing a work area', () => {
+  const row = { ...entry, title:'Owner preference | Tea by the window',basis:'owner_statement' };
+  assert.equal(readingTitle(row),'Tea by the window');
+  assert.equal(row.title,'Owner preference | Tea by the window');
+  assert.equal(readingTitle({ ...entry,title:'Project history | The first test passed' }), 'The first test passed');
+  for (const title of ['Tea | Coffee', 'Owner detail | ', 'A plan | One day', 'Witness | A memory']) {
+    assert.equal(readingTitle({...row,title}),title);
+  }
+  assert.equal(readingTitle({...row,kind:'task'}),row.title);
+  assert.equal(kindName({...row,memorySpace:'working'}),'Working note');
+  assert.equal(readingLabel({...row,kind:'checkpoint'}), 'Handoff');
+  assert.equal(readingLabel({...row,area:'personal',memorySpace:'working'}), 'Personal · Working note');
+  assert.equal(readingLabel({...row,area:'work',kind:'memory'}), 'Work · Memory');
+  assert.match(markerDetail({...row,memorySpace:'working',area:'personal'}),/Working note/);
 });
 
 test('links keep their direction, review cues and visibility, even with duplicate references', () => {
@@ -90,4 +115,15 @@ test('speaker, correction and summary labels come from the saved selection and r
     assert.equal(result.incomplete, true);
     assert.match(conversationHtml(result), /Archive/);
   }
+});
+
+test('conversation previews keep a complete thought and tell the reader there is more', () => {
+  const phrase = 'We were still on the pier when the ferry came back. ';
+  const source = capture({originals:[{speaker:'user',text:phrase.repeat(20)}]});
+  const html = conversationHtml(conversation(source),true);
+  assert.match(html,/came back\.…<\/p>/);
+  assert.match(html,/More in the full record/);
+  assert.ok(!html.includes(phrase.repeat(13)));
+  const long = capture({originals:[{speaker:'user',text:'中'+'🪷'.repeat(410)}]});
+  assert.ok(conversationHtml(conversation(long),true).isWellFormed());
 });

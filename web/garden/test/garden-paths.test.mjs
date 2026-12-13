@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { inArea } from '../src/garden/browse.js';
 import { pathIndex, journey } from '../src/eden/paths.js';
 import { snapshotQuestion, questionPassage } from '../src/garden/questions.js';
+import { demoSnapshot } from '../src/garden/demo.js';
 
 const entry = (id, extra = {}) => ({
   id, title: 'Summer ' + id, kind: 'memory', area:'personal', status:'active', basis:'owner_statement',
@@ -15,6 +16,15 @@ test('the Garden leads, Ask is a dialog and the graph controls are gone', () => 
   assert.match(html, /<nav[^>]*class="views">\s*<button data-view="walk"/);
   assert.match(html, /id="ask"[^>]*role="dialog"/);
   assert.doesNotMatch(html, /map-field|map-selection|map-nodes|class="atlas"/);
+});
+
+test('the sample separates a personal reminder and an active handoff from stories about work', () => {
+  const {records} = demoSnapshot(14);
+  const find = (area, memoryView) => inArea(records, { area, memoryView, includeKeepsakes:false });
+  assert.ok(find('work', 'memories').some(r => r.title === 'The first field notebook'));
+  assert.deepEqual(find('personal', 'working').map(r => r.title), ['Oranges for the ferry']);
+  assert.deepEqual(find('work', 'working').map(r => r.title), ['The field guide proofs']);
+  assert.equal(find('all', 'all').length, find('all', 'working').length + find('all', 'memories').length);
 });
 
 test('paths explain outgoing, reciprocal and reflected accounts before common attributes', () => {
@@ -67,6 +77,13 @@ test('paths respect the current selection, include later pages and discard stale
 });
 
 const opts={question:'When did we take the ferry?',kind:'memory',area:'personal',limit:2,order:'relevance'};
+test('offline Ask applies memory view before paging or counting matching dates', () => {
+  const rows=[entry('ordinary'),entry('work',{kind:'task',status:'todo'}),entry('note',{memorySpace:'working'})];
+  const working = {...opts,kind:undefined,memoryView:'working',limit:1};
+  assert.equal(snapshotQuestion(rows,working).pagination.matchingRecords,2);
+  assert.equal(snapshotQuestion(rows,{...opts,memoryView:'memories'}).pagination.matchingRecords,1);
+  assert.equal(snapshotQuestion(rows,{...working,memoryView:'all'}).pagination.matchingRecords,3);
+});
 test('offline questions stay inside the permitted selection, support more and exclude keepsakes', () => {
   const rows=[entry('a'),entry('b'),entry('c'),entry('retired',{status:'retracted'}),
     entry('hidden',{keepsake:true}),entry('other',{area:'work'}),entry('derived',{references:['hidden']})];

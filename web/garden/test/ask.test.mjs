@@ -8,6 +8,29 @@ test('the live Garden exposes an accessible question form', () => {
   assert.ok(html.includes('data-view="ask"'));
   assert.ok(html.includes('id="ask-form"'));
   assert.ok(html.includes('for="ask-question"'));
+  assert.match(html,/id="memory-view"[^>]*form="garden-scope"/);
+  assert.match(html,/value="memories">Memories only/);
+  assert.match(html,/value="all">Include working memory/);
+  assert.match(html,/value="working">Working memory only/);
+});
+
+test('Ask includes working notes and active handoffs only on request, including recent results', async () => {
+  const rows = [
+    {id:'1',kind:'memory',status:'active',createdAt:'2024-01-01'},
+    {id:'2',kind:'memory',status:'active',memorySpace:'working',createdAt:'2024-01-03'},
+    {id:'3',kind:'checkpoint',status:'active',createdAt:'2024-01-02'},
+    {id:'4',kind:'task',status:'blocked',keepsake:true,createdAt:'2024-01-05'},
+  ];
+  assert.deepEqual(ask.recentMemories(rows,'all','','memories').map(r=>r.id),['1']);
+  assert.deepEqual(ask.recentMemories(rows,'all','','working').map(r=>r.id),['2','3']);
+  const request = ask.buildQuery({question:'lantern',kind:'',period:'all'},'all','working');
+  assert.equal(request.memoryView, 'working');
+  assert.equal(request.kind, undefined);
+  const response = {...page('note'),access:{mode:'owner',area:'all',memoryView:'working'},records:[rows[2]]};
+  const pages = ask.questionPages(async()=>response);
+  assert.equal((await pages.run(request,garden)).records[0].id, '3');
+  await assert.rejects(pages.run({...request,memoryView:'memories'},garden));
+  await assert.rejects(ask.questionPages(async()=>({...response,records:[rows[0]]})).run(request,garden));
 });
 
 test('recent memories show only current, scoped titles, newest saved first', () => {

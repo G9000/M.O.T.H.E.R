@@ -3,7 +3,8 @@
 #[path = "memory_query_tests.rs"]
 mod memory_query_tests;
 use super::{
-    View, metadata, principal, recallable, recent, unavailable, unsettled, visible_records,
+    View, metadata, principal, recallable, recent, unavailable, unsettled, view::MemoryView,
+    visible_records,
 };
 use crate::{
     contracts::{self, Auth},
@@ -103,7 +104,7 @@ impl Encoder for LocalEmbedder {
 #[derive(Clone, Copy)]
 enum Audience<'a> {
     Client(&'a Auth),
-    Explorer(Option<Area>),
+    Explorer(Option<Area>, Option<MemoryView>),
 }
 
 /// A trusted host chooses the pinned asset set. A search request cannot select one.
@@ -212,7 +213,18 @@ impl NativeSearch {
             Some(value @ Value::String(_)) => Some(serde_json::from_value::<Area>(value)?),
             Some(_) => return Err(invalid("Expected a Garden area name")),
         };
-        self.execute(store, Audience::Explorer(area), Query::question(args)?)
+        let view = args
+            .as_object_mut()
+            .and_then(|map| map.remove("memoryView"))
+            .map(serde_json::from_value::<MemoryView>)
+            .transpose()?;
+        let all_kinds = matches!(view, Some(MemoryView::Working | MemoryView::All))
+            && args.get("kind").is_none();
+        let mut query = Query::question(args)?;
+        if all_kinds {
+            query.kind = None;
+        }
+        self.execute(store, Audience::Explorer(area, view), query)
     }
     fn execute(&self, store: &GardenStore, auth: Audience<'_>, query: Query) -> Result<Value> {
         let snapshot = capture(store, auth, &query, &self.terms)?;
@@ -542,11 +554,14 @@ fn capture_in(
                 values,
             )
         }
-        Audience::Explorer(wanted) => {
+        Audience::Explorer(wanted, view) => {
             let area = super::memory_controls::owner_areas(tx)?;
             let mut values = super::summary_review::records(tx, |_| true)?;
-            super::view::retain_browsable(&mut values, &area, wanted, &settings, false);
-            let access = json!({"mode":"owner","area":wanted.map_or(json!("all"),|a|json!(a))});
+            super::view::retain_browsable(&mut values, &area, wanted, view, &settings, false);
+            let mut access = json!({"mode":"owner","area":wanted.map_or(json!("all"),|a|json!(a))});
+            if let Some(view) = view {
+                access["memoryView"] = json!(view);
+            }
             fingerprint.update(access.to_string().as_bytes());
             (access.clone(), access, Value::Null, values)
         }

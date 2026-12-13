@@ -87,10 +87,14 @@ body:has(#ask:not([hidden])) {overflow:hidden;}
 .ask-controls {display:flex;align-items:center;gap:8px;justify-content:space-between;margin:4px 0;color:var(--soft);}
 #ask-toggle,#ask-reset,#ask-scope select {font-size:13px;color:inherit;padding:0;white-space:nowrap;}
 #ask-toggle[aria-expanded=true] {color:var(--ink);}
-#ask-scope {margin-right:auto;min-width:0;}
-#ask-scope label {font-size:0;}
+#ask-scope {display:flex;align-items:center;flex-wrap:wrap;column-gap:12px;margin-right:auto;min-width:0;}
+#ask-scope label {font-size:0;min-width:0;}
 #ask-scope select {border:0;background:none;max-width:100%;min-height:40px;}
 #ask-scope option {background:var(--paper);}
+@media (max-width:540px) {
+  .ask-controls {flex-wrap:wrap;row-gap:0;}
+  #ask-scope {order:1;flex-basis:100%;justify-content:space-between;}
+}
 #ask-filters,#ask-dates fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 #ask-dates fieldset {min-width:0;border:0;padding:0;margin:10px 0;}
 #ask-dates legend {font-weight:550;margin-bottom:5px;}

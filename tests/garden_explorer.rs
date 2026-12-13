@@ -169,6 +169,126 @@ fn query(clue: &str, area: &str) -> Value {
 }
 
 #[test]
+fn memory_views_select_before_paging_without_reclassifying_or_widening_recall() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let story = garden.write(
+        None,
+        memory("Lantern release", "I felt proud of our first PR #42."),
+    );
+    let selected = json!({"format":"mother.selected-conversation.v1",
+        "capturedAt":"2026-01-01T00:00:00Z",
+        "originals":[{"speaker":"user","text":"Lantern errands. ".repeat(260)}],
+        "memorySpace":"working"});
+    let note = garden.write(None, memory("Lantern reminder", &selected.to_string()));
+    let handoff = garden.write(
+        None,
+        json!({"kind":"checkpoint","title":"SDK-22 lantern",
+        "content":"Restarted the MCP bridge.","status":"active","nextStep":"Run tests.",
+        "references":[id(&story)]}),
+    );
+    let task = garden.write(
+        None,
+        json!({"kind":"task","title":"Lantern repair",
+        "content":"Find tape.","status":"blocked"}),
+    );
+    garden.write(
+        None,
+        json!({"kind":"task","title":"Lantern painting",
+        "content":"Finished.","status":"done"}),
+    );
+    garden.write(
+        None,
+        json!({"kind":"action","title":"Lantern order",
+        "content":"Waiting.","status":"pending","destination":"synthetic"}),
+    );
+    let log = garden.write(None, memory("Lantern PR #42 merged", "Cargo check passed."));
+    garden.call("mother_pin_record", json!({"id":id(&note),"pinned":true}));
+    let search = |view: &str, offset, limit| {
+        let mut args = query("lantern", "all");
+        args["memoryView"] = json!(view);
+        args["offset"] = json!(offset);
+        args["limit"] = json!(limit);
+        garden.store.v1_garden_search(args).unwrap()
+    };
+    let normal = search("memories", 0, 1);
+    assert_eq!(normal["total"], 1);
+    assert_eq!(normal["records"][0]["id"], story["id"]);
+    assert!(normal["nextOffset"].is_null());
+    let first = search("working", 0, 1);
+    assert_eq!(first["total"], 4);
+    assert_eq!(first["nextOffset"], 1);
+    assert_eq!(first["records"][0]["id"], note["id"]);
+    assert_eq!(first["records"][0]["truncated"], true);
+    assert_eq!(first["records"][0]["memorySpace"], "working");
+    let remaining = search("working", 1, 10);
+    assert_eq!(remaining["shown"], 3);
+    assert_eq!(find(&remaining, id(&handoff))["memorySpace"], "working");
+    assert_eq!(find(&remaining, id(&task))["memorySpace"], "working");
+    assert_eq!(search("all", 0, 20)["total"], 7);
+    assert_eq!(find(&search("all", 0, 20), id(&log))["revision"], 1);
+    let engine = mother::garden::v1_search::NativeSearch::new(dir.path().join("no-model"));
+    let ask =
+        |view: &str| json!({"question":"lantern","mode":"literal","memoryView":view,"limit":1});
+    for (view, count) in [("memories", 1), ("working", 4), ("all", 7)] {
+        let answer = engine.owner_query(&garden.store, ask(view)).unwrap();
+        assert_eq!(answer["access"]["memoryView"], view);
+        assert_eq!(answer["pagination"]["matchingRecords"], count);
+    }
+    let mut notes_only = ask("working");
+    notes_only["kind"] = json!("memory");
+    let answer = engine.owner_query(&garden.store, notes_only).unwrap();
+    assert_eq!(answer["pagination"]["matchingRecords"], 1);
+    assert_eq!(answer["records"][0]["id"], note["id"]);
+    assert_eq!(answer["records"][0]["memorySpace"], "working");
+    assert_eq!(answer["records"][0]["truncated"], true);
+    let mut next = ask("working");
+    next["cursor"] =
+        engine.owner_query(&garden.store, next.clone()).unwrap()["pagination"]["nextCursor"]
+            .clone();
+    assert!(engine.owner_query(&garden.store, next.clone()).is_ok());
+    next["memoryView"] = json!("all");
+    assert!(engine.owner_query(&garden.store, next).is_err());
+    assert!(
+        engine
+            .query(&garden.store, &garden.auth, ask("all"))
+            .is_err()
+    );
+    assert_eq!(
+        garden
+            .store
+            .v1_call(&garden.auth, "mother_get_record", json!({"id":id(&note)}))
+            .unwrap(),
+        note
+    );
+    garden.store.set_keepsake(id(&story), true).unwrap();
+    assert_eq!(search("memories", 0, 10)["total"], 0);
+    assert_eq!(
+        search("working", 0, 10)["total"],
+        3,
+        "the dependent handoff stays hidden"
+    );
+    assert_eq!(
+        engine.owner_query(&garden.store, ask("all")).unwrap()["pagination"]["matchingRecords"],
+        5
+    );
+    for invalid in [json!("other"), Value::Null, json!(true)] {
+        let mut q = query("", "all");
+        q["memoryView"] = invalid.clone();
+        assert_eq!(
+            garden.store.v1_garden_search(q).unwrap_err().code(),
+            "INVALID_INPUT"
+        );
+        let mut q = ask("all");
+        q["memoryView"] = invalid;
+        assert_eq!(
+            engine.owner_query(&garden.store, q).unwrap_err().code(),
+            "INVALID_INPUT"
+        );
+    }
+}
+
+#[test]
 fn engineering_logs_do_not_crowd_out_personal_stories_or_change_the_archive() {
     let dir = tempfile::tempdir().unwrap();
     let garden = Garden::new(&dir.path().join("garden.redb"));
@@ -501,6 +621,13 @@ fn garden_search_excludes_pending_retired_stale_and_out_of_area_records() {
     let work = search(query("", "work"));
     assert_eq!(work["total"], 1);
     assert_eq!(work["records"][0]["id"], job["id"]);
+    let mut q = query("", "work");
+    q["memoryView"] = json!("memories");
+    let accounts = search(q.clone());
+    assert_eq!(accounts["total"], 1);
+    assert_eq!(accounts["records"][0]["id"], job["id"]);
+    q["memoryView"] = json!("working");
+    assert_eq!(search(q)["total"], 0);
     assert_eq!(search(query("", "personal"))["total"], 1);
     assert_eq!(search(query("", "mixed"))["total"], 0);
     assert_eq!(search(query("", "unclassified"))["total"], 0);
@@ -863,6 +990,57 @@ fn live_explorer_observes_writes_through_the_same_running_owner() {
     );
     assert_eq!(after["liveMediaRevision"], initial["liveMediaRevision"]);
     assert_eq!(parse(get("/api/media", session))["images"], json!([]));
+    let handoff = client.call("mother_write_record", &json!({
+        "workspaceId":owner["workspaceId"],"generation":owner["generation"],
+        "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+        "record":{"kind":"checkpoint","title":"SDK-22 reconnect","content":"Restarted the MCP bridge.",
+        "status":"active","nextStep":"Check the next build.","references":[written_id]}
+    })).unwrap();
+    let handoff_id = id(&handoff["record"]);
+    let work = parse(get("/api/garden?memoryView=working", session));
+    assert_eq!(work["shown"], 1);
+    assert_eq!(work["records"][0]["id"], handoff_id);
+    assert_eq!(work["records"][0]["memorySpace"], "working");
+    let work_rev = work["liveRevision"].as_str().unwrap();
+    assert_eq!(
+        parse(get(
+            &format!("/api/garden?memoryView=working&since={work_rev}"),
+            session
+        )),
+        json!({"unchanged":true})
+    );
+    let normal = parse(get(
+        &format!("/api/garden?memoryView=memories&since={work_rev}"),
+        session,
+    ));
+    assert_eq!(normal["records"][0]["id"], written_id);
+    assert_eq!(normal["total"], 1);
+    assert_eq!(
+        parse(get("/api/garden?memoryView=all", session))["total"],
+        2
+    );
+    let path = format!("/api/garden/records/{handoff_id}?memoryView=");
+    assert_eq!(get(&(path.clone() + "memories"), session).0, 404);
+    assert_eq!(
+        parse(get(&(path + "working"), session))["nextStep"],
+        "Check the next build."
+    );
+    let story = format!("/api/garden/records/{written_id}?memoryView=");
+    assert_eq!(
+        parse(get(&(story.clone() + "memories"), session))["referencedBy"],
+        json!([])
+    );
+    assert_eq!(
+        parse(get(&(story + "all"), session))["referencedBy"][0]["id"],
+        handoff_id
+    );
+    for bad in [
+        "memoryView=bogus",
+        "memoryView=all&memoryView=working",
+        "memoryView=",
+    ] {
+        assert_eq!(get(&format!("/api/garden?{bad}"), session).0, 400);
+    }
     assert_eq!(
         client.info().service_id,
         owner["serviceId"].as_str().unwrap()

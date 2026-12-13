@@ -1,7 +1,7 @@
 //! Loopback Garden reader and local owner attachment review.
 use mother::{
     error::{Error, Result},
-    garden::{store::GardenStore, v1_search::NativeSearch},
+    garden::{MemoryView, store::GardenStore, v1_search::NativeSearch},
     service::{BridgeActivity, LocalService, attachment},
 };
 use rand::RngCore;
@@ -97,15 +97,19 @@ impl LiveView {
         })
     }
 
-    fn reading(&self, id: &str) -> Result<Vec<u8>> {
-        let mut reading = self.store()?.v1_garden_reader(id)?;
+    fn reading(&self, id: &str, view: Option<MemoryView>) -> Result<Vec<u8>> {
+        let mut reading = self
+            .store()?
+            .v1_garden_readers_for(&[id], view)?
+            .pop()
+            .ok_or_else(|| Error::domain("NOT_FOUND", "No such record in this view."))?;
         reading["curation"]["editable"] = json!(true);
         Ok(serde_json::to_vec(&reading)?)
     }
 
-    fn snapshot(&self, since: Option<&str>) -> Result<Vec<u8>> {
+    fn snapshot(&self, view: Option<MemoryView>, since: Option<&str>) -> Result<Vec<u8>> {
         let store = self.store()?;
-        let mut view = store.v1_garden_view(self.limit)?;
+        let mut view = store.v1_garden_view_for(self.limit, view)?;
         let generated_at = view["generatedAt"].take();
         let media = store.media_owner_list(None).ok();
         let media_revision = format!("{:x}", Sha256::digest(serde_json::to_vec(&media)?));
@@ -146,15 +150,33 @@ impl Reply {
     }
 }
 
+#[derive(Default)]
+struct OfflineView {
+    snapshot: Vec<u8>,
+    readings: BTreeMap<String, Vec<u8>>,
+}
+
+fn reading_options(query: &str) -> Option<(Option<MemoryView>, Option<&str>)> {
+    let (mut view, mut since) = (None, None);
+    for pair in query.split('&').filter(|s| !s.is_empty()) {
+        match pair.split_once('=')? {
+            ("memoryView", name) if view.is_none() => {
+                view = Some(serde_json::from_value(json!(name)).ok()?)
+            }
+            ("since", revision) if since.is_none() => since = Some(revision),
+            _ => return None,
+        }
+    }
+    Some((view, since))
+}
+
 /// Offline links are single-use. Live links are kept alongside the owner-private endpoint.
 struct Site {
     authority: [String; 2],
     origin: [String; 2],
     launch: Mutex<Option<String>>,
     session: Mutex<Option<String>>,
-    snapshot: Vec<u8>,
-    /// Offline only: each shown record's full reading, taken with the snapshot.
-    readings: BTreeMap<String, Vec<u8>>,
+    offline: BTreeMap<Option<MemoryView>, OfflineView>,
     gallery: Mutex<Option<Gallery>>,
     live: Option<LiveView>,
     /// True when "/" is the media gallery page rather than the garden.
@@ -168,8 +190,13 @@ impl Site {
             authority,
             launch: Mutex::new(Some(launch)),
             session: Mutex::new(None),
-            snapshot,
-            readings: BTreeMap::new(),
+            offline: BTreeMap::from([(
+                None,
+                OfflineView {
+                    snapshot,
+                    ..OfflineView::default()
+                },
+            )]),
             gallery: Mutex::new(None),
             live: None,
             gallery_page: false,
@@ -556,9 +583,15 @@ impl Site {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
                 }
+                let Some((view, since)) = reading_options(query) else {
+                    return Reply::refuse(400, "Invalid Garden selection.");
+                };
                 let snapshot = match &self.live {
-                    None => self.snapshot.clone(),
-                    Some(live) => match live.snapshot(query.strip_prefix("since=")) {
+                    None => match self.offline.get(&view) {
+                        Some(data) => data.snapshot.clone(),
+                        None => return Reply::refuse(404, "No such snapshot."),
+                    },
+                    Some(live) => match live.snapshot(view, since) {
                         Ok(snapshot) => snapshot,
                         Err(_) => return Reply::refuse(503, "The live Garden is unavailable."),
                     },
@@ -574,9 +607,19 @@ impl Site {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
                 }
                 let id = &path[READINGS.len()..];
+                let Some((view, None)) = reading_options(query) else {
+                    return Reply::refuse(400, "Invalid Garden selection.");
+                };
                 let reading = match &self.live {
-                    None => self.readings.get(id).cloned().ok_or(None),
-                    Some(live) => live.reading(id).map_err(|e| Some(e.code() == "NOT_FOUND")),
+                    None => self
+                        .offline
+                        .get(&view)
+                        .and_then(|data| data.readings.get(id))
+                        .cloned()
+                        .ok_or(None),
+                    Some(live) => live
+                        .reading(id, view)
+                        .map_err(|e| Some(e.code() == "NOT_FOUND")),
                 };
                 match reading {
                     Ok(body) => Reply {
@@ -865,8 +908,25 @@ pub(crate) fn run(
         Arc::new(Site::with_gallery(port, launch, gallery))
     } else {
         let store = GardenStore::open_active(db)?;
-        let view = store.v1_garden_view(limit)?;
-        let readings = offline_readings(&store, &view)?;
+        let mut offline = BTreeMap::new();
+        let mut remaining = READING_BYTES;
+        let mut cache_view = |selection| -> Result<_> {
+            let view = store.v1_garden_view_for(limit, selection)?;
+            let readings = offline_readings(&store, &view, selection, &mut remaining)?;
+            offline.insert(
+                selection,
+                OfflineView {
+                    snapshot: serde_json::to_vec(&view)?,
+                    readings,
+                },
+            );
+            Ok((view["shown"].clone(), view["total"].clone()))
+        };
+        // Use the shared full-text budget for the two focused views first.
+        cache_view(Some(MemoryView::Memories))?;
+        cache_view(Some(MemoryView::Working))?;
+        cache_view(Some(MemoryView::All))?;
+        let (shown, total) = cache_view(None)?;
         let media = gallery(&store, originals).unwrap_or_else(|error| {
             eprintln!("Attached media could not be read for this snapshot: {error}");
             Gallery::empty()
@@ -875,12 +935,12 @@ pub(crate) fn run(
         let listing: serde_json::Value = serde_json::from_slice(&media.listing)?;
         println!(
             "{}",
-            json!({"url": url, "shown": view["shown"], "total": view["total"],
+            json!({"url": url, "shown": shown, "total": total,
                 "images": listing["images"].as_array().map_or(0, Vec::len),
                 "withheld": listing["withheld"], "readOnly": true})
         );
-        let mut site = Site::with_media(port, launch, serde_json::to_vec(&view)?, media);
-        site.readings = readings;
+        let mut site = Site::with_media(port, launch, Vec::new(), media);
+        site.offline = offline;
         Arc::new(site)
     };
     std::io::stdout().flush()?;
@@ -898,6 +958,8 @@ pub(crate) fn run(
 fn offline_readings(
     store: &GardenStore,
     view: &serde_json::Value,
+    selection: Option<MemoryView>,
+    remaining: &mut usize,
 ) -> Result<BTreeMap<String, Vec<u8>>> {
     let ids: Vec<&str> = view["records"]
         .as_array()
@@ -906,14 +968,17 @@ fn offline_readings(
         .filter_map(|r| r["id"].as_str())
         .collect();
     let mut kept = BTreeMap::new();
-    let mut total = 0;
-    for reading in store.v1_garden_readers(&ids)? {
+    if *remaining == 0 {
+        return Ok(kept);
+    }
+    for reading in store.v1_garden_readers_for(&ids, selection)? {
         let bytes = serde_json::to_vec(&reading)?;
-        total += bytes.len();
-        if total > READING_BYTES {
+        if bytes.len() > *remaining {
+            *remaining = 0;
             eprintln!("Some long records show only their beginning in this offline snapshot.");
             break;
         }
+        *remaining -= bytes.len();
         if let Some(id) = reading["recordId"].as_str() {
             kept.insert(id.to_owned(), bytes);
         }

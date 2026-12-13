@@ -166,6 +166,6 @@ test('Letter drafts stay in memory per Garden generation, area, and keepsake cho
   const local = collectionState(state, scope);
   local.draft = composeLetter(collection, ['a']);
   assert.equal(collectionState(state, {...scope, view: 'timeline'}).draft, local.draft);
-  for (const change of [{area: 'work'}, {includeKeepsakes: true}, {workspaceId: 'another'}, {generation: '02'}])
+  for (const change of [{area: 'work'}, {memoryView:'working'}, {includeKeepsakes: true}, {workspaceId: 'another'}, {generation: '02'}])
     assert.ok(!collectionState(state, {...scope, ...change}).draft);
 });

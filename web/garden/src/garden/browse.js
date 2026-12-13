@@ -6,8 +6,36 @@ export function eligible(record) {
     !['superseded', 'retracted', 'cancelled'].includes(record.status) && record.sourceReview?.state !== 'needs_review'
   );
 }
-export function visible(record, { area, includeKeepsakes }) {
+// The owner determines the space from the complete account before clipping its text.
+// Older sample entries can have only a kind and status.
+export function workingMemory(record) {
+  if (record.memorySpace) return record.memorySpace === 'working';
+  return (record.kind === 'checkpoint' && record.status === 'active') ||
+    (record.kind === 'task' && ['todo','doing','blocked'].includes(record.status)) ||
+    (record.kind === 'action' && ['pending','unknown'].includes(record.status));
+}
+
+export function inMemoryView(record, memoryView) {
+  if (!memoryView || memoryView === 'all') return true;
+  if (memoryView === 'working') return workingMemory(record);
+  return memoryView === 'memories' && (record.kind === 'memory' || record.memorySpace === 'reflection') &&
+    !workingMemory(record);
+}
+
+export function scopeKinds(select, memoryView) {
+  for (const option of select.options) {
+    if (option.value === 'memory') option.textContent = memoryView === 'working' ? 'Working notes' : 'Memories';
+    option.disabled = !!option.value && (memoryView === 'memories' ? option.value !== 'memory' :
+      memoryView === 'working' && ['decision','artifact'].includes(option.value));
+  }
+  if (memoryView === 'memories' || select.selectedOptions[0]?.disabled) select.value = '';
+  select.closest('label').hidden = memoryView === 'memories';
+}
+
+export function visible(record, scope) {
+  const { area, includeKeepsakes, memoryView } = scope;
   return (
+    inMemoryView(record, memoryView) &&
     (area === 'all' || (record.area === area && record.areaSafe !== false)) &&
     (includeKeepsakes || (!record.keepsake && record.keepsakeSafe !== false))
   );
@@ -16,13 +44,14 @@ export function visible(record, { area, includeKeepsakes }) {
 // A scoped snapshot cannot establish the classification of an omitted source.
 // Hold dependent records back until the live search confirms them.
 export function inArea(records, scope) {
-  const rows = records.filter((record) => visible(record, scope));
+  const { area, includeKeepsakes, memoryView } = scope;
+  const rows = records.filter((record) => visible(record, {area, includeKeepsakes}));
   if (
     rows.every(
       (r) => (scope.area === 'all' || r.areaSafe === true) && (scope.includeKeepsakes || r.keepsakeSafe === true)
     )
   )
-    return rows;
+    return rows.filter(r => inMemoryView(r, memoryView));
   const allowed = new Set(rows.map((r) => r.id));
   const dependents = new Map();
   const remove = [];
@@ -37,12 +66,12 @@ export function inArea(records, scope) {
     }
   }
   for (const id of remove) if (allowed.delete(id)) remove.push(...(dependents.get(id) ?? []));
-  return rows.filter((r) => allowed.has(r.id));
+  return rows.filter((r) => allowed.has(r.id) && inMemoryView(r, memoryView));
 }
 
 export function readingInArea(reading, scope, allowedIds) {
   if (!reading || !visible(reading, scope)) return null;
-  const unrestricted = scope.area === 'all' && scope.includeKeepsakes;
+  const unrestricted = scope.area === 'all' && scope.includeKeepsakes && (!scope.memoryView || scope.memoryView === 'all');
   const allowed = (row) =>
     visible(row, scope) &&
     (allowedIds.has(row.recordId ?? row.id) ||
@@ -63,7 +92,7 @@ export function scopedMedia(listing, records, scope) {
   const images = (listing.images ?? []).flatMap((item) => {
     const links = item.memoryLinks ?? [];
     const matched = links.filter((link) => ids.has(link.memoryId));
-    if (!matched.length && (links.length || scope.area !== 'all' || (item.uses && !scope.includeKeepsakes)))
+    if (!matched.length && (links.length || scope.area !== 'all' || scope.memoryView === 'working' || (item.uses && !scope.includeKeepsakes)))
       return [];
     return [{ ...item, memoryLinks: matched, uses: matched.length || item.uses }];
   });
@@ -106,7 +135,8 @@ export function tagSuggestions(records, input) {
 export function snapshotPage(records, params) {
   const { kind, actor, clue, history, offset, limit } = params;
   const matches = records.filter(
-    (r) => hasTags(r, params.tags) && (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
+    (r) => inMemoryView(r, params.memoryView) && hasTags(r, params.tags) &&
+      (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
   );
   const terms = clueWords(clue);
   let found = matches;
@@ -140,6 +170,7 @@ export function searchPages(request) {
       if (
         page.workspaceId !== snapshot.workspaceId ||
         page.generation !== snapshot.generation ||
+        page.memoryView !== params.memoryView ||
         page.offset !== params.offset ||
         !Array.isArray(page.records) ||
         !Number.isSafeInteger(page.total) ||

@@ -649,6 +649,38 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
     assert_eq!(body["length"], 9_008);
     assert_eq!(body["truncated"], false);
 
+    let scoped = |path: &str| {
+        let (status, response) = get(path, session);
+        assert_eq!(status, 200);
+        serde_json::from_str::<Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    let work = scoped("/api/garden?memoryView=working");
+    assert_eq!(work["records"][0]["id"], f.checkpoint);
+    assert_eq!(work["total"], 1);
+    let memories = scoped("/api/garden?memoryView=memories");
+    assert_eq!(memories["shown"], 9);
+    assert!(
+        memories["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["kind"] == "memory")
+    );
+    let record = format!("/api/garden/records/{}?memoryView=", f.checkpoint);
+    assert_eq!(get(&format!("{record}memories"), session).0, 404);
+    assert_eq!(
+        scoped(&format!("{record}working"))["nextStep"],
+        "Check the captions."
+    );
+    let walk = format!("/api/garden/records/{}?memoryView=", f.walk);
+    assert_eq!(
+        scoped(&format!("{walk}memories"))["referencedBy"],
+        json!([])
+    );
+    assert_eq!(
+        scoped(&format!("{walk}all"))["referencedBy"][0]["id"],
+        f.checkpoint
+    );
     assert_eq!(
         get(&format!("/api/garden/records/{}", f.workshop), session).0,
         404

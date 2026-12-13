@@ -152,8 +152,8 @@ export function letterText(draft, data) {
 }
 
 /** Session memory only. A scoped page must not render a draft assembled in another view. */
-export function collectionState(state, {workspaceId, generation, area, includeKeepsakes}) {
-  const key = JSON.stringify([workspaceId, generation, area ?? 'all', !!includeKeepsakes]);
+export function collectionState(state, {workspaceId, generation, area, includeKeepsakes, memoryView}) {
+  const key = JSON.stringify([workspaceId, generation, area ?? 'all', !!includeKeepsakes, memoryView]);
   state.scopes ??= new Map();
   if (!state.scopes.has(key)) state.scopes.set(key, {selection: new Set(), timeline: {}, letters: {}});
   return state.scopes.get(key);

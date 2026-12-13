@@ -11,7 +11,7 @@ import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
 import { illustration } from '../garden/specimen.js';
-import { areaName, kindName, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
+import { kindName, readingLabel, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
 import { mountJournal } from './journal.js';
 import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
@@ -216,7 +216,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
     ui('site').textContent = partner ? 'Companion to ' + appearance.form :
       (active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
     ui('dateLine').textContent = inspecting ? 'Drag to rotate' : recordDate(record);
-    ui('kindLine').textContent = (record.pinned ? '★ ' : '') + areaName(record) + ' · ' + kindName(record);
+    ui('kindLine').textContent = (record.pinned ? '★ ' : '') + readingLabel(record);
     ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
     ui('bloom').textContent = specimen;
     ui('gardenPlace').textContent = (partner ? 'Companion · ' : active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
@@ -294,7 +294,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
       const title = document.createElement('span');
       title.textContent = readingTitle(stop.record);
       const meta = document.createElement('small');
-      meta.textContent = [areaName(stop.record), PLACES[stop.place].name, recordDate(stop.record)].filter(Boolean).join(' · ');
+      meta.textContent = [readingLabel(stop.record), PLACES[stop.place].name, recordDate(stop.record)].filter(Boolean).join(' · ');
       const count = links.count(stop.record.id);
       if (count) meta.textContent += ' · ' + count + (count === 1 ? ' path' : ' paths');
       button.append(title,meta);
@@ -361,7 +361,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
     for (const row of walkPool(next)) allowed.add(row.id);
     for (const id of seen) if (!allowed.has(id)) seen.delete(id);
     const kinds = [...new Set(records.map(r => r.kind).filter(Boolean))].sort();
-    setOptions(ui('kind'), [['', 'All kinds'], ...kinds.map(k => [k, k])]);
+    setOptions(ui('kind'), [['', 'All kinds'], ...kinds.map(kind => [kind, kindName({kind})])]);
     refreshDates();
     rebuild(active?.record.id, true);
   }

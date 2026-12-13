@@ -8,6 +8,7 @@ pub mod migrate;
 pub mod store;
 
 pub use store::compat::linked_recall;
+pub use store::compat::view::MemoryView;
 
 /// Optional learned v1 search over native canonical records and disposable native vectors.
 pub mod v1_search {

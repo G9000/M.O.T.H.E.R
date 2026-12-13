@@ -1,5 +1,5 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, visible, inArea, searchPages } from './browse.js';
+import { eligible, visible, inArea, inMemoryView, scopeKinds, searchPages } from './browse.js';
 import { snapshotQuestion, questionPassage } from './questions.js';
 import { areaName, recordDate, readingTitle, kindName } from './identity.js';
 import { icon, study } from './reading-nav.js';
@@ -16,11 +16,12 @@ function windowOf(from, through) {
   return { since: from, before: end.toISOString().slice(0, 10) };
 }
 
-export function buildQuery(values, area) {
+export function buildQuery(values, area, memoryView) {
   const question = values.question.trim();
   if (!question) throw Error('Enter a question or a few words.');
-  const { kind, mode, order, period } = values;
-  const args = { question, area, kind, mode, order, limit: 8, previewMaxChars: 280 };
+  const { mode, order, period } = values;
+  const kind = values.kind || (memoryView === 'memories' ? 'memory' : undefined);
+  const args = { question, area, memoryView, kind, mode, order, limit: 8, previewMaxChars: 280 };
   if (kind === 'memory') {
     if (values.basis) args.basis = values.basis;
     if (values.person?.trim()) args.person = values.person.trim();
@@ -52,14 +53,16 @@ export function questionPages(request) {
       const value = await request(args, current.signal);
       if (current !== active) return null;
       const { workspace, access, records, pagination: p } = value;
+      const kind = args.kind ?? (args.memoryView ? undefined : 'memory');
       if (!workspace?.id || workspace.id !== snapshot.workspaceId || workspace.generation !== snapshot.generation ||
           access?.mode !== 'owner' || access.area !== (args.area ?? 'all') ||
+          access.memoryView !== args.memoryView ||
           !Array.isArray(records) || records.length > args.limit || p?.offset !== offset ||
           !Number.isSafeInteger(p.matchingRecords) || p.returnedRecords !== records.length ||
           p.remainingAfterPage < 0 || p.remainingAfterPage !== p.matchingRecords - offset - records.length ||
           p.hasMore !== (p.remainingAfterPage > 0) || (p.hasMore && (!p.nextCursor || !records.length)) ||
           !records.every(r => r.id && r.status && eligible(r) && !r.keepsake && r.keepsakeSafe !== false &&
-            r.kind === (args.kind ?? 'memory') && (!args.basis || args.basis === r.basis) &&
+            inMemoryView(r,args.memoryView) && (!kind || r.kind === kind) && (!args.basis || args.basis === r.basis) &&
             (args.area === 'all' || !r.area || (r.area === args.area && r.areaSafe !== false)) &&
             (!args.compare || ['earlier', 'later'].includes(r.period)))) {
         throw Error('The results changed. Reopen the Garden before continuing.');
@@ -83,9 +86,9 @@ function node(tag, text, cls) {
   return el;
 }
 
-export function recentMemories(records, area, basis) {
-  return records.filter(record => visible(record, { area, includeKeepsakes: false }))
-    .filter(record => record.kind === 'memory' && record.status === 'active' && eligible(record) &&
+export function recentMemories(records, area, basis, memoryView = 'memories') {
+  return records.filter(record => visible(record, { area, memoryView, includeKeepsakes: false }))
+    .filter(record => eligible(record) &&
       (!basis || basis === record.basis))
     .sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, capacity);
@@ -107,8 +110,9 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     const button = node('button', '', 'ask-row');
     const title = readingTitle(record);
     const body = node('span', '', 'ask-body');
-    const label = perspective[record.basis] || kindName(record);
-    const meta = [label, areaName(record), recordDate(record)].filter(Boolean).join(' · ');
+    const label = record.memorySpace === 'working' ? kindName(record) : perspective[record.basis] || kindName(record);
+    const area = areaName(record);
+    const meta = [label, area === 'Unclassified' ? '' : area, recordDate(record)].filter(Boolean).join(' · ');
     body.append(node('strong', title), node('small', meta));
     if (!recent) {
       const excerpt = questionPassage(record);
@@ -139,15 +143,17 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   }
   for (const button of switches) button.onclick = () => selectList(button.getAttribute('aria-controls'));
   async function recent() {
-    const area = scope().area, basis = fields.basis.value;
+    const { area, memoryView } = scope();
+    const kind = fields.kind.value || (memoryView === 'memories' ? 'memory' : undefined);
+    const basis = kind === 'memory' ? fields.basis.value : '';
     items = [];
     list.replaceChildren(node('p', 'Loading memories…'));
     try {
-      const page = live() ? await latest.run({clue:'',area,includeKeepsakes:false,kind:'memory',basis,
+      const page = live() ? await latest.run({clue:'',area,memoryView,includeKeepsakes:false,kind,basis,
         order:'saved',offset:0,limit:capacity},snapshot()) :
-        { records: inArea(snapshot().records, { area, includeKeepsakes:false }) };
-      if (!page || root.hidden || area !== scope().area || basis !== fields.basis.value) return;
-      items = recentMemories(page.records, area, basis);
+        { records: inArea(snapshot().records, scope()) };
+      if (!page || root.hidden || area !== scope().area || memoryView !== scope().memoryView) return;
+      items = recentMemories(page.records.filter(r => !kind || r.kind === kind), area, basis, memoryView);
       list.replaceChildren(...items.map(r => entry(r, true)));
       if (!items.length) list.append(node('p','No recent memories in this view. Try a question or change the area.'));
     } catch {
@@ -155,7 +161,9 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     }
   }
   function controls() {
-    const type = fields.kind.value;
+    const { memoryView } = scope();
+    scopeKinds(fields.kind, memoryView);
+    const type = memoryView === 'memories' ? 'memory' : fields.kind.value;
     const range = fields.period.value !== 'all';
     const compare = fields.period.value === 'compare';
     fields.person.disabled = fields.basis.disabled = type !== 'memory';
@@ -163,7 +171,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     $('#ask-dates legend').textContent = compare ? 'Earlier period' : 'Event dates';
     $('#ask-dates fieldset:last-child').hidden = !compare;
     for (const input of root.querySelectorAll('input[type=date]')) input.disabled = !range || (!compare && input.name.startsWith('later'));
-    const count = Number(type !== 'memory') + Number(type === 'memory' && !!fields.basis.value) +
+    const count = Number(memoryView !== 'memories' && !!type) + Number(type === 'memory' && !!fields.basis.value) +
       Number(type === 'memory' && !!fields.person.value.trim()) + Number(live() && fields.mode.value !== 'hybrid') + Number(range) + Number(fields.order.value !== 'relevance');
     $('#ask-toggle span').textContent = count ? 'Filters (' + count + ')' : 'Filters';
   }
@@ -175,7 +183,8 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     columns = {};
     more.hidden = true;
     more.disabled = false;
-    start.hidden = fields.period.value !== 'all' || fields.kind.value !== 'memory' || !!fields.person.value.trim();
+    start.hidden = fields.period.value !== 'all' || (!!fields.kind.value && fields.kind.value !== 'memory') ||
+      (!fields.person.disabled && !!fields.person.value.trim());
     status.textContent = start.hidden ? 'Enter a question to search with these filters.' : '';
     info.replaceChildren();
     results.replaceChildren();
@@ -219,7 +228,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   async function run(append) {
     if (!append) clear();
     try {
-      if (!append) request = buildQuery(Object.fromEntries(new FormData(form)),scope().area);
+      if (!append) request = buildQuery(Object.fromEntries(new FormData(form)),scope().area,scope().memoryView);
       searching = true;
       root.setAttribute('aria-busy','true');
       start.hidden = true;
@@ -277,7 +286,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     controls();
     if (event.target === fields.question && !searching) return;
     clear();
-    if (event.target === fields.basis) void recent();
+    if (event.target === fields.basis || event.target === fields.kind) void recent();
   };
   form.onreset = () => {
     pages.cancel();
@@ -327,6 +336,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       latest.cancel();
       items = [];
       list.replaceChildren();
+      controls();
       clear();
       if (!root.hidden) void recent();
     },

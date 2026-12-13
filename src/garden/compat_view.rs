@@ -12,6 +12,7 @@ use crate::{
 };
 use chrono::SecondsFormat;
 use redb::{ReadableDatabase, ReadableTable};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -19,6 +20,37 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 pub const MAX_VIEW_RECORDS: usize = 2_000;
 const MAX_VIEW_REVISIONS: usize = 20;
 const MAX_VIEW_CONTENT: usize = 4_000;
+
+/// A reading choice within the owner's Garden, independent of the Personal or Work area.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum MemoryView {
+    /// Saved accounts and reflections, without working notes or engineering reports.
+    Memories,
+    /// Every record kind, including operational history.
+    All,
+    /// Current tasks, handoffs, unresolved actions and selected working notes.
+    Working,
+}
+
+pub(super) fn memory_space(record: &Value) -> crate::capture::Space {
+    let selected = record["content"].as_str().and_then(crate::capture::saved);
+    super::spaces::space(record, selected.and_then(|s| s.memory_space))
+}
+
+pub(super) fn selected(record: &Value, area: Area, view: Option<MemoryView>) -> bool {
+    match view {
+        None => super::engineering::show(record, area),
+        Some(MemoryView::All) => true,
+        Some(MemoryView::Working) => memory_space(record) == crate::capture::Space::Working,
+        Some(MemoryView::Memories) => {
+            record["kind"] == "memory"
+                && memory_space(record) != crate::capture::Space::Working
+                && super::engineering::show(record, area)
+        }
+    }
+}
+
 const CHANGED: [&str; 13] = [
     "tags",
     "tagAliases",
@@ -64,6 +96,7 @@ pub(super) fn retain_browsable(
     records: &mut Vec<Value>,
     area: &impl Fn(&Value) -> Area,
     wanted: Option<Area>,
+    memory_view: Option<MemoryView>,
     settings: &super::settings::Settings,
     include_keepsakes: bool,
 ) {
@@ -74,7 +107,7 @@ pub(super) fn retain_browsable(
         });
         records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
     }
-    records.retain(|r| super::recallable(r) && super::engineering::show(r, area(r)));
+    records.retain(|r| super::recallable(r) && selected(r, area(r), memory_view));
 }
 
 pub(super) struct BrowseSafety {
@@ -112,6 +145,7 @@ struct Search<'a> {
     clue: &'a str,
     by_save_date: bool,
     area: Option<Area>,
+    memory_view: Option<MemoryView>,
     include_keepsakes: bool,
     offset: usize,
     limit: usize,
@@ -168,6 +202,7 @@ impl<'a> Search<'a> {
             &[
                 "clue",
                 "area",
+                "memoryView",
                 "includeKeepsakes",
                 "offset",
                 "limit",
@@ -208,6 +243,11 @@ impl<'a> Search<'a> {
             clue,
             by_save_date,
             area,
+            memory_view: request
+                .get("memoryView")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()?,
             include_keepsakes,
             kind,
             offset,
@@ -227,6 +267,7 @@ impl<'a> Search<'a> {
             &mut records,
             area,
             self.area,
+            self.memory_view,
             settings,
             self.include_keepsakes,
         );
@@ -301,23 +342,34 @@ impl GardenStore {
     /// Bounded snapshot of current v1 records with pins, handoffs and recent revision history.
     /// Pinned records come first, then the most recently updated, up to `limit`.
     pub fn v1_garden_view(&self, limit: usize) -> Result<Value> {
+        self.v1_garden_view_for(limit, None)
+    }
+
+    /// Apply an explicit memory selection before the pinned and recent snapshot limit.
+    /// An omitted selection retains the original owner view.
+    pub fn v1_garden_view_for(&self, limit: usize, view: Option<MemoryView>) -> Result<Value> {
         if limit == 0 || limit > MAX_VIEW_RECORDS {
             return Err(Error::domain(
                 "INVALID_INPUT",
                 "The record limit must be between 1 and 2000.",
             ));
         }
-        self.garden_page(limit, None)
+        self.garden_page(limit, view, None)
     }
 
     /// Search current owner records beyond the walk's preview and record limits.
     /// Each request reads one fresh snapshot. Opening a hit uses the regular full reader.
     pub fn v1_garden_search(&self, request: Value) -> Result<Value> {
         let search = Search::parse(&request)?;
-        self.garden_page(search.limit, Some(&search))
+        self.garden_page(search.limit, search.memory_view, Some(&search))
     }
 
-    fn garden_page(&self, limit: usize, search: Option<&Search<'_>>) -> Result<Value> {
+    fn garden_page(
+        &self,
+        limit: usize,
+        view: Option<MemoryView>,
+        search: Option<&Search<'_>>,
+    ) -> Result<Value> {
         if !self.v1_initialized()? {
             return Err(Error::domain(
                 "COMPAT_NOT_INITIALIZED",
@@ -338,7 +390,7 @@ impl GardenStore {
         let (total, records) = if let Some(search) = search {
             search.select(records, &area, &settings, &pins)?
         } else {
-            records.retain(|r| super::engineering::show(r, area(r)));
+            records.retain(|r| selected(r, area(r), view));
             records.sort_by(recent);
             records.sort_by_key(|r| !r["id"].as_str().is_some_and(|id| pins.contains_key(id)));
             let total = records.len();
@@ -375,6 +427,9 @@ impl GardenStore {
                     "sources": r.get("sources").cloned().unwrap_or_else(|| json!([])),
                 });
                 crate::tags::copy(&r, &mut out);
+                if view.is_some() {
+                    out["memorySpace"] = json!(memory_space(&r));
+                }
                 if let Some(safety) = &safety {
                     safety.label(id, &mut out);
                     let (history, omitted) = history(snapshots.remove(id), &r, MAX_VIEW_REVISIONS);
@@ -424,6 +479,9 @@ impl GardenStore {
             "shown": shown.len(),
             "records": shown,
         });
+        if let Some(view) = view {
+            page["memoryView"] = json!(view);
+        }
         if let Some(Search { offset, .. }) = search {
             let end = offset.saturating_add(shown.len());
             page["offset"] = json!(offset);

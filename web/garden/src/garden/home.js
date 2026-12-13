@@ -29,7 +29,10 @@ $('#light').onclick = $('#theme').onclick = () => {
 
 async function launch() {
   const sample = import.meta.env.MODE === 'sample';
-  let snapshot = sample ? null : await loadSnapshot();
+  const viewChoice = $('#memory-view');
+  let memoryView = viewChoice.value = 'memories';
+  let switching = false;
+  let snapshot = sample ? null : await loadSnapshot(memoryView);
   let listing = {};
   if ((import.meta.env.DEV || sample) && !snapshot) {
     const { demoSnapshot, demoMedia } = await import('./demo.js');
@@ -45,9 +48,9 @@ async function launch() {
   }
   if (!snapshot.demo) listing = await attachmentListing();
   const home = $('#home'),
-    scope = () => ({ area: $('#area').value, includeKeepsakes: $('#keepsakes').checked });
-  const questions = $('#ask'), areaLabel = $('#area').closest('label');
-  const questionScope = () => ({ area: scope().area, includeKeepsakes: false });
+    scope = () => ({ area: $('#area').value, memoryView, includeKeepsakes: $('#keepsakes').checked });
+  const questions = $('#ask'), choices = [viewChoice.closest('label'), $('#area').closest('label')];
+  const questionScope = () => ({ ...scope(), includeKeepsakes: false });
   let returnTo, extra, askRows = new Map();
   const viewer = createViewer($('#viewer'));
   const state = {},
@@ -93,8 +96,8 @@ async function launch() {
         }));
       return { ...fromSnapshot(row, all()), partial: false, attachments, length: row.content.length };
     }
-    const info = await fetchReading(id, listing);
-    if (!info) return null;
+    const info = await fetchReading(id, listing, memoryView, !!snapshot.liveRevision);
+    if (!info || info.filtered) return info;
     if (document.documentElement.hasAttribute('data-readonly')) delete info.curation;
     const current = readingInArea(info, questions.hidden ? scope() : questionScope(), new Set(all().map(r => r.id)));
     return current || { filtered: true };
@@ -149,7 +152,7 @@ async function launch() {
     if (!questions.hidden || home.inert || !view) return;
     returnTo = document.activeElement;
     $('.tools').open = false;
-    $('#ask-scope').append(areaLabel);
+    $('#ask-scope').append(...choices);
     $('main').inert = $('.mast').inert = true;
     scene?.askVisible(true);
     ask.open();
@@ -158,7 +161,7 @@ async function launch() {
     if (questions.hidden) return;
     ask.close();
     scene?.askVisible(false);
-    $('#garden-scope').prepend(areaLabel);
+    $('#garden-scope').prepend(...choices);
     $('main').inert = $('.mast').inert = false;
     if (returnTo?.isConnected) returnTo.focus({preventScroll:true});
     returnTo = null;
@@ -169,7 +172,7 @@ async function launch() {
   }
   function coverage() {
     const label = snapshot.demo ? 'Sample Garden' : snapshot.liveRevision ? 'Live Garden' : 'Offline snapshot';
-    const recent = snapshot.records.length + ' of ' + snapshot.total + ' records in snapshot';
+    const recent = scoped.length + ' in this view' + (snapshot.records.length < snapshot.total ? ' · Partial snapshot' : '');
     $('#coverage').textContent =
       label +
       '  ·  ' +
@@ -380,8 +383,8 @@ async function launch() {
       ...scope(),
     });
   }
-  function changeScope() {
-    room.reset();
+  function changeScope(keepSearch = false) {
+    room.reset({keepSearch});
     $('#media-clue').value = '';
     rescope();
     ask.clear();
@@ -394,7 +397,34 @@ async function launch() {
       void room.query();
     } else void show(view, undefined, true);
   }
-  $('#area').onchange = $('#keepsakes').onchange = changeScope;
+  $('#area').onchange = $('#keepsakes').onchange = () => changeScope();
+  viewChoice.onchange = async () => {
+    const requested = viewChoice.value;
+    if (requested === memoryView || switching) return;
+    const focused = document.activeElement === viewChoice;
+    switching = viewChoice.disabled = true;
+    viewChoice.value = memoryView;
+    try {
+      const next = snapshot.demo ? snapshot : await fetchSnapshot(undefined, requested);
+      if (!next || next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation ||
+          reader.isOpen || viewer.isOpen) throw Error();
+      const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
+      if (reader.isOpen || viewer.isOpen) throw Error();
+      snapshot = next;
+      listing = mediaNext;
+      memoryView = viewChoice.value = requested;
+    } catch {
+      const message = 'Could not switch memory views. Your previous selection is still open.';
+      if (questions.hidden) notice(message);
+      else $('#ask-status').textContent = message;
+      return;
+    } finally {
+      switching = viewChoice.disabled = false;
+      if (focused && document.activeElement === document.body) viewChoice.focus({preventScroll:true});
+    }
+    notice();
+    changeScope(true);
+  };
   for (const button of document.querySelectorAll('button[data-view]')) {
     const next = button.getAttribute('data-view');
     button.addEventListener('click', () => {
@@ -424,19 +454,21 @@ async function launch() {
   });
   // Never replace an open draft, selected files, the active reader or a pending search on a poll.
   async function refresh() {
-    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || !questions.hidden) return;
+    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || switching || !questions.hidden) return;
     if (!mustRefresh && view !== 'read' && view !== 'walk') return;
     const epoch = page;
     refreshing = true;
     try {
-      const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision);
+      const previous = snapshot;
+      const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision, memoryView);
+      if (switching || previous !== snapshot) return;
       if (!next) throw Error();
       if (next.unchanged) {
         if ($('#notice').textContent.startsWith('Could not refresh.')) notice();
         return;
       }
       const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
-      if (page !== epoch || reader.isOpen || viewer.isOpen || !questions.hidden) return;
+      if (switching || previous !== snapshot || page !== epoch || reader.isOpen || viewer.isOpen || !questions.hidden) return;
       if (next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation) {
         notice('The Garden identity changed. Open a fresh owner link before continuing.');
         return;

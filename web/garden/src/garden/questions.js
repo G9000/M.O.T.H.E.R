@@ -28,8 +28,8 @@ export function snapshotQuestion(records, args, offset = 0) {
   const comparison = args.compare ? { earlier: 0, later: 0 } : null;
   let undated = 0;
   const selected = [];
-  for (const r of inArea(records, { area: args.area, includeKeepsakes: false })) {
-    if (!eligible(r) || r.kind !== args.kind || (args.basis && r.basis !== args.basis)) continue;
+  for (const r of inArea(records, { area: args.area, memoryView: args.memoryView, includeKeepsakes: false })) {
+    if (!eligible(r) || (args.kind && r.kind !== args.kind) || (args.basis && r.basis !== args.basis)) continue;
     const content = accountText(r) ?? r.content ?? '';
     if (person && !(r.title + '\n' + content).toLowerCase().includes(person)) continue;
     const event = chapterEventDate(r);

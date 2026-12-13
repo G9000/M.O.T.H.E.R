@@ -13,7 +13,7 @@ const HARNESSES = ['claude-code', 'codex', 'chatgpt', 'owner', 'cursor'];
 
 function sampleSize() {
   const requested = Number(new URLSearchParams(location.search).get('records'));
-  return requested || (document.documentElement.dataset.start === 'walk' ? 12 : 420);
+  return requested || (document.documentElement.dataset.start === 'walk' ? 14 : 420);
 }
 
 export function demoSnapshot(count = sampleSize()) {
@@ -90,6 +90,20 @@ export function demoSnapshot(count = sampleSize()) {
     const date=(event||'2024-02-28')+'T12:00:00Z';
     Object.assign(row,{title,content,area,actor:'demo',revision:1,history:[],kind:'memory',status:'active',basis:'owner_statement',
       eventDate:event?{value:event}:null,createdAt:date,updatedAt:date,references:index===2?[records[6].id]:[],sources:[]});
+  });
+  const working = [
+    {kind:'memory', title:'Oranges for the ferry', area:'personal', basis:'owner_statement',
+      content:JSON.stringify({format:'mother.selected-conversation.v1', capturedAt:'2026-11-19T12:00:00Z',
+        memorySpace:'working', originals:[{speaker:'user',text:'Remind me to pack two oranges for the ferry on Sunday.'}]})},
+    {kind:'checkpoint', title:'The field guide proofs', area:'work',
+      content:'We checked the orchard map against the drawings. The old plum trees are all there.',
+      nextStep:'Ask the printer for a proof on the waterproof paper.'},
+  ];
+  const start = examples.length + work.length;
+  records.slice(start, start + working.length).forEach((row, i) => {
+    const date = '2026-11-19T12:00:00Z';
+    records[start + i] = {id:row.id, ...working[i], memorySpace:'working', actor:'demo', status:'active',
+      revision:1, createdAt:date, updatedAt:date, references:[], sources:[], history:[], historyOmitted:0, truncated:false};
   });
   const tags = [
     ['mementos'], ['greenhouse'], ['mementos', 'letters'], [], [],

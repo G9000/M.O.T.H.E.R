@@ -76,3 +76,41 @@ test('partial reflections keep warnings visible and cannot be curated', async t 
   assert.match(view.html(), /<p>HIGHLY PRIVATE, other wording\.<\/p>/);
   assert.doesNotMatch(view.html(), /data-curate/);
 });
+
+test('a dense saved account has reading breaks, a quiet title, attribution and an exact original', async t => {
+  const title = 'Owner history | Waiting for the ferry';
+  const content = 'We shared two oranges while the boats came in. '.repeat(14) + 'I saved the ticket.';
+  const view = await open(t, { ...base, title, basis:'owner_statement', content });
+  assert.match(view.html(),/<h2[^>]*>Waiting for the ferry<\/h2>/);
+  assert.doesNotMatch(view.html(),/Owner history|Unclassified/);
+  assert.match(view.html(),/Paraphrased from your conversation · Recorded by Finch/);
+  const body = view.html().match(/class="rtext raccount">([\s\S]+?)<\/div>/)[1];
+  assert.match(body,/<\/p><p>/);
+  assert.equal(body.replace(/<\/?p>/g,''),content);
+  view.pick('archive');
+  assert.ok(view.html().includes(title));
+  assert.ok(view.html().includes(content));
+});
+
+test('a handoff separates the next step from completed work without implying it is a personal account', async t => {
+  const view = await open(t, { ...base, kind:'checkpoint',basis:null,content:'The frame is ready.',
+    title:'Lanterns',nextStep:'Add <paper> & ribbon.' },[],{completed:['Cut the strips.'],openQuestions:['Which color?']});
+  const html = view.html();
+  assert.match(html,/Next step/);
+  assert.match(html,/Add &lt;paper&gt; &amp; ribbon\./);
+  assert.match(html,/Handoff · Recorded by Finch/);
+  assert.ok(html.indexOf('Next step') < html.indexOf('Cut the strips.'));
+  assert.doesNotMatch(html,/Working record|Paraphrased|<paper>/);
+});
+
+test('long selected passages keep the speaker and corrections while breaking into paragraphs', async t => {
+  const content = JSON.stringify({format:'mother.selected-conversation.v1',
+    originals:[{speaker:'user',author:'Alex',text:'The boy waved from the pier. '.repeat(20)+'<boats>'}],
+    corrections:[{author:'Alex',text:'That was on Friday.'}]});
+  const view = await open(t,{...base,title:'Friday',basis:'owner_statement',content});
+  const html = view.html();
+  assert.ok(html.indexOf('That was on Friday.') < html.indexOf('User · Alex'));
+  assert.match(html,/waved from the pier\. <\/p><p>/);
+  assert.match(html,/&lt;boats&gt;/);
+  assert.doesNotMatch(html,/<boats>/);
+});

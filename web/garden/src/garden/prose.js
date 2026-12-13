@@ -1,0 +1,48 @@
+import { esc } from './reading-nav.js';
+
+const sentences = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'sentence' });
+
+// Keep authored lines together. Only add breaks between intact sentences in dense prose.
+export function paragraphs(text) {
+  return text.split(/\r?\n(?:[ \t]*\r?\n)+/).flatMap(body => {
+    if (!sentences || body.length <= 420 || /[\r\n]/.test(body)) return [body];
+    const blocks = [];
+    let block = '';
+    for (const { segment } of sentences.segment(body)) {
+      if (segment !== '…' && block && (block.length >= 180 || block.length + segment.length > 320)) {
+        blocks.push(block);
+        block = '';
+      }
+      block += segment;
+    }
+    if (block) blocks.push(block);
+    return blocks;
+  });
+}
+
+export const accountHtml = text => paragraphs(text).map(p => '<p>' + esc(p) + '</p>').join('');
+
+export function matchNote(row, passage) {
+  if (!row.matchedWords?.length) return '';
+  const reason = 'Matched ' + row.matchedWords.map(word => '“' + word + '”').join(' · ');
+  if (!passage || !row.matchExcerpt) return reason;
+  const plain = text => text.replace(/\s+/gu, ' ').trim();
+  return plain(passage).includes(plain(row.matchExcerpt)) ? reason : reason + '\n' + row.matchExcerpt;
+}
+
+export function preview(text, limit = 660) {
+  if (text.length <= limit) return text;
+  let end = 0;
+  if (sentences) {
+    for (const { segment } of sentences.segment(text)) {
+      if (end + segment.length > limit) break;
+      end += segment.length;
+    }
+  }
+  if (end < limit / 2) {
+    const prefix = text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+    const word = prefix.replace(/\s+\S*$/u, '');
+    end = word.length >= limit / 2 ? word.length : prefix.length;
+  }
+  return text.slice(0, end).trimEnd() + '…';
+}

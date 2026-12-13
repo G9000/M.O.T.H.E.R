@@ -2,7 +2,8 @@ import { errorMessage, hasStatus } from '../../public/errors.js';
 import { companionAppearance, gardenAppearance } from './seed.js';
 import { attachmentBlob, saveCuration } from './session.js';
 import { createCuration } from './curation.js';
-import { areaName, letterTitle, readingTitle, recordDate, reflection } from './identity.js';
+import { areaName, kindName, letterTitle, readingTitle, recordDate, reflection } from './identity.js';
+import { accountHtml, paragraphs } from './prose.js';
 import { connections, esc, icon, navigation, study } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { mediaElement } from './media.js';
@@ -52,21 +53,7 @@ export { readingTitle };
 export function letter(text = '') {
   const heading = text.match(/^HIGHLY PRIVATE, RETROSPECTIVE ASSISTANT REFLECTION, WRITTEN \d{4}-\d{2}-\d{2}\.(?=\s)/)?.[0];
   const body = heading ? text.slice(heading.length).trimStart() : text;
-  const paragraphs = body.split(/\r?\n(?:[ \t]*\r?\n)+/);
-  if (paragraphs.length === 1 && body.length > 420 && !/[\r\n]/.test(body) && Intl.Segmenter) {
-    const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(body);
-    let block = '';
-    paragraphs.length = 0;
-    for (const { segment } of sentences) {
-      if (block.length >= 180 || (block && block.length + segment.length > 320)) {
-        paragraphs.push(block);
-        block = '';
-      }
-      block += segment;
-    }
-    if (block) paragraphs.push(block);
-  }
-  return { heading, paragraphs };
+  return { heading, paragraphs: paragraphs(body) };
 }
 
 function formOf(r) {
@@ -81,7 +68,7 @@ function formOf(r) {
  */
 export function fromSnapshot(src, all) {
   const known = new Map(all.map((r) => [r.id, r]));
-  const brief = (r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, updatedAt: r.updatedAt, basis: r.basis, area: r.area, sourceReview: r.sourceReview });
+  const brief = (r) => ({ id: r.id, kind: r.kind, title: r.title, status: r.status, updatedAt: r.updatedAt, basis: r.basis, memorySpace: r.memorySpace, area: r.area, sourceReview: r.sourceReview });
   const reviewed = src.actor === OWNER_REVIEW;
   const witnessOf = (r, relation) => ({
     recordId: r.id,
@@ -103,6 +90,7 @@ export function fromSnapshot(src, all) {
   return {
     recordId: src.id,
     kind: src.kind,
+    memorySpace: src.memorySpace,
     area: src.area,
     pinned: src.pinned,
     capturedEventDate: src.capturedEventDate,
@@ -178,10 +166,12 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const snapshot = snapshotOf(r.recordId);
     const day = recordDate(r, true);
     const area = areaName({ area: r.area ?? snapshot?.area });
+    const showArea = area !== 'Unclassified' || shown === 'archive';
+    const kind = shown === 'archive' || reflection(r) ? KIND[r.kind] ?? r.kind : kindName(r);
     const pinned = r.pinned ?? snapshot?.pinned;
     return `
       <header class="rhead">
-        <p class="rkind">${study(r.recordId)}<span>${esc(area)} · ${esc(KIND[r.kind] ?? r.kind)}${r.keepsake ? ' · Keepsake' : ''}${pinned ? ' · Pinned' : ''}${day ? ` · ${esc(day)}` : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</span></p>
+        <p class="rkind">${study(r.recordId)}<span>${showArea ? esc(area) + ' · ' : ''}${esc(kind)}${r.keepsake ? ' · Keepsake' : ''}${pinned ? ' · Pinned' : ''}${day ? ` · ${esc(day)}` : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</span></p>
         <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
         ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
         <div class="rbyline">${curationForm(r)}</div>
@@ -294,7 +284,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       captured_paraphrase: 'Paraphrased from your conversation',
       source_summary: 'Summary recorded from a source',
       unlabelled: 'Capture method unknown',
-      working_record: 'Working record',
+      working_record: kindName(r),
     };
     if (a.form === 'interpretation')
       return `
@@ -310,7 +300,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (r.openQuestions?.length) facts.push(['Open questions', r.openQuestions.map(esc).join('<br>')]);
     if (r.kind !== 'memory') facts.push(['Status', esc(r.status)]);
     return `
-      ${capture ? conversationHtml(capture) : prose(r.content)}
+      ${capture ? conversationHtml(capture) : `<div class="rtext raccount">${accountHtml(r.content)}</div>`}
       ${completeness(r)}
       <p class="rmeta">${label} · Recorded by ${writer(a.writer)}${approved}</p>
       ${facts.length ? `<dl class="rfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
@@ -343,7 +333,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         ${row('Last revised', stamp(r.updatedAt))}
         ${row('Text', length)}
       </dl>
-      ${conversation(r) ? `<details class="roriginal"><summary>Saved conversation data${r.truncated ? ' (excerpt)' : ''}</summary>${prose(r.content)}</details>` : ''}
+      <details class="roriginal"><summary>${conversation(r) ? 'Saved conversation data' : 'Original text'}${r.truncated ? ' (excerpt)' : ''}</summary>${prose(r.content)}</details>
       <h3>Sources</h3>
       ${r.sources.length ? `<ul class="rlist">${r.sources.map((s) => `<li>${esc(s.label)}<br><code>${esc(s.uri)}</code> ${copy(s.uri, 'source address')}</li>`).join('')}</ul><p class="rmeta">Source addresses are stored, not opened: the garden has not checked what they lead to.</p>` : '<p class="rmeta">No source links are stored with this record.</p>'}
       <h3>Records this one names</h3>
@@ -494,7 +484,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       clearMedia();
       current = null;
       const back = navigation([], -1, snapshotOf, trail).previous;
-      const message = full?.filtered ? 'This account is outside the current selection. Check your area and keepsake filters.' : 'This record could not be read.';
+      const message = full?.filtered ? 'This account is outside the current selection. Check the memory view, area and keepsake filters.' : 'This record could not be read.';
       root.innerHTML = `<div class="sheet"><div class="rbar">${back || '<span></span>'}<button data-close aria-label="Close the reader">${icon('close')}</button></div>
         <div class="rscroll"><div class="rpage"><h2 id="reader-title">Memory unavailable</h2><p role="status">${message}</p></div></div></div>`;
       root.querySelector('[data-close]').focus();

@@ -8,7 +8,7 @@
 //! its stored `references` name the record.
 use super::{
     PROPOSALS, View, excerpt, inbox, metadata, recent, unavailable,
-    view::{BrowseSafety, history, revisions},
+    view::{BrowseSafety, MemoryView, history, memory_space, revisions, selected},
 };
 use crate::{
     contracts::{self, string},
@@ -194,6 +194,15 @@ impl GardenStore {
     /// Readings of several records from one read transaction; IDs that do not name a current
     /// v1 record are left out.
     pub fn v1_garden_readers(&self, ids: &[&str]) -> Result<Vec<Value>> {
+        self.v1_garden_readers_for(ids, None)
+    }
+
+    /// Select the reader's accounts, incoming links and reflections before applying their limits.
+    pub fn v1_garden_readers_for(
+        &self,
+        ids: &[&str],
+        view: Option<MemoryView>,
+    ) -> Result<Vec<Value>> {
         if !self.v1_initialized()? {
             return Err(Error::domain(
                 "COMPAT_NOT_INITIALIZED",
@@ -213,11 +222,14 @@ impl GardenStore {
         let area = super::memory_controls::owner_areas(&tx)?;
         let mut all = super::summary_review::records(&tx, |_| true)?;
         let safety = BrowseSafety::new(&all, &settings, &area);
-        all.retain(|r| super::engineering::show(r, area(r)));
+        all.retain(|r| selected(r, area(r), view));
         let label = |r: &Value, mut preview: Value| {
             let id = r["id"].as_str().unwrap_or_default();
             preview["area"] = json!(area(r));
             preview["keepsake"] = json!(settings.hidden(id));
+            if view.is_some() {
+                preview["memorySpace"] = json!(memory_space(r));
+            }
             safety.label(id, &mut preview);
             preview
         };

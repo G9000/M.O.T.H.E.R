@@ -6,6 +6,8 @@ import { compareBackup, inspectBundle } from './collection-backup.js';
 import { attachmentBlob } from './session.js';
 import { describe } from './media.js';
 import { parseChapter } from './chapters.js';
+import { readingTitle } from './identity.js';
+import { preview as opening } from './prose.js';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
 const eventFormat = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
@@ -60,7 +62,7 @@ function search(value, change) {
 }
 
 function openRecord(read, record, order) {
-  return button(record.title, node => read(record.id, node, order), 'record');
+  return button(readingTitle(record), node => read(record.id, node, order), 'record');
 }
 
 function connections(read, entry) {
@@ -79,8 +81,8 @@ function connections(read, entry) {
 }
 
 function preview(entry) {
-  const sample = entry.text.replace(/\s+/g, ' ').slice(0, 210);
-  const shortened = entry.record.truncated || entry.text.length > 210;
+  const sample = opening(entry.text.replace(/\s+/g, ' '), 210);
+  const shortened = entry.record.truncated && !sample.endsWith('…');
   return el('p', sample ? sample + (shortened ? '…' : '') : 'Open the full record to inspect its text.', 'gc-excerpt');
 }
 
@@ -242,7 +244,7 @@ function showLetters(root, data, local, read, changed) {
       box.type = 'checkbox';
       box.checked = selection.has(record.id);
       box.disabled = !entry.text;
-      box.setAttribute('aria-label', 'Choose ' + record.title);
+      box.setAttribute('aria-label', 'Choose ' + readingTitle(record));
       box.onchange = () => {
         if (box.checked && selection.size >= maxSources) {
           box.checked = false;

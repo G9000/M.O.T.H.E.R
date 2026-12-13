@@ -1,5 +1,6 @@
 
 import { esc } from './reading-nav.js';
+import { accountHtml, preview as opening } from './prose.js';
 
 const FORMAT = 'mother.selected-conversation.v1';
 const speaker = { user: 'User', assistant: 'Assistant', other: 'Other speaker' };
@@ -45,10 +46,14 @@ export function conversationHtml(capture, preview = false) {
       parts.push('<p class="rmeta">More in the full record</p>');
       break;
     }
-    const excerpt = n.text.length > remaining ? n.text.slice(0, remaining).trimEnd() + '…' : n.text;
+    const excerpt = opening(n.text, remaining);
     remaining -= n.text.length;
     const byline = [n.label, n.author, n.spokenAt].filter(Boolean).join(' · ');
-    parts.push(`<section class="rturn"><h3>${esc(byline)}</h3><p class="rtext">${esc(excerpt)}</p></section>`);
+    parts.push(`<section class="rturn"><h3>${esc(byline)}</h3><div class="rtext raccount">${accountHtml(excerpt)}</div></section>`);
+    if (remaining < 0) {
+      parts.push('<p class="rmeta">More in the full record</p>');
+      break;
+    }
   }
   if (capture.source && !preview) parts.push(`<p class="rmeta">Saved source · ${esc(capture.source)}</p>`);
   return `<div class="rconversation">${parts.join('')}</div>`;

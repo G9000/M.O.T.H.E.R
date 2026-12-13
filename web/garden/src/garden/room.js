@@ -1,12 +1,11 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
+import { eligible, scopeKinds, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
-import { areaName, kindName, markerDetail, letterTitle, recordDate, reflection as isReflection } from './identity.js';
+import { areaName, kindName, markerDetail, letterTitle, readingLabel, recordDate, reflection as isReflection } from './identity.js';
 import { connections, icon, study } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
-
-const preview = text => text.length > 660 ? text.slice(0, 660).trimEnd() + '…' : text;
+import { matchNote, paragraphs, preview } from './prose.js';
 
 export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed }) {
   const $ = (selector) => document.querySelector(selector);
@@ -66,8 +65,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     $('#room-study').innerHTML = study(row.id);
     $('#category').textContent = [
       reflection?.heading ? 'Highly private' : null,
-      areaName(row),
-      kindName(row),
+      lens === 'archive' ? areaName(row) + ' · ' + kindName(row) : readingLabel(row),
       row.keepsake ? 'Keepsake' : null,
       row.pinned ? 'Pinned' : null,
       !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
@@ -123,18 +121,18 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       const label = capture ? 'Selected conversation' :
         row.basis === 'owner_statement' ? 'Paraphrased from your conversation' :
         row.basis === 'source' ? 'Summary from a source' : kindName(row);
-      text = preview(data.content);
+      text = capture ? '' : preview(paragraphs(data.content).join('\n\n'));
       source = label + ' · Recorded by ' + (data.account.writer || 'an unknown writer');
     }
     if (capture) $('#passage').innerHTML = conversationHtml(capture, true);
     else $('#passage').textContent = text;
+    const nextStep = lens === 'owner' && data.nextStep;
+    $('#room-next').hidden = !nextStep;
+    $('#room-next span').textContent = nextStep ? preview(nextStep, 280) : '';
     $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
-    $('#why').hidden = !row.matchedWords?.length;
-    $('#why').textContent = row.matchedWords?.length
-      ? 'Matched ' +
-        row.matchedWords.map((t) => '“' + t + '”').join(' · ') +
-        (row.matchExcerpt ? '\n' + row.matchExcerpt : '')
-      : '';
+    const note = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
+    $('#why').hidden = !note;
+    $('#why').textContent = note;
     $('#visit').hidden = !eligible(row);
     $('#next').hidden = rows.length < 2;
     const next = rows[(rows.indexOf(row) + 1) % rows.length];
@@ -151,6 +149,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
+    $('#room-next span').textContent = '';
     for (const field of ['category', 'name', 'dates', 'room-tags', 'room-study', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
   }
   async function choose(id, move = false) {
@@ -204,6 +203,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const ticket = ++queryVersion;
     pages.cancel();
     authorsList();
+    scopeKinds($('#kind'), scope().memoryView);
     const params = {
       ...scope(),
       ...splitClue(search.value),
@@ -241,7 +241,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
         selected = null;
         clear(
           live()
-            ? 'No matching evidence. Try a distinctive word or check your filters.'
+            ? 'No matches in this view. Try another word or change what you’re showing.'
             : 'No matches in these snapshot previews. The live Garden can search complete records.'
         );
         return;
@@ -332,11 +332,14 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       void choose(rows[i].id);
     }
   });
-  function reset() {
-    $('#actor').value = '';
-    $('#kind').value = '';
-    $('#history').checked = false;
-    search.value = '';
+  function reset({ keepSearch = false } = {}) {
+    scopeKinds($('#kind'), scope().memoryView);
+    if (!keepSearch) {
+      $('#actor').value = '';
+      $('#kind').value = '';
+      $('#history').checked = false;
+      search.value = '';
+    }
     $('#tag-suggestions').replaceChildren();
     selected = null;
     pages.cancel();
