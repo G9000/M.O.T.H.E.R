@@ -76,6 +76,8 @@ These are browsing controls within an owner-authorized page. They do not change 
 
 ## Reading a memory
 
+The [Garden memory format](memory-format.md) keeps the story first. Open **Source & timing** under the title for the reported period, time zone, source, copyable addresses and save time when available. A **Dated** label comes from the writing or an older title. Only explicit event dates affect the calendar. **The Archive** keeps the original wording.
+
 In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. **The Archive** shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
 
 - **My Memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. Saved conversation excerpts show the recorded speakers, with any corrections first.

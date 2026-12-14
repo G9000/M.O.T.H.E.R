@@ -22,6 +22,7 @@ struct Client {
     responses: mpsc::Receiver<Value>,
     reader: Option<thread::JoinHandle<()>>,
     next: u64,
+    instructions: String,
 }
 impl Client {
     fn connect(path: &Path) -> Self {
@@ -58,9 +59,11 @@ impl Client {
             responses,
             reader: Some(reader),
             next: 0,
+            instructions: String::new(),
         };
         let result=client.rpc("initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"synthetic-garden","version":"1"}}));
         assert_eq!(result["result"]["serverInfo"]["name"], "mother-garden");
+        client.instructions = result["result"]["instructions"].as_str().unwrap().into();
         client.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
         client
     }
@@ -321,6 +324,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let dir = tempfile::tempdir().unwrap();
     let (config, workspace, generation) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
+    assert!(client.instructions.contains("## Details"));
     let tools = client.tools();
     assert_eq!(tools.len(), 25);
     let legacy: Vec<Value> =

@@ -14,6 +14,19 @@ use std::path::{Path, PathBuf};
 
 const UNCONFIRMED: &str = "The operation could not be confirmed. Reconcile its receipt before retrying with the same operation ID.";
 
+// Some clients show tool descriptions without server instructions. Keep both paths in sync.
+fn with_memory_format(text: &str) -> String {
+    const FORMAT: &str = "Give new narrative memories a short, undated title. Start content with the story. Use blank lines between short Markdown paragraphs, ## headings, - lists and > exact quotes with speakers. Keep model_inference separate. End with known details only:
+
+## Details
+- When: <event time or period>
+- Time zone: <zone>
+- Source: <unlinked origin>
+
+Never guess from save time. Use sources [{label, uri}] for real https:// links and references for record IDs. Preserve selected-conversation JSON.";
+    format!("{text}\n\n{FORMAT}")
+}
+
 fn input_error() -> Error {
     Error::domain(
         "INVALID_INPUT",
@@ -54,6 +67,13 @@ fn advertised_tools() -> Result<Vec<Tool>> {
         "../contracts/memory-query-tool.json"
     ))?);
     for tool in &mut tools {
+        if matches!(
+            tool["name"].as_str(),
+            Some("mother_write_record" | "mother_propose_memory")
+        ) {
+            let description = tool["description"].as_str().ok_or_else(input_error)?;
+            tool["description"] = json!(with_memory_format(description));
+        }
         let schema = tool["inputSchema"]
             .as_object_mut()
             .ok_or_else(input_error)?;

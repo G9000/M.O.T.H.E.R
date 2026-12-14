@@ -55,9 +55,9 @@ impl ServerHandler for GraphServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(if self.v1_enabled {
-                NATIVE_INSTRUCTIONS
+                super::with_memory_format(NATIVE_INSTRUCTIONS)
             } else {
-                INSTRUCTIONS
+                INSTRUCTIONS.to_owned()
             })
     }
     async fn list_tools(

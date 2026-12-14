@@ -16,6 +16,8 @@ The live Reading Room searches beyond the snapshot. Offline results are limited 
 
 ## Saving through MCP
 
+The [Garden memory format](memory-format.md) covers the title, story, source addresses and dates. Use tags for subjects you want to find again.
+
 Check for `v1.memoryTags = 1` in `mother_get_capabilities` and follow all discovery pages. Both the native owner and the bridge need the updated build. Existing untagged memories keep their titles and contents. The [re-gardening prompt](regarden.md) covers revising them with a writing agent.
 
 1. Search candidate names using `mother_search_tags` with a query such as `{"query":"light"}`. Matches include partial names and aliases, with exact matches first. Use `mother_list_tags` to browse by usage. Both return `tags`, `total` and `nextOffset`. Pass the returned offset as `offset` until it is null. The default page holds 25 names and the maximum is 50.

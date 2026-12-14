@@ -1,4 +1,5 @@
 import { esc } from './reading-nav.js';
+import { storyBlocks } from './story.js';
 
 const sentences = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'sentence' });
 
@@ -21,6 +22,15 @@ export function paragraphs(text) {
 }
 
 export const accountHtml = text => paragraphs(text).map(p => '<p>' + esc(p) + '</p>').join('');
+
+export function storyHtml(note) {
+  return storyBlocks(note).map(({ tag, text }) => {
+    if (tag === 'ul') return '<ul>' + text.split('\n').map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>';
+    if (tag === 'blockquote') return '<blockquote>' + esc(text) + '</blockquote>';
+    if (tag === 'h3') return '<h3>' + esc(text) + '</h3>';
+    return accountHtml(text);
+  }).join('');
+}
 
 export function matchNote(row, passage) {
   if (!row.matchedWords?.length) return '';

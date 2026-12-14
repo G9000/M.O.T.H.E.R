@@ -8,6 +8,7 @@ import { describe } from './media.js';
 import { parseChapter } from './chapters.js';
 import { readingTitle } from './identity.js';
 import { preview as opening } from './prose.js';
+import { storyPreview } from './story.js';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
 const eventFormat = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
@@ -81,7 +82,7 @@ function connections(read, entry) {
 }
 
 function preview(entry) {
-  const sample = opening(entry.text.replace(/\s+/g, ' '), 210);
+  const sample = opening(storyPreview(entry.record, entry.text).replace(/\s+/g, ' '), 210);
   const shortened = entry.record.truncated && !sample.endsWith('…');
   return el('p', sample ? sample + (shortened ? '…' : '') : 'Open the full record to inspect its text.', 'gc-excerpt');
 }

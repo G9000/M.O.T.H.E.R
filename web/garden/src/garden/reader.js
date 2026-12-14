@@ -2,8 +2,9 @@ import { errorMessage, hasStatus } from '../../public/errors.js';
 import { companionAppearance, gardenAppearance } from './seed.js';
 import { attachmentBlob, saveCuration } from './session.js';
 import { createCuration } from './curation.js';
-import { areaName, kindName, letterTitle, readingTitle, recordDate, reflection } from './identity.js';
-import { accountHtml, paragraphs } from './prose.js';
+import { areaName, kindName, letterTitle, readingDate, readingTitle, recordDate, reflection, titlePeriod } from './identity.js';
+import { storyHtml } from './prose.js';
+import { story } from './story.js';
 import { connections, esc, icon, navigation, study } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { mediaElement } from './media.js';
@@ -24,14 +25,12 @@ const BASIS = {
 const SIZES = [15, 16, 17, 18, 20, 22, 24];
 const MAX_SIZE = SIZES[SIZES.length - 1];
 
-const date = (t) => {
+const utcDay = new Intl.DateTimeFormat('en-GB', { day:'numeric', month:'short', year:'numeric', timeZone:'UTC' });
+function stamp(t) {
   const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? 'an unrecorded date' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-};
-const stamp = (t) => {
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? 'Not recorded' : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toTimeString().slice(0, 5)}`;
-};
+  if (!t || Number.isNaN(d.getTime())) return 'Not recorded';
+  return utcDay.format(d) + (String(t).includes('T') ? ', ' + d.toISOString().slice(11, 16) + ' UTC' : '');
+}
 const writer = (w) => (w ? esc(w) : 'a writer not recorded here');
 const recall = (key, fallback) => {
   try {
@@ -50,10 +49,33 @@ export { readingTitle };
 
 // Older letters sometimes carry this exact dateline in the body. Keep its privacy
 // marking visible and preserve the literal text in the source disclosure.
-export function letter(text = '') {
+export function letter({text = '', truncated}) {
   const heading = text.match(/^HIGHLY PRIVATE, RETROSPECTIVE ASSISTANT REFLECTION, WRITTEN \d{4}-\d{2}-\d{2}\.(?=\s)/)?.[0];
   const body = heading ? text.slice(heading.length).trimStart() : text;
-  return { heading, paragraphs: paragraphs(body) };
+  return { heading, note:story({kind:'memory', content:body, truncated}) };
+}
+
+const copy = (value, what) => '<button class="rcopy" data-copy="' + esc(value) + '" aria-label="Copy ' + what + '">Copy</button>';
+
+function sourceInfo(record, note) {
+  const attribution = record.account?.attribution ?? record.attribution;
+  const facts = [
+    ['Period in title', titlePeriod(record.title)],
+    ['When', note.when],
+    ['Time zone', note.zone],
+    ['Source', note.source],
+    ['Attribution', attribution !== note.source && attribution],
+  ];
+  const lines = facts.filter(([,value]) => value).map(([key,value]) => '<dt>' + key + '</dt><dd>' + esc(value) + '</dd>');
+  for (const {label, uri} of record.sources ?? []) {
+    lines.push('<dt>Source link</dt><dd>' + esc(label) + '<br><code>' + esc(uri) + '</code> ' + copy(uri, 'source address') + '</dd>');
+  }
+  if (record.createdAt) lines.push('<dt>Saved</dt><dd>' + stamp(record.createdAt) + '</dd>');
+  if (record.updatedAt && record.updatedAt !== record.createdAt) lines.push('<dt>Revised</dt><dd>' + stamp(record.updatedAt) + '</dd>');
+  if (record.writtenAt) lines.push('<dt>Written</dt><dd>' + stamp(record.writtenAt) + '</dd>');
+  if (!lines.length) return '';
+  return '<details class="rcontext"><summary>' + icon('link') + ' Source &amp; timing</summary><dl class="rfacts">' +
+    lines.join('') + '</dl></details>';
 }
 
 function formOf(r) {
@@ -161,20 +183,21 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     return reading.defaultLens;
   }
 
-  function header(r) {
+  function header(r, note) {
     const retired = RETIRED[r.status];
     const snapshot = snapshotOf(r.recordId);
-    const day = recordDate(r, true);
+    const day = shown === 'archive' ? recordDate(r, true) : readingDate(r, note);
     const area = areaName({ area: r.area ?? snapshot?.area });
     const showArea = area !== 'Unclassified' || shown === 'archive';
     const kind = shown === 'archive' || reflection(r) ? KIND[r.kind] ?? r.kind : kindName(r);
     const pinned = r.pinned ?? snapshot?.pinned;
+    const context = r.kind === 'memory' && shown === (reflection(r) ? 'mother' : 'owner') ? sourceInfo(r, note) : '';
     return `
       <header class="rhead">
         <p class="rkind">${study(r.recordId)}<span>${showArea ? esc(area) + ' · ' : ''}${esc(kind)}${r.keepsake ? ' · Keepsake' : ''}${pinned ? ' · Pinned' : ''}${day ? ` · ${esc(day)}` : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</span></p>
         <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
         ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
-        <div class="rbyline">${curationForm(r)}</div>
+        <div class="rbyline">${context}${curationForm(r)}</div>
         ${r.tags?.length ? `<div class="memory-tags" aria-label="Memory tags">${r.tags.map(tag =>
           onTag ? `<button data-tag="${esc(tag)}">#${esc(tag)}</button>` : `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
       </header>`;
@@ -254,14 +277,15 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     return (
       r.witnessAccounts
         .map((w) => {
-          const { heading, paragraphs } = letter(w.text);
+          const { heading, note } = letter(w);
           return `
         <article class="rwitness">
           ${w.relation === 'self' ? '' : `<h3>${esc(letterTitle(w.title))}</h3>`}
           <p class="rlabel">${icon('pen')}<span>${heading ? '<span class="rprivate">Highly private</span> ' : ''}${w.relation === 'self' ? 'A reflection' : 'A linked reflection'} by ${writer(w.writer)}</span></p>
-          <div class="rtext rletter">${paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}</div>
+          <div class="rtext rletter">${storyHtml(note)}</div>
           ${w.truncated ? '<p class="rnote">Only the beginning of this reflection is shown.</p>' : ''}
-          <p class="rmeta">${date(w.writtenAt)} · ${w.reviewStatus === 'reviewed' ? '<span class="rok">Owner-reviewed</span>' : 'Review status unavailable'}</p>
+          <p class="rmeta">Written ${stamp(w.writtenAt)} · ${w.reviewStatus === 'reviewed' ? '<span class="rok">Owner-reviewed</span>' : 'Review status unavailable'}</p>
+          ${w.relation === 'self' ? '' : sourceInfo(w, note)}
           <details class="roriginal">
             <summary>${w.truncated ? 'Original excerpt' : 'Original reflection'} &amp; sources</summary>
             <h3>${esc(w.title)}</h3>
@@ -277,7 +301,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     );
   }
 
-  function owner(r) {
+  function owner(r, note) {
     const a = r.account;
     const approved = a.reviewStatus === 'reviewed' ? ' · Owner-reviewed' : '';
     const lines = {
@@ -300,7 +324,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (r.openQuestions?.length) facts.push(['Open questions', r.openQuestions.map(esc).join('<br>')]);
     if (r.kind !== 'memory') facts.push(['Status', esc(r.status)]);
     return `
-      ${capture ? conversationHtml(capture) : `<div class="rtext raccount">${accountHtml(r.content)}</div>`}
+      ${capture ? conversationHtml(capture) : `<div class="rtext raccount">${storyHtml(note)}</div>`}
       ${completeness(r)}
       <p class="rmeta">${label} · Recorded by ${writer(a.writer)}${approved}</p>
       ${facts.length ? `<dl class="rfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
@@ -309,7 +333,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   function archive(r) {
     const appearance = gardenAppearance(r.recordId);
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const copy = (value, what) => `<button class="rcopy" data-copy="${esc(value)}" aria-label="Copy ${what}">Copy</button>`;
     const link = (b) =>
       b.available === false
         ? `<li><code>${esc(b.id)}</code> ${copy(b.id, 'record ID')}<br><span class="rgap">Not available here. This is a gap in what can be shown, not proof that it never existed.</span></li>`
@@ -407,7 +430,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const ids = sequence ?? order();
     const at = ids.indexOf(r.recordId);
     const pages = navigation(ids, at, snapshotOf, trail);
-    const body = { mother, owner, archive }[active](r);
+    const note = reflection(r) ? letter({text:r.content, truncated:r.truncated}).note : story(r);
+    const body = { mother, owner, archive }[active](r, note);
     root.innerHTML = `
       <div class="sheet" style="--rsize:${size}px">
         <div class="rbar">
@@ -425,7 +449,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         <div class="rscroll">
           <article class="rpage">
             ${pages.previous}
-            ${header(r)}
+            ${header(r, note)}
             ${r.loading ? '<p class="rnote" role="status">Reading the full record…</p>' : r.partial ? '<p class="rnote" role="status">Showing what this garden snapshot holds. The full record could not be read just now.</p>' : ''}
             <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${attachments(r)}</div>
             <footer class="rfoot">${connections(r)}</footer>
@@ -461,7 +485,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     current = reading;
     render(tab);
     if (restore) {
-      for (const [index, detail] of [...(root.querySelectorAll?.('.roriginal') ?? [])].entries()) {
+      for (const [index, detail] of [...(root.querySelectorAll?.('.roriginal,.rcontext') ?? [])].entries()) {
         detail.open = restore.expanded.includes(index);
       }
     }
@@ -496,7 +520,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     trail.push({
       id: current.recordId, title: readingTitle(current), lens: shown,
       offset: scroll()?.scrollTop || 0,
-      expanded: [...(root.querySelectorAll?.('.roriginal') ?? [])].flatMap((el, i) => el.open ? [i] : []),
+      expanded: [...(root.querySelectorAll?.('.roriginal,.rcontext') ?? [])].flatMap((el, i) => el.open ? [i] : []),
     });
     load(id);
   }

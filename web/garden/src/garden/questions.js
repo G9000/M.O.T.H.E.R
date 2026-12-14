@@ -2,6 +2,7 @@ import { chapterEventDate } from './chapters.js';
 import { eligible, inArea } from './browse.js';
 import { clueWords, rankMoments } from './moments.js';
 import { conversation } from './conversation.js';
+import { storyPreview } from './story.js';
 
 const questionWords = new Set('what which why who how have has had were our your their its there did does would should about could tell some any us they she he'.split(' '));
 const inside = (date, range) => date >= range.since && date < range.before;
@@ -18,7 +19,7 @@ export function questionPassage(record) {
   if (selection !== null) return selection;
   const match = record.match;
   if (match?.startByte > 0 && match.text) return '…' + match.text + (match.truncated ? '…' : '');
-  return record.excerpt ? record.excerpt + (record.truncated ? '…' : '') : '';
+  return record.excerpt ? storyPreview(record, record.excerpt) + (record.truncated ? '…' : '') : '';
 }
 
 export function snapshotQuestion(records, args, offset = 0) {

@@ -47,6 +47,19 @@ test('known catalog labels leave the title without changing the saved words or g
   assert.match(markerDetail({...row,memorySpace:'working',area:'personal'}),/Working note/);
 });
 
+test('only clear dated headings are shortened and never used as an event date', () => {
+  for (const date of ['March 12–13, 2024','March 12, 2024','2024-03-12']) {
+    const record = {...entry, title: date + ' | Ferry ride'};
+    assert.equal(readingTitle(record), 'Ferry ride');
+    assert.equal(recordDate(record), 'Saved 28 Feb 2024');
+    assert.equal(readingTitle({...record, kind:'task'}),record.title);
+  }
+  for (const title of ['March | May', '2023-02-29 | Dream', 'March 13–11, 2024 | Ferry ride',
+    'March 31, 2024 | ', 'March 2024 | The calendar', 'The spring of 2024 | Third trip']) {
+    assert.equal(readingTitle({...entry,title}), title);
+  }
+});
+
 test('links keep their direction, review cues and visibility, even with duplicate references', () => {
   const related = {
     recordId:'a',

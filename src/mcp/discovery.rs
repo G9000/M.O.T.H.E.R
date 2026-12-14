@@ -93,6 +93,40 @@ mod tests {
     use serde_json::{Value, json};
 
     #[test]
+    fn memory_writers_share_one_format_without_changing_other_tools() {
+        for tools in [
+            garden::advertised_tools(true).unwrap(),
+            garden::advertised_context_tools().unwrap(),
+            garden::advertised_tools(false).unwrap(),
+        ] {
+            for tool in tools {
+                let description = tool.description.as_deref().unwrap_or_default();
+                if matches!(
+                    tool.name.as_ref(),
+                    "mother_write_record" | "mother_propose_memory"
+                ) {
+                    for hint in [
+                        "Markdown",
+                        "## Details",
+                        "- When:",
+                        "- Time zone:",
+                        "- Source:",
+                        "sources",
+                        "https://",
+                        "references",
+                        "model_inference",
+                    ] {
+                        assert!(description.contains(hint), "{} lacks {hint}", tool.name);
+                    }
+                    assert!(description.len() <= 1024, "{}", tool.name);
+                } else {
+                    assert!(!description.contains("## Details"), "{}", tool.name);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn first_page_exposes_authorized_recall_even_with_graph_descriptors() {
         for tools in [
             garden::advertised_tools(true).unwrap(),

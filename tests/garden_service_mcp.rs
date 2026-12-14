@@ -110,6 +110,7 @@ struct Harness {
     input: ChildStdin,
     responses: mpsc::Receiver<Value>,
     next: u64,
+    instructions: String,
 }
 impl Harness {
     fn new(config: &Path) -> Self {
@@ -145,9 +146,14 @@ impl Harness {
             input,
             responses,
             next: 0,
+            instructions: String::new(),
         };
         let initialized=harness.rpc("initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"synthetic-service-harness","version":"1"}}));
         assert!(initialized["result"]["serverInfo"]["name"].is_string());
+        harness.instructions = initialized["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .into();
         writeln!(
             harness.input,
             "{}",
@@ -253,6 +259,7 @@ fn bridge_waits_for_a_late_owner_and_refreshes_its_catalog_after_restart() {
             .any(|tool| tool["name"] == "mother_get_context")
     };
     assert!(!lists_context(&mut bridge));
+    assert!(!bridge.instructions.contains("## Details"));
     drop(owner);
     let unavailable = bridge.rpc(
         "tools/call",
@@ -415,6 +422,11 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
     let mut first = Harness::new(&config);
     let mut second = Harness::new(&config);
     let tools = discovery::collect(|params| first.rpc("tools/list", params));
+    assert!(first.instructions.contains("## Details"));
+    for name in ["mother_propose_memory", "mother_write_record"] {
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        assert!(tool["description"].as_str().unwrap().contains("- When:"));
+    }
     assert_eq!(tools.len(), 32);
     assert!(
         !tools

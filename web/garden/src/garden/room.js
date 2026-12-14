@@ -1,11 +1,12 @@
 import { errorMessage } from '../../public/errors.js';
 import { eligible, scopeKinds, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
-import { areaName, kindName, markerDetail, letterTitle, readingLabel, recordDate, reflection as isReflection } from './identity.js';
+import { areaName, kindName, markerDetail, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
 import { connections, icon, study } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
-import { matchNote, paragraphs, preview } from './prose.js';
+import { matchNote, paragraphs, preview, storyHtml } from './prose.js';
+import { story, storyText } from './story.js';
 
 export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed }) {
   const $ = (selector) => document.querySelector(selector);
@@ -57,9 +58,10 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const row = byId(selected);
     if (!row || !reading) return;
     const data = reading;
+    const note = story(data);
     const capture = lens === 'owner' && !isReflection(row) ? conversation(data) : null;
     const witness = lens === 'mother' ? data.witnessAccounts[0] : null;
-    const reflection = witness && letter(witness.text);
+    const reflection = witness && letter(witness);
     article.hidden = false;
     $('#empty').hidden = true;
     $('#room-study').innerHTML = study(row.id);
@@ -81,7 +83,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       };
       return button;
     }));
-    $('#dates').textContent = recordDate(data, true) || recordDate(row, true);
+    $('#dates').textContent = (lens === 'archive' ? recordDate(data, true) : readingDate(data, note)) || recordDate(row, true);
     $('#room-letters').hidden = !data.witnessAccounts.length;
     $('#room-letters').textContent = String(data.witnessAccounts.length);
     const linked = witness && witness.relation !== 'self';
@@ -105,7 +107,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
         ' source references';
     } else if (lens === 'mother') {
       text = reflection
-        ? preview(reflection.paragraphs.join('\n\n'))
+        ? preview(paragraphs(storyText(reflection.note)).join('\n\n'))
         : data.partial
           ? 'No reflection in this preview.'
           : 'No saved reflection for this account.';
@@ -121,18 +123,22 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       const label = capture ? 'Selected conversation' :
         row.basis === 'owner_statement' ? 'Paraphrased from your conversation' :
         row.basis === 'source' ? 'Summary from a source' : kindName(row);
-      text = capture ? '' : preview(paragraphs(data.content).join('\n\n'));
+      text = capture ? '' : preview(paragraphs(storyText(note)).join('\n\n'));
       source = label + ' · Recorded by ' + (data.account.writer || 'an unknown writer');
     }
+    const displayed = lens === 'owner' && !isReflection(row) ? note : reflection?.note;
     if (capture) $('#passage').innerHTML = conversationHtml(capture, true);
-    else $('#passage').textContent = text;
+    else if (displayed?.markdown) {
+      const excerpt = storyHtml({...displayed, text:preview(displayed.text)});
+      $('#passage').innerHTML = '<div class="rtext raccount">' + excerpt + '</div>';
+    } else $('#passage').textContent = text;
     const nextStep = lens === 'owner' && data.nextStep;
     $('#room-next').hidden = !nextStep;
     $('#room-next span').textContent = nextStep ? preview(nextStep, 280) : '';
     $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
-    const note = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
-    $('#why').hidden = !note;
-    $('#why').textContent = note;
+    const reason = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
+    $('#why').hidden = !reason;
+    $('#why').textContent = reason;
     $('#visit').hidden = !eligible(row);
     $('#next').hidden = rows.length < 2;
     const next = rows[(rows.indexOf(row) + 1) % rows.length];

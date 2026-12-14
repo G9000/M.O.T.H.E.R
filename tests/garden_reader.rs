@@ -696,11 +696,50 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
     );
 }
 
+fn formatted_story() -> Value {
+    let mut story = memory(
+        "The spare chair",
+        "Ari saved a seat by the window.\n\n> Ari: Only until noon.\n\n## The next day\n\nIt rained. We stayed.\n\n## Details\n- When: 12–13 March 2024\n- Time zone: Asia/Tokyo\n- Source: A conversation with Finch",
+        "owner_statement",
+    );
+    story["sources"] = json!([{"label":"Visit notes", "uri":"https://example.test/visit"}]);
+    story
+}
+
+#[test]
+fn formatting_preserves_story_evidence_and_never_assigns_a_calendar_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("story.redb"));
+    let draft = formatted_story();
+    let record = garden.write(draft.clone());
+    let letter = "I remember the chair.\n\n## Details\n- Source: A visit note";
+    let witness = garden.approved_reflection("A place to sit", letter, &[id(&record)]);
+    let reading = garden.store.v1_garden_reader(id(&record)).unwrap();
+    assert_eq!(reading["content"], draft["content"]);
+    assert_eq!(reading["sources"], draft["sources"]);
+    assert_eq!(reading["eventDate"], Value::Null);
+    assert_eq!(reading["capturedEventDate"], Value::Null);
+    assert_eq!(reading["witnessAccounts"][0]["recordId"], witness);
+    assert_eq!(reading["witnessAccounts"][0]["text"], letter);
+    assert_eq!(reading["witnessAccounts"][0]["writer"], "synthetic-witness");
+    assert_eq!(
+        reading["witnessAccounts"][0]["attribution"],
+        "Synthetic Witness Journal letter"
+    );
+}
+
 /// Writes the narrative fixtures to a new garden for looking at the reader by hand:
 /// `MOTHER_READER_DEMO=<new file> cargo test --locked --test garden_reader demo -- --ignored`
 #[test]
 #[ignore = "writes a synthetic demonstration garden to the path in MOTHER_READER_DEMO"]
 fn demo_reader_garden() {
     let path = std::env::var_os("MOTHER_READER_DEMO").expect("set MOTHER_READER_DEMO");
-    plant(&Garden::new(Path::new(&path)));
+    let garden = Garden::new(Path::new(&path));
+    plant(&garden);
+    garden.write(formatted_story());
+    garden.write(memory(
+        "March 12–13, 2024 | A card from the pier",
+        "Source: A conversation with Finch on Mar 12–13, 2024, Asia/Tokyo. The card arrived two weeks after the ferry left.",
+        "owner_statement",
+    ));
 }

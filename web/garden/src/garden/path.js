@@ -1,7 +1,8 @@
 import { createReader } from './reader.js';
+import { readingTitle } from './identity.js';
 import { rankMoments } from './moments.js';
 import { createWalks } from './walks.js';
-import { createChapters } from './chapters.js';
+import { accountPreview, createChapters } from './chapters.js';
 import { createJournal } from './journal-editor.js';
 import { illustrateWisteria } from './botanical.js';
 import specimenSamples from './specimen-samples.jpg?inline';
@@ -123,10 +124,10 @@ export function createReadingPath(root, { snapshot, read, closeable = true, bann
     const id = esc(r.id);
     return `
       <li>
-        <button class="rpentry${retired ? ' retired' : ''}" data-id="${id}" aria-label="Read ${esc(r.title)}" aria-describedby="rpd-${id}">
+        <button class="rpentry${retired ? ' retired' : ''}" data-id="${id}" aria-label="Read ${esc(readingTitle(r))}" aria-describedby="rpd-${id}">
           <span class="rpmeta">${meta.join('<span class="rpsep" aria-hidden="true">·</span>')}</span>
-          <span class="rptitle">${esc(r.title)}</span>
-          <span class="rpexcerpt" id="rpd-${id}">${esc(opening(r.content))}</span>
+          <span class="rptitle">${esc(readingTitle(r))}</span>
+          <span class="rpexcerpt" id="rpd-${id}">${esc(opening(accountPreview(r)))}</span>
         </button>
       </li>`;
   }

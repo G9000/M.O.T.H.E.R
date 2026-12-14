@@ -80,8 +80,8 @@ export function demoSnapshot(count = sampleSize()) {
     ['The first field notebook','We chose paper that could take rain. Our field guide now opens with a blank page for a map.','work','2022-11-09'],
     ['The orchard survey','Place: North orchard\nTopic: Field guide\nA line of old plum trees marks the edge of the original garden. The team counted eleven.','work','2023-03-06'],
     ['A sketch for the greenhouse','Topic: Field guide\nWe kept a little of the pencil line in the final drawing of the old iron arch.','work','2023-05-24'],
-    ['The day the proofs arrived','The smell of fresh ink followed me home. I left a copy of the field guide by the kettle.','mixed','2023-09-08'],
-    ['An unmarked envelope','A seed packet with one word written across the front in violet ink.','unclassified',null],
+    ['The day the proofs arrived','You left the first copy of the field guide by the kettle. Even after you got home, your hands still smelled of fresh ink.\n\n> Mira: You kept the pencil line.\n\n## The greenhouse page\n\nMira turned straight to the drawing of the iron arch. You had both spent an afternoon trying to get that curve right.\n\n## Details\n- When: 8 September 2023, 16:30\n- Time zone: Europe/London\n- Source: A conversation with Mira','mixed','2023-09-08'],
+    ['February 27–28, 2024 | An unmarked envelope','Source: A conversation with Mira on Feb 27–28, 2024, Europe/London. Inside the envelope was a seed packet with one word written across the front in violet ink.','unclassified',null],
     ['Sundays at the piano','Person: Mira\nWe learned the same four bars every Sunday. By winter we could play them together without counting.','personal','2018-01-07'],
     ['The lemon tree','Person: Mira\nPlace: North orchard\nWe planted a lemon tree where the old shed used to stand.','personal','2018-03-26'],
   ];
@@ -90,6 +90,10 @@ export function demoSnapshot(count = sampleSize()) {
     const date=(event||'2024-02-28')+'T12:00:00Z';
     Object.assign(row,{title,content,area,actor:'demo',revision:1,history:[],kind:'memory',status:'active',basis:'owner_statement',
       eventDate:event?{value:event}:null,createdAt:date,updatedAt:date,references:index===2?[records[6].id]:[],sources:[]});
+    if (title === 'The day the proofs arrived') {
+      row.sources = [{label:'Field guide proofs',uri:'https://example.test/field-guide/proofs'}];
+      row.createdAt = row.updatedAt = '2023-09-09T10:15:00Z';
+    }
   });
   const working = [
     {kind:'memory', title:'Oranges for the ferry', area:'personal', basis:'owner_statement',

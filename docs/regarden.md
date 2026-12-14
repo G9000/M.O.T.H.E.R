@@ -4,6 +4,8 @@ Copy the prompt below into the agent that keeps your memories. Replace the first
 
 ## Prompt
 
+For the final layout, see the [Garden memory format](memory-format.md). It includes a separate prompt for drafting a new account.
+
 ```text
 Re-garden the following selection in M.O.T.H.E.R: [titles, IDs, or date range].
 
@@ -25,6 +27,7 @@ Write like someone who listened carefully and remembers one particular moment.
 - Let one specific detail carry the feeling. Use my words only when verified verbatim. Keep mixed feelings and meaningful uncertainty. Leave out invented scenery, other people's motives, diagnoses, sweeping lessons and forced reassurance.
 - Cut repetitive disclaimers and administrative language. When a qualification changes the meaning, keep it beside the statement it qualifies. Keep any privacy marking visible. Never weaken recall restrictions.
 - End when the memory feels complete. Put the original writer, entry date, period, revision credit and evidence notes after the prose. Keep exact source IDs, cited revisions and verified links traceable to the claims they support. Preserve historical provenance and distinguish later corrections.
+- For the period, time zone and unlinked source, use a final Markdown ## Details block. Put each known value on its own line with the label "- When:", "- Time zone:" or "- Source:". Keep HTTPS links in sources and Garden IDs in references. Omit unknown fields.
 
 Show me the proposed title and prose first, then which tags you would reuse or create, a short note on what changed, the evidence and any unresolved gaps. Keep the draft here. Do not write, propose, retract or publish anything yet.
 

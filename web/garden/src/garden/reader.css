@@ -180,8 +180,15 @@ body:has(#home[data-room]) {
 .rhead .memory-tags {margin-top:10px;}
 :is(.rhead,#room) .memory-tags :is(button,span) {color:var(--soft);background:none;border:0;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:2px 10px 2px 0;font-size:13px;border-radius:0;}
 :is(.rhead,#room) .memory-tags button:hover {color:var(--ink);text-decoration:underline;}
-.rcuration summary,.roriginal summary {color:var(--iris);font-weight:500;}
-.rcuration[open] {flex-basis:100%;}
+.rcuration summary,.roriginal summary,.rcontext summary {color:var(--iris);font-weight:500;}
+.rcuration[open],.rcontext[open] {flex-basis:100%;}
+.rcontext {min-width:0;max-width:100%;font-size:13px;}
+.rcontext summary .ricon {width:15px;height:15px;}
+.rcontext summary::after {content:"+";font-size:16px;color:var(--soft);}
+.rcontext[open] summary::after {content:"−";}
+.rcontext .rfacts {margin-top:10px;}
+.rcontext code {font:12px/1.5 var(--mono);color:var(--soft);}
+.rwitness .rcontext {margin-top:14px;}
 .rcuration-fields {
   margin-top:10px;
   display:flex;
@@ -214,6 +221,11 @@ body:has(#home[data-room]) {
 .rletter,.raccount {white-space:normal;}
 .rletter p,.raccount p {white-space:pre-wrap;margin:0;}
 .raccount p + p {margin-top:.85em;}
+:is(#passage,.rpanel) :is(.raccount,.rletter) > h3 {font:600 1.08em/1.4 var(--face);letter-spacing:-.01em;margin:1.35em 0 .45em;color:var(--ink);}
+:is(#passage,.rpanel) :is(.raccount,.rletter) > h3:first-child {margin-top:0;}
+:is(#passage,.rpanel) :is(.raccount,.rletter) > :is(blockquote,ul) {white-space:pre-wrap;margin:.95em 0;}
+:is(#passage,.rpanel) :is(.raccount,.rletter) blockquote {border-left:2px solid var(--brass);padding-left:1em;color:var(--ink);}
+:is(#passage,.rpanel) :is(.raccount,.rletter) li+li {margin-top:.25em;}
 .rconversation {display:grid;gap:18px;}
 .rturn {min-width:0;border-left:2px solid var(--line);padding-left:16px;}
 

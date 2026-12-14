@@ -114,3 +114,99 @@ test('long selected passages keep the speaker and corrections while breaking int
   assert.match(html,/&lt;boats&gt;/);
   assert.doesNotMatch(html,/<boats>/);
 });
+
+const story = {
+  ...base, title: 'The spare chair', basis: 'owner_statement', pinned: true,
+  createdAt: '2026-04-21T23:48:05.000Z', updatedAt: '2026-04-22T00:01:28.000Z',
+};
+const details = '## Details\n- When: 12–13 March 2024\n- Time zone: Asia/Tokyo\n- Source: A conversation with Finch';
+
+test('the reader separates a dated catalogue title and a leading source sentence from the story', async t => {
+  const title = 'March 12–13, 2024 | The spare chair';
+  const source = 'Conversation with Finch on Mar 12–13, 2024, Asia/Tokyo.';
+  const body = 'Ari put out a chair by the window. Then it started raining.';
+  const content = 'Source: ' + source + ' ' + body;
+  const view = await open(t, { ...story, title, content });
+  const page = view.html();
+  assert.match(page, /<h2[^>]*>The spare chair<\/h2>/);
+  assert.match(page, /Memory · Pinned · Dated March 12–13, 2024/);
+  assert.match(page, /Source &amp; timing/);
+  assert.match(page, /Period in title<\/dt><dd>March 12–13, 2024/);
+  assert.match(page, /Source<\/dt><dd>Conversation with Finch on Mar 12–13, 2024/);
+  assert.match(page, /Time zone<\/dt><dd>Asia\/Tokyo/);
+  assert.match(page, /21 Apr 2026, 23:48 UTC/);
+  assert.ok(page.includes('<div class="rtext raccount"><p>' + body + '</p></div>'));
+  assert.match(page, /data-curation-date value=""/);
+  view.pick('archive');
+  assert.ok(view.html().includes(title));
+  assert.ok(view.html().includes(content));
+});
+
+test('Markdown stories show an attributed quotation, a section and a list with separate sources and times', async t => {
+  const content = 'Ari saved a seat.\n\n> Ari: Only until noon.\n\n## The next day\n\n- It rained.\n- We stayed.\n\n' + details;
+  const uri = 'https://example.test/visit?one=1&two=2';
+  const view = await open(t, { ...story, content, sources: [{label:'Visit notes', uri}], eventDate:{value:'2024-03-13'} });
+  const html = view.html();
+  assert.match(html, /<p>Ari saved a seat\.<\/p><blockquote>Ari: Only until noon\.<\/blockquote>/);
+  assert.match(html, /<h3>The next day<\/h3><ul><li>It rained\.<\/li><li>We stayed\.<\/li><\/ul>/);
+  assert.match(html, /When<\/dt><dd>12–13 March 2024/);
+  assert.match(html, /Time zone<\/dt><dd>Asia\/Tokyo/);
+  assert.match(html, /Source<\/dt><dd>A conversation with Finch/);
+  assert.match(html, /13 March 2024/);
+  assert.match(html, /Memory · Pinned · 13 March 2024/);
+  assert.match(html, /data-curation-date value="2024-03-13"/);
+  assert.match(html, /Visit notes/);
+  assert.match(html, /data-copy="https:\/\/example\.test\/visit\?one=1&amp;two=2"/);
+  assert.doesNotMatch(html, /<a |## Details|Source: A conversation/);
+  view.pick('archive');
+  assert.ok(view.html().includes(content.replace('>', '&gt;')));
+});
+
+test('markup stays inert and a linked reflection has its own provenance', async t => {
+  const content = heading + ' I wonder.\n\n## <img src=x>\n\n> Alex: <script>\n\n' +
+    details.replace('Finch', '<a href="x">');
+  const view = await open(t, { ...story, id: 'story', content:'We walked.' },
+    [{ ...base, content, references:['story'] }]);
+  const [letter] = view.html().split('<details class="roriginal">');
+  assert.match(letter, /Highly private/);
+  assert.match(letter, /A linked reflection by Finch/);
+  assert.match(letter, /<h3>&lt;img src=x&gt;<\/h3>/);
+  assert.match(letter, /<blockquote>Alex: &lt;script&gt;<\/blockquote>/);
+  assert.match(letter, /Source<\/dt><dd>A conversation with &lt;a href=&quot;x&quot;&gt;/);
+  assert.doesNotMatch(view.html(), /<img|<script|<a |RETROSPECTIVE.*<\/blockquote>/);
+  view.pick('owner');
+  assert.doesNotMatch(view.html(), /Asia\/Tokyo|Highly private|<blockquote>/);
+});
+
+test('captured turns and operational records keep literal Markdown and source lines', async t => {
+  const text = 'Source: Handwritten\n\n## Room\n\n> A line\n\n' + details;
+  const content = JSON.stringify({format:'mother.selected-conversation.v1', originals:[{speaker:'user', text}]});
+  for (const row of [{...story, content}, {...story, kind:'checkpoint', basis:null, content:text},
+    {...story, memorySpace:'working', content:text}]) {
+    const view = await open(t, row);
+    assert.match(view.html(), /Source: Handwritten/);
+    assert.match(view.html(), /## Room/);
+    assert.match(view.html(), /## Details/);
+    assert.doesNotMatch(view.html(), /<blockquote>|Time zone<\/dt>/);
+  }
+});
+
+test('the dateline displays the reported period while curation and the archive keep their own dates', async t => {
+  const view = await open(t, {...story,content:'The room was empty.\n\n' + details});
+  assert.match(view.html(), /Memory · Pinned · Dated 12–13 March 2024/);
+  assert.match(view.html(), /data-curation-date value=""/);
+  assert.match(view.html(), /<dt>Revised<\/dt><dd>22 Apr 2026, 00:01 UTC/);
+  view.pick('archive');
+  assert.match(view.html(), /Saved 21 April 2026/);
+  assert.match(view.html(), /<dt>Event date<\/dt><dd>Not recorded in this record/);
+});
+
+test('a private self-reflection keeps the source following its old privacy line', async t => {
+  const content = heading + ' Source: Workshop log, Asia/Tokyo. I remember that detail.';
+  const view = await open(t, { ...base, content });
+  assert.match(view.html(), /Highly private/);
+  assert.match(view.html(), /<dt>Source<\/dt><dd>Workshop log<\/dd>/);
+  assert.match(view.html(), /<dt>Time zone<\/dt><dd>Asia\/Tokyo<\/dd>/);
+  assert.match(view.html(), /<p>I remember that detail\.<\/p>/);
+  assert.ok(view.html().includes(content));
+});

@@ -2,12 +2,13 @@ import { errorMessage } from '../../public/errors.js';
 import { attachmentBlob } from './session.js';
 import { describe, mediaElement } from './media.js';
 import { eligible } from './browse.js';
+import { storyPreview } from './story.js';
 import { clickedButton, editorFields, selectedFile } from './editor-fields.js';
 
 const MAX_RECORDS = 100;
 const validId = /^[a-zA-Z0-9-]{1,80}$/;
 
-function validDate(value) {
+export function validDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
@@ -74,7 +75,8 @@ export function preservedText(record) {
 }
 
 export function accountPreview(record) {
-  return preservedText(record) ?? 'Open the full account to read this conversation.';
+  const text = preservedText(record);
+  return text == null ? 'Open the full account to read this conversation.' : storyPreview(record, text);
 }
 
 const element = (tag, text) => {

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { story, storyText } from '../src/garden/story.js';
+import { storyHtml } from '../src/garden/prose.js';
+import { accountPreview, chapterEventDate, preservedText } from '../src/garden/chapters.js';
+import { questionPassage } from '../src/garden/questions.js';
+
+const memory = content => ({ kind:'memory', content, title:'A picnic', basis:'owner_statement' });
+const block = '## Details\n- Source: A handwritten note\n- When: 29 February 2024';
+
+test('short previews keep the story while original passages and calendar dates stay unchanged', () => {
+  const content = 'We packed pears.\n\n## At the park\n\n- Two blankets\n- A basket\n\n' + block;
+  const record = memory(content);
+  const text = 'We packed pears.\n\nAt the park\n\n• Two blankets\n• A basket';
+  assert.equal(storyText(story(record)),text);
+  assert.equal(accountPreview(record),text);
+  assert.equal(questionPassage({...record,excerpt:content}),text);
+  assert.equal(preservedText(record),content);
+  assert.equal(chapterEventDate(record),null);
+  assert.equal(story(record).zone,'');
+  assert.equal(story(record).source,'A handwritten note');
+});
+
+test('the details block is optional, order independent and conservative about incomplete text', () => {
+  assert.equal(story(memory('Apples.\r\n\r\n## Details\r\n\r\n- When: Last summer')).when,'Last summer');
+  for (const tail of ['- Extra: a note','- Source: a different note','- When:','This belongs in the account.']) {
+    const record = memory('Oranges.\n\n' + block + '\n' + tail);
+    assert.equal(story(record).text,record.content);
+    assert.equal(story(record).when,'');
+  }
+  const clipped = {...memory('We sat by the river.\n\n' + block),truncated:true};
+  assert.equal(story(clipped).source,'');
+  assert.equal(story(clipped).text,clipped.content);
+  assert.equal(story(memory(block)).text,block);
+});
+
+test('ambiguous source prose, private markings and unsupported syntax remain visible', () => {
+  for (const content of ['Source: My notes. I sat down.', 'Source: Dr. Lee. The page was blank.\n\nMore.',
+    'Source: HIGHLY PRIVATE\n\nMy notes.', 'Source: This is everything.', 'Source: Notes, Europe/London.',
+    '[Open](https://example.test) and **literal**', '## Project\nA draft with no blank line']) {
+    assert.equal(story(memory(content)).text,content);
+    assert.equal(story(memory(content)).source,'');
+  }
+  const legacy = story(memory('Source: The notebook\n\nLook at the margin.'));
+  assert.equal(legacy.source,'The notebook');
+  assert.equal(legacy.text,'Look at the margin.');
+  assert.equal(storyHtml(story(memory('> Alex: <img>\n> <a>'))),'<blockquote>Alex: &lt;img&gt;\n&lt;a&gt;</blockquote>');
+});
+
+test('selected words and matched evidence keep literal markers even when they look like formatting', () => {
+  const content = 'Source: A postcard\n\n## Home\n\n> Mira: See you there.\n\n' + block;
+  const record = memory(JSON.stringify({format:'mother.selected-conversation.v1',
+    originals:[{speaker:'user', author:'Mira', text:content}]}));
+  assert.ok(accountPreview(record).includes(content));
+  assert.ok(questionPassage({...record, excerpt:record.content}).includes(content));
+  assert.equal(questionPassage({...memory(content), excerpt:content, match:{startByte:12,text:'## Home'}}),'…## Home');
+});
