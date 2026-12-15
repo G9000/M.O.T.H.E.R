@@ -218,8 +218,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
     ui('dateLine').textContent = inspecting ? 'Drag to rotate' : recordDate(record);
     ui('kindLine').textContent = (record.pinned ? '★ ' : '') + readingLabel(record);
     ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
-    ui('bloom').textContent = specimen;
-    ui('gardenPlace').textContent = (partner ? 'Companion · ' : active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
     select('.sg-emblem').innerHTML = illustration(partner ? companion : appearance);
     related = links.from(record.id);
     action('paths').hidden = inspecting || !related.length;
@@ -382,11 +380,17 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
     } else choose((linked && world.cutting(choices[index].id)) || stops[index % BATCH], linked);
     return true;
   }
+  let motionPaused = false;
   function reading(id) {
     const match = id != null && (active?.record.id === id ||
       selectIndex(choices.findIndex(r => r.id === id), true));
     stage.toggleAttribute('data-reading', match);
-    world.pause(!match && (asking || !!panel));
+    if (!match) {
+      motionPaused = false;
+      if (canvas.parentNode !== stage) stage.prepend(canvas);
+      canvas.inert = false;
+    }
+    world.pause(match ? motionPaused : asking || !!panel);
     world.read(match);
     return match;
   }
@@ -553,6 +557,11 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
   function journal(dialog) {
     if (!stage.hasAttribute('data-reading')) return;
     mountJournal(dialog, {
+      canvas, specimen: ui('species').textContent, place: ui('site').textContent,
+      paused: motionPaused, pause(value) {
+        motionPaused = value;
+        world.pause(value);
+      },
       lights: LIGHTS, light: ui('light').value, showLight, adjust: world.adjust,
     });
   }

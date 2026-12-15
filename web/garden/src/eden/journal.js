@@ -4,24 +4,47 @@ const sun = icon('M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0
 const sunset = icon('M6 15a6 6 0 0 1 12 0M2 15h20M5 19h14M12 3v2M3 7l2 2m14 0 2-2');
 const moon = icon('M20 16A9 9 0 0 1 9 4a9 9 0 1 0 11 12ZM17 2v6m-3-3h6');
 const reset = icon('M4 9a8.3 8.3 0 1 1 1 8M4 4v5h5');
-export function mountJournal(root,{lights,light,showLight,adjust}) {
+export function mountJournal(root,{canvas,specimen,place,lights,light,showLight,adjust,paused,pause}) {
   const frame=document.createElement('div');
   frame.className='sg-portrait';
   frame.innerHTML=`
-    <div class="sg-orbit" tabindex="0" role="group" aria-label="View flower. Drag or use the arrow keys to turn. Scroll or press plus and minus to zoom. Home resets the view."></div>
+    <div class="sg-orbit" tabindex="0" role="group"></div>
     <div class="sg-photobar">
       <button type="button" class="sg-hour"></button>
       <div class="sg-loupe" role="group" aria-label="Flower view">
         <button type="button" aria-label="Zoom out" title="Zoom out">${icon('M5 12h14')}</button>
         <button type="button" aria-label="Reset flower view" title="Reset flower view">${reset}</button>
         <button type="button" aria-label="Zoom in" title="Zoom in">${icon('M5 12h14M12 5v14')}</button>
+        <button type="button" class="sg-motion"></button>
       </div>
     </div>
     <span class="sg-gesture" aria-hidden="true">Drag to turn</span>`;
-  root.append(frame);
+  const page=root.querySelector('.rpage');
+  page.querySelector('.rhead').before(frame);
+  const details=document.createElement('div');
+  details.className='rdetails';
+  details.append(...page.querySelectorAll('.rhead > .rbyline, .rhead > .memory-tags'));
+  page.querySelector('.rpanel').after(details);
+  page.append(root.querySelector('.rpages'));
+  canvas.inert=true;
+  frame.prepend(canvas);
   const zone=frame.querySelector('.sg-orbit');
   const hour=frame.querySelector('.sg-hour');
   if (!(zone instanceof HTMLElement && hour instanceof HTMLButtonElement)) throw Error('Missing flower controls.');
+  zone.setAttribute('aria-label',`${specimen}, ${place}. Drag or use the arrow keys to turn. Plus and minus zoom. Home resets the view.`);
+  const motion=frame.querySelector('.sg-motion');
+  if (!(motion instanceof HTMLButtonElement)) throw Error('Missing motion control.');
+  const motionLabel=()=>{
+    motion.title=paused?'Resume garden motion':'Pause garden motion';
+    motion.setAttribute('aria-label',motion.title);
+    motion.innerHTML=icon(paused?'M7 4v16l12-8Z':'M8 5v14m8-14v14');
+  };
+  motionLabel();
+  motion.onclick=()=>{
+    paused=!paused;
+    pause(paused);
+    motionLabel();
+  };
   let time=lights.indexOf(light);
   const label=()=>{
     hour.innerHTML=[sun,sunset,moon][time]+'<span>'+lights[time]+'</span>';
@@ -51,12 +74,6 @@ export function mountJournal(root,{lights,light,showLight,adjust}) {
     e.preventDefault();
     move(keys[e.key]);
   };
-  zone.addEventListener('wheel',e=>{
-    if(e.ctrlKey||e.metaKey)return;
-    e.preventDefault();
-    const scale=e.deltaMode===1?16:e.deltaMode===2?zone.clientHeight:1;
-    move({zoom:Math.max(-.22,Math.min(.22,e.deltaY*scale*.0011))});
-  },{passive:false});
   let drag;
   zone.onpointerdown=e=>{
     if(drag||e.button!==0)return;

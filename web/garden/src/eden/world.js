@@ -24,6 +24,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let watch,plot,selected,lens,drag,animation,previousTime,pair;
+  let visibility,inView=true;
   let guide,flight,rest;
   let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
   const fullQuality=engine.compact ? .65 : 1;
@@ -44,6 +45,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   }
   function dispose(){
     watch?.disconnect();
+    visibility?.disconnect();
     cancelAnimationFrame(animation);
     endComparison();
     remove(plot);
@@ -257,7 +259,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     }
     if(reading){
       portraitView={eye:camera.position.clone(),aim:targetPoint.clone(),yaw:0,pitch:0,
-        scale:still() ? 1 : 1.07,goal:1};
+        scale:still() || paused ? 1 : 1.07,goal:1};
     }
 
     resize();
@@ -267,7 +269,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     if(!reading || !v)return;
     v.yaw=reset ? 0 : clamp(v.yaw+turn,-1.18,1.18);
     v.goal=reset ? 1 : clamp(v.goal*Math.exp(zoom),.55,1.36);
-    if(still())v.scale=v.goal;
+    if(still() || paused)v.scale=v.goal;
     const delta=v.eye.clone().sub(v.aim);
     const radius=delta.length();
     const initial=Math.asin(delta.y/radius);
@@ -414,6 +416,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     const elapsed=(now-(previousTime??now))*.001;
     const dt=Math.min(.12,Math.max(.001,elapsed));
     previousTime=now;
+    if(reading && !inView){previousTime=null;return;}
     if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth){
       previousTime=null;
       release(true);return;
@@ -435,7 +438,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       const v=portraitView;
       const remaining=v.goal-v.scale;
       const interval=Math.min(.09,Math.max(dt,(now-lastFrame)/1000));
-      v.scale=still() || Math.abs(remaining)<.001 ? v.goal : v.scale+remaining*(1-Math.exp(-13*interval));
+      v.scale=still() || paused || Math.abs(remaining)<.001 ? v.goal : v.scale+remaining*(1-Math.exp(-13*interval));
       frameSize(canvas.clientWidth,canvas.clientHeight);
       dirty=true;
     }
@@ -477,6 +480,11 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     go('start');
     watch=new ResizeObserver(resize);
     watch.observe(canvas);
+    visibility=new IntersectionObserver(entries=>{
+      inView=entries[entries.length-1].isIntersecting;
+      if(inView)dirty=true;
+    });
+    visibility.observe(canvas);
     listen(canvas,'pointerdown',e=>{
       if(paused || drag || e.button!==0)return;
       canvas.focus({preventScroll:true});

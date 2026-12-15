@@ -461,9 +461,9 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         </div>
       </div>`;
     const pane = scroll();
+    onRender?.(root);
     pane.scrollTop = focusTab ? 0 : offset;
     pane.addEventListener?.('scroll', progress, { passive: true });
-    onRender?.(root);
     progress();
     if (focusTab) root.querySelector(`#lens-${active}`)?.focus();
   }

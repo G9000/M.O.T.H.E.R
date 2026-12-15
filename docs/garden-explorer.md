@@ -116,9 +116,11 @@ Nearby titles start visible. A thin line points from each title to its flower. A
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
 
-Choose **Read** to keep the illuminated flower beside the text, or above it on a phone. **Previous** and **Next** show the surrounding titles in the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+Choose **Read** to open a live view of the selected flower above the story. Scroll through the picture and text together. **Previous** and **Next** show the surrounding titles in the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
-Drag across the flower to turn the camera and scroll over it to zoom. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
+Drag across the flower to turn the camera. Use the controls in the frame to zoom, reset the camera or pause and resume motion. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
+
+See the same sample memory in the [desktop reader](garden-reader-desktop.png) and the [narrow reader](garden-reader-mobile.png).
 
 Butterflies visit the entrance and circle the statue by day. Fireflies appear among the roses at dusk. Wildlife stays out of the reading view. The system's reduced motion setting keeps the plants, light and wildlife still.
 
