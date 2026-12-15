@@ -1,6 +1,219 @@
 use super::*;
 
 #[test]
+fn explicit_property_questions_bridge_languages_without_guessing_a_name() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let preface = "午後。";
+    let claim = "El gato de Iris se llama Sombra.";
+    let note = format!("{preface}{claim}");
+    let id = write(&store, &auth, &template, "El gato de Iris", &note);
+    let ask = |q| found(&search, &store, &auth, q, "hybrid");
+    for q in [
+        "Iris 的猫叫什么名字？",
+        "What is Iris’s cat called?",
+        "What's Iris's cat's name?",
+        "Can you remind me what’s Iris’s cat called?",
+        "Comment s’appelle le chat de Iris ?",
+    ] {
+        let page = ask(q);
+        assert_eq!(page["search"]["answerEvidence"]["ids"], json!([id]), "{q}");
+        let hit = &page["records"][0];
+        assert_eq!(hit["revision"], 1);
+        assert_eq!(
+            hit["recallReason"]["corroboration"],
+            json!({"kind":"name","source":"content","startByte":preface.len(),"endByte":note.len()})
+        );
+    }
+    let q = "Iris 的猫叫什么名字？";
+    let query_page = search.query(&store, &auth, json!({"question":q})).unwrap();
+    assert_eq!(query_page["search"]["answerEvidence"]["ids"], json!([id]));
+    assert!(!ids(&found(&search, &store, &auth, q, "literal")).contains(&id));
+    for other in [
+        "Iris 的狗叫什么名字？",
+        "Iris 的猫在哪里？",
+        "Ira 的猫叫什么名字？",
+    ] {
+        assert_eq!(
+            ask(other)["search"]["answerEvidence"]["ids"],
+            json!([]),
+            "{other}"
+        );
+    }
+    store.set_keepsake(&id, true).unwrap();
+    assert!(ids(&ask(q)).is_empty());
+    store.set_keepsake(&id, false).unwrap();
+    let second = write(
+        &store,
+        &auth,
+        &template,
+        "Iris's notebook",
+        "Iris's cat is called Sand.",
+    );
+    let page = ask(q);
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+    assert_eq!(ids(&page).len(), 2);
+    let one = search
+        .search(&store, &auth, json!({"query":q,"limit":1}))
+        .unwrap();
+    assert_eq!(one["records"][0]["leadOnly"], "multiple_accounts");
+    assert_eq!(one["search"]["answerEvidence"]["ids"], json!([]));
+    assert!(
+        page["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["leadOnly"] == "multiple_accounts")
+    );
+    let viewer = store
+        .v1_grant(
+            "viewer",
+            &["read".into()],
+            &ClientAccess {
+                mode: mother::access::AccessMode::Shared,
+                subject: Some("viewer".into()),
+                records: vec![id.clone()],
+            },
+            None,
+        )
+        .unwrap();
+    let granted = found(&search, &store, &viewer, q, "hybrid");
+    assert_eq!(granted["search"]["answerEvidence"]["ids"], json!([id]));
+    assert_eq!(granted["pagination"]["matchingRecords"], 1);
+    store.set_keepsake(&second, true).unwrap();
+    assert_eq!(ask(q)["search"]["answerEvidence"]["ids"], json!([id]));
+}
+
+#[test]
+fn direct_matches_skip_inferences_and_incomplete_accounts() {
+    let (dir, store, auth, mut template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "Where’s Talia’s library?";
+    let claim = "La biblioteca de Talia está en Quito.";
+    let title = "La biblioteca de Talia";
+    write(
+        &store,
+        &auth,
+        &template,
+        title,
+        &format!("{claim} {}", "x".repeat(2048)),
+    );
+    template["record"]["basis"] = json!("model_inference");
+    write(&store, &auth, &template, title, claim);
+    let selected =
+        || found(&search, &store, &auth, q, "hybrid")["search"]["answerEvidence"]["ids"].clone();
+    assert_eq!(selected(), json!([]));
+    template["record"]["basis"] = json!("owner_statement");
+    let id = write(&store, &auth, &template, title, claim);
+    assert_eq!(selected(), json!([id]));
+}
+
+#[test]
+fn a_word_match_cannot_override_a_withdrawal_or_an_inference() {
+    let (dir, store, auth, mut template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let question = "What is Jules's boat called?";
+    let title = "Jules's boat";
+    for body in [
+        "Jules's boat is called Wren. That was incorrect.",
+        "Jules's boat is called Tide if the name is available.",
+        "Jules's boat is called Sea. Jules's boat is called Bay.",
+        "Jules's boat is called Fern, but I am not sure.",
+    ] {
+        write(&store, &auth, &template, title, body);
+    }
+    template["record"]["basis"] = json!("model_inference");
+    write(
+        &store,
+        &auth,
+        &template,
+        title,
+        "Jules's boat is called Gull.",
+    );
+    let page = found(&search, &store, &auth, question, "hybrid");
+    assert_eq!(ids(&page).len(), 5);
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+    let hits = page["records"].as_array().unwrap();
+    assert_eq!(
+        hits.iter()
+            .filter(|r| r["leadOnly"] == "uncertain_account")
+            .count(),
+        4
+    );
+    assert_eq!(
+        hits.iter()
+            .filter(|r| r["leadOnly"] == "inferred_account")
+            .count(),
+        1
+    );
+    let words = found(&search, &store, &auth, "Jules's boat", "literal");
+    assert_eq!(ids(&words).len(), 5);
+}
+
+#[test]
+fn direct_location_must_belong_to_the_requested_person_and_thing() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "Where is Talia's library?";
+    for body in [
+        "La biblioteca de Dalia está en Quito.",
+        "La escuela de Talia está en Quito.",
+        "La biblioteca de Talia no está en Quito.",
+        "¿La biblioteca de Talia está en Quito?",
+        "La biblioteca de Talia está en Quito. La biblioteca de Talia está en Lima.",
+        "La biblioteca de Talia está en Quito, pero es un error.",
+        "La biblioteca de Talia está en Quito, maybe.",
+        "La biblioteca de Talia está en Quito, si llega el permiso.",
+        "La biblioteca de Talia está en Quito. That was incorrect.",
+    ] {
+        write(&store, &auth, &template, "La biblioteca de Talia", body);
+    }
+    let id = write(
+        &store,
+        &auth,
+        &template,
+        "La biblioteca de Talia",
+        "La biblioteca de Talia está en Lima.",
+    );
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([id]));
+    assert_eq!(
+        page["records"][0]["recallReason"]["corroboration"]["kind"],
+        "location"
+    );
+}
+
+#[test]
+fn dates_in_source_credits_do_not_establish_when_an_event_happened() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let when = "When did we paint the hallway?";
+    let unknown = write(
+        &store,
+        &auth,
+        &template,
+        "Hallway",
+        "We did paint the hallway.\n\n## Details\n- Source: Notebook transcribed 2026-04-10",
+    );
+    let known = write(
+        &store,
+        &auth,
+        &template,
+        "Hallway",
+        "We did paint the hallway.\r\n\r\n## Details\r\n- When: June 2024\r\n- Source: Notebook",
+    );
+    let page = found(&search, &store, &auth, when, "hybrid");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([known]));
+    assert!(
+        page["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["id"] == unknown && hit["leadOnly"] == "missing_time")
+    );
+}
+
+#[test]
 fn conversational_questions_use_the_approved_project_name_and_requested_subject() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));

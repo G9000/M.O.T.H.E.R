@@ -27,31 +27,19 @@ fn dependent_vowels_are_not_independent_initials() {
 
 /// Reject lexical coincidences without changing eligibility. Adjacent
 /// character groups can overlap unrelated subjects in unsegmented text.
-pub(super) fn incomplete_match(
-    record: &Record,
-    question: &str,
-    multilingual: bool,
-) -> Option<&'static str> {
+pub(super) fn incomplete_match(record: &Record, question: &str) -> Option<&'static str> {
     let title = record.value["title"].as_str().unwrap_or_default();
     let body =
         || crate::capture::search_content(record.value["content"].as_str().unwrap_or_default());
-    let particles: &[char] = if multilingual {
-        &['の', 'は', 'が']
-    } else {
-        &['の']
-    };
-    if let Some((name, _)) = question.split_once(particles)
-        && name.chars().count() >= if multilingual { 2 } else { 4 }
+    if let Some((name, _)) = question.split_once(['の', 'は', 'が'])
+        && name.chars().count() >= 2
         && name
             .chars()
-            .all(|c| matches!(c, 'ァ'..='ヿ') || multilingual && matches!(c, '一'..='鿿' | '々'))
+            .all(|c| matches!(c, 'ァ'..='ヿ' | '一'..='鿿' | '々'))
         && !title.contains(name)
         && !body().contains(name)
     {
         return Some("missing_name");
-    }
-    if !multilingual {
-        return None;
     }
     let lexical = record.lexical.as_ref()?;
     if let Some((_, predicate)) = question

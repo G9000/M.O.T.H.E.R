@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn dates_in_credits_and_story_dates_stay_separate() {
+    for note in [
+        "Source: A note from May 2024\nThe stage was painted.",
+        "Source: A conversation on June 1, 2025, Asia/Tokyo. The stage was painted.",
+        "The stage was painted.\n\n## Details\n- Time zone: UTC+02:00\n- Source: May 2024",
+    ] {
+        assert!(!time_clue(note), "{note}");
+    }
+    for note in [
+        "Source: A letter. We painted on Tuesday.",
+        "Source: Old diary, Asia/Tokyo. We painted on Tuesday.",
+        "The stage was painted.\n\n## Details\nWe finished on Tuesday.",
+        "The stage was painted.\n\n## Details\n- When: Tuesday\n- Source: Letter",
+    ] {
+        assert!(time_clue(note), "{note}");
+    }
+}
+
 fn screen(title: &str, content: &str, question: &str, model: &EmbeddingProfile) -> Value {
     let query = Query::parse(json!({"query":question})).unwrap();
     let text = format!("{title}\n{content}");
@@ -209,7 +228,7 @@ fn e5_does_not_borrow_the_event_or_attribute_from_another_subject() {
 }
 
 #[test]
-fn e5_lexical_screen_keeps_fragmentary_matches_as_leads() {
+fn hybrid_lexical_screen_keeps_fragmentary_matches_as_leads() {
     for (q, weak, reason, strong) in [
         (
             "Where is Jo’s studio located?",
@@ -230,15 +249,17 @@ fn e5_lexical_screen_keeps_fragmentary_matches_as_leads() {
             "明子が泳ぐのは木曜です。",
         ),
     ] {
-        let ask = |note| screen("Notes", note, q, &crate::embedding::e5_profile());
-        let lead = ask(weak);
-        assert_eq!(lead["records"][0]["leadOnly"], reason, "{q}");
-        assert_eq!(lead["search"]["answerEvidence"]["ids"], json!([]));
-        assert_eq!(
-            ask(strong)["search"]["answerEvidence"]["ids"],
-            json!(["ref"]),
-            "{q}"
-        );
+        for profile in [crate::embedding::profile(), crate::embedding::e5_profile()] {
+            let ask = |note| screen("Notes", note, q, &profile);
+            let lead = ask(weak);
+            assert_eq!(lead["records"][0]["leadOnly"], reason, "{q}");
+            assert_eq!(lead["search"]["answerEvidence"]["ids"], json!([]));
+            assert_eq!(
+                ask(strong)["search"]["answerEvidence"]["ids"],
+                json!(["ref"]),
+                "{q}"
+            );
+        }
     }
 }
 

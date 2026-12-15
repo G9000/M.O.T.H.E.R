@@ -9,6 +9,9 @@ test('Ask distinguishes suggested sources from leads on each live page', () => {
   assert.match(ask.evidenceLabel({id:'b'}, evidence), /^Possible lead/);
   assert.match(ask.evidenceLabel({id:'a',leadOnly:'missing_time'},evidence), /timing/);
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'question_only'}, evidence), /unanswered question/i);
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'multiple_accounts'}, evidence), /Compare the originals/);
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'uncertain_account'}, evidence), /questions or corrects/);
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'inferred_account'}, evidence), /interpretation/);
   assert.match(ask.evidenceLabel({id:'a'}, {ids:[]}), /^Possible lead/);
   assert.equal(ask.evidenceLabel({id:'a'}, undefined), '');
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'toString'}, evidence), /Check the original/);

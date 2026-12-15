@@ -688,6 +688,7 @@ fn capture_in(
             alias,
         });
     }
+    search::include_direct_claims(query, &mut records);
     let mut base = json!({"workspace":workspace,"access":access,
         "capturedAt":store.clock.now().to_rfc3339_opts(SecondsFormat::Millis,true)});
     if query.plan.is_some() {

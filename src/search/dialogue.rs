@@ -1,6 +1,6 @@
 //! A second lexical reading of natural questions. Recognize a named subject
 //! or a compound topic without making a name or a generic verb sufficient.
-use super::{Mode, Query};
+use super::{Mode, Query, claims::Claim};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -38,7 +38,8 @@ pub(super) fn core_question(text: &str) -> &str {
             .to_ascii_lowercase()
             .as_str()
         {
-            "when" | "where" | "who" | "what" | "which" | "why" | "how" | "what's" | "what’s" => {
+            "when" | "where" | "who" | "what" | "which" | "why" | "how" | "what's" | "what’s"
+            | "where's" | "where’s" => {
                 return rest;
             }
             "can" | "could" | "would" | "do" | "you" | "please" | "remind" | "tell" | "show"
@@ -58,6 +59,7 @@ pub(crate) struct Intent {
 
 #[derive(Debug)]
 pub(crate) enum Support {
+    Claim(Claim),
     Related {
         name: Option<String>,
         project: bool,
@@ -76,11 +78,14 @@ impl Support {
             Self::Related {
                 question_only: false,
                 ..
-            }
+            } | Self::Claim(Claim::Direct { .. })
         )
     }
 
     pub(super) fn reason(&self) -> Option<Value> {
+        if let Self::Claim(Claim::Direct { kind, .. }) = self {
+            return Some(json!({"property": kind}));
+        }
         let Self::Related {
             name,
             project,

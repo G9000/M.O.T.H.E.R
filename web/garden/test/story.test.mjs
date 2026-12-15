@@ -8,6 +8,21 @@ import { questionPassage } from '../src/garden/questions.js';
 const memory = content => ({ kind:'memory', content, title:'A picnic', basis:'owner_statement' });
 const block = '## Details\n- Source: A handwritten note\n- When: 29 February 2024';
 
+test('Ask shows the supported passage in UTF-8 without slicing a character or guessing clipped text', () => {
+  const prefix = 'Arrivée 🪴。';
+  const quote = 'La biblioteca de Zoé está en Lima.';
+  const excerpt = prefix + quote + '\n\n' + block;
+  const startByte = Buffer.byteLength(prefix), endByte = startByte + Buffer.byteLength(quote);
+  const corroboration = {source:'content', startByte, endByte, kind:'location'};
+  const row = {excerpt,...memory(excerpt),recallReason:{corroboration}};
+  assert.equal(questionPassage(row), quote);
+  assert.equal(questionPassage({...row,leadOnly:'multiple_accounts'}), prefix + quote);
+  for (const changed of [{startByte:startByte-1}, {endByte:startByte}, {source:'title'}, {startByte:-1}]) {
+    assert.equal(questionPassage({...row,recallReason:{corroboration:{...corroboration,...changed}}}), prefix + quote);
+  }
+  assert.equal(questionPassage({...row,excerpt:prefix,truncated:true}), prefix+'…');
+});
+
 test('short previews keep the story while original passages and calendar dates stay unchanged', () => {
   const content = 'We packed pears.\n\n## At the park\n\n- Two blankets\n- A basket\n\n' + block;
   const record = memory(content);

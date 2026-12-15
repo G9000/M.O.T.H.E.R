@@ -64,6 +64,8 @@ Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses whi
 
 For a live hybrid search, **Suggested source** marks a passage worth verifying. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
 
+When a complete supporting sentence fits in the preview, Ask shows those exact words. Open it to read the surrounding story. For some name and location questions, Ask flags conflicting or tentative details and assistant interpretations. If several visible accounts give the detail, compare the originals. Changing **Show** or a privacy filter also changes which accounts take part in the comparison.
+
 Enter a question or phrase and press **Enter**. Select a passage to read its account and sources. Close the reader to return to your results, or choose **Visit in the Garden** next to a result to go directly to its flower. **Escape** closes filters first, then the panel. Use `?view=ask` for a direct link to the panel or `?view=read` for the Reading room.
 
 - Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective when searching memories. For **Decisions**, first choose **Include working memory**. **Words only** turns off local similarity matching.

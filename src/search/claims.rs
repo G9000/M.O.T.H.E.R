@@ -2,6 +2,7 @@
 //! the statement separately. Only a matching owner, object and answer type
 //! can corroborate a lead. A glossary entry by itself is never evidence.
 
+use super::{Mode, Query, Record, dialogue};
 use serde_json::{Value, json};
 
 const TERMS: &str = include_str!("concepts.tsv");
@@ -61,6 +62,16 @@ fn latin(kana: &str) -> Option<String> {
     (out.len() >= 4).then_some(out)
 }
 
+fn normalize_question(question: &str) -> String {
+    let lower = question.trim().to_lowercase().replace('’', "'");
+    for (contraction, full) in [("what's ", "what is "), ("where's ", "where is ")] {
+        if let Some(rest) = lower.strip_prefix(contraction) {
+            return format!("{full}{rest}");
+        }
+    }
+    lower
+}
+
 fn parse(q: &str) -> Option<(&str, &str, Field)> {
     let q = q
         .trim()
@@ -70,12 +81,12 @@ fn parse(q: &str) -> Option<(&str, &str, Field)> {
     for (prefix, suffix, field) in [
         ("what is ", " called", Field::Name),
         ("what is ", " named", Field::Name),
+        ("what is ", "'s name", Field::Name),
         ("what is the name of ", "", Field::Name),
         ("where is ", " located", Field::Location),
         ("where is ", "", Field::Location),
         ("cómo se llama ", "", Field::Name),
         ("comment s'appelle ", "", Field::Name),
-        ("comment s’appelle ", "", Field::Name),
         ("como se chama ", "", Field::Name),
         ("wie heißt ", "", Field::Name),
         ("dónde está ", "", Field::Location),
@@ -222,20 +233,104 @@ fn detail<'a>(text: &'a str, owner: &str, entry: &str) -> Option<&'a str> {
     rest.strip_prefix(owner).filter(|s| s.starts_with(' '))
 }
 
-fn check(
-    terms: &str,
-    query: &str,
-    title: &str,
-    body: &str,
-) -> Option<(usize, usize, &'static str)> {
-    let lower = query.to_lowercase();
-    let (subject, object, field) = parse(&lower)?;
+struct Property<'a> {
+    subject: &'a str,
+    entry: &'a str,
+    field: Field,
+}
+
+fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
+    let (subject, object, field) = parse(query)?;
     if !(2..=48).contains(&subject.chars().count()) || !subject.chars().all(char::is_alphabetic) {
         return None;
     }
     let entry = terms
         .lines()
-        .find(|row| row.split(['\t', '|']).any(|w| w == object))?;
+        .find(|row| row.split(['\t', '|']).any(|w| w == object))
+        .or_else(|| {
+            ((2..=48).contains(&object.chars().count()) && object.chars().all(char::is_alphabetic))
+                .then_some(object)
+        })?;
+    Some(Property {
+        subject,
+        entry,
+        field,
+    })
+}
+
+#[derive(Debug)]
+pub(crate) enum Claim {
+    Direct {
+        start: usize,
+        end: usize,
+        kind: &'static str,
+    },
+    Review(&'static str),
+}
+
+impl Claim {
+    pub(super) fn citation(&self) -> Result<Value, &'static str> {
+        match self {
+            Self::Direct { start, end, kind } => Ok(json!({
+                "kind":kind, "source":"content", "startByte":start, "endByte":end
+            })),
+            Self::Review(reason) => Err(reason),
+        }
+    }
+}
+
+fn withdrawal(statement: &str) -> bool {
+    statement.starts_with("correction:")
+        || [
+            "that was ",
+            "that is ",
+            "this was ",
+            "this is ",
+            "it was ",
+            "it is ",
+        ]
+        .iter()
+        .filter_map(|s| statement.strip_prefix(s))
+        .any(|s| {
+            matches!(
+                s,
+                "wrong" | "incorrect" | "a mistake" | "an error" | "not true"
+            )
+        })
+}
+
+fn qualified(statement: &str) -> bool {
+    super::evidence::uncertain(statement)
+        || statement.contains([';', '；'])
+        || [
+            " if ",
+            " unless ",
+            " si ",
+            " wenn ",
+            " se for ",
+            " but ",
+            " however ",
+            " actually ",
+            " or ",
+            " incorrect",
+            " mistaken",
+            " wrong",
+            " error",
+            " pero ",
+            " mais ",
+            " aber ",
+            " mas ",
+        ]
+        .iter()
+        .any(|s| statement.contains(s))
+}
+
+fn locate(property: &Property<'_>, title: &str, body: &str, transliterate: bool) -> Option<Claim> {
+    let Property {
+        subject,
+        entry,
+        field,
+    } = *property;
     let title = title.to_lowercase();
     let titled = |owner: &str| {
         title
@@ -245,7 +340,7 @@ fn check(
                 name == owner && entry.split(['\t', '|']).any(|s| s == noun)
             })
     };
-    let latin = latin(subject);
+    let latin = transliterate.then(|| latin(subject)).flatten();
     let owner = if titled(subject) {
         subject
     } else {
@@ -260,60 +355,108 @@ fn check(
             .trim()
             .trim_end_matches(['.', '。', '!', '！'])
             .to_lowercase();
+        if clue.is_some() && withdrawal(&statement) {
+            return Some(Claim::Review("uncertain_account"));
+        }
         let text = statement.strip_prefix("correction: ").unwrap_or(&statement);
         let Some(rest) = detail(text, owner, entry) else {
             continue;
         };
-        if super::evidence::uncertain(text) {
-            return None;
+        if qualified(text) {
+            return Some(Claim::Review("uncertain_account"));
         }
         if says(rest, field) {
-            if clue.is_some()
-                || text.contains([';', '；'])
-                || [
-                    " but ",
-                    " however ",
-                    " actually ",
-                    " or ",
-                    " incorrect",
-                    " mistaken",
-                    " wrong",
-                    " error",
-                    " pero ",
-                    " mais ",
-                    " aber ",
-                    " mas ",
-                ]
-                .iter()
-                .any(|s| text.contains(s))
-            {
-                return None;
+            if clue.is_some() {
+                return Some(Claim::Review("uncertain_account"));
             }
-            clue = Some((
-                at,
-                start,
-                match field {
+            clue = Some(Claim::Direct {
+                start: at,
+                end: start,
+                kind: match field {
                     Field::Name => "name",
                     Field::Location => "location",
                 },
-            ));
+            });
         }
     }
     clue
 }
 
+#[cfg(test)]
+fn check(
+    terms: &str,
+    query: &str,
+    title: &str,
+    body: &str,
+) -> Option<(usize, usize, &'static str)> {
+    match locate(
+        &property(terms, &normalize_question(query))?,
+        title,
+        body,
+        true,
+    )? {
+        Claim::Direct { start, end, kind } => Some((start, end, kind)),
+        Claim::Review(_) => None,
+    }
+}
+
+/// Match a complete statement even when the query and account use different
+/// words for the object. Only compare sources inside this authorized search.
+pub(crate) fn include_direct_claims(query: &Query, records: &mut [Record]) {
+    if query.mode != Mode::Hybrid || query.text.len() > 512 || !dialogue::question(&query.text) {
+        return;
+    }
+    let lower = normalize_question(dialogue::core_question(&query.text));
+    let Some(request) = property(TERMS, &lower) else {
+        return;
+    };
+    let mut matches = 0;
+    for r in records.iter_mut().filter(|r| query.includes(r)) {
+        if r.value["kind"] != "memory" {
+            continue;
+        }
+        let title = r.value["title"].as_str().unwrap_or_default();
+        let body = r.value["content"].as_str().unwrap_or_default();
+        if title.len() > 512 || body.len() > 2048 || body.trim_start().starts_with(['{', '[']) {
+            continue;
+        }
+        if let Some(mut account) = locate(&request, title, body, false) {
+            if !matches!(
+                r.value["basis"].as_str(),
+                Some("owner_statement" | "source")
+            ) {
+                account = Claim::Review("inferred_account");
+            } else if matches!(account, Claim::Direct { .. }) {
+                r.literal = true;
+                matches += 1;
+            }
+            r.support = Some(dialogue::Support::Claim(account));
+        }
+    }
+    if matches > 1 {
+        for r in records {
+            if let Some(dialogue::Support::Claim(account @ Claim::Direct { .. })) = &mut r.support {
+                *account = Claim::Review("multiple_accounts");
+            }
+        }
+    }
+}
+
 pub(super) fn corroborate(record: &super::Record, q: &str) -> Option<Value> {
     let title = record.value["title"].as_str()?;
     let body = record.value["content"].as_str()?;
-    if body.len() > 2048
+    if record.value["basis"] == "model_inference"
+        || body.len() > 2048
         || title.len() > 512
         || q.len() > 512
         || body.trim_start().starts_with(['{', '['])
     {
         return None;
     }
-    let (start, end, kind) = check(TERMS, q, title, body)?;
-    Some(json!({"kind":kind,"source":"content","startByte":start,"endByte":end}))
+    let question = normalize_question(q);
+    locate(&property(TERMS, &question)?, title, body, true)?
+        .citation()
+        .ok()
 }
 
 #[cfg(test)]

@@ -66,6 +66,49 @@ Each pair reads from baseline to candidate.
   came from development stories. The open splits cannot establish accuracy
   on new stories or justify switching the default model.
 
+## Follow-up on answer evidence
+
+On 15 December, we compared the merged privacy and Today build (`18202ff`)
+with the [new checks for short questions](semantic-search.md#answer-evidence-on-a-hybrid-page).
+The baseline used the identical tree from `274e184`. We used the procedure
+above, with the same development executable for the subsequent open run in
+each profile. MiniLM remains the default.
+
+| Profile | Candidate Recall@5 | Evidence Recall@5 | Candidate MRR@5 | Candidate nDCG@5 | Relevant / selected IDs |
+| --- | --- | --- | --- | --- | --- |
+| No local model | 58.93% → 59.82% | 58.93% → 59.82% | 0.585 → 0.594 | 0.586 → 0.595 | 68/80 → 69/74 |
+| MiniLM | 70.54% → 71.43% | 65.18% → 66.07% | 0.683 → 0.692 | 0.689 → 0.698 | 75/87 → 76/81 |
+| Multilingual E5 | 95.54% → 95.54% | 66.96% → 66.96% | 0.857 → 0.857 | 0.881 → 0.881 | 77/82 → 77/82 |
+
+MiniLM selected a relevant source on **70 of 108** answerable quality
+questions, up from 69. It selected 5 unrelated IDs, down from 12.
+Precision rose from 86.21% to 93.83%. Without a model, coverage went
+from 62 to 63 questions and unrelated IDs fell from 12 to 5. E5 stayed
+at 71 questions and 5 extra IDs. Each profile returned no evidence for
+all 21 unsupported questions. The one additional answer came from the
+development set. These figures cannot establish accuracy on unseen stories.
+
+Each comparison passed all hard checks and reported zero regressions over
+897 observations. No individual question lost an earlier relevant evidence
+ID or declined in recall, precision, reciprocal rank or nDCG. Across the
+112 ranked cases, complete evidence coverage went from 66 to 67 without
+a model, 73 to 74 with MiniLM and stayed at 75 with E5. First-pass hybrid
+p95 on this machine was 0.46, 12.08 and 17.65 ms respectively. Other
+local builds ran during the comparison, so timing differences are noisy.
+
+**Strict quality remains below target.** Failed observations went from
+312 to 310, 350 to 348 and 210 to 210. MiniLM still selected a relevant
+source on just 5 of 30 cross-language questions. E5 found candidates on
+27 of 30 but selected evidence on only 6. All three covered 6 of 10 long
+records. The final holdout stayed sealed.
+
+An isolated Garden with invented stories also checked the reading path.
+Asking in English and Chinese displayed the same complete Spanish sentence
+after a Japanese introduction. Opening the result showed the full account.
+Grant and keepsake tests verified that only visible sources affect the
+comparison. Today, privacy filters and the offline sample were exercised
+at widths between 320 and 1,260 pixels.
+
 ## End-to-end checks
 
 - The [repository checks](validation.md#repository-checks), release build

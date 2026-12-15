@@ -14,9 +14,25 @@ function accountText(record) {
   return value.notes.map(n => [n.label, n.author, n.text].filter(Boolean).join(' · ')).join('\n');
 }
 
+function supportingSentence(record) {
+  const clue = record.recallReason?.corroboration;
+  if (record.leadOnly || !record.excerpt || clue?.source !== 'content') return '';
+  const {startByte, endByte} = clue;
+  if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte) || startByte < 0 || endByte <= startByte) return '';
+  const bytes = new TextEncoder().encode(record.excerpt);
+  if (endByte > bytes.length) return '';
+  try {
+    return new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(startByte, endByte)).trim();
+  } catch {
+    return '';
+  }
+}
+
 export function questionPassage(record) {
   const selection = accountText({content:record.excerpt, truncated:record.truncated});
   if (selection !== null) return selection;
+  const sentence = supportingSentence(record);
+  if (sentence) return sentence;
   const match = record.match;
   if (match?.startByte > 0 && match.text) return '…' + match.text + (match.truncated ? '…' : '');
   return record.excerpt ? storyPreview(record, record.excerpt) + (record.truncated ? '…' : '') : '';

@@ -111,25 +111,42 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `meaning_only` | Similarity alone can be high for an unrelated fact. |
 | `name_only` | Only a possible name matched in a longer question. |
 | `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
-| `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
+| `missing_time` | A timing question matched the subject without a recognized time clue. Save times, recognized source credits and time zone labels alone cannot date the event. |
 | `missing_attribute` | A shared topic lacked the requested property, place, count, date, time of day or action in a supporting clause. |
 | `missing_identifier` | A code was missing or matched only part of a token. |
 | `missing_topic` | A subject matched without an important topic, or the detail belonged to a separate statement. |
 | `question_only` | The content repeats the question or the topic match depends on a question. A later statement or completed step can supply the answer. |
-| `fragment_only` | The experimental multilingual check found disconnected words or incomplete character matches. |
+| `fragment_only` | The matching words belong to separate statements or the character match is incomplete. |
+| `multiple_accounts` | Several visible accounts give the requested detail. Compare them, even if only one fits on the page. |
+| `uncertain_account` | The account qualifies, questions or revises the detail. |
+| `inferred_account` | An assistant inferred the detail. Look for a firsthand account or an original source. |
+
+All hybrid configurations, including the fallback without a model, check
+some short questions about names and locations. For example, “What's
+Iris's cat's name?” can find “El gato de Iris se llama Sombra.” The
+subject must appear in both the heading and the statement. The object
+must match directly or through a small multilingual vocabulary, and the
+statement must give the requested kind of detail.
+
+This extra search considers only current, eligible memories. It checks up
+to 512 UTF-8 bytes each for the question and heading and requires the
+whole plain-text account to fit in 2,048 bytes. An owner statement or
+sourced account can supply a passage. The comparison runs after access
+and query filters, before pagination. It never combines records or picks
+a winner by save date. Other searches can still find longer accounts.
+
+In a story's final `## Details` block, the `When` field may supply a time
+clue. A date in the `Source` field or a UTC offset in `Time zone` cannot.
+The same distinction applies to recognizable older leading source credits.
 
 The experimental E5 configuration reports `search.evidencePolicy` as
 `multilingual-v3`. It checks some direct property and timing questions in
 the same clause, and limits when one sentence can carry a subject into
-the next. For some naming and location questions it checks a matching
-owner, object and predicate in short plain text. It recognizes both
-“Naoko’s boat” and “el barco de Naoko” word order and some questions
-that change languages partway through. An exact basic katakana
+the next. In this profile an exact basic katakana
 transcription can resolve a missing subject when the heading and statement
 both confirm it. The resulting byte range belongs to the current revision's
 content. These checks are limited by vocabulary, grammar and possible
-ambiguities. The default profile and literal fallback use the existing
-rules. If a cursor predates a policy change, restart the search.
+ambiguities. If a cursor predates a policy change, restart the search.
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 

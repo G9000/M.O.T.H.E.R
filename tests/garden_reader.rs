@@ -738,6 +738,11 @@ fn demo_reader_garden() {
     plant(&garden);
     garden.write(formatted_story());
     garden.write(memory(
+        "El gato de Iris",
+        "午後。El gato de Iris se llama Sombra. We met at the market.\n\n## Details\n- Source: Garden notebook",
+        "owner_statement",
+    ));
+    garden.write(memory(
         "March 12–13, 2024 | A card from the pier",
         "Source: A conversation with Finch on Mar 12–13, 2024, Asia/Tokyo. The card arrived two weeks after the ferry left.",
         "owner_statement",

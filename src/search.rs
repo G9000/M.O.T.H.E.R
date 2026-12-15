@@ -2,6 +2,7 @@
 mod attribute;
 pub(crate) mod cache;
 mod claims;
+pub(crate) use claims::include_direct_claims;
 pub(crate) mod dialogue;
 mod evidence;
 pub(crate) mod question;
@@ -335,6 +336,9 @@ impl Snapshot {
             stages.push("rerank");
         }
         let multilingual = metadata.get("evidencePolicy").is_some();
+        if query.mode == Mode::Hybrid {
+            self.fingerprint.push_str("direct-properties-v1");
+        }
         if multilingual {
             self.fingerprint.push_str(evidence::MULTILINGUAL);
         }
@@ -475,6 +479,9 @@ impl Record {
         if !codes.iter().all(|code| self.contains_identifier(code)) {
             return Err("missing_identifier");
         }
+        if let Some(dialogue::Support::Claim(account)) = &self.support {
+            return account.citation().map(Some);
+        }
         if matches!(
             self.support,
             Some(dialogue::Support::Related {
@@ -520,7 +527,7 @@ impl Record {
         span: Option<(usize, usize)>,
     ) -> Option<&'static str> {
         if (!self.phrase && self.alias.is_none()) || self.matched_completion().is_some() {
-            if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
+            if let Some(reason) = evidence::incomplete_match(self, question) {
                 return Some(reason);
             }
             if attribute::unsupported(self, question, span, multilingual) {
@@ -566,6 +573,56 @@ fn time_question(text: &str) -> bool {
 }
 
 fn time_clue(text: &str) -> bool {
+    let text = without_source_credit(text);
+    if let Some((story, details)) = text
+        .rsplit_once("\n\n## Details\n")
+        .or_else(|| text.rsplit_once("\r\n\r\n## Details\r\n"))
+    {
+        return has_time(story)
+            || details
+                .lines()
+                .filter(|line| !line.starts_with("- Source:") && !line.starts_with("- Time zone:"))
+                .any(has_time);
+    }
+    has_time(text)
+}
+
+fn without_source_credit(text: &str) -> &str {
+    let Some(credit) = text.strip_prefix("Source: ") else {
+        return text;
+    };
+    let (first, rest) = credit.split_once('\n').unwrap_or((credit, ""));
+    if let Some((source, story)) = first.split_once(". ") {
+        // Historic inline credits ended with an Area/Location time zone.
+        if let Some((_, zone)) = source.rsplit_once(", ")
+            && let Some((area, city)) = zone.split_once('/')
+            && matches!(
+                area,
+                "Africa"
+                    | "America"
+                    | "Antarctica"
+                    | "Arctic"
+                    | "Asia"
+                    | "Atlantic"
+                    | "Australia"
+                    | "Europe"
+                    | "Indian"
+                    | "Pacific"
+                    | "Etc"
+            )
+            && !city.is_empty()
+            && city
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'+' | b'-'))
+        {
+            return &credit[first.len() - story.len()..];
+        }
+        return text;
+    }
+    rest
+}
+
+fn has_time(text: &str) -> bool {
     let lower = text.to_lowercase();
     lower.as_bytes().windows(3).any(|w| {
         w[0].is_ascii_digit() && matches!(w[1], b':' | b'/' | b'-') && w[2].is_ascii_digit()
