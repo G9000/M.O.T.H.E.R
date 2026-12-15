@@ -176,7 +176,4 @@ export const controls = `
       <button data-action="nextPath" aria-label="Next connection">${right}</button>
     </div>
   </section>
-  <div class="sg-specimen" aria-hidden="true">
-    <span data-ui="bloom"></span><span data-ui="gardenPlace"></span>
-  </div>
 `;

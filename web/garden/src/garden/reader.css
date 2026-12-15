@@ -177,9 +177,9 @@ body:has(#home[data-room]) {
 .rbyline:not(:empty) {margin-top:14px;}
 .rbyline .ricon {width:15px;height:15px;}
 .rhead {border-bottom:1px solid var(--line);padding-bottom:clamp(20px,4cqi,34px);margin-bottom:clamp(23px,4.5cqi,38px);}
-.rhead .memory-tags {margin-top:10px;}
-:is(.rhead,#room) .memory-tags :is(button,span) {color:var(--soft);background:none;border:0;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:2px 10px 2px 0;font-size:13px;border-radius:0;}
-:is(.rhead,#room) .memory-tags button:hover {color:var(--ink);text-decoration:underline;}
+.rpage .memory-tags {margin-top:10px;}
+:is(.rpage,#room) .memory-tags :is(button,span) {color:var(--soft);background:none;border:0;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:2px 10px 2px 0;font-size:13px;border-radius:0;}
+:is(.rpage,#room) .memory-tags button:hover {color:var(--ink);text-decoration:underline;}
 .rcuration summary,.roriginal summary,.rcontext summary {color:var(--iris);font-weight:500;}
 .rcuration[open],.rcontext[open] {flex-basis:100%;}
 .rcontext {min-width:0;max-width:100%;font-size:13px;}
