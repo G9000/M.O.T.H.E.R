@@ -1030,6 +1030,81 @@ fn search_pages_share_one_ranking_and_refuse_stale_cursors() {
 }
 
 #[test]
+fn privacy_is_revision_bound_and_only_narrows_shared_grants() {
+    let f = Fixture::new();
+    let create = |privacy: Value| {
+        f.store.v1_call(&f.chatgpt,"mother_write_record",json!({
+        "workspaceId":f.workspace,"generation":f.generation,"operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+        "record":{"kind":"memory","title":"Ferry","content":"The ferry arrived.","basis":"model_inference","status":"active","privacy":privacy}
+    }))
+    };
+    assert!(create(json!({"visibility":"public","sensitivity":"non_sensitive"})).is_err());
+    let private = json!({"visibility":"private","sensitivity":"sensitive"});
+    let r = create(private.clone()).unwrap()["record"].clone();
+    let id = r["id"].as_str().unwrap();
+    let other = f.write(&f.codex, "Sunrise", "owner_statement");
+    assert_eq!(
+        f.store
+            .v1_garden_reader(other["id"].as_str().unwrap())
+            .unwrap()["privacyDefault"],
+        true
+    );
+    let warning = f.store.v1_call(&f.codex,"mother_write_record",json!({
+        "workspaceId":f.workspace,"generation":f.generation,"operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+        "record":{"kind":"memory","title":"Story","content":"Privacy: PRIVATE, SENSITIVE.\n\nA story.","basis":"owner_statement","status":"active"}
+    })).unwrap()["record"].clone();
+    assert_eq!(
+        f.store
+            .v1_garden_reader(warning["id"].as_str().unwrap())
+            .unwrap()["privacy"],
+        private
+    );
+    let guest = f
+        .store
+        .v1_grant(
+            "viewer",
+            &["read".into()],
+            &ClientAccess {
+                mode: AccessMode::Shared,
+                subject: Some("reader".into()),
+                records: vec![id.into()],
+            },
+            None,
+        )
+        .unwrap();
+    let read = |id: &str| {
+        f.store
+            .v1_call(&guest, "mother_get_record", json!({"id":id}))
+    };
+    assert!(read(id).is_err());
+    assert!(ids(&f.context(&guest, json!({})).unwrap()).is_empty());
+    let mut req = json!({"workspaceId":f.workspace,"generation":f.generation,"operationId":Uuid::new_v4().to_string(),
+        "recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":0,"keepsake":false,"eventDate":null,
+        "privacy":{"visibility":"public","sensitivity":"non_sensitive"}});
+    let mut bad = req.clone();
+    bad["privacy"]["visibility"] = json!("world");
+    assert!(f.store.v1_curate(bad).is_err());
+    let receipt = f.store.v1_curate(req.clone()).unwrap();
+    assert_eq!(receipt, f.store.v1_curate(req.clone()).unwrap());
+    assert_eq!(
+        f.store.v1_garden_reader(id).unwrap()["privacy"],
+        req["privacy"]
+    );
+    assert_eq!(read(id).unwrap()["content"], r["content"]);
+    assert!(read(other["id"].as_str().unwrap()).is_err());
+    let page=f.store.v1_garden_search(json!({"area":"all","includeKeepsakes":true,"offset":0,"clue":"","privacy":{"visibility":"public"}})).unwrap();
+    assert_eq!(ids(&page), vec![id]);
+    req["privacy"] = private.clone();
+    assert_eq!(
+        f.store.v1_curate(req).unwrap_err().code(),
+        "OPERATION_REUSED"
+    );
+    f.revise(&f.chatgpt, &r, "A different ferry.", "active");
+    assert_eq!(f.store.v1_garden_reader(id).unwrap()["privacy"], private);
+    assert!(read(id).is_err());
+}
+
+#[test]
 fn reader_curation_is_atomic_recoverable_and_keeps_originals() {
     let f = Fixture::new();
     let original = f.write(&f.chatgpt, "The opening", "owner_statement");

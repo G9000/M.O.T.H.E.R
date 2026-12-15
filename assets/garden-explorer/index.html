@@ -56,6 +56,18 @@
             <option value="mixed">Mixed</option><option value="unclassified">Unclassified</option>
           </select>
         </label>
+        <label>Visibility
+          <select id="visibility" form="garden-scope" autocomplete="off">
+            <option value="">All visibility</option><option value="private">Private</option>
+            <option value="shared">Shared</option><option value="public">Public</option>
+          </select>
+        </label>
+        <label>Sensitivity
+          <select id="sensitivity" form="garden-scope" autocomplete="off">
+            <option value="">All sensitivity</option><option value="sensitive">Sensitive</option>
+            <option value="non_sensitive">Non-sensitive</option><option value="unclassified">Unclassified</option>
+          </select>
+        </label>
         <label><input type="checkbox" id="keepsakes"> Include keepsakes</label>
         <span id="coverage"></span>
       </form>

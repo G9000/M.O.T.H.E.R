@@ -331,7 +331,7 @@ fn context_catalog(description: &'static str) -> Result<Vec<Tool>> {
     let mut tools = super::advertised_tools()?;
     tools.sort_by_key(|tool| match tool.name.as_ref() {
         "mother_get_capabilities" => 0,
-        "mother_list_tags" | "mother_search_tags" => 3,
+        "mother_list_tags" | "mother_search_tags" | "mother_get_proposal" => 3,
         _ if tool.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true) => 1,
         "mother_write_record" | "mother_checkpoint" | "mother_propose_memory" => 2,
         _ => 3,

@@ -1484,7 +1484,7 @@ mod tests {
             .unwrap();
         let saved=store.v1_call(&auth,"mother_write_record",json!({"workspaceId":workspace["workspaceId"],"generation":workspace["generation"],"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","status":"active","basis":"source","title":"Synthetic opening","content":"Original words"}})).unwrap();
         let id = saved["record"]["id"].as_str().unwrap();
-        let body=json!({"workspaceId":workspace["workspaceId"],"generation":workspace["generation"],"operationId":uuid::Uuid::new_v4().to_string(),"recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":0,"keepsake":true,"eventDate":"2026-09-02"}).to_string();
+        let body=json!({"workspaceId":workspace["workspaceId"],"generation":workspace["generation"],"operationId":uuid::Uuid::new_v4().to_string(),"recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":0,"keepsake":true,"eventDate":"2026-09-02","privacy":{"visibility":"private","sensitivity":"sensitive"}}).to_string();
         let path = "/api/garden/curation";
         let bearer = format!("Authorization: Bearer {}", session(&site));
         let kind = "Content-Type: application/json";
@@ -1511,6 +1511,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(reading["curation"]["editable"], true);
+        assert_eq!(
+            reading["privacy"],
+            json!({"visibility":"private","sensitivity":"sensitive"})
+        );
         assert!(
             store.v1_garden_reader(id).unwrap()["curation"]
                 .get("editable")

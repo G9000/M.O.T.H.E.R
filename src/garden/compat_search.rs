@@ -104,7 +104,11 @@ impl Encoder for LocalEmbedder {
 #[derive(Clone, Copy)]
 enum Audience<'a> {
     Client(&'a Auth),
-    Explorer(Option<Area>, Option<MemoryView>),
+    Explorer(
+        Option<Area>,
+        Option<MemoryView>,
+        Option<super::settings::PrivacyFilter>,
+    ),
 }
 
 /// A trusted host chooses the pinned asset set. A search request cannot select one.
@@ -236,13 +240,18 @@ impl NativeSearch {
             .and_then(|map| map.remove("memoryView"))
             .map(serde_json::from_value::<MemoryView>)
             .transpose()?;
+        let privacy = args
+            .as_object_mut()
+            .and_then(|map| map.remove("privacy"))
+            .map(serde_json::from_value)
+            .transpose()?;
         let all_kinds = matches!(view, Some(MemoryView::Working | MemoryView::All))
             && args.get("kind").is_none();
         let mut query = Query::question(args)?;
         if all_kinds {
             query.kind = None;
         }
-        self.execute(store, Audience::Explorer(area, view), query)
+        self.execute(store, Audience::Explorer(area, view, privacy), query)
     }
     fn execute(&self, store: &GardenStore, auth: Audience<'_>, query: Query) -> Result<Value> {
         let snapshot = capture(store, auth, &query, &self.terms)?;
@@ -572,13 +581,17 @@ fn capture_in(
                 values,
             )
         }
-        Audience::Explorer(wanted, view) => {
+        Audience::Explorer(wanted, view, privacy) => {
             let area = super::memory_controls::owner_areas(tx)?;
             let mut values = super::summary_review::records(tx, |_| true)?;
             super::view::retain_browsable(&mut values, &area, wanted, view, &settings, false);
             let mut access = json!({"mode":"owner","area":wanted.map_or(json!("all"),|a|json!(a))});
             if let Some(view) = view {
                 access["memoryView"] = json!(view);
+            }
+            if let Some(privacy) = privacy {
+                values.retain(|r| privacy.matches(&settings, r));
+                access["privacy"] = json!(privacy);
             }
             fingerprint.update(access.to_string().as_bytes());
             (access.clone(), access, Value::Null, values)

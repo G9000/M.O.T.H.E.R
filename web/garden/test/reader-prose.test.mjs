@@ -82,7 +82,8 @@ test('a dense saved account has reading breaks, a quiet title, attribution and a
   const content = 'We shared two oranges while the boats came in. '.repeat(14) + 'I saved the ticket.';
   const view = await open(t, { ...base, title, basis:'owner_statement', content });
   assert.match(view.html(),/<h2[^>]*>Waiting for the ferry<\/h2>/);
-  assert.doesNotMatch(view.html(),/Owner history|Unclassified/);
+  assert.doesNotMatch(view.html(),/Owner history|Unclassified · Memory/);
+  assert.match(view.html(),/Private<.*Unclassified/);
   assert.match(view.html(),/Paraphrased from your conversation · Recorded by Finch/);
   const body = view.html().match(/class="rtext raccount">([\s\S]+?)<\/div>/)[1];
   assert.match(body,/<\/p><p>/);
@@ -209,4 +210,27 @@ test('a private self-reflection keeps the source following its old privacy line'
   assert.match(view.html(), /<dt>Time zone<\/dt><dd>Asia\/Tokyo<\/dd>/);
   assert.match(view.html(), /<p>I remember that detail\.<\/p>/);
   assert.ok(view.html().includes(content));
+});
+
+test('privacy pills belong to each account and never rewrite the original reflection', async t => {
+  const record = {...base,id:'source',basis:'owner_statement',title:'Float',content:'On the river.',
+    privacy:{visibility:'public', sensitivity:'non_sensitive'}};
+  const content = 'Privacy: PRIVATE, SENSITIVE.\n\nAt the bend.';
+  const view = await open(t, record, [{...base,content,references:['source']}]);
+  view.pick('mother');
+  const [page, original] = view.html().split('<details class="roriginal">');
+  assert.match(page, /Public<.*Non-sensitive/);
+  assert.match(page, /Private<.*Sensitive/);
+  assert.match(page, /<p>At the bend\.<\/p>/);
+  assert.doesNotMatch(page, /Privacy: PRIVATE/);
+  assert.match(original, /Privacy: PRIVATE, SENSITIVE\./);
+  assert.match(page, /data-curate="privacy"/);
+  view.pick('archive');
+  assert.doesNotMatch(view.html(), /No source links|owner_statement|model_inference/);
+  assert.match(view.html(), /Assistant reflection/);
+});
+
+test('legacy warnings inside a sentence remain part of the story', async t => {
+  const view = await open(t, {...base,content:'Privacy: PRIVATE, SENSITIVE. That was the entire sign.'});
+  assert.match(view.html(), /<p>Privacy: PRIVATE, SENSITIVE\. That was the entire sign\.<\/p>/);
 });

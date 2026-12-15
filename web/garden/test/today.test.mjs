@@ -35,6 +35,21 @@ test('the walk, navigation bar and direct link lead to Today without requiring a
   assert.equal(localDay(new Date(2024, 1, 29, 0, 15)), '2024-02-29');
 });
 
+test('Today uses both privacy filters and rejects stale selections even for overlapping results', async () => {
+  const privacy = {visibility:'private', sensitivity:'sensitive'};
+  const records = [row('visit', {privacy}), row('other')];
+  const filtered = {...scope, privacy};
+  const offline = await todaySuggestions().load({...snapshot, records}, filtered, '', day);
+  assert.deepEqual([...new Set(offline.flatMap(item => item.sources.map(r => r.id)))], ['visit']);
+  const source = {...live, records};
+  const matches = await todaySuggestions(args => response(args)).load(source, filtered, '', day);
+  assert.equal(matches[0].sources[0].id, 'visit');
+  for (const mismatched of [undefined, {visibility:'private'}, {sensitivity:'sensitive'}, {...privacy, visibility:'public'}]) {
+    const stale = todaySuggestions(args => response(args, {privacy:mismatched}));
+    await assert.rejects(stale.load(source, filtered, '', day), /no longer match/);
+  }
+});
+
 test('offline pages do not contact a service and exclude working notes, keepsakes and dependent accounts by default', async () => {
   const sample = demoSnapshot(14);
   const saved = structuredClone(sample);

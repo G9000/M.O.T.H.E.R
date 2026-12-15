@@ -222,7 +222,7 @@ fn principal_for_hash(tx: &impl View, client: &str, hash: &str, scope: &str) -> 
             "Client is unknown, revoked, or has an invalid token.",
         )
     })?;
-    let p: Principal = serde_json::from_value(value)?;
+    let mut p: Principal = serde_json::from_value(value)?;
     if !bool::from(p.token_hash.as_bytes().ct_eq(hash.as_bytes())) {
         return Err(Error::domain(
             "UNAUTHORIZED",
@@ -230,7 +230,24 @@ fn principal_for_hash(tx: &impl View, client: &str, hash: &str, scope: &str) -> 
         ));
     }
     require_principal_scope(&p, scope)?;
+    narrow_privacy(tx, &mut p)?;
     Ok(p)
+}
+
+fn narrow_privacy(tx: &impl View, p: &mut Principal) -> Result<()> {
+    if p.access.mode == AccessMode::Shared && !p.access.records.is_empty() {
+        let settings = settings::Settings::load(tx)?;
+        let mut allowed = Vec::new();
+        for id in &p.access.records {
+            if let Some(r) = tx.get(RECORDS, id)?
+                && settings.allows_shared(&r)
+            {
+                allowed.push(id.clone());
+            }
+        }
+        p.access.records = allowed;
+    }
+    Ok(())
 }
 
 fn require_principal_scope(p: &Principal, scope: &str) -> Result<()> {
@@ -812,6 +829,7 @@ impl GardenStore {
                 Error::domain("NOT_FOUND", "This app has no current Garden grant.")
             })?)?;
         require_principal_scope(&p, "read")?;
+        narrow_privacy(&tx, &mut p)?;
         let conversation_id = args
             .remove("conversationId")
             .and_then(|v| v.as_str().map(str::to_owned));
@@ -999,6 +1017,15 @@ fn write_transaction(
     }
     let stamp = time.to_rfc3339_opts(SecondsFormat::Millis, true);
     let mut r = v["record"].clone();
+    if let Some(prev) = &previous
+        && r["kind"] == "memory"
+    {
+        if prev["privacy"]["sensitivity"] == "sensitive" || settings::sensitive_heading(prev) {
+            r["privacy"] = json!({"visibility":"private","sensitivity":"sensitive"});
+        } else if r.get("privacy").is_none() && prev.get("privacy").is_some() {
+            r["privacy"] = prev["privacy"].clone();
+        }
+    }
     if !review
         && r.get("tags").is_none()
         && let Some(prev) = &previous
@@ -2709,6 +2736,7 @@ fn history(tx: &redb::ReadTransaction, args: Value) -> Result<Value> {
                     "status",
                     "tags",
                     "tagAliases",
+                    "privacy",
                     "references",
                     "sources",
                     "basis",

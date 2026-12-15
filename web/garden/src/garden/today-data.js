@@ -100,6 +100,8 @@ function resolveSources(value, snapshot, args, allowed) {
   if (!snapshot.workspaceId || !snapshot.generation ||
       value?.workspaceId !== snapshot.workspaceId || value.generation !== snapshot.generation ||
       value.area !== args.area || value.memoryView !== args.memoryView ||
+      value.privacy?.visibility !== args.privacy?.visibility ||
+      value.privacy?.sensitivity !== args.privacy?.sensitivity ||
       value.includeKeepsakes !== args.includeKeepsakes || value.day !== args.day ||
       (value.topic ?? '') !== (args.topic ?? '') || !Array.isArray(value.items)) throw Error(stale);
   return value.items.map(item => {

@@ -213,6 +213,21 @@ fn only_authorized_active_sources_can_produce_a_pattern() {
     }
     f.store.set_keepsake(&left, false).unwrap();
     assert_eq!(read(), before);
+    let current = f.store.v1_garden_reader(&left).unwrap();
+    f.store
+        .v1_curate(json!({
+            "workspaceId":f.workspace, "generation":f.generation, "operationId":uuid(),
+            "recordId":left, "expectedRecordRevision":current["revision"],
+            "expectedCurationRevision":current["curation"]["revision"],
+            "keepsake":false, "eventDate":null,
+            "privacy":{"visibility":"private","sensitivity":"sensitive"}
+        }))
+        .unwrap();
+    let restricted = read();
+    assert_eq!(restricted["matched"], 0);
+    assert!(!restricted.to_string().contains(&left));
+    assert!(!restricted.to_string().contains(&right));
+    assert!(!items(&f.today("memories"), "connection").is_empty());
 }
 
 #[test]
@@ -355,6 +370,38 @@ fn reflection_uses_full_handoffs_and_honors_hidden_source_links() {
 }
 
 #[test]
+fn today_applies_owner_privacy_before_finding_patterns_and_echoes_the_filter() {
+    let f = Fixture::new();
+    let mut sensitive = story("Orchard visit", "We visited the orchard together.");
+    sensitive["privacy"] = json!({"visibility":"private","sensitivity":"sensitive"});
+    let first = f.save(sensitive);
+    let mut other = story("Orchard notebook", "We drew the apple trees.");
+    other["references"] = json!([first]);
+    let second = f.save(other);
+    let request = json!({"area":"all","memoryView":"memories","topic":"orchard",
+        "includeKeepsakes":false,"day":"2026-06-10",
+        "privacy":{"visibility":"private","sensitivity":"sensitive"}});
+    let page = f.store.v1_garden_today(20, request.clone()).unwrap();
+    assert_eq!(page["privacy"], request["privacy"]);
+    assert_eq!(page["matched"], 1);
+    assert!(items(&page, "connection").is_empty());
+    assert!(page.to_string().contains(&first));
+    assert!(!page.to_string().contains(&second));
+    let mut args = request.clone();
+    args["privacy"] = json!({"visibility":"shared"});
+    assert_eq!(f.store.v1_garden_today(20, args).unwrap()["matched"], 0);
+    f.store.set_keepsake(&first, true).unwrap();
+    assert_eq!(
+        f.store.v1_garden_today(20, request.clone()).unwrap()["matched"],
+        0
+    );
+    let mut explicit = request;
+    explicit["includeKeepsakes"] = json!(true);
+    assert_eq!(f.store.v1_garden_today(20, explicit).unwrap()["matched"], 1);
+    assert!(f.today("memories").get("privacy").is_none());
+}
+
+#[test]
 fn invalid_or_ambiguous_filters_are_rejected_and_recent_reads_are_tab_local() {
     let f = Fixture::new();
     let id = f.save(story("A blue bicycle", "I loved to ride."));
@@ -372,6 +419,9 @@ fn invalid_or_ambiguous_filters_are_rejected_and_recent_reads_are_tab_local() {
         ("area", json!("everyone")),
         ("day", json!("2026-02-29")),
         ("memoryView", json!("unknown")),
+        ("privacy", json!({"visibility":"unknown"})),
+        ("privacy", json!({"sensitivity":"unknown"})),
+        ("privacy", json!({"other":true})),
         ("recentlyRead", json!(["bad"])),
         ("recentlyRead", json!(vec![&id; 51])),
         ("topic", json!("  ")),

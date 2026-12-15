@@ -6,6 +6,7 @@ import { connections, icon, study } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
 import { matchNote, paragraphs, preview, storyHtml } from './prose.js';
+import { narrative, privacyPills } from './privacy.js';
 import { story, storyText } from './story.js';
 
 export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed }) {
@@ -58,7 +59,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const row = byId(selected);
     if (!row || !reading) return;
     const data = reading;
-    const note = story(data);
+    const note = story(data.kind === 'memory' ? narrative(data) : data);
     const capture = lens === 'owner' && !isReflection(row) ? conversation(data) : null;
     const witness = lens === 'mother' ? data.witnessAccounts[0] : null;
     const reflection = witness && letter(witness);
@@ -72,6 +73,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       row.pinned ? 'Pinned' : null,
       !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
     ].filter(Boolean).join(' · ');
+    if (row.kind === 'memory') $('#category').insertAdjacentHTML('beforeend',privacyPills(lens === 'mother' && witness ? witness : data));
     $('#name').textContent = lens === 'archive' ? row.title : readingTitle(row);
     $('#room-tags').replaceChildren(...(data.tags ?? []).map(tag => {
       const button = document.createElement('button');

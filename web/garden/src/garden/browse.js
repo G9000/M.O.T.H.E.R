@@ -1,4 +1,5 @@
 // Owner-side presentation filters. The owner service and each harness grant remain authoritative.
+import { matchesPrivacy } from './privacy.js';
 import { rankMoments, clueWords } from './moments.js';
 
 export function eligible(record) {
@@ -35,7 +36,7 @@ export function scopeKinds(select, memoryView) {
 export function visible(record, scope) {
   const { area, includeKeepsakes, memoryView } = scope;
   return (
-    inMemoryView(record, memoryView) &&
+    matchesPrivacy(record, scope.privacy) && inMemoryView(record, memoryView) &&
     (area === 'all' || (record.area === area && record.areaSafe !== false)) &&
     (includeKeepsakes || (!record.keepsake && record.keepsakeSafe !== false))
   );
@@ -51,7 +52,7 @@ export function inArea(records, scope) {
       (r) => (scope.area === 'all' || r.areaSafe === true) && (scope.includeKeepsakes || r.keepsakeSafe === true)
     )
   )
-    return rows.filter(r => inMemoryView(r, memoryView));
+    return rows.filter(r => inMemoryView(r, memoryView) && matchesPrivacy(r, scope.privacy));
   const allowed = new Set(rows.map((r) => r.id));
   const dependents = new Map();
   const remove = [];
@@ -66,12 +67,12 @@ export function inArea(records, scope) {
     }
   }
   for (const id of remove) if (allowed.delete(id)) remove.push(...(dependents.get(id) ?? []));
-  return rows.filter((r) => allowed.has(r.id) && inMemoryView(r, memoryView));
+  return rows.filter((r) => allowed.has(r.id) && inMemoryView(r, memoryView) && matchesPrivacy(r, scope.privacy));
 }
 
 export function readingInArea(reading, scope, allowedIds) {
   if (!reading || !visible(reading, scope)) return null;
-  const unrestricted = scope.area === 'all' && scope.includeKeepsakes && (!scope.memoryView || scope.memoryView === 'all');
+  const unrestricted = !scope.privacy && scope.area === 'all' && scope.includeKeepsakes && (!scope.memoryView || scope.memoryView === 'all');
   const allowed = (row) =>
     visible(row, scope) &&
     (allowedIds.has(row.recordId ?? row.id) ||
@@ -92,7 +93,7 @@ export function scopedMedia(listing, records, scope) {
   const images = (listing.images ?? []).flatMap((item) => {
     const links = item.memoryLinks ?? [];
     const matched = links.filter((link) => ids.has(link.memoryId));
-    if (!matched.length && (links.length || scope.area !== 'all' || scope.memoryView === 'working' || (item.uses && !scope.includeKeepsakes)))
+    if (!matched.length && (links.length || scope.privacy || scope.area !== 'all' || scope.memoryView === 'working' || (item.uses && !scope.includeKeepsakes)))
       return [];
     return [{ ...item, memoryLinks: matched, uses: matched.length || item.uses }];
   });
@@ -135,7 +136,7 @@ export function tagSuggestions(records, input) {
 export function snapshotPage(records, params) {
   const { kind, actor, clue, history, offset, limit } = params;
   const matches = records.filter(
-    (r) => inMemoryView(r, params.memoryView) && hasTags(r, params.tags) &&
+    (r) => matchesPrivacy(r, params.privacy) && inMemoryView(r, params.memoryView) && hasTags(r, params.tags) &&
       (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
   );
   const terms = clueWords(clue);

@@ -130,6 +130,7 @@ pub(crate) fn only_change(before: &Value, after: &Value) -> bool {
             "status",
             "content",
             "basis",
+            "privacy",
             "references",
             "sources",
         ]

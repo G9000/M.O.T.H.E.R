@@ -501,6 +501,15 @@
                     "model_inference"
                   ]
                 },
+                "privacy": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["visibility", "sensitivity"],
+                  "properties": {
+                    "visibility": {"type": "string", "enum": ["private"]},
+                    "sensitivity": {"type": "string", "enum": ["sensitive", "unclassified"]}
+                  }
+                },
                 "tags": {
                   "type": "array",
                   "maxItems": 16,
@@ -1102,6 +1111,15 @@
                     "source",
                     "model_inference"
                   ]
+                },
+                "privacy": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["visibility", "sensitivity"],
+                  "properties": {
+                    "visibility": {"type": "string", "enum": ["private"]},
+                    "sensitivity": {"type": "string", "enum": ["sensitive", "unclassified"]}
+                  }
                 }
               },
               "required": [
@@ -1751,6 +1769,15 @@
                     "source",
                     "model_inference"
                   ]
+                },
+                "privacy": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["visibility", "sensitivity"],
+                  "properties": {
+                    "visibility": {"type": "string", "enum": ["private"]},
+                    "sensitivity": {"type": "string", "enum": ["sensitive", "unclassified"]}
+                  }
                 },
                 "tags": {
                   "type": "array",

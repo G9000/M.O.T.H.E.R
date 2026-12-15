@@ -22,6 +22,7 @@ struct Today {
     area: String,
     include_keepsakes: bool,
     memory_view: MemoryView,
+    privacy: Option<settings::PrivacyFilter>,
     day: String,
     topic: Option<String>,
     #[serde(default)]
@@ -137,6 +138,9 @@ impl GardenStore {
             limit,
         );
         records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
+        if let Some(filter) = request.privacy {
+            records.retain(|r| filter.matches(&settings, r));
+        }
         items::retain_topic(&mut records, request.topic.as_deref(), Some(&settings))?;
         prepare(&mut records, &owner_area, &settings)?;
         records.sort_by(recent);
@@ -153,6 +157,9 @@ impl GardenStore {
         result["area"] = json!(request.area);
         result["includeKeepsakes"] = json!(request.include_keepsakes);
         result["day"] = json!(request.day);
+        if let Some(filter) = request.privacy {
+            result["privacy"] = json!(filter);
+        }
         if let Some(topic) = request.topic {
             result["topic"] = json!(topic);
         }

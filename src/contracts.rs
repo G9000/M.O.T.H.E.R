@@ -266,13 +266,18 @@ pub(crate) fn normalize_draft(mut v: Value) -> Result<Value> {
         "sources",
     ];
     match kind {
-        Kind::Memory => allowed.extend(["basis", "tags", "tagAliases"]),
+        Kind::Memory => allowed.extend(["basis", "tags", "tagAliases", "privacy"]),
         Kind::Checkpoint => allowed.extend(["nextStep", "completed", "openQuestions"]),
         Kind::Artifact => allowed.push("mediaType"),
         Kind::Action => allowed.push("destination"),
         _ => {}
     }
     strict(&v, &allowed)?;
+    if let Some(privacy) = v.get("privacy") {
+        strict(privacy, &["visibility", "sensitivity"])?;
+        choice(privacy, "visibility", &["private"])?;
+        choice(privacy, "sensitivity", &["sensitive", "unclassified"])?;
+    }
     crate::tags::normalize(&mut v)?;
     text(&mut v, "title", 1, 240, true)?;
     text(&mut v, "content", 1, 12000, true)?;
