@@ -21,11 +21,7 @@ export function mountJournal(root,{canvas,specimen,place,lights,light,showLight,
     <span class="sg-gesture" aria-hidden="true">Drag to turn</span>`;
   const page=root.querySelector('.rpage');
   page.querySelector('.rhead').before(frame);
-  const details=document.createElement('div');
-  details.className='rdetails';
-  details.append(...page.querySelectorAll('.rhead > .rbyline, .rhead > .memory-tags'));
-  page.querySelector('.rpanel').after(details);
-  page.append(root.querySelector('.rpages'));
+  page.querySelector('.rplace').textContent=[specimen,place].filter(Boolean).join('  /  ');
   canvas.inert=true;
   frame.prepend(canvas);
   const zone=frame.querySelector('.sg-orbit');
@@ -77,6 +73,7 @@ export function mountJournal(root,{canvas,specimen,place,lights,light,showLight,
   let drag;
   zone.onpointerdown=e=>{
     if(drag||e.button!==0)return;
+    if (e.pointerType === 'touch') zone.focus({preventScroll:true});
     zone.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY};
   };

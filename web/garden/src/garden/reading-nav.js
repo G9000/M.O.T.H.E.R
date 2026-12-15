@@ -60,7 +60,7 @@ export function navigation(ids, at, snapshotOf, trail) {
     const label = step === -1 ? 'Previous' : 'Next';
     const edge = icon(step === -1 ? 'back' : 'forward');
     const title = record && readingTitle(record);
-    return `<button data-step="${step}" title="${esc(title || label)}">
+    return `<button data-step="${step}" aria-label="${label}${title ? ' · ' + esc(title) : ''}" title="${esc(title || label)}">
       ${edge}
       <span><small>${label}</small><b>${esc(title || 'Memory')}</b></span>
     </button>`;

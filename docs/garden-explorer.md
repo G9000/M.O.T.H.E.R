@@ -112,7 +112,7 @@ Reading titles leave off familiar catalog labels such as `Owner preference |`. T
 
 The same flower marks a memory in the list and reader. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
 
-Open **Aa** and choose **A−** or **A+** for text size. The expand button between **Previous** and **Next** gives the text the full screen. Select the page count to jump to a nearby title. On reader tabs, use the arrow keys, Home and End to change tabs. Escape closes the list of nearby titles first, then the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
+Choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **The Archive**. With a perspective focused, use the arrow keys, Home or End. Open **•••** for text size, full-screen reading, memory settings, tags and available source details. The page count at the end of the story opens nearby titles. Escape dismisses an open menu first. Choose **Garden** or press Escape again to leave the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
 
 ## Walking
 
@@ -140,9 +140,9 @@ Nearby titles start visible. A thin line points from each title to its flower. A
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
 
-Choose **Read** to open a live view of the selected flower above the story. Scroll through the picture and text together. **Previous** and **Next** show the surrounding titles in the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+Choose **Read** to open a live view of the selected flower above the story. Scroll through the picture and text together. The arrows below the story follow the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
-Drag across the flower to turn the camera. Use the controls in the frame to zoom, reset the camera or pause and resume motion. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
+Hover over the flower, tap it or focus it with the keyboard to reveal its controls. Drag across the flower to turn the camera. Use the controls in the frame to zoom, reset the camera or pause and resume motion. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 
 See the same sample memory in the [desktop reader](garden-reader-desktop.png) and the [narrow reader](garden-reader-mobile.png).
 
@@ -199,7 +199,7 @@ Backup status starts unknown. Where the browser supports folder selection and We
 
 ## Curate an account while reading
 
-In a live memory open **Memory settings**. Other records use **Keepsake & event date**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
+In a live memory open **•••** and choose **Memory settings**. Other records use **Keepsake & event date**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
 
 These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 

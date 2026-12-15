@@ -8,17 +8,15 @@ test('the live canvas joins the scrollable story and its controls stay independe
     classList = new Set();
     setAttribute(key, value) { this[key] = value; }
     prepend(node) { this.first = node; }
-    append(...nodes) { this.children = nodes; }
     querySelector(key) { return nodes[key]; }
-    querySelectorAll(key) { return key === 'button' ? zoom : [sources, tags]; }
+    querySelectorAll() { return zoom; }
   }
-  const nodes = Object.fromEntries(['.rpage', '.rpages', '.sg-hour', '.sg-orbit', '.sg-motion', '.sg-loupe']
+  const nodes = Object.fromEntries(['.rpage', '.rplace', '.sg-hour', '.sg-orbit', '.sg-motion', '.sg-loupe']
     .map(key => [key, new Element()]));
   const zoom = [new Element(), new Element(), new Element()];
-  const canvas = {}, sources = {}, tags = {}, changes = [];
-  let frame, details;
+  const canvas = {}, changes = [];
+  let frame;
   nodes['.rhead'] = {before(node) {frame = node;}};
-  nodes['.rpanel'] = {after(node) {details = node;}};
   for (const name of ['HTMLElement', 'HTMLButtonElement', 'document']) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name);
     t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]);
@@ -29,8 +27,7 @@ test('the live canvas joins the scrollable story and its controls stay independe
     light:'Day', showLight:record, adjust:record, paused:false, pause:record});
   assert.equal(frame.first, canvas);
   assert.equal(canvas.inert, true);
-  assert.deepEqual(details.children, [sources, tags]);
-  assert.equal(nodes['.rpage'].children[0], nodes['.rpages']);
+  assert.equal(nodes['.rplace'].textContent, 'Daisy  /  East arbor');
   const zone = nodes['.sg-orbit'];
   assert.match(zone['aria-label'], /Daisy, East arbor/);
   nodes['.sg-motion'].onclick();

@@ -24,7 +24,7 @@ const BASIS = {
   source: 'a source the writer read',
   model_inference: "the writer's own interpretation",
 };
-const SIZES = [15, 16, 17, 18, 20, 22, 24];
+const SIZES = [15, 16, 17, 18, 19, 20, 22, 24];
 const MAX_SIZE = SIZES[SIZES.length - 1];
 
 const utcDay = new Intl.DateTimeFormat('en-GB', { day:'numeric', month:'short', year:'numeric', timeZone:'UTC' });
@@ -165,8 +165,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   const curation = createCuration({ send: saveCuration });
   let curationNotice = '';
   let lens = recall('garden-reader-lens', '');
-  let size = Number(recall('garden-reader-size', '17'));
-  if (!SIZES.includes(size)) size = 17;
+  let size = Number(recall('garden-reader-size', '19'));
+  if (!SIZES.includes(size)) size = 19;
   let focused = false;
   const trail = [];
   /** @type {Element | null} */
@@ -187,7 +187,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     return reading.defaultLens;
   }
 
-  function header(r, note) {
+  function metadata(r, note) {
     const retired = RETIRED[r.status];
     const snapshot = snapshotOf(r.recordId);
     const day = shown === 'archive' ? recordDate(r, true) : readingDate(r, note);
@@ -195,17 +195,32 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const showArea = area !== 'Unclassified' || shown === 'archive';
     const kind = shown === 'archive' || reflection(r) ? KIND[r.kind] ?? r.kind : kindName(r);
     const pinned = r.pinned ?? snapshot?.pinned;
-    const context = r.kind === 'memory' && shown === (reflection(r) ? 'mother' : 'owner') ? sourceInfo(r, note) : '';
     return `
-      <header class="rhead">
         <p class="rkind">${study(r.recordId)}<span>${showArea ? esc(area) + ' · ' : ''}${esc(kind)}${r.keepsake ? ' · Keepsake' : ''}${pinned ? ' · Pinned' : ''}${day ? ` · ${esc(day)}` : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</span></p>
         ${r.kind === 'memory' ? privacyPills(r) : ''}
-        <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
-        ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
-        <div class="rbyline">${context}${curationForm(r)}</div>
+        ${curationForm(r)}
+        ${details(r,note)}`;
+  }
+
+  function header(r, note) {
+    const day = shown === 'archive' ? recordDate(r,true) : readingDate(r,note);
+    const title = shown === 'archive' ? r.title : readingTitle(r);
+    const split = shown === 'archive' ? -1 : title.lastIndexOf(' ');
+    const text = split > 0 ? esc(title.slice(0,split)) + ' <em>' + esc(title.slice(split+1)) + '</em>' : esc(title);
+    return `<header class="rhead">
+      <div class="rcaption"><span class="rplace">${esc(kindName(r))}</span><span>${esc(day || '')}</span></div>
+      <h2 id="reader-title" tabindex="-1">${text}</h2>
+      ${RETIRED[r.status] ? `<p class="rnote">${RETIRED[r.status]}, kept as history</p>` : ''}
+      ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
+    </header>`;
+  }
+
+  function details(r, note) {
+    const context = r.kind === 'memory' && shown === (reflection(r) ? 'mother' : 'owner') ? sourceInfo(r, note) : '';
+    return `<div class="rbyline">${context}</div>
         ${r.tags?.length ? `<div class="memory-tags" aria-label="Memory tags">${r.tags.map(tag =>
           onTag ? `<button data-tag="${esc(tag)}">#${esc(tag)}</button>` : `<span>#${esc(tag)}</span>`).join('')}</div>` : ''}
-      </header>`;
+    `;
   }
 
   function curationForm(r) {
@@ -263,9 +278,10 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   }
 
   function tabs(active, count) {
-    return `<div class="rtabs" role="tablist" aria-label="Ways of reading this memory">${LENSES.map(
+    return `<details class="rlens"><summary>${LENSES.find(([k])=>k===active)?.[1]} ${icon('down')}</summary>
+      <div class="rtabs" role="tablist" aria-label="Ways of reading this memory">${LENSES.map(
       ([key, name]) => `<button role="tab" id="lens-${key}" aria-controls="reader-panel" aria-selected="${key === active}" tabindex="${key === active ? 0 : -1}" data-lens="${key}"${key === 'archive' ? ' title="Sources and revisions"' : ''}>${name}${key === 'mother' && count ? `<span class="rnumber" aria-label="${count} reflection${count === 1 ? '' : 's'}">${count}</span>` : ''}</button>`,
-    ).join('')}</div>`;
+    ).join('')}</div></details>`;
   }
 
   const prose = (text) => `<div class="rtext">${esc(text)}</div>`;
@@ -429,14 +445,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   const scroll = () => root.querySelector('.rscroll');
   const expandLabel = () => focused ? 'Restore reading view' : 'Expand text to full screen';
 
-  function progress() {
-    const pane = scroll();
-    if (!pane) return;
-    const distance = pane.scrollHeight - pane.clientHeight;
-    const amount = distance > 0 ? Math.max(0, Math.min(1, pane.scrollTop / distance)) : 0;
-    sheet()?.style?.setProperty('--progress', amount);
-  }
-
   function render(focusTab = false) {
     const r = current;
     if (!r) return;
@@ -447,21 +455,26 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const at = ids.indexOf(r.recordId);
     const pages = navigation(ids, at, snapshotOf, trail);
     const note = reflection(r) ? letter({text:r.content, truncated:r.truncated, privacy:r.privacy}).note : story(r.kind === 'memory' ? narrative(r) : r);
+    const links = active === 'archive' ? '' : connections(r);
     const body = { mother, owner, archive }[active](r, note);
     root.innerHTML = `
       <div class="sheet" style="--rsize:${size}px">
         <div class="rbar">
-          ${pages.position || `<span class="rposition">${icon('link')} Linked record</span>`}
+          <button class="rgarden" data-close aria-label="Close reader and return to Garden" title="Return to Garden (Esc)">
+            <svg width="21" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" aria-hidden="true"><path d="M11 21V10M11 18Q11 12 4 13Q6 18 11 18M11 16Q12 11 18 10Q17 15 11 16M11 10Q4 10 5 3L9 5L11 1L13 5L17 3Q18 10 11 10Z"/></svg>Garden</button>
           ${tabs(active, r.witnessAccounts.length)}
-          <div class="rnav">
-            ${walk && !root.hasAttribute?.('data-flower') ? `<button data-walk aria-label="Walk there" title="Walk there" ${snapshotOf(r.recordId) ? '' : 'disabled'}>${icon('walk')}<span>Walk there</span></button>` : ''}
-            <details class="rsize"><summary aria-label="Text size" title="Text size">Aa</summary>
+          <details class="rmore" ${curationNotice || curation.pending ? 'open' : ''}>
+          <summary aria-label="Reading options and memory settings" title="Reading options">•••</summary>
+          <div class="rtools">
             <div class="rscale" role="group" aria-label="Text size">
+              <span>Text size</span>
               <button data-size="-1" title="Smaller text" aria-label="Smaller text" ${size <= SIZES[0] ? 'disabled' : ''}>A−</button>
               <button data-size="1" title="Larger text" aria-label="Larger text" ${size >= MAX_SIZE ? 'disabled' : ''}>A+</button>
-            </div></details>
-            <button data-close aria-label="Close the reader" title="Close the reader (Esc)">${icon('close')}</button>
-          </div>
+            </div>
+            <button data-expand title="${expandLabel()}">${icon(focused ? 'shrink' : 'expand')} ${expandLabel()}</button>
+            ${walk && !root.hasAttribute?.('data-flower') ? `<button data-walk ${snapshotOf(r.recordId) ? '' : 'disabled'}>${icon('walk')} Walk there</button>` : ''}
+            ${metadata(r,note)}
+          </div></details>
         </div>
         <div class="rscroll">
           <article class="rpage">
@@ -469,20 +482,20 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
             ${header(r, note)}
             ${r.loading ? '<p class="rnote" role="status">Reading the full record…</p>' : r.partial ? '<p class="rnote" role="status">Showing what this garden snapshot holds. The full record could not be read just now.</p>' : ''}
             <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${attachments(r)}</div>
-            <footer class="rfoot">${active === 'archive' ? '' : connections(r)}</footer>
+            ${links ? `<details class="rfoot"><summary>Linked records ${icon('down')}</summary>${links}</details>` : ''}
+            <div class="rpages" role="group" aria-label="Browse memories">
+              ${pages.position}
+              ${active !== 'mother' && r.witnessAccounts.length ? `<button data-perspective="mother">Read Mother’s Eyes ↗</button>` :
+                active !== 'owner' && !reflection(r) ? '<button data-perspective="owner">My Memories ↗</button>' : ''}
+              ${pages.steps}
+            </div>
           </article>
-        </div>
-        <div class="rpages" role="group" aria-label="Browse memories">
-          ${pages.steps}
-          <button class="rfocus" data-expand aria-label="${expandLabel()}" title="${expandLabel()}">${icon(focused ? 'shrink' : 'expand')}</button>
         </div>
       </div>`;
     const pane = scroll();
     onRender?.(root);
     pane.scrollTop = focusTab ? 0 : offset;
-    pane.addEventListener?.('scroll', progress, { passive: true });
-    progress();
-    if (focusTab) root.querySelector(`#lens-${active}`)?.focus();
+    if (focusTab) root.querySelector('.rlens summary')?.focus({preventScroll:true});
   }
 
   function pick(key) {
@@ -498,9 +511,11 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       shown = root.hasAttribute?.('data-flower') ? (reflection(reading) ? 'mother' : 'owner') : lensFor(reading);
       pickedFor = null;
     }
-    const tab = !changed && document.activeElement?.getAttribute?.('role') === 'tab';
+    const tab = !changed && !!document.activeElement?.closest?.('.rlens');
+    const optionsOpen = !changed && root.querySelector('.rmore')?.open;
     current = reading;
     render(tab);
+    if (optionsOpen) root.querySelector('.rmore').open = true;
     if (restore) {
       for (const [index, detail] of [...(root.querySelectorAll?.('.roriginal,.rcontext') ?? [])].entries()) {
         detail.open = restore.expanded.includes(index);
@@ -510,7 +525,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (!tab && (changed || !root.contains?.(document.activeElement))) {
       root.querySelector('#reader-title')?.focus({ preventScroll: true });
     }
-    progress();
+
   }
 
   async function load(id, notice = '', restore) {
@@ -587,8 +602,9 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   const on = (event, handler) => root.addEventListener(event, handler, { signal });
   on('click', (e) => {
     if (e.target === root) return close();
-    const index = root.querySelector('.rindex[open],.rsize[open]');
+    const index = root.querySelector('.rindex[open],.rlens[open],.rmore[open]');
     if (index?.open && !index.contains(e.target)) index.open = false;
+    if (index?.classList?.contains('rmore') && !curation.pending) curationNotice = '';
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
     if (t.dataset.tag && onTag) {
@@ -597,8 +613,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     } else if (t.dataset.curate) void curate(t.dataset.curate);
     else if (t.dataset.attachment !== undefined) void openAttachment(t);
     else if (t.dataset.close !== undefined) close();
-    else if (t.dataset.lens) {
-      pick(t.dataset.lens);
+    else if (t.dataset.lens || t.dataset.perspective) {
+      pick(t.dataset.lens || t.dataset.perspective);
       render(true);
     } else if (t.dataset.read) follow(t.dataset.read);
     else if (t.dataset.return !== undefined) {
@@ -614,8 +630,10 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       root.toggleAttribute('data-focus', focused);
       t.title = expandLabel();
       t.setAttribute('aria-label', t.title);
-      t.innerHTML = icon(focused ? 'shrink' : 'expand');
-      progress();
+      t.innerHTML = icon(focused ? 'shrink' : 'expand') + ' ' + expandLabel();
+      const menu = root.querySelector('.rmore');
+      menu.open = false;
+      menu.querySelector('summary').focus();
     } else if (t.dataset.size) {
       size = SIZES[Math.min(SIZES.length - 1, Math.max(0, SIZES.indexOf(size) + Number(t.dataset.size)))] ?? 17;
       keep('garden-reader-size', String(size));
@@ -623,7 +641,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       root.querySelector('[data-size="-1"]').disabled = size === SIZES[0];
       root.querySelector('[data-size="1"]').disabled = size === MAX_SIZE;
       if (t.disabled) root.querySelector('.rscale button:enabled')?.focus();
-      progress();
     } else if (t.dataset.walk !== undefined && current) {
       const id = current.recordId;
       opener = null;
@@ -643,7 +660,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     e.stopPropagation();
     if (e.key === 'Escape') {
       e.preventDefault();
-      const index = root.querySelector('.rindex[open],.rsize[open]');
+      const index = root.querySelector('.rindex[open],.rlens[open],.rmore[open]');
       if (index?.open) {
         index.open = false;
         return index.querySelector('summary').focus();
@@ -657,6 +674,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       const to = e.key === 'Home' ? 0 : e.key === 'End' ? LENSES.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + LENSES.length) % LENSES.length;
       pick(LENSES[to][0]);
       render(true);
+      root.querySelector('.rlens').open = true;
+      root.querySelector('#lens-' + shown)?.focus();
       return;
     }
     if (!e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&

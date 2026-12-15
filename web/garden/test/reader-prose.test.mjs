@@ -35,7 +35,7 @@ test('a dense reflection keeps every sentence, its visible privacy label and its
   const content = heading + ' ' + body;
   const view = await open(t, { ...base, content, keepsake: true, references: ['missing'] });
   const [page, source] = view.html().split('<details class="roriginal">');
-  assert.match(page, /<h2[^>]*>The workshop<\/h2>/);
+  assert.match(page, /<h2[^>]*>The <em>workshop<\/em><\/h2>/);
   assert.match(page, /Highly private/);
   assert.match(page, /A reflection by Finch/);
   assert.match(page, /Review status unavailable/);
@@ -81,7 +81,7 @@ test('a dense saved account has reading breaks, a quiet title, attribution and a
   const title = 'Owner history | Waiting for the ferry';
   const content = 'We shared two oranges while the boats came in. '.repeat(14) + 'I saved the ticket.';
   const view = await open(t, { ...base, title, basis:'owner_statement', content });
-  assert.match(view.html(),/<h2[^>]*>Waiting for the ferry<\/h2>/);
+  assert.match(view.html(),/<h2[^>]*>Waiting for the <em>ferry<\/em><\/h2>/);
   assert.doesNotMatch(view.html(),/Owner history|Unclassified · Memory/);
   assert.match(view.html(),/Private<.*Unclassified/);
   assert.match(view.html(),/Paraphrased from your conversation · Recorded by Finch/);
@@ -129,7 +129,7 @@ test('the reader separates a dated catalogue title and a leading source sentence
   const content = 'Source: ' + source + ' ' + body;
   const view = await open(t, { ...story, title, content });
   const page = view.html();
-  assert.match(page, /<h2[^>]*>The spare chair<\/h2>/);
+  assert.match(page, /<h2[^>]*>The spare <em>chair<\/em><\/h2>/);
   assert.match(page, /Memory · Pinned · Dated March 12–13, 2024/);
   assert.match(page, /Source &amp; timing/);
   assert.match(page, /Period in title<\/dt><dd>March 12–13, 2024/);
@@ -233,4 +233,14 @@ test('privacy pills belong to each account and never rewrite the original reflec
 test('legacy warnings inside a sentence remain part of the story', async t => {
   const view = await open(t, {...base,content:'Privacy: PRIVATE, SENSITIVE. That was the entire sign.'});
   assert.match(view.html(), /<p>Privacy: PRIVATE, SENSITIVE\. That was the entire sign\.<\/p>/);
+});
+
+test('the reading page keeps controls behind disclosures and the index after the story',async t=>{
+  const view=await open(t,{...base,basis:'owner_statement',title:'A <quiet> evening',content:'A little rain.'});
+  const [bar,page]=view.html().split('<div class="rscroll">');
+  assert.match(bar,/<details class="rlens"><summary>My Memories/);
+  assert.match(bar,/<details class="rmore"[^>]*>[\s\S]*data-curate="privacy"/);
+  assert.doesNotMatch(page,/data-curate|class="rprivacy"/);
+  assert.match(page,/A &lt;quiet&gt; <em>evening<\/em>/);
+  assert.match(page,/A little rain\.[\s\S]*class="rpages"/);
 });
