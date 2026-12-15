@@ -138,6 +138,10 @@ fn work_only_excludes_private_originals_and_derived_links_across_read_paths() {
         ("mother_find_moment", json!({"clue":"Atlas"})),
         ("mother_query", json!({"question":"Atlas","mode":"literal"})),
         ("mother_recall_memories", json!({"includeMedia":true})),
+        (
+            "mother_reflect",
+            json!({"topic":"Atlas","includeWorking":true}),
+        ),
         ("mother_project_resume", json!({"project":"Atlas"})),
     ] {
         let value = f.read(tool, args).unwrap();

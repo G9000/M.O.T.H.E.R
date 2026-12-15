@@ -11,7 +11,7 @@ fn fields(value: &Value, keys: &[&str]) -> Value {
 
 /// Keep a UTF-8 prefix without splitting a scalar value. The final size check also
 /// counts JSON escaping and the MCP text copy of the structured response.
-fn clip(value: &mut Value, key: &str, bytes: usize) -> bool {
+pub(super) fn clip(value: &mut Value, key: &str, bytes: usize) -> bool {
     let Some(text) = value[key].as_str().filter(|s| s.len() > bytes) else {
         return false;
     };

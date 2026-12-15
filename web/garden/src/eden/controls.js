@@ -30,6 +30,7 @@ export const controls = `
     ${pin}<span data-ui="here">Garden entrance</span>${icon('m6 9 6 6 6-6')}
   </button>
   <div class="sg-nav">
+    <button data-action="today" aria-label="Today" title="Today">${icon('M4 5h16v15H4zM8 3v4m8-4v4M4 10h16m-12 5h3')}<span>Today</span></button>
     <button data-action="ask" aria-label="Ask the Garden" aria-keyshortcuts="Q /" title="Ask the Garden · Q" aria-haspopup="dialog" aria-controls="ask">${search}<span>Ask <kbd>Q</kbd></span></button>
     <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${book}<span>Memories</span></button>
     <button data-action="menu" aria-label="Garden menu" title="Garden menu · Esc" aria-keyshortcuts="Escape" aria-expanded="false" aria-controls="eden-menu">${menu}</button>

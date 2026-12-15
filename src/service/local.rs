@@ -990,6 +990,7 @@ impl LocalService {
                 value["v1"]["memoryControls"] = json!(1);
                 if self.info.v1_available {
                     value["v1"]["memorySpaces"] = json!(1);
+                    value["v1"]["memoryReflection"] = json!(1);
                     value["v1"]["memoryQuery"] = json!(1);value["v1"]["memoryTags"]=json!(1);
                     value["v1"]["relationshipPreview"] = json!(self.store.can_prepare_relationship(auth));
                 }
@@ -1034,6 +1035,7 @@ impl LocalService {
                     | "mother_mark_project_seen"
                     | "mother_find_moment"
                     | "mother_recall_memories"
+                    | "mother_reflect"
                     | "mother_query"
                     | "mother_extract_memories"
                     | "mother_prepare_relationship"

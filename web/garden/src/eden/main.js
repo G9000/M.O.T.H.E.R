@@ -27,7 +27,7 @@ const directions = {
   arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down',
 };
 
-export function createWalk(root, { garden, records, onRead, onExit, onGallery, onAsk, filters }) {
+export function createWalk(root, { garden, records, onRead, onExit, onToday, onGallery, onAsk, filters }) {
   records ??= [];
   const stage = document.createElement('div');
   stage.className = 'sg-walk';
@@ -58,6 +58,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
     ui('places').append(button);
   }
   action('gallery').hidden = !onGallery;
+  action('today').hidden = !onToday;
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
   const greeting = createGreeting(ui('greet'), canvas, signal);
@@ -518,6 +519,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onGallery, o
       configure();
     },
     exit: () => { world.keys.clear(); onExit(); },
+    today: () => { world.keys.clear(); onToday?.(); },
     gallery: () => { world.keys.clear(); onGallery?.(); },
     read, inspect,
     pair: () => {

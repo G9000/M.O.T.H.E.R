@@ -81,20 +81,35 @@ export async function searchGarden({clue, tags, area, memoryView, includeKeepsak
   return res.json();
 }
 
-/** Questions and cursor positions stay inside the authenticated request body. */
-export async function queryGarden(args, signal) {
-  if (!session) throw Error('Reopen the live Garden to ask a question.');
-  const res = await fetch('./api/garden/query', {
+function postQuery(path, args, signal) {
+  return fetch(path, {
     method: 'POST', signal, redirect: 'error', mode: 'same-origin',
+    // With the page's no-referrer policy Firefox sends Origin: null. Send only the origin to this owner.
+    referrerPolicy: 'strict-origin',
     headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
     body: JSON.stringify(args),
   });
+}
+
+/** Questions and cursor positions stay inside the authenticated request body. */
+export async function queryGarden(args, signal) {
+  if (!session) throw Error('Reopen the live Garden to ask a question.');
+  const res = await postQuery('./api/garden/query', args, signal);
   if (!res.ok) {
     if (res.status === 409) throw Error('The Garden changed. Search again for the latest results.');
     if (res.status === 400) throw Error('Check your question and filters, then try again.');
     if (res.status === 401 || res.status === 403) throw Error('This session expired. Open a fresh Garden link.');
     throw Error('Could not reach the query engine. Reopen the live Garden and try again.');
   }
+  return res.json();
+}
+
+export async function readToday(args, signal) {
+  if (!session) throw Error('Open a fresh Garden link to see Today.');
+  const res = await postQuery('./api/garden/today', args, signal);
+  if (res.status === 401 || res.status === 403) throw Error('This session expired. Open a fresh Garden link.');
+  if (res.status === 400) throw Error('Check the topic and filters, then try again.');
+  if (!res.ok) throw Error('Today could not reach the Garden. Try again in a moment.');
   return res.json();
 }
 

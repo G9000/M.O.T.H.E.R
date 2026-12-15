@@ -930,6 +930,9 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
     assert_eq!(ids(&hybrid), [trip]);
 }
 
+#[path = "garden_compat_search/conversational.rs"]
+mod conversational;
+
 #[test]
 fn an_identifier_ranks_first_even_when_other_records_share_its_words() {
     let (dir, store, auth, template) = fixture();

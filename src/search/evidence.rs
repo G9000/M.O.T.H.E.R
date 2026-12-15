@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 const MAX_BYTES: usize = 2048;
 const HEADER_BYTES: usize = 64;
 const BREAKS: [char; 7] = ['.', '!', '?', '。', '！', '？', '\n'];
-pub(super) const MULTILINGUAL: &str = "multilingual-v2";
+pub(super) const MULTILINGUAL: &str = "multilingual-v3";
 
 fn dependent(c: char) -> bool {
     matches!(c, '\u{e31}'|'\u{e34}'..='\u{e3a}'|'\u{e47}'..='\u{e4e}'

@@ -10,10 +10,15 @@ The current executable has no `model install` or general owner `search` command.
 
 `MOTHER_MODEL_DIR` selects an absolute model directory. Existing verified all-MiniLM-L6-v2 assets can remain usable; the loader checks the pinned files/profile rather than trusting arbitrary model content. Model absence, corruption or an invalid path setting leaves ordinary context reads/writes and literal search available. The English model's relevance and multilingual quality require their own evaluation.
 
-Only an explicit in-process `NativeSearch::with_model` selection or the
-[synthetic evaluator](memory-evaluation.md#comparing-the-two-pinned-local-profiles)
-can choose the experimental multilingual E5 small profile. There is no new
-MCP argument, background download or implicit switch based on filenames.
+The native v1 search process defaults to MiniLM. To try multilingual E5 small,
+set `MOTHER_SEARCH_PROFILE=multilingual-e5-small` and point `MOTHER_MODEL_DIR`
+at an absolute directory containing the pinned E5 assets **in the owner process**
+before it starts. For direct stdio, set both on that process. Unset the profile
+or choose `minilm` and restore the MiniLM directory to return to the default.
+Unknown profile names and unavailable assets fall back to literal search.
+Clients cannot select a model with an MCP argument. Search never downloads one.
+Use the [synthetic evaluator](memory-evaluation.md#comparing-the-two-pinned-local-profiles)
+to compare both profiles before opting in. E5 remains experimental.
 E5 uses the pinned tokenizer with different query and passage prefixes.
 Passage offsets still describe the original text. Cursors, vector keys,
 storage accounting and failed-index retries distinguish profiles, even
@@ -43,7 +48,7 @@ Search keeps each record's words in memory, together with the record's text, its
 
 With an available model, hybrid preserves the literal order of whole-phrase matches at the front. It ranks the other candidates by [reciprocal rank fusion](https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/). The local weighting is `2 / (60 + word rank) + 1 / (60 + meaning rank)`. Ranks start at one across the full lists before paging. An absent candidate contributes zero for that list. Equal similarity scores share a rank. The word ordering breaks ties. We chose the extra word weight after equal weights demoted correct results in two multilingual development questions.
 
-Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and reports `search.identifierRequiresText`. This also affects standalone hyphenated words. Use a full question for a paraphrase. Literal mode never invokes a model.
+Hybrid treats a single string of ASCII letters or digits separated by hyphens or underscores as a code lookup. It requires a qualifying literal match and, with a model, reports `search.identifierRequiresText`. Whole tokens come first. For example, a search for `DOC-8` can still turn up `DOC-80` as a lead, but only a complete `DOC-8` can supply evidence. This rule also applies to codes containing both letters and digits in natural questions. It ignores case and preserves internal separators. Use a full question for a paraphrase of a standalone hyphenated word. Literal mode never invokes a model.
 
 With a usable index, semantic mode ordinarily ranks by similarity at a 0.35 cosine floor. For a standalone code MiniLM first returns eligible whole-token matches in descending update order, then alternatives scoring at least 0.50 in similarity order. The stricter alternative floor limits weak matches when a code carries little context. Both thresholds are heuristics. Even exact codes need a qualifying vector. See `search.identifierPolicy`, `search.stages` and `recallReason.exactIdentifier`. Restart a stale cursor after a policy change.
 
@@ -54,7 +59,46 @@ scores to unrelated codes in development. Its general semantic scores are
 also uncalibrated. Questions containing a code and other words continue
 to use ordinary semantic search.
 
-Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` is `"query phrase"`, `{"projectName": ...}`, `{"queryWords": [...]}` or `null` for a meaning-only match. When the only matched words are an adjacent sequence capitalized in the question or the source, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
+Read `search.stages` for the active methods and `search.fusion` for hybrid weights. A meaning-only search reports null `lexicalRanking` and `minimumMatchedUnits`. Each hit's `recallReason.lexical` can identify a phrase, project name, query words or related terms. It is null for a meaning-only match. When the only matched words are an adjacent sequence capitalized in the question or the source, `recallReason.possibleNameOnly` warns that another detail needs verification. Capitalization can mislead in either direction.
+
+### Conversational questions
+
+The hybrid path in both `mother_search_context` and `mother_query` can recognize
+questions such as “What did we decide about recordings for Orchid?” If the owner
+registered Orchid as an earlier name for Moon Gate, a record headed “Moon Gate”
+that describes the recording decision can surface even without a model.
+The extra project expansion applies to one unambiguous registered project with
+up to 32 names for non-shared readers. Personal names must match complete words.
+
+This optional English pass recognizes common question openings, some word
+forms, dotted initials, a small set of phrases and single-word alternatives
+in the [existing glossary](../src/search/concepts.tsv). A match needs the topics
+in the question and any recognized subject. Where the subject is absent from
+the title, the pass checks the name and topics together in a clause.
+The normalized terms appear under `recallReason.lexical.relatedTerms`. The extra
+pass covers up to eight distinct topics and short records of up to 4,096 UTF-8
+bytes after lowercasing. Longer records and selected conversations retain
+their usual word and passage searches.
+
+For a checkpoint, the same check can match the title and **one** completed
+item at a time, with an additional 8,192-byte scan budget. A zero-based
+`recallReason.lexical.completedIndex` points into `completed` on the current
+full record. Open questions and planned next steps do not qualify. The excerpt
+and any embedding offsets keep their original sources. Existing permissions,
+kind and area selections still apply. To ask about handoffs in `mother_query`,
+select `kind: "checkpoint"` explicitly.
+
+Hybrid questions keep whole phrases first, followed by complete topic matches
+supported by statements. When the topics come only from a question marked
+with `?` or `？`, the result remains a lead. For example, “Did we choose local
+backups?” cannot establish a decision. “We chose local backups” in the same
+record or a completed checkpoint step can supply that evidence.
+Within the first 20 results, candidates that pass the evidence check come
+before unverified leads while preserving exact phrases. This stable second
+pass applies to questions ending in `?` or `？` as well as recognized English
+openings. It runs before pagination, date order and period comparison.
+`search.questionRanking` reports how many candidates it checked. Changing the
+relevant project aliases or the ranking policy invalidates old cursors.
 
 ### Answer evidence on a hybrid page
 
@@ -68,14 +112,19 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `name_only` | Only a possible name matched in a longer question. |
 | `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
 | `missing_time` | A direct English timing question matched the subject but the title and searchable text lacked a recognized time clue. The check ignores storage and capture timestamps. |
-| `missing_attribute` | The experimental multilingual check found a shared topic without the requested property, time of day or action. |
+| `missing_attribute` | A shared topic lacked the requested property, place, count, date, time of day or action in a supporting clause. |
+| `missing_identifier` | A code was missing or matched only part of a token. |
+| `missing_topic` | A subject matched without an important topic, or the detail belonged to a separate statement. |
+| `question_only` | The content repeats the question or the topic match depends on a question. A later statement or completed step can supply the answer. |
 | `fragment_only` | The experimental multilingual check found disconnected words or incomplete character matches. |
 
 The experimental E5 configuration reports `search.evidencePolicy` as
-`multilingual-v2`. It checks some direct property and timing questions in
+`multilingual-v3`. It checks some direct property and timing questions in
 the same clause, and limits when one sentence can carry a subject into
 the next. For some naming and location questions it checks a matching
-owner, object and predicate in short plain text. An exact basic katakana
+owner, object and predicate in short plain text. It recognizes both
+“Naoko’s boat” and “el barco de Naoko” word order and some questions
+that change languages partway through. An exact basic katakana
 transcription can resolve a missing subject when the heading and statement
 both confirm it. The resulting byte range belongs to the current revision's
 content. These checks are limited by vocabulary, grammar and possible
@@ -84,7 +133,7 @@ rules. If a cursor predates a policy change, restart the search.
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 
-For name-only and meaning-only leads the local check inspects up to 2,048 UTF-8 bytes of plain content. It can recognize a matching subject with a dated event, opening hours, a German deadline or shared Chinese details outside the subject. It skips structured capture envelopes. These language rules are deliberately limited. They never change the candidate order or run another model. When a lead qualifies, `recallReason.corroboration` identifies the cue and a half-open UTF-8 byte range in that revision's `content`. Read the full record before quoting it. The name warning can remain visible because it describes the original word match.
+For name-only and meaning-only leads the local check inspects up to 2,048 UTF-8 bytes of plain content. It can recognize a matching subject with a dated event, opening hours, a German deadline or shared Chinese details outside the subject. It skips structured capture envelopes. These language rules are deliberately limited and require no further model call. When a lead qualifies, `recallReason.corroboration` identifies the cue and a half-open UTF-8 byte range in that revision's `content`. Read the full record before quoting it. The name warning can remain visible because it describes the original word match.
 
 When the winning embedding extends past the first 2,048 bytes of content,
 the check uses up to 64 bytes for the original header and up to 1,984 bytes
@@ -98,7 +147,7 @@ or resolve contradictions elsewhere in a long source.
 
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 
-Limits of word matching:
+### Limits of ordinary literal word matching
 
 - Without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport. The same now holds in Spanish, French, German and Portuguese, whose function words are dropped. The cost: a question that shares only one content word with its answer, plus function words, no longer finds it. "A que horas parte o barco para Tamarão?" does not find the ferry note that names Tamarão.
 - Function words are dropped for English, Spanish, French, German and Portuguese only; in other languages they still count as pieces. Words that are also English words or common abbreviations stay searchable in every language (for example `die`, `war`, `son`, `car`, `sin`, `no`). `LA`, `UN`, `EST`, `DES` and `AM` are dropped as function words, so they no longer count as pieces.

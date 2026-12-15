@@ -27,7 +27,7 @@
 @media(max-width:720px) {
   .mast {flex-wrap:wrap;padding-top:8px;}
   #light {margin-left:auto;}
-  .views {order:3;flex:1 0 100%;margin:0;gap:16px;justify-content:space-between;}
+  .views {order:3;flex:1 0 100%;margin:0;gap:clamp(5px, 2.5vw, 16px);justify-content:space-between;}
   .views button {font-size:13px;min-height:42px;}
 }
 
@@ -120,6 +120,7 @@ body:has(#ask:not([hidden])) {overflow:hidden;}
 .ask-row .rstudy svg {width:31px;height:43px;}
 .ask-body {min-width:0;display:grid;gap:4px;}
 .ask-body strong {font:550 16px/1.35 var(--face);letter-spacing:-.02em;}
+.ask-body .ask-evidence {line-height:1.4;margin-top:3px;}
 .ask-body small,.ask-scroll .ask-split small {font-size:12px;color:var(--soft);}
 .ask-passage {display:block;white-space:pre-line;line-height:1.6;margin-top:5px;color:#f2f1ec;}
 #ask button.ask-walk {

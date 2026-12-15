@@ -7,6 +7,23 @@ import { queryGarden, searchGarden } from './session.js';
 
 const capacity = 24;
 
+const leadReasons = new Map([
+  ['missing_name', 'The name may refer to someone else.'],
+  ['name_only', 'The name matches, but the detail is unclear.'],
+  ['missing_attribute', 'The requested detail is missing.'],
+  ['missing_time', 'The timing is unclear.'],
+  ['missing_topic', 'The topic may be different.'],
+  ['question_only', 'The match is an unanswered question.'],
+  ['fragment_only', 'The matching words may be unrelated.'],
+]);
+
+export function evidenceLabel(record, evidence) {
+  if (record.leadOnly || (Array.isArray(evidence?.ids) && !evidence.ids.includes(record.id)))
+    return 'Possible lead · ' + (leadReasons.get(record.leadOnly) ?? 'Similar wording or meaning. Check the original.');
+  if (Array.isArray(evidence?.ids)) return 'Suggested source · Read the original to verify.';
+  return '';
+}
+
 function windowOf(from, through) {
   if (!from || !through) throw Error('Choose both dates for each period.');
   if (from > through) throw Error('The start date must be on or before the end date.');
@@ -105,7 +122,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   const live = () => !!snapshot().liveRevision;
   let rows = [], items = [], cursor = null, request, columns = {}, searching = false;
 
-  function entry(record, recent = false) {
+  function entry(record, recent = false, evidence = undefined) {
     const container = node('div', '', 'ask-entry');
     const button = node('button', '', 'ask-row');
     const title = readingTitle(record);
@@ -117,7 +134,9 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     if (!recent) {
       const excerpt = questionPassage(record);
       if (excerpt) body.append(node('span', excerpt, 'ask-passage'));
-      if (record.recallReason?.semantic) body.append(node('small', record.recallReason.lexical ?
+      const hint = evidenceLabel(record, evidence);
+      if (hint) body.append(node('small', hint, 'ask-evidence'));
+      else if (record.recallReason?.semantic) body.append(node('small', record.recallReason.lexical ?
         'Words and similar meaning' : 'Similar meaning'));
     }
     button.innerHTML = study(record.id);
@@ -245,15 +264,19 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       const p = value.pagination;
       cursor = p.hasMore ? p.nextCursor : null;
       let first;
+      const evidence = value.search?.answerEvidence;
       for (const r of value.records) {
-        const card = entry(r);
+        const card = entry(r, false, evidence);
         first ??= card.querySelector('button');
         (columns[r.period] || results).append(card);
-        rows.push({ ...r,content:r.excerpt });
+        rows.push({ ...r, content:r.excerpt, lead:!!r.leadOnly ||
+          (Array.isArray(evidence?.ids) && !evidence.ids.includes(r.id)) });
       }
       const count = p.hasMore ? rows.length + ' of ' + p.matchingRecords : p.matchingRecords;
       status.textContent = !rows.length ? 'No matches. Try a different phrase or broaden your filters.' :
         count + (p.matchingRecords === 1 ? ' matching record' : ' matching records');
+      if (rows.length && rows.every(r => r.lead))
+        status.textContent += ' · Only possible leads so far. Try a name, date or more specific detail.';
       more.hidden = !p.hasMore;
       if (append) first?.focus();
       else reveal();

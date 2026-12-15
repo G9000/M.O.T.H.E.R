@@ -20,6 +20,7 @@
       </div>
       <nav aria-label="Garden views" class="views">
         <button data-view="walk" aria-pressed="true">Garden walk</button>
+        <button data-view="today" aria-pressed="false">Today</button>
         <button data-view="read" aria-pressed="false">Reading room</button>
         <button data-view="ask" aria-haspopup="dialog" aria-controls="ask" aria-keyshortcuts="Q">Ask</button>
       </nav>
@@ -57,6 +58,23 @@
         <span id="coverage"></span>
       </form>
       <p class="message" id="notice" role="status" hidden></p>
+      <section id="today" aria-labelledby="today-name" hidden>
+        <header class="day-head">
+          <div><h1 id="today-name" tabindex="-1">Today</h1><time id="today-date"></time></div>
+          <form id="today-form" role="search" aria-label="Look back on a topic" autocomplete="off">
+            <label for="today-topic">Look back on a topic</label>
+            <div>
+              <input type="search" id="today-topic" placeholder="A person, project or #tag" spellcheck="false">
+              <button type="button" id="today-explore">Explore</button>
+            </div>
+          </form>
+        </header>
+        <div class="day-notice">
+          <p id="today-status" role="status"></p>
+          <button type="button" id="today-clear" hidden>Clear topic</button>
+        </div>
+        <div id="today-pages"></div>
+      </section>
       <section id="room" aria-label="Reading room">
         <aside>
           <label class="find"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16L21 21"/></svg>

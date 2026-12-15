@@ -29,6 +29,7 @@ fn screen(title: &str, content: &str, question: &str, model: &EmbeddingProfile) 
             phrase: false,
             focused: false,
             alias: None,
+            support: None,
         }],
         access_binding: json!({}),
         fingerprint: "same".into(),
@@ -291,6 +292,7 @@ fn contrast_page(mode: &str, cursor: Option<&Value>, profile: &EmbeddingProfile)
             focused: false,
             lexical: None,
             alias: None,
+            support: None,
         });
     }
     semantic_response_validated(
@@ -376,6 +378,7 @@ fn hybrid_passage(title: &str, content: &str, question: &str, passage: &str) -> 
             focused: false,
             lexical: None,
             alias: None,
+            support: None,
         }],
         access_binding: json!({}),
         fingerprint: "synthetic".into(),
@@ -543,6 +546,7 @@ fn semantic_codes_page_recent_exact_hits_before_strong_alternatives() {
                 focused: false,
                 lexical: None,
                 alias: None,
+                support: None,
             });
         }
         semantic_response_validated(

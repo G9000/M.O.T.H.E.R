@@ -21,6 +21,8 @@ mod original;
 mod project;
 #[path = "compat_reader.rs"]
 pub(crate) mod reader;
+#[path = "reflection.rs"]
+mod reflection;
 #[path = "relationship_preview.rs"]
 mod relationship_preview;
 #[path = "recall_settings.rs"]
@@ -693,6 +695,9 @@ impl GardenStore {
                 crate::capture::extract(&args, &metadata(&tx, "workspace")?)?
             }
             "mother_recall_memories" => spaces::recall(&tx, auth, &p.access, &args)?,
+            "mother_reflect" => {
+                reflection::reflect(&tx, &p.access, args, self.clock.now().date_naive())?
+            }
             "mother_prepare_relationship" => {
                 relationship_preview::prepare(&tx, auth, &p.access, &args)?
             }

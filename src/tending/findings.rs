@@ -22,6 +22,7 @@ pub(super) enum Kind {
     PossibleContradiction,
     PossibleMilestoneGap,
     StaleFollowUp,
+    StoryInHandoff,
 }
 
 impl Kind {
@@ -31,6 +32,7 @@ impl Kind {
             Self::PossibleContradiction => "Possible contradiction",
             Self::PossibleMilestoneGap => "Possible milestone gap",
             Self::StaleFollowUp => "Stale follow-up",
+            Self::StoryInHandoff => "A story in a handoff",
         }
     }
 
@@ -48,6 +50,9 @@ impl Kind {
             Self::StaleFollowUp => {
                 "An open task has passed the configured age threshold since its last update."
             }
+            Self::StoryInHandoff => {
+                "A working note may describe a personal experience or turning point. The writer may be paraphrasing someone else."
+            }
         }
     }
 
@@ -64,6 +69,9 @@ impl Kind {
             }
             Self::StaleFollowUp => {
                 "Check whether the task is still relevant and record the current next step separately."
+            }
+            Self::StoryInHandoff => {
+                "Check who spoke and what happened. Keep a separate story only if it matters to you, with a link to the original."
             }
         }
     }
@@ -94,7 +102,9 @@ impl<'a> Source<'a> {
         let kind = value["kind"].as_str()?;
         let status = value["status"].as_str()?;
         let title = value["title"].as_str()?;
-        if !matches!(kind, "memory" | "decision" | "task")
+        if (!matches!(kind, "memory" | "decision" | "task")
+            && !mother::gardening::story_candidate(value))
+            || value["sourceReview"]["state"] == "needs_review"
             || matches!(status, "retracted" | "superseded" | "cancelled")
             || title.starts_with("Gardening annotation | ")
         {
@@ -236,12 +246,19 @@ pub(super) fn assess(
         .collect::<Vec<_>>();
     sources.sort_by(|a, b| a.evidence.id.cmp(&b.evidence.id));
     let mut titles = BTreeMap::<&str, Vec<&Source<'_>>>::new();
-    for source in &sources {
+    for source in sources.iter().filter(|s| s.kind != "checkpoint") {
         titles.entry(&source.title_key).or_default().push(source);
     }
     let mut groups = BTreeMap::<Kind, Vec<Finding>>::new();
     for source in &sources {
         let single = |kind| finding(workspace, generation, kind, vec![source.evidence.clone()]);
+        if source.kind == "checkpoint" {
+            groups
+                .entry(Kind::StoryInHandoff)
+                .or_default()
+                .push(single(Kind::StoryInHandoff));
+            continue;
+        }
         if milestone_gap(source, &titles) {
             groups
                 .entry(Kind::PossibleMilestoneGap)

@@ -168,7 +168,25 @@ impl NativeSearch {
     }
     /// Resolve the configured local model directory without accessing a provider or network.
     pub fn from_environment() -> Self {
-        Self::configured(crate::embedding::model_directory().ok(), LocalModel::MiniLm)
+        let profile = std::env::var_os("MOTHER_SEARCH_PROFILE");
+        match profile.as_deref().map(std::ffi::OsStr::to_str) {
+            None | Some(Some("minilm")) => {
+                Self::configured(crate::embedding::model_directory().ok(), LocalModel::MiniLm)
+            }
+            Some(Some("multilingual-e5-small")) => {
+                let dir = std::env::var_os("MOTHER_MODEL_DIR")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute());
+                Self::configured(dir, LocalModel::MultilingualE5)
+            }
+            _ => {
+                let mut search = Self::configured(None, LocalModel::MiniLm);
+                search.model_error = Mutex::new(Some(
+                    "Unknown MOTHER_SEARCH_PROFILE. Use minilm or multilingual-e5-small.".into(),
+                ));
+                search
+            }
+        }
     }
     fn configured(model_dir: Option<PathBuf>, choice: LocalModel) -> Self {
         Self {
@@ -569,6 +587,15 @@ fn capture_in(
     let query_name = super::settings::words(&query.text);
     let names = settings.names(&query_name);
     fingerprint.update(serde_json::to_string(&names)?.as_bytes());
+    let mentioned = if query.mode == Mode::Hybrid && access["mode"] != "shared" {
+        settings.mentioned_project(&query_name)
+    } else {
+        Vec::new()
+    };
+    let intent = search::dialogue::Intent::new(query, &mentioned);
+    if intent.is_some() {
+        fingerprint.update(serde_json::to_vec(&mentioned)?);
+    }
     // Word statistics come only from the records this caller can read and recall.
     let (values, date_coverage) = if let Some(plan) = &query.plan {
         super::memory_query::select(query, plan, &settings, values)?
@@ -622,6 +649,10 @@ fn capture_in(
             .map(|f| f.score(&prepared))
             .unwrap_or_default();
         let lexical = statistics.score(&prepared.document, &words).or(alternate);
+        let support = intent
+            .as_ref()
+            .filter(|_| query.includes_value(&value))
+            .and_then(|i| i.assess(&prepared.lowered, &value));
         let alias = (!phrase && !focused && lexical.is_none() && names.len() > 1)
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
@@ -631,7 +662,12 @@ fn capture_in(
             revision,
             digest: prepared.digest,
             text,
-            literal: phrase || focused || lexical.is_some() || alias.is_some(),
+            literal: phrase
+                || focused
+                || lexical.is_some()
+                || alias.is_some()
+                || matches!(support, Some(search::dialogue::Support::Related { .. })),
+            support,
             focused,
             value,
             phrase,
