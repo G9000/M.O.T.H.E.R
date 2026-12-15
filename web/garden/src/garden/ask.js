@@ -57,6 +57,8 @@ export function questionPages(request) {
       if (!workspace?.id || workspace.id !== snapshot.workspaceId || workspace.generation !== snapshot.generation ||
           access?.mode !== 'owner' || access.area !== (args.area ?? 'all') ||
           access.memoryView !== args.memoryView ||
+          access.privacy?.visibility !== args.privacy?.visibility ||
+          access.privacy?.sensitivity !== args.privacy?.sensitivity ||
           !Array.isArray(records) || records.length > args.limit || p?.offset !== offset ||
           !Number.isSafeInteger(p.matchingRecords) || p.returnedRecords !== records.length ||
           p.remainingAfterPage < 0 || p.remainingAfterPage !== p.matchingRecords - offset - records.length ||
@@ -149,7 +151,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     items = [];
     list.replaceChildren(node('p', 'Loading memories…'));
     try {
-      const page = live() ? await latest.run({clue:'',area,memoryView,includeKeepsakes:false,kind,basis,
+      const page = live() ? await latest.run({clue:'',area,memoryView,privacy:scope().privacy,includeKeepsakes:false,kind,basis,
         order:'saved',offset:0,limit:capacity},snapshot()) :
         { records: inArea(snapshot().records, scope()) };
       if (!page || root.hidden || area !== scope().area || memoryView !== scope().memoryView) return;
@@ -228,7 +230,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   async function run(append) {
     if (!append) clear();
     try {
-      if (!append) request = buildQuery(Object.fromEntries(new FormData(form)),scope().area,scope().memoryView);
+      if (!append) request = {...buildQuery(Object.fromEntries(new FormData(form)),scope().area,scope().memoryView), privacy:scope().privacy};
       searching = true;
       root.setAttribute('aria-busy','true');
       start.hidden = true;

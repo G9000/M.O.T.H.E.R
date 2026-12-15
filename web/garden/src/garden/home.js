@@ -48,8 +48,12 @@ async function launch() {
   }
   if (!snapshot.demo) listing = await attachmentListing();
   const home = $('#home'),
-    scope = () => ({ area: $('#area').value, memoryView, includeKeepsakes: $('#keepsakes').checked });
-  const questions = $('#ask'), choices = [viewChoice.closest('label'), $('#area').closest('label')];
+    scope = () => {
+      const visibility = $('#visibility').value || undefined, sensitivity = $('#sensitivity').value || undefined;
+      const privacy = visibility || sensitivity ? {visibility, sensitivity} : undefined;
+      return { area: $('#area').value, memoryView, includeKeepsakes: $('#keepsakes').checked, privacy };
+    };
+  const questions = $('#ask'), choices = [viewChoice, $('#area'), $('#visibility'), $('#sensitivity')].map(el => el.closest('label'));
   const questionScope = () => ({ ...scope(), includeKeepsakes: false });
   let returnTo, extra, askRows = new Map();
   const viewer = createViewer($('#viewer'));
@@ -397,7 +401,7 @@ async function launch() {
       void room.query();
     } else void show(view, undefined, true);
   }
-  $('#area').onchange = $('#keepsakes').onchange = () => changeScope();
+  $('#visibility').onchange = $('#sensitivity').onchange = $('#area').onchange = $('#keepsakes').onchange = () => changeScope();
   viewChoice.onchange = async () => {
     const requested = viewChoice.value;
     if (requested === memoryView || switching) return;

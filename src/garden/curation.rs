@@ -44,7 +44,9 @@ impl GardenStore {
             "keepsake",
             "eventDate",
         ];
-        contracts::strict(&request, &fields)?;
+        let mut allowed = fields.to_vec();
+        allowed.push("privacy");
+        contracts::strict(&request, &allowed)?;
         if fields.iter().any(|key| request.get(*key).is_none()) {
             return Err(invalid("All curation fields are required."));
         }
@@ -94,6 +96,18 @@ impl GardenStore {
             ));
         }
         let mut settings = Settings::load(&tx)?;
+        if let Some(privacy) = request.get("privacy") {
+            if original["kind"] != "memory" {
+                return Err(invalid("Only memories have privacy settings."));
+            }
+            let privacy = serde_json::from_value(privacy.clone())
+                .map_err(|_| invalid("Invalid visibility or sensitivity."))?;
+            settings.review(
+                id,
+                super::integer(&original, "revision", 1, 9_007_199_254_740_991)?,
+                privacy,
+            );
+        }
         settings.curate(id, keepsake, date);
         let value = serde_json::to_value(&settings)?;
         if serde_json::to_vec(&value)?.len() > 1_048_576 {
@@ -101,8 +115,11 @@ impl GardenStore {
         }
         put(&tx, V1_META, "recallSettings", &value)?;
         let rev = advance(&tx, id)?;
-        let receipt = json!({"operationId":request["operationId"],"recordId":id,"workspaceId":request["workspaceId"],"generation":request["generation"],"saved":true,
+        let mut receipt = json!({"operationId":request["operationId"],"recordId":id,"workspaceId":request["workspaceId"],"generation":request["generation"],"saved":true,
             "curation":{"revision":rev,"keepsake":keepsake,"eventDate":date}});
+        if request.get("privacy").is_some() {
+            receipt["curation"]["privacy"] = request["privacy"].clone();
+        }
         put(
             &tx,
             LOCAL,

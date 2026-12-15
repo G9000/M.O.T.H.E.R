@@ -16,14 +16,14 @@ const UNCONFIRMED: &str = "The operation could not be confirmed. Reconcile its r
 
 // Some clients show tool descriptions without server instructions. Keep both paths in sync.
 fn with_memory_format(text: &str) -> String {
-    const FORMAT: &str = "Give new narrative memories a short, undated title. Start content with the story. Use blank lines between short Markdown paragraphs, ## headings, - lists and > exact quotes with speakers. Keep model_inference separate. End with known details only:
+    const FORMAT: &str = "Short undated memory title. Story first. Markdown with blank lines, ## headings, - lists and > exact quotes with speakers. Separate model_inference. Use privacy (private, sensitive) instead of prose labels. End with known details only:
 
 ## Details
-- When: <event time or period>
+- When: <period>
 - Time zone: <zone>
-- Source: <unlinked origin>
+- Source: <origin>
 
-Never guess from save time. Use sources [{label, uri}] for real https:// links and references for record IDs. Preserve selected-conversation JSON.";
+Never infer from save time. Use sources [{label, uri}] for https:// links, references for IDs. Preserve selected-conversation JSON.";
     format!("{text}\n\n{FORMAT}")
 }
 

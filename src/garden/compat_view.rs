@@ -51,7 +51,8 @@ pub(super) fn selected(record: &Value, area: Area, view: Option<MemoryView>) -> 
     }
 }
 
-const CHANGED: [&str; 13] = [
+const CHANGED: [&str; 14] = [
+    "privacy",
     "tags",
     "tagAliases",
     "title",
@@ -147,6 +148,7 @@ struct Search<'a> {
     area: Option<Area>,
     memory_view: Option<MemoryView>,
     include_keepsakes: bool,
+    privacy: super::settings::PrivacyFilter,
     offset: usize,
     limit: usize,
     kind: Option<Kind>,
@@ -204,6 +206,7 @@ impl<'a> Search<'a> {
                 "area",
                 "memoryView",
                 "includeKeepsakes",
+                "privacy",
                 "offset",
                 "limit",
                 "kind",
@@ -249,6 +252,12 @@ impl<'a> Search<'a> {
                 .map(serde_json::from_value)
                 .transpose()?,
             include_keepsakes,
+            privacy: request
+                .get("privacy")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()?
+                .unwrap_or_default(),
             kind,
             offset,
             limit,
@@ -272,6 +281,7 @@ impl<'a> Search<'a> {
             self.include_keepsakes,
         );
 
+        records.retain(|r| self.privacy.matches(settings, r));
         let phrase = self.clue.trim().to_lowercase();
         let normalized = super::settings::words(&phrase);
         let mut seen = HashSet::new();
@@ -426,6 +436,12 @@ impl GardenStore {
                     "references": r.get("references").cloned().unwrap_or_else(|| json!([])),
                     "sources": r.get("sources").cloned().unwrap_or_else(|| json!([])),
                 });
+                if r["kind"] == "memory" {
+                    out["privacy"] = json!(settings.privacy(&r));
+                    if settings.privacy_default(&r) {
+                        out["privacyDefault"] = json!(true);
+                    }
+                }
                 crate::tags::copy(&r, &mut out);
                 if view.is_some() {
                     out["memorySpace"] = json!(memory_space(&r));
@@ -556,6 +572,7 @@ pub(super) fn history(
                 "actor": s["actor"],
                 "at": s["updatedAt"],
                 "changed": changed,
+                "truncated": s["content"].as_str().unwrap_or_default().encode_utf16().count()>400,
                 "excerpt": excerpt(s["content"].as_str().unwrap_or_default(), 400),
             })
         })

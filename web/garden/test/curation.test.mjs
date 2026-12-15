@@ -15,7 +15,9 @@ test('saving persists its operation before sending and retains exact retries aft
  const saved=storage();const requests=[];let fail=true;
  const send=async request=>{assert.deepEqual(JSON.parse(saved.getItem()),request);requests.push(structuredClone(request));if(fail)throw Error('disconnected');return {saved:true,operationId:request.operationId,recordId:request.recordId,workspaceId:request.workspaceId,generation:request.generation};};
  let editor=create({storage:saved,send,uuid:()=> 'same-operation'});
- await assert.rejects(()=>editor.save(reading,{keepsake:true}),/uncertain/i);
+ const privacy={visibility:'shared',sensitivity:'non_sensitive'};
+ await assert.rejects(()=>editor.save(reading,{keepsake:true,privacy}),/uncertain/i);
+ assert.deepEqual(editor.pending.privacy,privacy);
  assert.equal(editor.pending.keepsake,true);assert.equal(editor.pending.eventDate,null);
  await assert.rejects(()=>editor.save(reading,{eventDate:'2026-09-02'}),/Check/i);
  editor=create({storage:saved,send,uuid:()=> 'different-operation'});fail=false;await editor.check();

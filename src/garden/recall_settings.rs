@@ -12,6 +12,70 @@ pub(super) struct Settings {
     aliases: BTreeMap<String, String>,
     keepsakes: BTreeSet<String>,
     event_dates: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    privacy: BTreeMap<String, Review>,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Visibility {
+    #[default]
+    Private,
+    Shared,
+    Public,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Sensitivity {
+    Sensitive,
+    NonSensitive,
+    #[default]
+    Unclassified,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Privacy {
+    pub visibility: Visibility,
+    pub sensitivity: Sensitivity,
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Review {
+    revision: u64,
+    privacy: Privacy,
+}
+
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PrivacyFilter {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visibility: Option<Visibility>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sensitivity: Option<Sensitivity>,
+}
+impl PrivacyFilter {
+    pub fn matches(self, settings: &Settings, r: &Value) -> bool {
+        if self.visibility.is_none() && self.sensitivity.is_none() {
+            return true;
+        }
+        if r["kind"] != "memory" {
+            return false;
+        }
+        let privacy = settings.privacy(r);
+        self.visibility.is_none_or(|v| v == privacy.visibility)
+            && self.sensitivity.is_none_or(|s| s == privacy.sensitivity)
+    }
+}
+
+pub(super) fn sensitive_heading(record: &Value) -> bool {
+    let text = record["content"].as_str().unwrap_or_default();
+    let line = text.lines().next().unwrap_or_default().trim();
+    line.eq_ignore_ascii_case("Privacy: PRIVATE, SENSITIVE.")
+        || line.eq_ignore_ascii_case("Privacy: PRIVATE, SENSITIVE")
+        || line.starts_with("HIGHLY PRIVATE, RETROSPECTIVE ASSISTANT REFLECTION, WRITTEN ")
 }
 
 pub(super) fn words(text: &str) -> String {
@@ -38,6 +102,42 @@ pub(super) fn valid_date(date: &str) -> bool {
 }
 
 impl Settings {
+    pub(super) fn review(&mut self, id: &str, revision: u64, privacy: Privacy) {
+        self.privacy.insert(id.into(), Review { revision, privacy });
+    }
+
+    pub(super) fn privacy(&self, r: &Value) -> Privacy {
+        let id = r["id"].as_str().unwrap_or_default();
+        let review = self.privacy.get(id);
+        if let Some(previous) = review
+            && r["revision"] == previous.revision
+        {
+            return previous.privacy;
+        }
+        let mut privacy = Privacy::default();
+        if r["privacy"]["sensitivity"] == "sensitive"
+            || sensitive_heading(r)
+            || review.is_some_and(|v| v.privacy.sensitivity == Sensitivity::Sensitive)
+        {
+            privacy.sensitivity = Sensitivity::Sensitive;
+        }
+        privacy
+    }
+
+    pub(super) fn privacy_default(&self, r: &Value) -> bool {
+        let id = r["id"].as_str().unwrap_or_default();
+        !self.privacy.contains_key(id) && r.get("privacy").is_none() && !sensitive_heading(r)
+    }
+
+    pub(super) fn allows_shared(&self, r: &Value) -> bool {
+        // Unmarked records continue to honor explicit owner allowlists.
+        if self.privacy_default(r) {
+            return true;
+        }
+        let p = self.privacy(r);
+        p.visibility != Visibility::Private && p.sensitivity == Sensitivity::NonSensitive
+    }
+
     pub(super) fn curate(&mut self, id: &str, keepsake: bool, date: Option<&str>) {
         if keepsake {
             self.keepsakes.insert(id.into());
@@ -58,6 +158,16 @@ impl Settings {
             .unwrap_or_default())
     }
     pub(super) fn validate(&self, tx: &impl View) -> Result<()> {
+        for (id, review) in &self.privacy {
+            contracts::id(id)?;
+            let r = record(tx, id)?;
+            if r["kind"] != "memory"
+                || review.revision == 0
+                || review.revision > r["revision"].as_u64().unwrap_or_default()
+            {
+                return Err(invalid("Invalid privacy review revision."));
+            }
+        }
         for (alias, project) in &self.aliases {
             if name(alias)? != *alias
                 || name(project)? != *project

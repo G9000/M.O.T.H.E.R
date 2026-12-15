@@ -34,6 +34,12 @@ Open **Memories** in the walk (press **L**) or use **Show** above the Reading ro
 - **Include working memory** shows all eligible kinds together. This also brings back decisions, artifacts, completed tasks and engineering reports. Use **Filters** to narrow the record kind.
 - **Working memory only** shows selected working notes, active handoffs, open tasks and actions with a pending or unknown result. Completing a task takes it out of this view. A saved working note stays until revised or retracted.
 
+Use **Visibility** and **Sensitivity** separately or together to narrow the Garden, Reading room and questions to matching memories. These are owner browsing filters. They do not create a safe export. A linked reflection has its own labels. Open it to change its settings.
+
+In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensitive**, **Non-sensitive** or **Unclassified**. **Save privacy** records the owner's decision for the current revision without editing the original. A new revision returns to Private and needs a fresh review. A sensitive flag carries forward. The reader recognizes older standalone `Privacy: PRIVATE, SENSITIVE.` headings and retains the original in the Archive.
+
+Saving Private, Sensitive or Unclassified blocks shared readers. Only Shared or Public paired with Non-sensitive permits a separately granted shared reader to read that revision. Public never publishes a link. Owner and companion permissions remain separate. For compatibility, unmarked memories display Private and Unclassified by default and still honor explicit record grants until a privacy choice is saved. Review those grants before sharing.
+
 **Area** is a separate choice. A memory about the day the first printed proofs arrived belongs in **Memories only**, even when its area is **Work**. A personal reminder to pack oranges for the ferry belongs in **Working memory only** when saved as a working note. The Garden uses the saved [memory space](memory-spaces.md) and current status. Changing the view never promotes, expires or rewrites a record.
 
 Changing **Show** keeps your search words. In Ask, press **Enter** again to search with the new selection. The owner applies the choice before counting and paging results, and before choosing pinned and recent records for the snapshot. Each view has its own selection of links and reflections.
@@ -88,7 +94,7 @@ Reading titles leave off familiar catalog labels such as `Owner preference |`. T
 
 The same flower marks a memory in the list and reader. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
 
-Use **A−** and **A+** for text size. The expand button between **Previous** and **Next** gives the text the full screen. Select the page count to jump to a nearby title. On reader tabs, use the arrow keys, Home and End to change tabs. Escape closes the list of nearby titles first, then the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
+Open **Aa** and choose **A−** or **A+** for text size. The expand button between **Previous** and **Next** gives the text the full screen. Select the page count to jump to a nearby title. On reader tabs, use the arrow keys, Home and End to change tabs. Escape closes the list of nearby titles first, then the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
 
 ## Walking
 
@@ -175,7 +181,7 @@ Backup status starts unknown. Where the browser supports folder selection and We
 
 ## Curate an account while reading
 
-In a live reading, expand **Keepsake & event date** beside the recorded date. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
+In a live memory open **Memory settings**. Other records use **Keepsake & event date**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
 
 These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 

@@ -227,6 +227,12 @@ impl GardenStore {
             let id = r["id"].as_str().unwrap_or_default();
             preview["area"] = json!(area(r));
             preview["keepsake"] = json!(settings.hidden(id));
+            if r["kind"] == "memory" {
+                preview["privacy"] = json!(settings.privacy(r));
+                if settings.privacy_default(r) {
+                    preview["privacyDefault"] = json!(true);
+                }
+            }
             if view.is_some() {
                 preview["memorySpace"] = json!(memory_space(r));
             }

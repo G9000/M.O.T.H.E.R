@@ -7,7 +7,7 @@ Give the memory a title someone will recognize, like **The spare chair**. Start 
 ```text
 Use M.O.T.H.E.R to draft one memory from the moment I chose. Start with a short title in my language. Open with what happened and keep one thought per paragraph. Keep the details I cared about and any uncertainty. Quote only words you can verify exactly and name the speaker. Keep your interpretation in a separate reflection.
 
-Use simple Markdown. Separate paragraphs and blocks with blank lines. Use ## headings only when a longer story changes subject. Use > for a direct quote with its speaker. Keep any privacy warning visible. Put the following block last, with only the lines you can support.
+Use simple Markdown. Separate paragraphs and blocks with blank lines. Use ## headings only when a longer story changes subject. Use > for a direct quote with its speaker. For sensitive memories set record.privacy to {"visibility":"private","sensitivity":"sensitive"}. Otherwise use {"visibility":"private","sensitivity":"unclassified"}. Do not add a privacy heading to the story. Preserve any warning in quoted source material. Put the following block last, with only the lines you can support.
 
 ## Details
 - When: <event date, local time or period>
@@ -38,7 +38,7 @@ It rained. You both stayed until closing.
 - Source: A conversation with Finch
 ```
 
-In this example the conversation preserves Ari's exact words. If the evidence only gives the gist, paraphrase it in the story. Keep any privacy warning visible above the story.
+In this example the conversation preserves Ari's exact words. If the evidence only gives the gist, paraphrase it in the story. Use the structured privacy field on each memory and reflection. Only the owner can mark a revision shared, public or non-sensitive. If the connected writer cannot send privacy metadata, report that limitation before saving sensitive material.
 
 Each heading, quote or list is a separate block. Use `## ` for a heading, `> ` on each quoted line and `- ` for each list item. The reader treats HTML, inline links and images as text. Selected conversation turns stay literal, including any Markdown in the original words.
 
