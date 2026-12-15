@@ -576,3 +576,50 @@ fn profile_marks_an_oversized_persona_omitted_instead_of_emptying_records() {
     assert_marked(&mut fixture.direct(auth.clone()));
     fixture.service(|service| assert_marked(&mut fixture.bridge(service, auth)));
 }
+
+#[test]
+fn crowded_startup_preserves_owner_overview_and_originals_in_both_transports() {
+    let overview = "Read first. Keep the garden gentle. 記憶 🪽";
+    let persona = format!(
+        "## Context overview\r\n{overview}\r\n\r\n{}",
+        "Further details. ".repeat(550)
+    );
+    let fixture = RecallFixture::new(&persona, 4);
+    let store = GardenStore::open_active(&fixture.fixture.database).unwrap();
+    let auth = rotate_grant(&store, &fixture.ids, false);
+    drop(store);
+    let check = |client: &mut Client| {
+        let body = read_context(client, json!({}));
+        let records = body["records"].as_array().unwrap();
+        assert!(records.len() >= 3);
+        for card in records {
+            let excerpt = card["excerpt"].as_str().unwrap();
+            assert!(!excerpt.is_empty());
+            assert_eq!(card["actor"], "harness-a");
+            assert_eq!(card["basis"], "owner_statement");
+            let original = client.call("mother_get_record", json!({"id":card["id"]}));
+            assert!(original["content"].as_str().unwrap().starts_with(excerpt));
+        }
+        assert_eq!(body["persona"]["omitted"], true);
+        assert_eq!(body["persona"]["overview"], overview);
+        assert!(
+            body["persona"]["retrieve"]
+                .as_str()
+                .unwrap()
+                .contains("mother_read_original")
+        );
+        let full = read_original_pages(client, json!({"source":"persona"}));
+        assert_eq!(full["content"], persona);
+        assert_eq!(body["persona"]["hash"], full["hash"]);
+        assert_eq!(body["pinnedSummary"]["shown"], 4);
+        for id in &fixture.ids {
+            assert!(pin_ids(&body).contains(&id.as_str()));
+        }
+        let repeated = read_context(client, body["responseBudget"]["repeatOptions"].clone());
+        assert!(repeated.get("persona").is_none());
+        assert_eq!(repeated["pinnedSummary"]["excluded"], true);
+        assert_eq!(repeated["records"].as_array().unwrap().len(), 5);
+    };
+    check(&mut fixture.direct(auth.clone()));
+    fixture.service(|service| check(&mut fixture.bridge(service, auth)));
+}

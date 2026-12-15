@@ -2,7 +2,9 @@ import './panels.css';
 import './home.css';
 import './ask.css';
 import './reader.css';
+import './today.css';
 import { createAsk } from './ask.js';
+import { createToday } from './today.js';
 import { loadSnapshot, fetchSnapshot, fetchReading, attachmentListing, attachmentBlob } from './session.js';
 import { createReader, fromSnapshot } from './reader.js';
 import { createChapters } from './chapters.js';
@@ -77,10 +79,13 @@ async function launch() {
     media = scopedMedia(listing, scoped.filter(eligible), scope());
   }
   rescope();
-  const all = () => questions.hidden ?
-    [...new Map([...scoped, ...room.rows, ...(extra ? [extra] : [])].map(r => [r.id, r])).values()] :
-    [...askRows.values()];
+  function all() {
+    if (!questions.hidden) return [...askRows.values()];
+    if (view === 'today') return scoped.filter(eligible);
+    return [...new Map([...scoped, ...room.rows, ...(extra ? [extra] : [])].map(r => [r.id, r])).values()];
+  }
   function get(id) {
+    if (questions.hidden && view === 'today') return scoped.find(r => r.id === id && eligible(r));
     if (questions.hidden) return extra?.id === id ? extra : room.byId(id) ?? scoped.find(r => r.id === id);
     const stored = askRows.get(id), hit = ask.byId(id);
     // Prefer the full snapshot over a clipped passage from the same revision.
@@ -119,6 +124,7 @@ async function launch() {
     },
     walk,
     onDisplay(id) {
+      today.remember(id);
       if (scene) $('#reader').toggleAttribute('data-flower', scene.reading(id));
     },
     onRender: root => scene?.journal(root),
@@ -150,6 +156,14 @@ async function launch() {
   const ask = createAsk(questions, {
     snapshot: () => snapshot, scope: questionScope, read, walk, dismiss: dismissAsk,
     canWalk: () => !params.has('nowebgl') && !unavailable,
+  });
+  const today = createToday($('#today'), {
+    snapshot: () => snapshot, scope, read,
+    includeWorking() {
+      if (switching || memoryView !== 'memories') return;
+      viewChoice.value = 'all';
+      viewChoice.dispatchEvent(new Event('change'));
+    },
   });
   let unavailable = false;
   function openAsk() {
@@ -308,6 +322,7 @@ async function launch() {
         filters: $('.filters'),
         onRead: (key, ids, lens) => read(key, document.activeElement, ids, lens),
         onAsk: openAsk,
+        onToday: () => show('today'),
         onExit: () => show('read'),
         onGallery: () => show('gallery'),
       });
@@ -342,14 +357,17 @@ async function launch() {
       }
       editors = null;
     }
+    const entered = view !== next;
+    if (entered && view === 'today') today.close();
     view = next;
     home.toggleAttribute('data-walk', view === 'walk');
-    home.toggleAttribute('data-room', view === 'read');
+    home.toggleAttribute('data-room', view === 'read' || view === 'today');
     $('.tools').open = false;
     for (const button of document.querySelectorAll('button[data-view]:not([data-view="ask"])'))
       button.setAttribute('aria-pressed', String(button.getAttribute('data-view') === next));
     for (const [section, name] of Object.entries({
       room: 'read',
+      today: 'today',
       landscape: 'walk',
       gallery: 'gallery',
       library: 'library',
@@ -358,6 +376,11 @@ async function launch() {
     $('#collection').hidden = !['timeline', 'letters', 'preservation'].includes(view);
     notice();
     coverage();
+    if (view === 'today') {
+      if (entered) $('#today-name').focus({ preventScroll: true });
+      await today.open();
+      return;
+    }
     if (view === 'read') {
       if (!room.rows.length) await room.query();
       return;
@@ -459,7 +482,7 @@ async function launch() {
   // Never replace an open draft, selected files, the active reader or a pending search on a poll.
   async function refresh() {
     if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || switching || !questions.hidden) return;
-    if (!mustRefresh && view !== 'read' && view !== 'walk') return;
+    if (!mustRefresh && !['read', 'walk', 'today'].includes(view)) return;
     const epoch = page;
     refreshing = true;
     try {
@@ -504,7 +527,7 @@ async function launch() {
   $('#loading').remove();
   $('main').hidden = false;
   const initial = params.get('view');
-  await show(initial && ['read', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial)
+  await show(initial && ['read', 'today', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial)
     ? initial : 'walk');
   if (initial === 'ask') openAsk();
   if (snapshot.liveRevision) setInterval(refresh, 5000);

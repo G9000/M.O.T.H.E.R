@@ -26,14 +26,19 @@ struct Client {
 }
 impl Client {
     fn connect(path: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mother"))
+        Self::with_profile(path, None, &path.parent().unwrap().join("missing-model"))
+    }
+    fn with_profile(path: &Path, profile: Option<&str>, model: &Path) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mother"));
+        command.env_remove("MOTHER_SEARCH_PROFILE");
+        if let Some(value) = profile {
+            command.env("MOTHER_SEARCH_PROFILE", value);
+        }
+        let mut child = command
             .args(["mcp", "--config"])
             .arg(path)
             .env("MOTHER_HOME", path.parent().unwrap())
-            .env(
-                "MOTHER_MODEL_DIR",
-                path.parent().unwrap().join("missing-model"),
-            )
+            .env("MOTHER_MODEL_DIR", model)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -198,7 +203,7 @@ fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 33);
+    assert_eq!(tools.len(), 34);
     assert!(
         tools
             .iter()
@@ -221,7 +226,7 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let (config, _, _) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 25);
+    assert_eq!(tools.len(), 26);
     assert!(
         !tools
             .iter()
@@ -237,6 +242,17 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     assert_eq!(capabilities["garden"]["availableTools"], json!([]));
     assert_eq!(capabilities["v1"]["available"], true);
     assert_eq!(capabilities["v1"]["memorySpaces"], 1);
+    assert_eq!(capabilities["v1"]["memoryReflection"], 1);
+    let reflect = tools
+        .iter()
+        .find(|t| t["name"] == "mother_reflect")
+        .unwrap();
+    assert_eq!(reflect["annotations"]["readOnlyHint"], true);
+    assert!(jsonschema::is_valid(
+        &reflect["inputSchema"],
+        &json!({"topic":"pottery","focus":"change"})
+    ));
+    assert_eq!(client.call("mother_reflect", json!({}))["items"], json!([]));
     assert_eq!(capabilities["v1"]["memoryQuery"], 1);
     let query = tools.iter().find(|t| t["name"] == "mother_query").unwrap();
     assert_eq!(query["annotations"]["readOnlyHint"], true);
@@ -326,7 +342,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let mut client = Client::connect(&config);
     assert!(client.instructions.contains("## Details"));
     let tools = client.tools();
-    assert_eq!(tools.len(), 25);
+    assert_eq!(tools.len(), 26);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {
@@ -435,6 +451,69 @@ fn unknown_backend_is_rejected_without_creating_a_database() {
         .unwrap();
     assert!(!output.status.success());
     assert!(!database.exists());
+}
+
+#[test]
+fn multilingual_search_is_an_explicit_host_choice_and_fails_to_literal() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let model = dir.path().join("missing-e5");
+    {
+        let mut client = Client::with_profile(&config, Some("multilingual-e5-small"), &model);
+        client.call("mother_write_record",json!({"workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"Teatime","content":"Green tea","status":"active","basis":"owner_statement"}}));
+        let result = client.call("mother_search_context", json!({"query":"tea"}));
+        assert_eq!(result["search"]["effectiveMode"], "literal");
+        assert_eq!(result["records"].as_array().unwrap().len(), 1);
+        let caps = client.call("mother_get_capabilities", json!({}));
+        assert_eq!(
+            caps["semanticIndex"]["model"]["id"],
+            mother::embedding::E5_ID
+        );
+        assert_eq!(caps["semanticIndex"]["model"]["state"], "unavailable");
+        assert!(!model.exists());
+    }
+    let mut client = Client::connect(&config);
+    let caps = client.call("mother_get_capabilities", json!({}));
+    assert_eq!(
+        caps["semanticIndex"]["model"]["id"],
+        mother::embedding::MODEL_ID
+    );
+    let result = client.result(
+        "mother_search_context",
+        json!({"query":"tea","profile":"multilingual-e5-small"}),
+    );
+    assert_eq!(result["isError"], true);
+    drop(client);
+    let mut invalid = Client::with_profile(&config, Some("not-a-profile"), &model);
+    let caps = invalid.call("mother_get_capabilities", json!({}));
+    assert_eq!(caps["semanticIndex"]["model"]["state"], "not_configured");
+    assert!(
+        caps["semanticIndex"]["model"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("MOTHER_SEARCH_PROFILE")
+    );
+}
+
+#[test]
+#[ignore = "requires an explicit verified local E5 directory"]
+fn opt_in_e5_answers_through_the_native_stdio_host() {
+    let model = std::env::var_os("MOTHER_EVAL_MODEL_DIR").expect("provide pinned E5 assets");
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client =
+        Client::with_profile(&config, Some("multilingual-e5-small"), Path::new(&model));
+    let saved = client.call("mother_write_record",json!({"workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory","title":"Lina's cat","content":"Lina's cat is named Pebble.","status":"active","basis":"owner_statement"}}));
+    let answer = client.call(
+        "mother_search_context",
+        json!({"query":"Lina的猫叫什么名字？"}),
+    );
+    assert_eq!(answer["search"]["model"], mother::embedding::E5_ID);
+    assert_eq!(answer["search"]["semanticUsed"], true);
+    assert_eq!(
+        answer["search"]["answerEvidence"]["ids"],
+        json!([saved["record"]["id"]])
+    );
 }
 
 #[test]

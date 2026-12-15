@@ -170,6 +170,7 @@ fn dispatch(
         value["v1"]["memoryControls"] = json!(1);
         if v1_enabled {
             value["v1"]["memorySpaces"] = json!(1);
+            value["v1"]["memoryReflection"] = json!(1);
             value["v1"]["memoryQuery"] = json!(1);
             value["v1"]["memoryTags"] = json!(1);
             value["v1"]["relationshipPreview"] = json!(store.can_prepare_relationship(&auth));

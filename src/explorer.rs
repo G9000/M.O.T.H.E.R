@@ -514,7 +514,7 @@ impl Site {
                     }
                 }
             }
-            ("POST", "/api/garden/search" | "/api/garden/query") => {
+            ("POST", "/api/garden/search" | "/api/garden/query" | "/api/garden/today") => {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the live Garden first.");
                 }
@@ -533,10 +533,10 @@ impl Site {
                     .map_err(Error::from)
                     .and_then(|request| {
                         let store = live.store()?;
-                        if path == "/api/garden/query" {
-                            live.search.owner_query(&store, request)
-                        } else {
-                            store.v1_garden_search(request)
+                        match path {
+                            "/api/garden/query" => live.search.owner_query(&store, request),
+                            "/api/garden/today" => store.v1_garden_today(live.limit, request),
+                            _ => store.v1_garden_search(request),
                         }
                     });
                 match result {
@@ -678,7 +678,8 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
     }
     let headers = std::str::from_utf8(&head[..end]).ok()?;
     let search = headers.starts_with("POST /api/garden/search ")
-        || headers.starts_with("POST /api/garden/query ");
+        || headers.starts_with("POST /api/garden/query ")
+        || headers.starts_with("POST /api/garden/today ");
     if search
         || headers.starts_with("POST /api/attachments ")
         || headers.starts_with("POST /api/trust ")
@@ -1240,6 +1241,70 @@ mod tests {
     #[test]
     fn curation_body_is_read_completely_from_the_socket() {
         assert_socket_body("/api/garden/curation");
+    }
+
+    #[test]
+    fn today_requires_the_live_owner_session_and_only_returns_source_references() {
+        let path = "/api/garden/today";
+        assert_socket_body(path);
+        let temp = tempfile::tempdir().unwrap();
+        let workspace = uuid::Uuid::new_v4().to_string();
+        let generation = uuid::Uuid::new_v4().to_string();
+        let store = Arc::new(
+            GardenStore::initialize(temp.path().join("test.redb"), &workspace, &generation)
+                .unwrap(),
+        );
+        store.v1_initialize("Synthetic soul").unwrap();
+        let writer = store
+            .v1_grant(
+                "writer",
+                &["read".into(), "memory:write".into()],
+                &mother::access::ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        let saved = store.v1_call(&writer,"mother_write_record",json!({
+            "workspaceId":workspace,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,
+            "record":{"kind":"memory","title":"Canoe","content":"My first river crossing.","status":"active","basis":"owner_statement"}
+        })).unwrap();
+        let mut site = site();
+        let bearer = format!("Authorization: Bearer {}", session(&site));
+        let kind = "Content-Type: application/json";
+        let headers = [&*bearer, ORIGIN, kind];
+        let post = |headers: &[&str], body: &str| request("POST", path, headers) + body;
+        let body = json!({"area":"all","day":"2026-06-30","includeKeepsakes":false,"memoryView":"memories"}).to_string();
+        assert_eq!(site.respond(&post(&headers, &body)).status, 404);
+        site.live = Some(LiveView {
+            store: Arc::downgrade(&store),
+            search: test_search(),
+            activity: Arc::default(),
+            limit: 1,
+            attachment_root: None,
+        });
+        assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
+        assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
+        assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);
+        assert_eq!(
+            site.respond(&post(&[&bearer, "Origin: https://other.test", kind], &body))
+                .status,
+            403
+        );
+        assert_eq!(site.respond(&post(&[&bearer, ORIGIN], &body)).status, 400);
+        assert_eq!(site.respond(&post(&headers, "{}")).status, 400);
+        assert_eq!(site.respond(&post(&headers, &"x".repeat(4097))).status, 400);
+        let reply = site.respond(&post(&headers, &body));
+        assert_eq!(reply.status, 200);
+        let result: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
+        assert_eq!(result["generation"], generation);
+        assert_eq!(
+            result["items"][0]["sources"][0],
+            json!({"id":saved["record"]["id"],"revision":1})
+        );
+        for hidden in ["Canoe", "river crossing", "Synthetic soul"] {
+            assert!(!result.to_string().contains(hidden));
+        }
+        drop(store);
+        assert_eq!(site.respond(&post(&headers, &body)).status, 503);
     }
 
     #[test]

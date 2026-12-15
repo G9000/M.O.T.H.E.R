@@ -68,7 +68,7 @@ const CHANGED: [&str; 14] = [
     "destination",
 ];
 
-fn keyed(values: Vec<Value>) -> HashMap<String, Value> {
+pub(super) fn keyed(values: Vec<Value>) -> HashMap<String, Value> {
     values
         .into_iter()
         .filter_map(|v| Some((v["recordId"].as_str()?.to_owned(), v)))
@@ -157,7 +157,7 @@ struct Search<'a> {
 
 /// Byte position in the lowercased text. Avoid accidental matches such as "red" in
 /// "prepared", while allowing a phrase within Chinese, Japanese or Thai prose.
-fn position(lower: &str, word: &str) -> Option<usize> {
+pub(super) fn position(lower: &str, word: &str) -> Option<usize> {
     if word.chars().any(crate::lexical::spaceless) {
         return lower.find(word);
     }
@@ -348,6 +348,21 @@ impl<'a> Search<'a> {
     }
 }
 
+pub(super) fn walk_selection(
+    records: &mut Vec<Value>,
+    area: &impl Fn(&Value) -> Area,
+    view: Option<MemoryView>,
+    pins: &HashMap<String, Value>,
+    limit: usize,
+) -> usize {
+    records.retain(|r| selected(r, area(r), view));
+    records.sort_by(recent);
+    records.sort_by_key(|r| !r["id"].as_str().is_some_and(|id| pins.contains_key(id)));
+    let total = records.len();
+    records.truncate(limit);
+    total
+}
+
 impl GardenStore {
     /// Bounded snapshot of current v1 records with pins, handoffs and recent revision history.
     /// Pinned records come first, then the most recently updated, up to `limit`.
@@ -400,11 +415,7 @@ impl GardenStore {
         let (total, records) = if let Some(search) = search {
             search.select(records, &area, &settings, &pins)?
         } else {
-            records.retain(|r| selected(r, area(r), view));
-            records.sort_by(recent);
-            records.sort_by_key(|r| !r["id"].as_str().is_some_and(|id| pins.contains_key(id)));
-            let total = records.len();
-            records.truncate(limit);
+            let total = walk_selection(&mut records, &area, view, &pins, limit);
             (total, records)
         };
 

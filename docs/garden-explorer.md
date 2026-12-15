@@ -1,6 +1,6 @@
 # Memory Garden
 
-The Garden opens at the rose arch. Select a flower to read its memory, press **C** to explore a connection, or press **Q** to ask a question. The garden menu also opens the **Reading room**. Both views use the same record ID. Only the walk needs WebGL 2.
+The Garden opens at the rose arch. Select a flower to read its memory, press **C** to explore a connection, or press **Q** to ask a question. Choose **Today** in the toolbar for a daily selection or open the **Reading room** from the garden menu. Only the walk needs WebGL 2.
 
 ## Open it
 
@@ -34,7 +34,7 @@ Open **Memories** in the walk (press **L**) or use **Show** above the Reading ro
 - **Include working memory** shows all eligible kinds together. This also brings back decisions, artifacts, completed tasks and engineering reports. Use **Filters** to narrow the record kind.
 - **Working memory only** shows selected working notes, active handoffs, open tasks and actions with a pending or unknown result. Completing a task takes it out of this view. A saved working note stays until revised or retracted.
 
-Use **Visibility** and **Sensitivity** separately or together to narrow the Garden, Reading room and questions to matching memories. These are owner browsing filters. They do not create a safe export. A linked reflection has its own labels. Open it to change its settings.
+Use **Visibility** and **Sensitivity** separately or together to narrow the Garden, Today, Reading room and questions to matching memories. Today applies the filters before looking for connections or choosing a story. These are owner browsing filters. They do not create a safe export. A linked reflection has its own labels. Open it to change its settings.
 
 In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensitive**, **Non-sensitive** or **Unclassified**. **Save privacy** records the owner's decision for the current revision without editing the original. A new revision returns to Private and needs a fresh review. A sensitive flag carries forward. The reader recognizes older standalone `Privacy: PRIVATE, SENSITIVE.` headings and retains the original in the Archive.
 
@@ -44,9 +44,25 @@ Saving Private, Sensitive or Unclassified blocks shared readers. Only Shared or 
 
 Changing **Show** keeps your search words. In Ask, press **Enter** again to search with the new selection. The owner applies the choice before counting and paging results, and before choosing pinned and recent records for the snapshot. Each view has its own selection of links and reflections.
 
+## Today
+
+See the sample Garden on [desktop](garden-today-desktop.png) and [mobile](garden-today-mobile.png). The [verification notes](garden-memory-results.md) describe the synthetic walkthrough and the limits of the suggestions.
+
+Select **Today** in the walk toolbar (the calendar on small screens), use the main navigation, or open `?view=today`. Choose **Explore** to look back on a person, project or `#tag` using up to 120 characters. **Clear topic** returns to the daily selection. **Show**, **Area** and **Include keepsakes** apply throughout.
+
+- **Rediscover** offers a story for the local calendar day, favoring dated accounts, episodes, preferences and possible commitments. The page remembers up to 50 recently opened record IDs in this tab to give other stories a turn. Reloading forgets that list. Reflection uses a different account when one is available.
+- **Continue** shows where you left off. Choose **Include working memory** to bring in tasks and handoffs. This changes the shared view until you change it back or reload.
+- **Connections** brings related accounts together. Try **Over time** to compare accounts or confirmed decisions on different event dates. **Recurring themes** and **Commitments** offer other ways to explore when evidence is available. Select an account and use **Previous** or **Next** in the reader to compare the originals.
+- **Reflection** offers a question and its sources. A suggested connection or an open task alone cannot establish how you felt, what changed or whether you made a promise. The labels distinguish your account, saved sources and assistant interpretations. **Saved** marks a recording date.
+- **Tend** offers records to review in **The Archive**. A personal moment in an active handoff can appear here after you include working memory. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
+
+The live Garden sends the topic, date, filters and visible recent IDs to the running owner in an authenticated `POST /api/garden/today`. Each source must match the revision visible in this snapshot. If it changed, reload before reviewing. Offline and sample Gardens use a smaller set of local rules on the available previews, tags, links and event dates. Some sections may be absent in a short or filtered selection.
+
 ## Ask your Garden
 
 Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses while the panel is open. **Recent memories** shows up to 24 eligible records in the current view, newest save first. **Try a question** offers examples.
+
+For a live hybrid search, **Suggested source** marks a passage worth verifying. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
 
 Enter a question or phrase and press **Enter**. Select a passage to read its account and sources. Close the reader to return to your results, or choose **Visit in the Garden** next to a result to go directly to its flower. **Escape** closes filters first, then the panel. Use `?view=ask` for a direct link to the panel or `?view=read` for the Reading room.
 

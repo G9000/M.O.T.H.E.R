@@ -149,6 +149,21 @@ pub(super) fn owner_areas(tx: &impl View) -> Result<impl Fn(&Value) -> Area> {
 /// archive's size rather than a rescan of every record on every pass.
 pub(super) fn exclude_unsafe_derivations(records: &[Value], allowed: &mut BTreeSet<String>) {
     let ids: HashSet<&str> = records.iter().filter_map(|r| r["id"].as_str()).collect();
+    exclude_dependencies(records, allowed, &ids);
+}
+
+/// Detect IDs in source links without decoding any hidden payload.
+pub(super) fn exclude_hidden_sources(
+    tx: &impl View,
+    records: &[Value],
+    allowed: &mut BTreeSet<String>,
+) -> Result<()> {
+    let keys = tx.keys(RECORDS)?;
+    exclude_dependencies(records, allowed, &keys.iter().map(String::as_str).collect());
+    Ok(())
+}
+
+fn exclude_dependencies(records: &[Value], allowed: &mut BTreeSet<String>, ids: &HashSet<&str>) {
     let lengths: BTreeSet<usize> = ids.iter().map(|id| id.len()).filter(|&n| n > 0).collect();
     let mentioned = |text: &str| -> Vec<&str> {
         let mut found = Vec::new();

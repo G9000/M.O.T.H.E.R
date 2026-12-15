@@ -6,6 +6,9 @@ mod budgeted_page;
 
 const PREVIEW_BYTES: usize = 12 * 1024;
 const READ_REPLY_BYTES: usize = 48 * 1024;
+const OWNER_OVERVIEW_BYTES: usize = 768;
+const SHORT_EXCERPT_BYTES: usize = 160;
+const PIN_PREFIX_BYTES: usize = 8;
 
 fn fits(value: &impl serde::Serialize, budget: usize) -> bool {
     serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= budget)
@@ -51,7 +54,7 @@ fn removal_index(value: &Value, collection: &str) -> Option<usize> {
     }
 }
 
-fn compact_pins(value: &mut Value) -> Option<()> {
+fn compact_pins(value: &mut Value, min_bytes: usize) -> Option<()> {
     if value.get("responseBudget").is_none() {
         value["responseBudget"] = json!({"omittedItems":0,"reason":"byte_budget"});
     }
@@ -64,21 +67,17 @@ fn compact_pins(value: &mut Value) -> Option<()> {
         let pins = value["pinned"].as_array_mut()?;
         let pin = pins
             .iter_mut()
-            .filter(|pin| pin["content"].as_str().is_some_and(|s| !s.is_empty()))
+            .filter(|pin| pin["content"].as_str().is_some_and(|s| s.len() > min_bytes))
             .max_by_key(|pin| serde_json::to_vec(&pin["content"]).map_or(0, |s| s.len()))?;
         let content = pin["content"].as_str()?;
-        let mut end = content.len() / 2;
-        while !content.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = content.floor_char_boundary((content.len() / 2).max(min_bytes));
         pin["content"] = json!(&content[..end]);
         pin["truncated"] = json!(true);
     }
     Some(())
 }
 
-/// Records always keep at least this many entries (as compact metadata if needed) before
-/// persona text gives way, so a large persona can never empty a matching page.
+/// Prefer at least this many readable records on a crowded context page.
 const RECORD_FLOOR: usize = 3;
 
 /// Bookkeeping for one record removed from `collection` to fit the byte budget.
@@ -181,7 +180,18 @@ fn compact_notes(value: &mut Value) {
     }
 }
 
-fn omit_persona(value: &mut Value) -> bool {
+/// The owner can designate one short paragraph. Never generate, infer or cut it.
+fn owner_overview(persona: &Value) -> Option<&str> {
+    let mut lines = persona["content"].as_str()?.lines();
+    if lines.next()? != "## Context overview" {
+        return None;
+    }
+    let text = lines.find(|line| !line.trim().is_empty())?;
+    (fits(&text, OWNER_OVERVIEW_BYTES) && lines.next().is_none_or(|line| line.trim().is_empty()))
+        .then_some(text)
+}
+
+fn omit_persona(value: &mut Value, include_overview: bool) -> bool {
     let Some(persona) = value
         .get("persona")
         .filter(|p| p.is_object() && p["omitted"] != true)
@@ -190,24 +200,119 @@ fn omit_persona(value: &mut Value) -> bool {
     };
     let bytes = serde_json::to_vec(persona).map_or(0, |b| b.len());
     let hash = persona.get("hash").cloned().unwrap_or(Value::Null);
-    value["persona"] = json!({"omitted":true,"reason":"response_budget","bytes":bytes,"hash":hash,
-        "retrieve":"Call mother_get_context with {\"limit\":1,\"includePinned\":false,\"previewMaxChars\":0} to read the persona alone."});
+    let mut marker = json!({"omitted":true,"reason":"response_budget","bytes":bytes,"hash":hash,
+        "retrieve":"Use mother_read_original with {\"source\":\"persona\"} and follow nextCursor for the full original."});
+    if include_overview && let Some(text) = owner_overview(persona) {
+        marker["overview"] = json!(text);
+    }
+    value["persona"] = marker;
     if value.get("contextSections").is_some() {
         value["contextSections"]["persona"] = json!("omitted_budget");
     }
     true
 }
 
-/// Allocate the response budget between required metadata, persona, pinned context and
-/// record previews. Degradation order: record excerpts (tail first), trailing records down
-/// to a guaranteed floor, pinned excerpts, then the persona text itself (replaced by an
-/// explicit marker). Metadata that still cannot fit fails explicitly.
+/// Skip full serialization while the previews, persona and pins alone exceed
+/// the ceiling. Check the actual page once its changing counts and cursor matter.
+fn trim_context_page(page: &mut Value, reserve: usize) -> Option<()> {
+    let body = (&page["records"], &page["persona"], &page["pinned"]);
+    let mut bytes = serde_json::to_vec(&body).ok()?.len();
+    for _ in reserve..page["records"].as_array()?.len() {
+        if bytes <= PREVIEW_BYTES && fits(page, PREVIEW_BYTES) {
+            break;
+        }
+        let index = removal_index(page, "records")?;
+        let item = page["records"].as_array_mut()?.remove(index);
+        bytes = bytes.saturating_sub(serde_json::to_vec(&item).ok()?.len() + 1);
+        note_removed(page, "records", &item)?;
+        increment(&mut page["responseBudget"], "omittedItems")?;
+        repaginate(page, 1)?;
+    }
+    Some(())
+}
+
+/// Keep room for usable previews from each represented category on balanced pages.
+/// Pageable results retain their order and always drop from the tail.
+fn readable_context(source: &Value, floor: usize) -> Option<Value> {
+    let records = source["records"].as_array()?;
+    if !records
+        .iter()
+        .any(|r| r["excerpt"].as_str().is_some_and(|s| !s.is_empty()))
+    {
+        return None;
+    }
+    let mut reserve = floor;
+    if source["selection"]["order"] == "balanced" {
+        let kinds: std::collections::HashSet<_> =
+            records.iter().filter_map(|r| r["kind"].as_str()).collect();
+        reserve = reserve.max(kinds.len());
+    }
+    let pins = source["pinned"].as_array().is_some_and(|p| !p.is_empty());
+    let persona = source["persona"].is_object();
+    let mut attempts = vec![(reserve, false)];
+    if persona {
+        attempts.push((reserve, true));
+    }
+    if reserve > floor {
+        attempts.push((floor, persona));
+    }
+    for (target, omit) in attempts {
+        let mut page = source.clone();
+        if omit && !omit_persona(&mut page, true) {
+            continue;
+        }
+        page["responseBudget"] = json!({
+            "maxBytes": PREVIEW_BYTES, "reason":"byte_budget", "omittedItems":0,
+            "compactedRecords":0,"recordFloor":floor,"personaOmitted":omit
+        });
+        if pins || persona {
+            page["responseBudget"]["repeatOptions"] =
+                json!({"includePersona":false,"includePinned":false});
+        }
+        trim_context_page(&mut page, target)?;
+        if fits(&page, PREVIEW_BYTES) {
+            return Some(page);
+        }
+        compact_notes(&mut page);
+        for short in [false, true] {
+            if short {
+                let mut shortened = 0;
+                for record in page["records"].as_array_mut()? {
+                    if budgeted_page::clip(record, "excerpt", SHORT_EXCERPT_BYTES) {
+                        record["truncated"] = json!(true);
+                        shortened += 1;
+                    }
+                }
+                if shortened == 0 {
+                    continue;
+                }
+                page["responseBudget"]["shortenedExcerpts"] = json!(shortened);
+            }
+            if fits(&page, PREVIEW_BYTES) {
+                return Some(page);
+            }
+            if pins {
+                let mut candidate = page.clone();
+                if compact_pins(&mut candidate, PIN_PREFIX_BYTES).is_some() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Context uses readable previews first. Metadata-only requests, search and the
+/// tightest budgets still have a compact navigation fallback.
 fn bound_records(value: Value, context: bool) -> Option<Value> {
     if fits(&value, PREVIEW_BYTES) {
         return Some(value);
     }
     let requested = value["records"].as_array()?.len();
     let floor = requested.min(RECORD_FLOOR);
+    if context && let Some(page) = readable_context(&value, floor) {
+        return Some(page);
+    }
     let has_pins = context
         && value["pinned"]
             .as_array()
@@ -227,7 +332,7 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
         if pins || persona || need < floor {
             compact_notes(&mut candidate);
         }
-        if persona && !omit_persona(&mut candidate) {
+        if persona && !omit_persona(&mut candidate, false) {
             continue;
         }
         if pins {
@@ -236,7 +341,7 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
             records.truncate(need);
             records.iter_mut().for_each(compact_record);
             probe["_reserve"] = json!("x".repeat(384));
-            if compact_pins(&mut probe).is_none() {
+            if compact_pins(&mut probe, 0).is_none() {
                 continue;
             }
             candidate["pinned"] = probe["pinned"].take();
@@ -300,6 +405,9 @@ fn bound_records(value: Value, context: bool) -> Option<Value> {
 
 /// Keep cursors truthful when records were dropped after the domain chose the page.
 fn repaginate(value: &mut Value, dropped: usize) -> Option<()> {
+    if value["memoryStatus"]["coverage"]["details"] == "complete_for_query" {
+        value["memoryStatus"]["coverage"]["details"] = json!("partial");
+    }
     if value["search"]["answerEvidence"].is_object() {
         value["search"]["answerEvidence"] =
             mother::search::page_evidence(value["records"].as_array()?);
@@ -332,6 +440,7 @@ pub(super) fn is_read(name: &str) -> bool {
             | "mother_search_tags"
             | "mother_find_moment"
             | "mother_recall_memories"
+            | "mother_reflect"
             | "mother_extract_memories"
             | "mother_prepare_relationship"
             | "mother_project_resume"
@@ -700,7 +809,7 @@ mod tests {
         original["inventory"] = json!({"totalRecords":96,"recallableRecords":96,"excludedRecords":0,"byKind":counts,"recallableByKind":counts});
         original["selection"] = json!({"order":"balanced","matchingRecords":96,"returnedRecords":96,"omittedRecords":0,"returnedByKind":counts,"omittedByKind":zero});
         original["omitted"] = json!(0);
-        let value = data(&result("mother_get_context", original));
+        let value = data(&result("mother_get_context", original.clone()));
         let records = value["records"].as_array().unwrap();
         assert!(records.len() >= 6 && records.len() < 96);
         let shown: Vec<_> = kinds
@@ -713,6 +822,25 @@ mod tests {
         );
         assert!(shown.iter().max().unwrap() - shown.iter().min().unwrap() <= 1);
         assert_eq!(value["selection"]["order"], "balanced");
+
+        for card in original["records"].as_array_mut().unwrap() {
+            card["title"] = json!("橋".repeat(240));
+        }
+        original["assignedToYou"] = json!(
+            (0..9)
+                .map(|i| json!({"id":i,"content":"a".repeat(600)}))
+                .collect::<Vec<_>>()
+        );
+        original["assignedToYouSummary"] = json!({"total":9,"shown":9});
+        let crowded = data(&result("mother_get_context", original.clone()));
+        assert_eq!(crowded["assignedToYou"], original["assignedToYou"]);
+        let previews = crowded["records"].as_array().unwrap();
+        assert!(previews.len() >= RECORD_FLOOR);
+        assert!(
+            previews
+                .iter()
+                .all(|r| !r["excerpt"].as_str().unwrap().is_empty())
+        );
     }
 
     #[test]
@@ -725,6 +853,24 @@ mod tests {
         assert_eq!(value["persona"]["hash"], "synthetic");
         assert_eq!(value["responseBudget"]["personaOmitted"], true);
         assert!(value["records"].as_array().unwrap().len() >= RECORD_FLOOR);
+    }
+
+    #[test]
+    fn only_the_owner_designated_overview_can_stand_in_for_a_persona() {
+        let marked = "## Context overview\n\nUse the original. 🪴\n\nExtra detail.";
+        assert_eq!(
+            owner_overview(&json!({"content":marked})),
+            Some("Use the original. 🪴")
+        );
+        for body in [
+            "Undesignated opening.\n\nMore text.".to_owned(),
+            format!("## Private notes\n{marked}"),
+            "## Context overview\n\n".to_owned(),
+            "## Context overview\nOne line\nfollowed by a condition.".to_owned(),
+            format!("## Context overview\n{}", "庭".repeat(300)),
+        ] {
+            assert!(owner_overview(&json!({"content":body})).is_none());
+        }
     }
 
     #[test]
@@ -742,6 +888,79 @@ mod tests {
         assert!(records.len() >= RECORD_FLOOR, "{} records", records.len());
         assert_eq!(value["omitted"], 140 - records.len());
         assert_eq!(value["pinned"][0]["id"], original["pinned"][0]["id"]);
+    }
+
+    #[test]
+    fn shortened_excerpts_stop_before_a_split_unicode_character() {
+        let mut source = context();
+        let prefix = "a".repeat(SHORT_EXCERPT_BYTES - 2);
+        for record in source["records"].as_array_mut().unwrap() {
+            record["excerpt"] = json!(format!("{prefix}{}", "🪽".repeat(400)));
+            record["truncated"] = json!(false);
+        }
+        let page = data(&result("mother_get_context", source));
+        assert_eq!(page["responseBudget"]["shortenedExcerpts"], RECORD_FLOOR);
+        for record in page["records"].as_array().unwrap() {
+            assert_eq!(record["excerpt"], prefix);
+            assert_eq!(record["truncated"], true);
+            assert_ne!(record["compact"], true);
+        }
+    }
+
+    #[test]
+    fn crowded_overview_keeps_readable_attributed_previews_and_current_coverage() {
+        let mut source = context();
+        source["persona"]["content"] = json!("p".repeat(8_100));
+        source["pinned"] = json!([{"id":"first","kind":"memory","revision":3,"pinnedBy":"owner",
+            "content":"庭🪽\\\"".repeat(250),"truncated":false}]);
+        source["pinnedSummary"] = json!({"total":1,"shown":1,"inactive":0,"limit":12});
+        source["contextSections"] = json!({"persona":"included","pinned":"included"});
+        source["memoryStatus"] = json!({"coverage":{"details":"complete_for_query"}});
+        source["harnesses"] = json!(
+            (0..8)
+                .map(|i| format!("client-{i}-{}", "h".repeat(145)))
+                .collect::<Vec<_>>()
+        );
+        source["records"].as_array_mut().unwrap().truncate(20);
+        source["selection"]["matchingRecords"] = json!(20);
+        source["selection"]["returnedRecords"] = json!(20);
+        source["selection"]["omittedRecords"] = json!(0);
+        source["omitted"] = json!(0);
+        for kind in ["memory", "checkpoint"] {
+            source["selection"]["returnedByKind"][kind] = json!(10);
+            source["selection"]["omittedByKind"][kind] = json!(0);
+        }
+        source["pagination"] = json!({"order":"balanced","returnedRecords":20,
+            "matchingRecords":20,"remainingAfterPage":0,"hasMore":false,"nextCursor":null});
+        let reply = result("mother_get_context", source.clone());
+        assert!(fits(&reply, READ_REPLY_BYTES));
+        let view = data(&reply);
+        assert!(fits(&view, BUDGET));
+        let cards = view["records"].as_array().unwrap();
+        assert!(cards.len() >= RECORD_FLOOR, "only {} previews", cards.len());
+        for kind in ["memory", "checkpoint"] {
+            assert!(cards.iter().any(|r| r["kind"] == kind));
+        }
+        for card in cards {
+            let excerpt = card["excerpt"].as_str().unwrap();
+            assert!(!excerpt.is_empty(), "empty excerpt for {}", card["id"]);
+            assert!(
+                source["records"][0]["excerpt"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(excerpt)
+            );
+            assert_eq!(card["actor"], "synthetic");
+        }
+        assert_eq!(view["pinned"][0]["pinnedBy"], "owner");
+        assert_eq!(view["pinned"][0]["id"], "first");
+        assert_eq!(view["memoryStatus"]["coverage"]["details"], "partial");
+        assert_eq!(view["pagination"]["remainingAfterPage"], 20 - cards.len());
+        assert_eq!(view["pagination"]["returnedRecords"], cards.len());
+        assert_eq!(
+            view["responseBudget"]["repeatOptions"],
+            json!({"includePersona":false,"includePinned":false})
+        );
     }
 
     #[test]
@@ -922,11 +1141,34 @@ mod tests {
                 .unwrap(),
         ));
         assert!(fits(&overview, BUDGET));
-        assert_eq!(overview["contextSections"]["persona"], "included");
-        assert!(overview["persona"]["omitted"].is_null());
-        assert!(!overview["records"].as_array().unwrap().is_empty());
-        assert_eq!(overview["responseBudget"]["personaOmitted"], false);
+        assert_eq!(overview["contextSections"]["persona"], "omitted_budget");
+        assert_eq!(overview["responseBudget"]["personaOmitted"], true);
+        assert_eq!(overview["persona"]["omitted"], true);
+        assert!(overview["persona"].get("overview").is_none());
+        let records = overview["records"].as_array().unwrap();
+        assert!(records.len() >= RECORD_FLOOR);
+        assert!(
+            records
+                .iter()
+                .all(|card| !card["excerpt"].as_str().unwrap().is_empty())
+        );
         assert_eq!(overview["pagination"]["order"], "balanced");
+        let focused = data(&result(
+            "mother_get_context",
+            store
+                .v1_call(
+                    &auth,
+                    "mother_get_context",
+                    json!({"limit":1,"includePinned":false,"previewMaxChars":0}),
+                )
+                .unwrap(),
+        ));
+        assert_eq!(focused["contextSections"]["persona"], "included");
+        assert_eq!(
+            focused["persona"]["content"],
+            "Synthetic persona sentence. ".repeat(290)
+        );
+        assert_eq!(focused["persona"]["hash"], overview["persona"]["hash"]);
 
         let mut crowded = store
             .v1_call(
@@ -948,6 +1190,7 @@ mod tests {
 
         for args in [
             json!({"kind":"memory","order":"created","limit":100}),
+            json!({"kind":"memory","order":"recent","limit":100}),
             json!({"kind":"memory","limit":50,"includePersona":false,"includePinned":false,"previewMaxChars":120}),
         ] {
             let mut seen = Vec::new();
@@ -962,11 +1205,21 @@ mod tests {
                 assert!(fits(&page, BUDGET));
                 let records = page["records"].as_array().unwrap();
                 assert!(!records.is_empty() || page["pagination"]["hasMore"] == false);
+                assert!(
+                    records
+                        .iter()
+                        .all(|r| !r["excerpt"].as_str().unwrap().is_empty())
+                );
                 seen.extend(records.iter().map(|r| r["id"].as_str().unwrap().to_owned()));
                 if page["pagination"]["hasMore"] == false {
                     break;
                 }
                 next["cursor"] = page["pagination"]["nextCursor"].clone();
+                if args["order"] == "recent"
+                    && let Some(options) = page["responseBudget"]["repeatOptions"].as_object()
+                {
+                    next.as_object_mut().unwrap().extend(options.clone());
+                }
             }
             assert_eq!(seen.len(), 130, "{args}");
             assert_eq!(

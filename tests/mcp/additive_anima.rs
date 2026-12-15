@@ -852,7 +852,7 @@ fn full_catalog(config: &Path) -> Vec<Value> {
         request = json!({"cursor":cursor});
     }
     assert!(pages >= 2, "full graph catalog exercises paged discovery");
-    assert_eq!(tools.len(), 33, "all v1, capability and graph descriptors");
+    assert_eq!(tools.len(), 34, "all v1, capability and graph descriptors");
     assert!(
         tools
             .iter()
