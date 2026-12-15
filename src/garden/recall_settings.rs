@@ -91,6 +91,22 @@ impl Settings {
             )
             .collect()
     }
+    /// Only expand an unambiguous, owner-defined project mentioned in a question.
+    pub(super) fn mentioned_project(&self, query: &str) -> Vec<&str> {
+        let query = format!(" {query} ");
+        let mut projects = self.aliases.iter().filter_map(|(alias, project)| {
+            (query.contains(&format!(" {alias} ")) || query.contains(&format!(" {project} ")))
+                .then_some(project.as_str())
+        });
+        let Some(first) = projects.next() else {
+            return Vec::new();
+        };
+        if projects.any(|p| p != first) {
+            return Vec::new();
+        }
+        let names = self.names(first);
+        if names.len() <= 32 { names } else { Vec::new() }
+    }
     pub(super) fn hidden(&self, id: &str) -> bool {
         self.keepsakes.contains(id)
     }

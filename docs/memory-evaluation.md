@@ -1,5 +1,7 @@
 # Memory evaluation
 
+The [15 December Garden comparison](garden-memory-results.md#retrieval-comparison) covers context packing, conversational retrieval, the opt-in multilingual profile and remaining evidence gaps.
+
 See the [12 December scorecard](memory-scorecard.md) for the reference
 scores and the [13 December recall project](memory-recall-project.md)
 for candidate depth, evidence precision and the multilingual experiment.
@@ -73,7 +75,9 @@ The evaluator accepts `--e5` only with explicit model assets and either
 `--splits dev` or `--splits dev,seen`. Use the latter only to check a frozen
 candidate for regressions. For the depth diagnostic use only `--splits dev`.
 The owner service and the ordinary evaluator still default to MiniLM when
-assets are available. A missing or mismatched directory in a requested
+assets are available. The [owner's experimental search profile](semantic-search.md#supported-surfaces-and-model-availability)
+is separate from the evaluator's explicit `--e5` and `MOTHER_EVAL_MODEL_DIR`.
+A missing or mismatched directory in a requested
 model run fails verification. An unconfigured evaluation tests fallback.
 
 Start from the repository root with local directories in `$miniDir` and

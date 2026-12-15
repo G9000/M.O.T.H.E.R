@@ -51,7 +51,12 @@ impl Fixture {
             store
                 .v1_grant(
                     id,
-                    &["read".into(), "memory:write".into(), "task:write".into()],
+                    &[
+                        "read".into(),
+                        "memory:write".into(),
+                        "task:write".into(),
+                        "checkpoint:write".into(),
+                    ],
                     &ClientAccess::default(),
                     None,
                 )
@@ -157,6 +162,39 @@ fn finding<'a>(report: &'a Value, kind: &str) -> &'a Value {
         .iter()
         .find(|item| item["kind"] == kind)
         .unwrap()
+}
+
+#[test]
+fn story_suggestions_leave_handoffs_intact_and_require_review() {
+    let f = Fixture::new();
+    let checkpoint = |content: &str| json!({"kind":"checkpoint","status":"active","title":"Studio handoff","content":content,"nextStep":"Open the sketchbook."});
+    let id = f.record(&f.owner, checkpoint("I felt proud of my first solo show."));
+    let log = f.record(&f.owner, checkpoint("Rebuilt the project and ran tests."));
+    let private = f.record(
+        &f.owner,
+        checkpoint("Off the record. I felt proud yesterday."),
+    );
+    f.reviewer(&[id.clone(), log, private]);
+    let before = f.get(&f.owner, &id);
+    let report = f.result(&[]);
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    let hint = finding(&report, "story_in_handoff");
+    assert_eq!(hint["evidence"][0]["id"], id);
+    assert!(!hint.to_string().contains("solo show"));
+    assert_eq!(f.store().v1_inbox_list().unwrap()["proposals"], json!([]));
+    let admitted = f.result(&["--propose", hint["id"].as_str().unwrap()]);
+    assert_eq!(
+        f.store().v1_inbox_list().unwrap()["proposals"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let saved = f.review(&admitted, "save").unwrap();
+    let annotation = &saved["receipt"]["record"];
+    assert_eq!(annotation["basis"], "model_inference");
+    assert_eq!(annotation["references"], json!([id]));
+    assert_eq!(before, f.get(&f.owner, &id));
 }
 
 #[test]

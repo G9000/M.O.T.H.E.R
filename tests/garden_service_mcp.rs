@@ -427,7 +427,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
         assert!(tool["description"].as_str().unwrap().contains("- When:"));
     }
-    assert_eq!(tools.len(), 32);
+    assert_eq!(tools.len(), 33);
     assert!(
         !tools
             .iter()
@@ -438,6 +438,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         "mother_search_tags",
         "mother_extract_memories",
         "mother_recall_memories",
+        "mother_reflect",
         "mother_query",
     ] {
         assert!(
@@ -501,6 +502,12 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         json!({"question":"What did I select for IPC continuity?","mode":"literal"}),
     );
     assert_eq!(queried["records"][0]["id"], record_id, "{queried}");
+    let hints = second.call(
+        "mother_reflect",
+        json!({"topic":"#ipc","focus":"reflection"}),
+    );
+    assert_eq!(hints["items"][0]["sources"][0]["id"], record_id);
+    assert_eq!(hints["items"][0]["sources"][0]["revision"], 1);
     assert_eq!(
         connection_check(&config)["hostActivity"]["lastRead"]["outcome"],
         "record"
@@ -554,7 +561,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 31);
+    assert_eq!(catalog.len(), 32);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());

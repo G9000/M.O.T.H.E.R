@@ -100,7 +100,7 @@ export function demoSnapshot(count = sampleSize()) {
       content:JSON.stringify({format:'mother.selected-conversation.v1', capturedAt:'2026-11-19T12:00:00Z',
         memorySpace:'working', originals:[{speaker:'user',text:'Remind me to pack two oranges for the ferry on Sunday.'}]})},
     {kind:'checkpoint', title:'The field guide proofs', area:'work',
-      content:'We checked the orchard map against the drawings. The old plum trees are all there.',
+      content:'We checked the orchard map against the drawings. The old plum trees are all there. I felt proud to see my grandfather’s orchard in print.',
       nextStep:'Ask the printer for a proof on the waterproof paper.'},
   ];
   const start = examples.length + work.length;

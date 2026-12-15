@@ -8,6 +8,23 @@ The [Garden reading filter](garden-explorer.md#browse-personal-and-work-records)
 
 For an intentional engineering handoff use `mother_project_resume`, a targeted `mother_search_context` without a memory-only filter, or `mother_get_context` with `{"kind":"checkpoint"}`. Direct record access and explicit working and decision spaces remain available under the existing rules.
 
+## Reflecting on memories
+
+Ask “How has my approach to ceramics changed?” or “What commitments did I make to myself?” When `mother_get_capabilities` advertises `v1.memoryReflection: 1`, a reader can call `mother_reflect`. These examples use synthetic topics.
+
+| Question | Arguments |
+| --- | --- |
+| Which accounts could I compare over time? | `{"topic":"#ceramics","focus":"change"}` |
+| What keeps coming up? | `{"focus":"theme","limit":3}` |
+| Which commitments might I want to revisit? | `{"focus":"promise"}` |
+| Is there a personal story in an active handoff? | `{"focus":"tend","includeWorking":true}` |
+
+All fields are optional. Choose a topic of up to 120 characters, a tag with `#`, or leave the topic out. An exact project name can include its registered aliases on a full-access connection. Shared clients use only the words and tag aliases in their granted records. The other focus options are `connection` and `reflection`. Without a focus the service mixes categories, returning up to five prompts. Set `limit` from 1 to 6. It returns at most three per category.
+
+Open each `sources[].id` with `mother_get_record`, check the revision and cite the original before answering. A direct link can point to an assistant interpretation. For comparisons, the service needs two different event dates on accounts attributed to the owner or confirmed decisions. Read both before saying anything changed. A promise prompt comes from selected first-person wording in an owner's account. It cannot determine whether a commitment is still open. Keep the distinction between the original account and your reading of it.
+
+The service checks current read access, excludes keepsakes and their dependents, and selects matches before sampling at most 2,000 records. A positive `omitted` count means it used the oldest and newest matching updates. `matched` counts the accounts considered in the sample. Some produce no suggestion. An empty list does not rule out relevant records. Try [search](semantic-search.md) or [Today in the Garden](garden-explorer.md#today). Reflection never writes a record or submits a proposal.
+
 ## Resuming a project
 
 Ask a connected harness “Where did we leave off on Nibs?” or “What changed on Nibs since my last visit?” Both use `mother_project_resume` with `{"project":"Nibs"}`. The service matches the project name as consecutive words in visible titles or text, ignoring case and punctuation. It returns the most recently updated confirmed decision, active checkpoint and open task. Each preview includes its record ID and revision for opening the original with `mother_get_record`. An empty slot means no matching record in the current grant.
@@ -77,14 +94,22 @@ If a connected app does not expose these inputs, update its authorized server/br
 
 ## Response budget
 
-Context, search and history lists still fit 12 KiB of compact JSON, but no section can starve the others any more. The budget is spent in this order:
+The [default MCP limits](bounded-mcp-reads.md) allow 12 KiB of compact JSON for context, search and history lists. A crowded `mother_get_context` page aims to show at least three readable previews when available, and one per selected kind on the balanced overview. The adapter preserves identity, inventory, counts, pin attribution, assignments and unsettled work. It can return fewer previews, shorten pin text and excerpts, or defer the full persona. Extremely tight pages can still return navigation metadata with `compact: true` and an empty excerpt.
 
-1. Required metadata always stays: identity, inventory, counts, assignments and unsettled work.
-2. Record excerpts become compact from the end of the page first. Compact records keep `id`, `kind`, `title`, `status`, `revision`, `actor`, `createdAt` and `updatedAt`, with `compact: true` and an empty `excerpt`.
-3. Trailing records are then dropped, but at least three matching records are kept when they exist. Pinned excerpts are shortened before that floor gives way.
-4. The persona text gives way only when not even one compact record would fit beside it. It's replaced by `{"omitted": true, "reason": "response_budget", "bytes", "hash", "retrieve"}`, and `contextSections.persona` is `omitted_budget`. To read it alone, call `mother_get_context` with `{"limit":1,"includePinned":false,"previewMaxChars":0}`.
+Check `responseBudget` for omitted items, shortened excerpts and compact records. Read the original with `mother_get_record` before using a preview. A pageable response resumes from the last record actually shown. When you already have the persona and pins, merge `responseBudget.repeatOptions` into the next request alongside the original filters and cursor. The options set `includePersona` and `includePinned` to `false`. They remain optional so a client can request the latest versions at any time.
 
-`responseBudget` reports `omittedItems`, `compactedRecords`, `recordFloor`, `personaOmitted` and `pinnedContentTruncated`. When records are dropped to fit, `pagination.nextCursor` is moved back to the last record actually returned, so the next page continues without gaps.
+### Optional owner-written overview
+
+To supply a short introduction for crowded pages, start your own persona with the exact heading below, followed by one line of text and a blank line before the rest of the persona.
+
+```markdown
+## Context overview
+I prefer a quiet tone. Ask before offering a personal interpretation.
+
+The rest of my persona goes here.
+```
+
+When the full persona gives way, `contextSections.persona` says `omitted_budget`. The `persona` marker supplies its hash, size and recovery instructions. Its optional `overview` contains the owner's entire designated line when it fits within 768 bytes as a JSON string. Unmarked, multiline and oversized introductions are skipped. M.O.T.H.E.R never writes a summary into the original. Read the [full persona in pages](bounded-mcp-reads.md#read-a-complete-original-in-smaller-pieces) with `mother_read_original` and `{"source":"persona"}`. A shared reader remains unable to access the persona.
 
 ## Reviewing a harness's memories
 

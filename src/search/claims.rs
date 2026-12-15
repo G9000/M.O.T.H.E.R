@@ -5,6 +5,23 @@
 use serde_json::{Value, json};
 
 const TERMS: &str = include_str!("concepts.tsv");
+const OWNER_FIRST: [&str; 5] = ["'s ", "’s ", "の", "的", "의 "];
+const OBJECT_FIRST: [&str; 4] = [" de ", " do ", " da ", " von "];
+
+fn without_article(text: &str) -> &str {
+    [
+        "el ", "la ", "le ", "l'", "l’", "o ", "a ", "der ", "die ", "das ",
+    ]
+    .iter()
+    .find_map(|prefix| text.strip_prefix(prefix))
+    .unwrap_or(text)
+}
+
+fn object_first(text: &str) -> Option<(&str, &str)> {
+    OBJECT_FIRST
+        .iter()
+        .find_map(|word| without_article(text).rsplit_once(word))
+}
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Field {
@@ -45,16 +62,32 @@ fn latin(kana: &str) -> Option<String> {
 }
 
 fn parse(q: &str) -> Option<(&str, &str, Field)> {
-    let q = q.trim().trim_end_matches(['?', '？']).trim_end();
+    let q = q
+        .trim()
+        .trim_start_matches('¿')
+        .trim_end_matches(['?', '？'])
+        .trim_end();
     for (prefix, suffix, field) in [
         ("what is ", " called", Field::Name),
+        ("what is ", " named", Field::Name),
         ("what is the name of ", "", Field::Name),
         ("where is ", " located", Field::Location),
         ("where is ", "", Field::Location),
+        ("cómo se llama ", "", Field::Name),
+        ("comment s'appelle ", "", Field::Name),
+        ("comment s’appelle ", "", Field::Name),
+        ("como se chama ", "", Field::Name),
+        ("wie heißt ", "", Field::Name),
+        ("dónde está ", "", Field::Location),
+        ("où est ", "", Field::Location),
+        ("onde fica ", "", Field::Location),
+        ("wo ist ", "", Field::Location),
+        ("di mana ", "", Field::Location),
+        ("siapa nama ", "", Field::Name),
         ("", "の名前は何ですか", Field::Name),
         ("", "の名前は", Field::Name),
         ("", "はどこですか", Field::Location),
-        ("", "叫什么名字", Field::Name),
+        ("", "的名字是什么", Field::Name),
         ("", "叫什么", Field::Name),
         ("", "在哪里", Field::Location),
         ("", "在哪儿", Field::Location),
@@ -64,10 +97,24 @@ fn parse(q: &str) -> Option<(&str, &str, Field)> {
         ("", "은 어디야", Field::Location),
         ("", "는 어디야", Field::Location),
     ] {
-        if let Some(inner) = q.strip_prefix(prefix).and_then(|s| s.strip_suffix(suffix)) {
-            let parts = ["'s ", "’s ", "の", "的", "의 "]
+        // A question may switch languages for the property as well as the noun.
+        let text = if suffix == "叫什么" {
+            ["名字", "name", "名前", "이름"]
+                .iter()
+                .find_map(|s| q.strip_suffix(s))
+                .map(str::trim_end)
+                .unwrap_or(q)
+        } else {
+            q
+        };
+        if let Some(inner) = text
+            .strip_prefix(prefix)
+            .and_then(|s| s.strip_suffix(suffix))
+        {
+            let parts = OWNER_FIRST
                 .into_iter()
                 .find_map(|p| inner.split_once(p))
+                .or_else(|| object_first(inner).map(|(object, owner)| (owner, object)))
                 .or_else(|| {
                     suffix
                         .contains("어디")
@@ -92,6 +139,11 @@ fn valid_name(value: &str) -> bool {
                 | "undecided"
                 | "tbd"
                 | "unclear"
+                | "inconnu"
+                | "inconnue"
+                | "desconocido"
+                | "desconhecido"
+                | "unbekannt"
                 | "未定"
                 | "未知"
                 | "不明"
@@ -100,15 +152,17 @@ fn valid_name(value: &str) -> bool {
         && value.chars().all(char::is_alphabetic)
 }
 
-fn says(detail: &str, object: &str, field: Field) -> bool {
-    let Some(rest) = detail.strip_prefix(object) else {
-        return false;
-    };
+fn says(rest: &str, field: Field) -> bool {
     match field {
         Field::Name => [
             " is called ",
             " is named ",
             "'s name is ",
+            " se llama ",
+            " s'appelle ",
+            " s’appelle ",
+            " se chama ",
+            " heißt ",
             "叫",
             "的名字是",
             "の名前は",
@@ -122,12 +176,23 @@ fn says(detail: &str, object: &str, field: Field) -> bool {
                 .iter()
                 .filter_map(|p| rest.strip_prefix(p))
                 .any(|s| s.strip_suffix("에 있다").is_some_and(valid_name));
+            let japanese = rest.strip_prefix('は').is_some_and(|s| {
+                ["にある", "にあります"]
+                    .iter()
+                    .filter_map(|end| s.strip_suffix(end))
+                    .any(valid_name)
+            });
             korean
+                || japanese
                 || [
                     " is in ",
                     " is at ",
                     " is located in ",
                     " is located at ",
+                    " está en ",
+                    " est à ",
+                    " fica em ",
+                    " ist in ",
                     "在",
                 ]
                 .iter()
@@ -135,6 +200,26 @@ fn says(detail: &str, object: &str, field: Field) -> bool {
                 .any(valid_name)
         }
     }
+}
+
+fn detail<'a>(text: &'a str, owner: &str, entry: &str) -> Option<&'a str> {
+    let longest = |text: &'a str| {
+        entry
+            .split(['\t', '|'])
+            .filter_map(|word| text.strip_prefix(word))
+            .min_by_key(|s| s.len())
+    };
+    if let Some(tail) = text.strip_prefix(owner) {
+        return OWNER_FIRST
+            .iter()
+            .find_map(|p| tail.strip_prefix(p))
+            .and_then(longest);
+    }
+    let (noun, rest) = object_first(text)?;
+    if !entry.split(['\t', '|']).any(|word| word == noun) {
+        return None;
+    }
+    rest.strip_prefix(owner).filter(|s| s.starts_with(' '))
 }
 
 fn check(
@@ -152,18 +237,19 @@ fn check(
         .lines()
         .find(|row| row.split(['\t', '|']).any(|w| w == object))?;
     let title = title.to_lowercase();
-    let possessive = |text: &str, owner: &str| {
-        text.strip_prefix(owner).is_some_and(|r| {
-            ["'s ", "’s ", "の", "的", "의 "]
-                .iter()
-                .any(|s| r.starts_with(s))
-        })
+    let titled = |owner: &str| {
+        title
+            .strip_prefix(owner)
+            .is_some_and(|r| OWNER_FIRST.iter().any(|s| r.starts_with(s)))
+            || object_first(&title).is_some_and(|(noun, name)| {
+                name == owner && entry.split(['\t', '|']).any(|s| s == noun)
+            })
     };
     let latin = latin(subject);
-    let owner = if possessive(&title, subject) {
+    let owner = if titled(subject) {
         subject
     } else {
-        latin.as_deref().filter(|s| possessive(&title, s))?
+        latin.as_deref().filter(|s| titled(s))?
     };
     let mut start = 0;
     let mut clue = None;
@@ -175,19 +261,14 @@ fn check(
             .trim_end_matches(['.', '。', '!', '！'])
             .to_lowercase();
         let text = statement.strip_prefix("correction: ").unwrap_or(&statement);
-        if !possessive(text, owner) {
+        let Some(rest) = detail(text, owner, entry) else {
             continue;
+        };
+        if super::evidence::uncertain(text) {
+            return None;
         }
-        let tail = &text[owner.len()..];
-        let detail = ["'s ", "’s ", "の", "的", "의 "]
-            .iter()
-            .find_map(|s| tail.strip_prefix(s))?;
-        if entry
-            .split(['\t', '|'])
-            .any(|noun| says(detail, noun, field))
-        {
+        if says(rest, field) {
             if clue.is_some()
-                || super::evidence::uncertain(text)
                 || text.contains([';', '；'])
                 || [
                     " but ",
@@ -198,6 +279,10 @@ fn check(
                     " mistaken",
                     " wrong",
                     " error",
+                    " pero ",
+                    " mais ",
+                    " aber ",
+                    " mas ",
                 ]
                 .iter()
                 .any(|s| text.contains(s))
@@ -279,6 +364,51 @@ mod tests {
         ] {
             assert_eq!(ask(question, claim), None);
         }
+    }
+
+    #[test]
+    fn property_words_and_subject_order_are_independent_of_the_answer_language() {
+        let title = "El barco de Naoko";
+        let body = "昨日。El barco de Naoko se llama Azul.";
+        for question in [
+            "What is Naoko's boat named?",
+            "Naoko的船叫什么 이름？",
+            "Comment s’appelle le bateau de Naoko ?",
+            "¿Cómo se llama el barco de Naoko?",
+        ] {
+            assert_eq!(
+                check(TERMS, question, title, body),
+                Some(("昨日。".len(), body.len(), "name")),
+                "{question}"
+            );
+        }
+        for bad in [
+            "El barco de Naoko no se llama Azul.",
+            "El barco de Naokomi se llama Azul.",
+            "La tienda de Naoko se llama Azul.",
+            "El barco de Naoko se llama Azul. Naoko's boat is not called Azul.",
+            "El barco de Naoko se llama Azul. Naoko's boat is called Amber.",
+        ] {
+            assert_eq!(
+                check(TERMS, "What is Naoko's boat named?", title, bad),
+                None,
+                "{bad}"
+            );
+        }
+        let location = "Naokoの店は東京にあります。";
+        assert_eq!(
+            check(TERMS, "Où est le magasin de Naoko ?", "Naokoの店", location),
+            Some((0, location.len(), "location"))
+        );
+        assert_eq!(
+            check(
+                TERMS,
+                "Where is Naoko's shop?",
+                "Naokoの店",
+                "Naokoの店は東京にありません。"
+            ),
+            None
+        );
     }
 
     #[test]

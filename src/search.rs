@@ -2,6 +2,7 @@
 mod attribute;
 pub(crate) mod cache;
 mod claims;
+pub(crate) mod dialogue;
 mod evidence;
 pub(crate) mod question;
 mod rerank;
@@ -131,10 +132,7 @@ impl Query {
         })
     }
     fn is_identifier(&self) -> bool {
-        self.text.contains(['-', '_'])
-            && self.text.split(['-', '_']).all(|part| {
-                !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            })
+        identifier(&self.text)
     }
     pub(crate) fn includes(&self, r: &Record) -> bool {
         self.includes_value(&r.value)
@@ -155,6 +153,17 @@ impl Query {
                 .is_none_or(|before| updated < before)
     }
 }
+fn identifier(text: &str) -> bool {
+    text.contains(['-', '_'])
+        && text
+            .split(['-', '_'])
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
+fn tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_'))
+}
+
 #[derive(Debug)]
 pub(crate) struct Record {
     pub(crate) id: String,
@@ -162,13 +171,14 @@ pub(crate) struct Record {
     pub(crate) digest: std::sync::Arc<str>,
     pub(crate) text: String,
     pub(crate) value: Value,
-    /// Qualifies by phrase, words or project alias.
+    /// Qualifies by phrase, words, project alias or normalized question topics.
     pub(crate) literal: bool,
     /// Contains the whole query as text.
     pub(crate) phrase: bool,
     pub(crate) focused: bool,
     pub(crate) lexical: Option<crate::lexical::Match>,
     pub(crate) alias: Option<String>,
+    pub(crate) support: Option<dialogue::Support>,
 }
 #[derive(Debug)]
 pub(crate) struct Snapshot {
@@ -178,16 +188,26 @@ pub(crate) struct Snapshot {
     pub(crate) fingerprint: String,
 }
 impl Record {
+    fn matched_completion(&self) -> Option<&str> {
+        if let Some(dialogue::Support::Related {
+            completed: Some(index),
+            ..
+        }) = &self.support
+        {
+            self.value["completed"].get(*index)?.as_str()
+        } else {
+            None
+        }
+    }
+
     fn contains_identifier(&self, code: &str) -> bool {
-        let contains = |text: &str| {
-            text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_'))
-                .any(|token| token.eq_ignore_ascii_case(code))
-        };
-        self.phrase
-            && (contains(self.value["title"].as_str().unwrap_or_default())
-                || contains(&crate::capture::search_content(
-                    self.value["content"].as_str().unwrap_or_default(),
-                )))
+        let contains = |text: &str| tokens(text).any(|token| token.eq_ignore_ascii_case(code));
+        contains(self.value["title"].as_str().unwrap_or_default())
+            || contains(&crate::capture::search_content(
+                self.matched_completion()
+                    .or_else(|| self.value["content"].as_str())
+                    .unwrap_or_default(),
+            ))
     }
 }
 impl Snapshot {
@@ -314,11 +334,57 @@ impl Snapshot {
             self.fingerprint.push_str(&reranking.to_string());
             stages.push("rerank");
         }
-        metadata["stages"] = stages.into();
         let multilingual = metadata.get("evidencePolicy").is_some();
         if multilingual {
             self.fingerprint.push_str(evidence::MULTILINGUAL);
         }
+        let asks_when =
+            query.mode == Mode::Hybrid && time_question(dialogue::core_question(&query.text));
+        let standalone = query.mode == Mode::Hybrid && query.is_identifier();
+        let mut screened = HashMap::new();
+        let mut codes = Vec::new();
+        if standalone {
+            for h in &mut hits {
+                let r = &self.records[h.ordinal];
+                h.exact_identifier = r.phrase && r.contains_identifier(&query.text);
+            }
+            hits.sort_by_key(|h| !h.exact_identifier);
+            self.fingerprint.push_str("exact-code-evidence-v1");
+            metadata["identifierPolicy"] =
+                json!({"exactMatchesFirst":true,"exactEvidenceOnly":true});
+        } else if query.mode == Mode::Hybrid && dialogue::question(&query.text) {
+            codes.extend(tokens(&query.text).filter(|s| {
+                identifier(s)
+                    && s.bytes().any(|b| b.is_ascii_digit())
+                    && s.bytes().any(|b| b.is_ascii_alphabetic())
+            }));
+            hits.sort_by_key(|h| {
+                let r = &self.records[h.ordinal];
+                (
+                    !r.phrase,
+                    !matches!(r.support, Some(dialogue::Support::Related { .. })),
+                )
+            });
+            let count = hits.len().min(20);
+            let head = &mut hits[..count];
+            for hit in head.iter() {
+                let r = &self.records[hit.ordinal];
+                screened.insert(
+                    hit.ordinal,
+                    r.screen(&query.text, &codes, asks_when, multilingual, hit.span),
+                );
+            }
+            head.sort_by_key(|h| {
+                !self.records[h.ordinal].phrase
+                    && screened
+                        .get(&h.ordinal)
+                        .is_some_and(std::result::Result::is_err)
+            });
+            metadata["questionRanking"] = json!({"method":"supported-first-v1","candidates":count});
+            self.fingerprint.push_str("supported-first-v1");
+            stages.push("question");
+        }
+        metadata["stages"] = stages.into();
         if let Some(plan) = &query.plan {
             plan.arrange(&mut self, &mut hits);
             self.base["plan"]["kind"] = json!(query.kind);
@@ -352,7 +418,6 @@ impl Snapshot {
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
         let total = hits.len();
         let preview = query.view.preview_chars;
-        let asks_when = query.mode == Mode::Hybrid && time_question(&query.text);
         let records = hits
             .into_iter()
             .skip(start)
@@ -363,31 +428,15 @@ impl Snapshot {
                 if h.exact_identifier {
                     p["recallReason"]["exactIdentifier"] = json!(true);
                 }
-                if query.mode == Mode::Hybrid
-                    && let Some(reason) = r.lead_only(&query.text, asks_when, multilingual, h.span)
-                {
-                    let clue = match reason {
-                        "meaning_only" | "name_only" => {
-                            evidence::corroboration(r, &query.text, h.span, multilingual).or_else(
-                                || {
-                                    multilingual
-                                        .then(|| claims::corroborate(r, &query.text))
-                                        .flatten()
-                                },
-                            )
-                        }
-                        "missing_name"
-                            if multilingual
-                                && !r.lexical.as_ref().is_some_and(|m| m.missing_name) =>
-                        {
-                            claims::corroborate(r, &query.text)
-                        }
-                        _ => None,
-                    };
-                    if let Some(clue) = clue {
-                        p["recallReason"]["corroboration"] = clue;
-                    } else {
-                        p["leadOnly"] = json!(reason);
+                if standalone && !h.exact_identifier {
+                    p["leadOnly"] = json!("missing_identifier");
+                } else if query.mode == Mode::Hybrid {
+                    match screened.remove(&h.ordinal).unwrap_or_else(|| {
+                        r.screen(&query.text, &codes, asks_when, multilingual, h.span)
+                    }) {
+                        Ok(Some(clue)) => p["recallReason"]["corroboration"] = clue,
+                        Err(reason) => p["leadOnly"] = json!(reason),
+                        Ok(None) => {}
                     }
                 }
                 p
@@ -415,6 +464,47 @@ impl Snapshot {
     }
 }
 impl Record {
+    fn screen(
+        &self,
+        question: &str,
+        codes: &[&str],
+        asks_when: bool,
+        multilingual: bool,
+        span: Option<(usize, usize)>,
+    ) -> std::result::Result<Option<Value>, &'static str> {
+        if !codes.iter().all(|code| self.contains_identifier(code)) {
+            return Err("missing_identifier");
+        }
+        if self.phrase
+            && question.ends_with(['?', '？'])
+            && self.value["content"].as_str().is_some_and(|raw| {
+                crate::capture::search_content(raw).trim().to_lowercase() == question.to_lowercase()
+            })
+        {
+            return Err("question_only");
+        }
+        let question = dialogue::core_question(question);
+        let Some(reason) = self.lead_only(question, asks_when, multilingual, span) else {
+            return Ok(None);
+        };
+        let clue = match reason {
+            "meaning_only" | "name_only" => {
+                evidence::corroboration(self, question, span, multilingual).or_else(|| {
+                    multilingual
+                        .then(|| claims::corroborate(self, question))
+                        .flatten()
+                })
+            }
+            "missing_name"
+                if multilingual && !self.lexical.as_ref().is_some_and(|m| m.missing_name) =>
+            {
+                claims::corroborate(self, question)
+            }
+            _ => None,
+        };
+        clue.map(Some).ok_or(reason)
+    }
+
     fn lead_only(
         &self,
         question: &str,
@@ -426,20 +516,29 @@ impl Record {
             if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
                 return Some(reason);
             }
-            if multilingual && attribute::unsupported(self, question, span) {
+            if attribute::unsupported(self, question, span, multilingual) {
                 return Some("missing_attribute");
             }
-            match &self.lexical {
-                None => return Some("meaning_only"),
-                Some(m) if m.possible_name_only => return Some("name_only"),
-                Some(m) if m.missing_name => return Some("missing_name"),
-                Some(_) => {}
+            if !matches!(self.support, Some(dialogue::Support::Related { .. })) {
+                match &self.lexical {
+                    None => return Some("meaning_only"),
+                    Some(m) if m.possible_name_only => return Some("name_only"),
+                    Some(m) if m.missing_name => return Some("missing_name"),
+                    Some(_) => {}
+                }
+                match &self.support {
+                    Some(dialogue::Support::MissingSubject) => return Some("missing_name"),
+                    Some(dialogue::Support::MissingTopic) => return Some("missing_topic"),
+                    _ => {}
+                }
             }
         }
         (asks_when
             && !time_clue(self.value["title"].as_str().unwrap_or_default())
             && !time_clue(&crate::capture::search_content(
-                self.value["content"].as_str().unwrap_or_default(),
+                self.matched_completion()
+                    .or_else(|| self.value["content"].as_str())
+                    .unwrap_or_default(),
             )))
         .then_some("missing_time")
     }
@@ -596,6 +695,8 @@ impl Hit {
             json!("query phrase")
         } else if let Some(name) = &r.alias {
             json!({"projectName":name})
+        } else if let Some(reason) = r.support.as_ref().and_then(dialogue::Support::reason) {
+            reason
         } else if let Some(m) = &r.lexical {
             json!({"queryWords":m.words})
         } else {
@@ -699,7 +800,7 @@ pub(crate) fn semantic_response_validated(
         }
         let semantic = best.filter(|(score, _, _)| *score >= MIN_SIMILARITY);
         if semantic.is_some() || (query.mode == Mode::Hybrid && r.literal) {
-            let exact_identifier = identifier && r.contains_identifier(&query.text);
+            let exact_identifier = identifier && r.phrase && r.contains_identifier(&query.text);
             if identifier
                 && !exact_identifier
                 && (exact_only

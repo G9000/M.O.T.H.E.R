@@ -234,10 +234,11 @@ body:has(.sg-walk) { overflow: hidden; }
 .sg-marker:is(.sg-hot,:hover,:focus-visible) .sg-thread circle {filter:drop-shadow(0 0 6px white);}
 .sg-places button small {display:block;font:12px/1.3 var(--face);color:var(--soft);margin-top:4px;}
 .sg-places button span {float:right;font-size:12px;opacity:.8;}
-@media(max-width:650px) {
+@media(max-width:730px) {
   .sg-nav button span {display:none;}
   .sg-walk .sg-nav button {width:45px;padding:0;}
-  .sg-walk .sg-where {font-size:12px;padding:0 10px;gap:6px;max-width:calc(100vw - 170px);}
+  .sg-walk .sg-where {font-size:12px;padding:0 10px;gap:6px;min-width:0;max-width:calc(100% - 188px);}
+  .sg-where span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
   .sg-where svg:last-child {display:none;}
 }
 @media(max-width:540px),(max-height:480px) {

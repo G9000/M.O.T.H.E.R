@@ -101,6 +101,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
         "mother_read_original" if value["source"] == "record" => value["id"].is_string(),
         "mother_garden_get" => value["record"].is_object(),
         "mother_prepare_relationship" => value["memoryId"].is_string(),
+        "mother_reflect" => value["items"].as_array().is_some_and(|v| !v.is_empty()),
         "mother_project_resume" => {
             ["confirmedDecision", "checkpoint", "openTask"]
                 .iter()
@@ -389,6 +390,9 @@ impl Owner {
         }
         if available["v1"]["memoryQuery"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_query");
+        }
+        if available["v1"]["memoryReflection"] != 1 {
+            tools.retain(|t| t.name.as_ref() != "mother_reflect");
         }
         if available["v1"]["memorySpaces"] != 1 {
             tools.retain(|t| {

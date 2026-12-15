@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as ask from '../src/garden/ask.js';
 
+test('Ask distinguishes suggested sources from leads on each live page', () => {
+  const evidence = {ids:['a']};
+  assert.match(ask.evidenceLabel({id:'a'}, evidence), /^Suggested source/);
+  assert.match(ask.evidenceLabel({id:'b'}, evidence), /^Possible lead/);
+  assert.match(ask.evidenceLabel({id:'a',leadOnly:'missing_time'},evidence), /timing/);
+  assert.match(ask.evidenceLabel({id:'a'}, {ids:[]}), /^Possible lead/);
+  assert.equal(ask.evidenceLabel({id:'a'}, undefined), '');
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'toString'}, evidence), /Check the original/);
+});
+
 test('the live Garden exposes an accessible question form', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('data-view="ask"'));

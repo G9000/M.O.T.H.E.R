@@ -46,5 +46,21 @@
         "conversationId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
       }
     }
+  },
+  {
+    "name": "mother_reflect",
+    "description": "Look for recurring themes, dated changes, connections or possible commitments across visible memories and confirmed decisions. Narrow by topic or #tag. For stories in handoffs use focus tend and includeWorking true. Returns suggestions with source IDs and revisions. Verify full originals with mother_get_record, cite them, and distinguish interpretations from owner statements. Saves nothing.",
+    "annotations": {"readOnlyHint": true, "openWorldHint": false},
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": {"type": "string", "minLength": 1, "maxLength": 120},
+        "focus": {"type": "string", "enum": ["theme", "change", "connection", "promise", "reflection", "tend"]},
+        "includeWorking": {"type": "boolean"},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 6},
+        "conversationId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.:-]+$"}
+      }
+    }
   }
 ]

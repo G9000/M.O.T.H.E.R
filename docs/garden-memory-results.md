@@ -1,0 +1,93 @@
+# Garden Today and memory checks
+
+15 December 2026 · Windows · synthetic data only
+
+## What changed for a reader
+
+[Today](garden-explorer.md#today) offers another way into the same Garden.
+The default walk and full records remain available. [Reflection](context-retrieval.md#reflecting-on-memories)
+offers questions with source revisions. A prompt cannot establish a change of mind or an outstanding obligation.
+Ask separates suggested sources from possible leads.
+
+A crowded startup probe used 130 synthetic memories, a persona of about
+8 KB and one 1,879-character pin. Both versions serialized the same
+`mother_get_context` response under the 12 KiB limit.
+
+| First page | Prior | Current |
+| --- | ---: | ---: |
+| Readable excerpts with default settings | 0 of 1 | 8 of 8 |
+| Pin characters shown | 234 | 1,879 |
+| Serialized bytes | 12,082 | 11,614 |
+| Readable excerpts with persona and pins excluded | 5 of 19 | 12 of 12 |
+
+This trades some record count for readable previews on repeat reads.
+In this example the full persona moved out of the default response.
+Retrieve it through `mother_read_original` with `{"source":"persona"}`.
+Only a designated [owner overview](context-retrieval.md) can stand in for it.
+A short persona can still fit. Page sizes vary with the actual content.
+
+## Retrieval comparison
+
+The baseline was `203dae1`. The intervening reader update `0d4f337` changed
+the Garden presentation only. The [evaluation procedure](memory-evaluation.md)
+used the same unmodified v3 fixtures and scorer for each pair, with four Rayon
+threads. Development preceded a frozen `--splits dev,seen` comparison using
+`--baseline` for each profile. No protected holdout or personal records were used.
+
+These are first-pass hybrid results. Recall, reciprocal rank and nDCG use 112
+ranked cases. The 108 answerable quality questions and 21 unsupported checks
+have separate denominators. Precision counts source IDs selected as evidence.
+Each pair reads from baseline to candidate.
+
+| Configuration | Candidate Recall@5 | Evidence Recall@5 | Candidate MRR@5 | Candidate nDCG@5 | Relevant / selected IDs |
+| --- | --- | --- | --- | --- | --- |
+| No local model | 58.93% → 58.93% | 58.93% → 58.93% | 0.580 → 0.585 | 0.583 → 0.586 | 68/81 → 68/80 |
+| MiniLM, default | 69.64% → 70.54% | 64.29% → 65.18% | 0.654 → 0.683 | 0.665 → 0.689 | 74/87 → 75/87 |
+| Multilingual E5, opt-in | 95.54% → 95.54% | 66.07% → 66.96% | 0.844 → 0.857 | 0.871 → 0.881 | 76/81 → 77/82 |
+
+- In that order the relevant evidence counts were 62 → 62, 68 → 69 and
+  70 → 71 out of 108. Extra evidence IDs were 13 → 12, 13 → 12 and 5 → 5.
+  All three candidates selected no evidence on all 21 unsupported checks.
+- E5 found a relevant candidate on 27 of 30 cross-language questions and
+  selected relevant evidence on 6. Mixed-language evidence rose from 9 to 10
+  of 12. MiniLM cross-language evidence rose from 4 to 5 of 30.
+  Long-record evidence stayed at 6 of 10 across all configurations.
+- Each comparison covered 844 retrieval and graph observations plus 53
+  capture observations. All hard and regression checks passed. An independent
+  per-row comparison found no decline in candidate recall, reciprocal rank,
+  precision or nDCG and no loss of previously relevant evidence IDs.
+- Strict quality remains **below target**. Across modes and passes, failed
+  observations were 312 → 312, 354 → 350 and 212 → 210. The standalone
+  `--require-quality` criterion is unmet. These counts include repeated
+  questions and raw lead lists. They do not count unique failed answers.
+  The [85% evidence goal](memory-recall-project.md) remains open.
+- First-pass hybrid p95 was 0.40 ms, 14.02 ms and 19.89 ms respectively on
+  this machine. The timings include local scheduling variation. The gains
+  came from development stories. The open splits cannot establish accuracy
+  on new stories or justify switching the default model.
+
+## End-to-end checks
+
+- The [repository checks](validation.md#repository-checks), release build
+  and documentation build passed. The locked Rust suite passed 639 tests
+  with 10 ignored. The two optional pinned model tests also passed when run
+  separately. The web check passed 217 tests and reproduced the embedded assets.
+- Native stdio with verified E5 selected an English source for a Chinese
+  question. In six local MiniLM examples `mother_query` ranked the intended
+  source first six times and `mother_search_context` five times.
+- Offline `tool_use_eval --require-quality` passed 46 of 46 expected
+  workflows and classified all 49 deliberately altered workflows correctly.
+- Chromium 148, Firefox 146 and WebKit 26 exercised an isolated running
+  Windows owner with 11 synthetic records. Checks covered Today, source
+  navigation, hidden keepsakes, changing an event date, Tend, Ask evidence
+  and abstention, and widths from 320 to 1,360 pixels. The owner persisted
+  the event date and preserved all 11 originals and revisions. No proposal
+  was submitted. The browsers reported no outbound, script or HTTP errors.
+- A separate 2,200-record release probe checked that a topic selected before
+  the reflection limit found both the oldest and newest account. The general
+  query reported 200 omitted records. Across 20 in-process calls each, p95
+  was 18.68 ms for Today, 17.16 ms for reflection and 11.87 ms for reflection
+  on a specific topic. These timings exclude transport and rendering.
+
+These runs used temporary stores and local processes. No production install,
+host adoption test, live-model harness run or model download was performed.
