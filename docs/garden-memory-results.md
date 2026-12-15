@@ -61,7 +61,7 @@ Each pair reads from baseline to candidate.
   `--require-quality` criterion is unmet. These counts include repeated
   questions and raw lead lists. They do not count unique failed answers.
   The [85% evidence goal](memory-recall-project.md) remains open.
-- First-pass hybrid p95 was 0.40 ms, 14.02 ms and 19.89 ms respectively on
+- First-pass hybrid p95 was 0.45 ms, 13.34 ms and 20.39 ms respectively on
   this machine. The timings include local scheduling variation. The gains
   came from development stories. The open splits cannot establish accuracy
   on new stories or justify switching the default model.
@@ -69,8 +69,8 @@ Each pair reads from baseline to candidate.
 ## End-to-end checks
 
 - The [repository checks](validation.md#repository-checks), release build
-  and documentation build passed. The locked Rust suite passed 639 tests
-  with 10 ignored. The two optional pinned model tests also passed when run
+  and documentation build passed. The locked Rust suite passed 643 tests
+  with 10 ignored. Both pinned model tests and both demo fixtures passed
   separately. The web check passed 217 tests and reproduced the embedded assets.
 - Native stdio with verified E5 selected an English source for a Chinese
   question. In six local MiniLM examples `mother_query` ranked the intended
@@ -78,11 +78,16 @@ Each pair reads from baseline to candidate.
 - Offline `tool_use_eval --require-quality` passed 46 of 46 expected
   workflows and classified all 49 deliberately altered workflows correctly.
 - Chromium 148, Firefox 146 and WebKit 26 exercised an isolated running
-  Windows owner with 11 synthetic records. Checks covered Today, source
+  Windows owner with 12 synthetic records. Checks covered Today, source
   navigation, hidden keepsakes, changing an event date, Tend, Ask evidence
   and abstention, and widths from 320 to 1,360 pixels. The owner persisted
-  the event date and preserved all 11 originals and revisions. No proposal
+  the event date and preserved all 12 originals and revisions. No proposal
   was submitted. The browsers reported no outbound, script or HTTP errors.
+- All three browsers showed “Did we choose local backups?” as a possible
+  lead when asked about the decision using an approved project alias. No
+  source was suggested. Separate search tests checked a later answer in a
+  completed step, real decisions among 24 unanswered questions and a
+  source link with a query string.
 - A separate 2,200-record release probe checked that a topic selected before
   the reflection limit found both the oldest and newest account. The general
   query reported 200 omitted records. Across 20 in-process calls each, p95

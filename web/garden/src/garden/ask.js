@@ -13,6 +13,7 @@ const leadReasons = new Map([
   ['missing_attribute', 'The requested detail is missing.'],
   ['missing_time', 'The timing is unclear.'],
   ['missing_topic', 'The topic may be different.'],
+  ['question_only', 'The match is an unanswered question.'],
   ['fragment_only', 'The matching words may be unrelated.'],
 ]);
 

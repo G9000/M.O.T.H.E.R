@@ -63,18 +63,30 @@ pub(crate) enum Support {
         project: bool,
         topics: Vec<String>,
         completed: Option<usize>,
+        question_only: bool,
     },
     MissingSubject,
     MissingTopic,
 }
 
 impl Support {
+    pub(super) fn answered(&self) -> bool {
+        matches!(
+            self,
+            Self::Related {
+                question_only: false,
+                ..
+            }
+        )
+    }
+
     pub(super) fn reason(&self) -> Option<Value> {
         let Self::Related {
             name,
             project,
             topics,
             completed,
+            ..
         } = self
         else {
             return None;
@@ -88,6 +100,29 @@ impl Support {
         }
         Some(reason)
     }
+}
+
+fn statements(text: &str) -> String {
+    // A URL's query separator is part of the statement, not its terminator.
+    let mut plain = String::with_capacity(text.len());
+    for token in text.split_inclusive(char::is_whitespace) {
+        if let Some((url, query)) = token.split_once('?')
+            && url.contains("://")
+            && !query.trim().is_empty()
+        {
+            plain.push_str(url);
+            plain.push(' ');
+            plain.push_str(query);
+        } else {
+            plain.push_str(token);
+        }
+    }
+    plain
+        .split(". ")
+        .flat_map(|part| part.split_inclusive(['\n', '?', '？', '!', '！', '。', ';', '；']))
+        .filter(|part| !part.ends_with(['?', '？']))
+        .collect::<Vec<_>>()
+        .join(". ")
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
@@ -312,11 +347,11 @@ impl Intent {
             return None;
         }
         let title = record["title"].as_str().unwrap_or_default().to_lowercase();
-        let base = (text.len() <= 4096)
+        let mut best = (text.len() <= 4096)
             .then(|| self.match_text(text, &title, None))
             .flatten();
-        if matches!(base, Some(Support::Related { .. })) || record["kind"] != "checkpoint" {
-            return base;
+        if best.as_ref().is_some_and(Support::answered) || record["kind"] != "checkpoint" {
+            return best;
         }
         let mut budget: usize = 8192;
         for (i, entry) in record["completed"]
@@ -331,15 +366,40 @@ impl Intent {
             };
             budget = remaining;
             let text = format!("{title} {}", note.to_lowercase());
-            if let Some(support @ Support::Related { .. }) = self.match_text(&text, &title, Some(i))
-            {
-                return Some(support);
+            match self.match_text(&text, &title, Some(i)) {
+                Some(answer) if answer.answered() => return Some(answer),
+                Some(lead @ Support::Related { .. })
+                    if !matches!(best, Some(Support::Related { .. })) =>
+                {
+                    best = Some(lead)
+                }
+                _ => {}
             }
         }
-        base
+        best
     }
 
     fn match_text(&self, text: &str, title: &str, completed: Option<usize>) -> Option<Support> {
+        let mut support = self.match_terms(text, title, completed)?;
+        if let Support::Related { question_only, .. } = &mut support
+            && text.contains(['?', '？'])
+        {
+            // Keep the hit for navigation. Only promote it if statements still
+            // support the subject and topics after removing the questions.
+            let body = statements(text.strip_prefix(title).unwrap_or(text));
+            let heading = statements(title);
+            if body.chars().any(char::is_alphanumeric)
+                && let Some(answer @ Support::Related { .. }) =
+                    self.match_terms(&format!("{heading} {body}"), &heading, completed)
+            {
+                return Some(answer);
+            }
+            *question_only = true;
+        }
+        Some(support)
+    }
+
+    fn match_terms(&self, text: &str, title: &str, completed: Option<usize>) -> Option<Support> {
         if !self.prefixes.is_empty() && !self.prefixes.iter().any(|s| text.contains(s)) {
             return Some(Support::MissingSubject);
         }
@@ -384,6 +444,7 @@ impl Intent {
             project: !self.alternatives.is_empty(),
             topics: self.topics.clone(),
             completed,
+            question_only: false,
         })
     }
 }

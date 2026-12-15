@@ -362,7 +362,7 @@ impl Snapshot {
                 let r = &self.records[h.ordinal];
                 (
                     !r.phrase,
-                    !matches!(r.support, Some(dialogue::Support::Related { .. })),
+                    !r.support.as_ref().is_some_and(dialogue::Support::answered),
                 )
             });
             let count = hits.len().min(20);
@@ -380,8 +380,8 @@ impl Snapshot {
                         .get(&h.ordinal)
                         .is_some_and(std::result::Result::is_err)
             });
-            metadata["questionRanking"] = json!({"method":"supported-first-v1","candidates":count});
-            self.fingerprint.push_str("supported-first-v1");
+            metadata["questionRanking"] = json!({"method":"supported-first-v2","candidates":count});
+            self.fingerprint.push_str("supported-first-v2");
             stages.push("question");
         }
         metadata["stages"] = stages.into();
@@ -475,7 +475,14 @@ impl Record {
         if !codes.iter().all(|code| self.contains_identifier(code)) {
             return Err("missing_identifier");
         }
-        if self.phrase
+        if matches!(
+            self.support,
+            Some(dialogue::Support::Related {
+                question_only: true,
+                ..
+            })
+        ) || self.phrase
+            && self.matched_completion().is_none()
             && question.ends_with(['?', '？'])
             && self.value["content"].as_str().is_some_and(|raw| {
                 crate::capture::search_content(raw).trim().to_lowercase() == question.to_lowercase()
@@ -512,7 +519,7 @@ impl Record {
         multilingual: bool,
         span: Option<(usize, usize)>,
     ) -> Option<&'static str> {
-        if !self.phrase && self.alias.is_none() {
+        if (!self.phrase && self.alias.is_none()) || self.matched_completion().is_some() {
             if let Some(reason) = evidence::incomplete_match(self, question, multilingual) {
                 return Some(reason);
             }
@@ -691,7 +698,7 @@ impl Hit {
         let content = crate::capture::projection(raw, selected);
         let lexical = if !words || !r.literal {
             Value::Null
-        } else if r.phrase {
+        } else if r.phrase && r.matched_completion().is_none() {
             json!("query phrase")
         } else if let Some(name) = &r.alias {
             json!({"projectName":name})

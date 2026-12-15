@@ -276,6 +276,150 @@ fn conversational_filters_keep_stories_about_work_out_of_the_operational_answer(
 }
 
 #[test]
+fn unanswered_project_questions_are_leads_even_when_topic_and_alias_match() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    store.project_alias("Cloud Lark", "Fern", false).unwrap();
+    let query = "Can you remind me what we decided about backups for Fern?";
+    let add = |text| write(&store, &auth, &template, "Cloud Lark", text);
+    let first = add("Did we choose local backups?");
+    let only = found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(ids(&only), std::slice::from_ref(&first));
+    assert_eq!(only["records"][0]["leadOnly"], "question_only");
+    assert_eq!(
+        only["search"]["answerEvidence"],
+        json!({"ids":[],"abstainedAt":"evidence_check"})
+    );
+
+    let answered = add("Did we decide on backups? We chose local backups.");
+    let followed_up = add("We chose local backups. When do we start?");
+    let second = add("Did we choose local backups？\nWho will run them?");
+    let unrelated = add("Did we choose local backups? The workshop opened today.");
+    for page in [
+        found(&search, &store, &auth, query, "hybrid"),
+        search
+            .query(&store, &auth, json!({"question":query}))
+            .unwrap(),
+    ] {
+        let evidence = page["search"]["answerEvidence"]["ids"].as_array().unwrap();
+        assert_eq!(evidence.len(), 2, "{page}");
+        for id in [&answered, &followed_up] {
+            assert!(evidence.contains(&json!(id)), "{page}");
+        }
+        for id in [&first, &second, &unrelated] {
+            assert!(
+                page["records"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r["id"] == *id && r["leadOnly"] == "question_only"),
+                "{page}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unanswered_topics_cannot_fill_the_ranking_window_ahead_of_a_decision() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    store.project_alias("Cloud Lark", "Fern", false).unwrap();
+    let answer = write(
+        &store,
+        &auth,
+        &template,
+        "Cloud Lark",
+        "We opted for local backups as our decision.",
+    );
+    for i in 0..24 {
+        write(
+            &store,
+            &auth,
+            &template,
+            "Cloud Lark",
+            &format!("Meeting {i}. Did we choose local backups?"),
+        );
+    }
+    let page = search
+        .search(
+            &store,
+            &auth,
+            json!({"query":"What did we decide about backups for Fern?","limit":1}),
+        )
+        .unwrap();
+    assert_eq!(page["pagination"]["matchingRecords"], 25);
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([answer]));
+}
+
+#[test]
+fn a_query_string_in_a_source_url_is_not_an_unanswered_question() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let answer = write(
+        &store,
+        &auth,
+        &template,
+        "Studio",
+        "Talia chose paper invitations per https://example.invalid/plan?v=2.",
+    );
+    let page = found(
+        &search,
+        &store,
+        &auth,
+        "What did Talia decide about invitations?",
+        "hybrid",
+    );
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([answer]));
+}
+
+#[test]
+fn checkpoint_questions_do_not_hide_a_later_answer_in_completed_steps() {
+    let (dir, store, auth, mut template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let writer = store
+        .v1_grant(
+            "handoff",
+            &["checkpoint:write".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let query = "What did Tavia decide about printing?";
+    let pending = "Did Tavia choose double-sided printing?";
+    let answer = "Tavia chose monochrome printing.";
+    let mut add = |body: &str, notes: Value| {
+        template["record"] = json!({"kind":"checkpoint","status":"active","completed":notes,"nextStep":"Print a sample."});
+        write(&store, &writer, &template, "Schedule", body)
+    };
+    let question = add("We held a workshop.", json!([pending]));
+    let resolved = add(pending, json!([pending, answer]));
+    let page = found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(
+        page["search"]["answerEvidence"]["ids"],
+        json!([resolved]),
+        "{page}"
+    );
+    assert_eq!(ids(&page), [resolved.as_str(), question.as_str()]);
+    assert_eq!(
+        page["records"][0]["recallReason"]["lexical"]["completedIndex"],
+        1
+    );
+    assert_eq!(page["records"][1]["leadOnly"], "question_only");
+
+    let quoted = add(query, json!([answer]));
+    let exact = found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(exact["records"][0]["id"], quoted);
+    assert_eq!(
+        exact["records"][0]["recallReason"]["lexical"]["completedIndex"],
+        0
+    );
+    assert_eq!(
+        exact["search"]["answerEvidence"]["ids"],
+        json!([quoted, resolved])
+    );
+}
+
+#[test]
 fn a_question_or_another_persons_answer_is_not_a_fact_about_the_subject() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));

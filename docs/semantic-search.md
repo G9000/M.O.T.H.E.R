@@ -88,7 +88,11 @@ and any embedding offsets keep their original sources. Existing permissions,
 kind and area selections still apply. To ask about handoffs in `mother_query`,
 select `kind: "checkpoint"` explicitly.
 
-Hybrid questions keep whole phrases first, followed by complete topic matches.
+Hybrid questions keep whole phrases first, followed by complete topic matches
+supported by statements. When the topics come only from a question marked
+with `?` or `？`, the result remains a lead. For example, “Did we choose local
+backups?” cannot establish a decision. “We chose local backups” in the same
+record or a completed checkpoint step can supply that evidence.
 Within the first 20 results, candidates that pass the evidence check come
 before unverified leads while preserving exact phrases. This stable second
 pass applies to questions ending in `?` or `？` as well as recognized English
@@ -111,7 +115,7 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `missing_attribute` | A shared topic lacked the requested property, place, count, date, time of day or action in a supporting clause. |
 | `missing_identifier` | A code was missing or matched only part of a token. |
 | `missing_topic` | A subject matched without an important topic, or the detail belonged to a separate statement. |
-| `question_only` | The record's content just repeats the question. |
+| `question_only` | The content repeats the question or the topic match depends on a question. A later statement or completed step can supply the answer. |
 | `fragment_only` | The experimental multilingual check found disconnected words or incomplete character matches. |
 
 The experimental E5 configuration reports `search.evidencePolicy` as
