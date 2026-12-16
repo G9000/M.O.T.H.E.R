@@ -2,12 +2,13 @@
 mod attribute;
 pub(crate) mod cache;
 mod claims;
-pub(crate) use claims::include_direct_claims;
+pub(crate) use claims::include_cross_language;
 pub(crate) mod dialogue;
 mod evidence;
 pub(crate) mod question;
 mod rerank;
 pub(crate) mod terms;
+mod translated;
 use crate::{
     contracts::{self, Kind},
     embedding::EmbeddingProfile,
@@ -337,7 +338,8 @@ impl Snapshot {
         }
         let multilingual = metadata.get("evidencePolicy").is_some();
         if query.mode == Mode::Hybrid {
-            self.fingerprint.push_str("direct-properties-v1");
+            self.fingerprint.push_str("direct-properties-v2");
+            self.fingerprint.push_str("translated-terms-v1");
         }
         if multilingual {
             self.fingerprint.push_str(evidence::MULTILINGUAL);
@@ -356,7 +358,15 @@ impl Snapshot {
             self.fingerprint.push_str("exact-code-evidence-v1");
             metadata["identifierPolicy"] =
                 json!({"exactMatchesFirst":true,"exactEvidenceOnly":true});
-        } else if query.mode == Mode::Hybrid && dialogue::question(&query.text) {
+        } else if query.mode == Mode::Hybrid
+            && (dialogue::question(&query.text)
+                || hits.iter().any(|h| {
+                    matches!(
+                        self.records[h.ordinal].support,
+                        Some(dialogue::Support::Claim(_))
+                    )
+                }))
+        {
             codes.extend(tokens(&query.text).filter(|s| {
                 identifier(s)
                     && s.bytes().any(|b| b.is_ascii_digit())
@@ -484,6 +494,19 @@ impl Record {
         }
         if matches!(
             self.support,
+            Some(dialogue::Support::Translated {
+                missing_name: true,
+                ..
+            })
+        ) {
+            return Err("missing_name");
+        }
+        let translated = matches!(self.support, Some(dialogue::Support::Translated { .. }));
+        if translated && span.is_none() {
+            return Err("translated_terms");
+        }
+        if matches!(
+            self.support,
             Some(dialogue::Support::Related {
                 question_only: true,
                 ..
@@ -516,7 +539,12 @@ impl Record {
             }
             _ => None,
         };
-        clue.map(Some).ok_or(reason)
+        clue.map(Some)
+            .ok_or(if translated && reason == "meaning_only" {
+                "translated_terms"
+            } else {
+                reason
+            })
     }
 
     fn lead_only(

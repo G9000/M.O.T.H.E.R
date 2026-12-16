@@ -2,8 +2,10 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [latest comparison](memory-recall-gap.md)
-keeps the new evidence checks in the experimental E5 path. We rejected a
+**Keep MiniLM as the default.** The [16 December comparison](cross-language-recall.md)
+checks multilingual recall and supporting passages with each profile.
+The [13 December comparison](memory-recall-gap.md) tested earlier
+evidence checks in the experimental E5 path. We rejected a
 ranking change that lost two previously passing questions. On the
 [second independent batch](blind-memory-v2-results.md), both tested
 configurations selected unrelated sources for every unsupported question.

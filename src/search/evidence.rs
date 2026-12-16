@@ -223,6 +223,11 @@ fn event(
         }
     }
     let question = lower.as_str();
+    // A shared name and a time cannot establish the place or qualifiers
+    // in a possessive question. The direct claim pass checks the full phrase.
+    if has(question, "time") && (question.contains("'s ") || question.contains("’s ")) {
+        return None;
+    }
     let clock = text
         .as_bytes()
         .windows(3)

@@ -120,13 +120,35 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `multiple_accounts` | Several visible accounts give the requested detail. Compare them, even if only one fits on the page. |
 | `uncertain_account` | The account qualifies, questions or revises the detail. |
 | `inferred_account` | An assistant inferred the detail. Look for a firsthand account or an original source. |
+| `unverified_speaker` | A first-person statement comes from a source whose speaker may be someone else. |
+| `translated_terms` | The story has two matching clues. Check the original for the person and detail. |
 
-All hybrid configurations, including the fallback without a model, check
-some short questions about names and locations. For example, “What's
-Iris's cat's name?” can find “El gato de Iris se llama Sombra.” The
-subject must appear in both the heading and the statement. The object
-must match directly or through a small multilingual vocabulary, and the
-statement must give the requested kind of detail.
+### Questions in another language
+
+Hybrid search checks short questions about names, places, opening and
+closing hours, weekdays, meetings and some everyday activities. This
+works with either local encoder and when no encoder is available. For
+example, “Siapa nama anjing milik Yurika?” can find “ユリカの犬の名前はモモ。”
+under the heading “ユリカの犬”. “What’s my dog’s name?” can find
+“Mi perro se llama Chispa.” under “Mi perro” when its basis is
+`owner_statement`. Quoted sources can use “my” for someone else.
+
+The subject must appear in the heading and in the statement. The object
+must match directly or through the vocabulary. A weekday needs the requested
+event in the same statement. A business opening time can follow an
+immediately preceding sentence identifying the business and its owner.
+Recognized corrections, cancellations and expressions of uncertainty
+can keep a statement out of the evidence list.
+The result cites the original passage with an inclusive `startByte` and
+exclusive `endByte` in the current revision's UTF-8 content. Read that
+revision before quoting it.
+
+`recallReason.lexical.nameMatch` explains matches across scripts. Values
+are `transcription`, `character_variant`, `hanja_reading` and
+`heading_alias`. They describe the spelling comparison. Names can have
+several readings and different people can share a spelling. Check the
+identity in the original. When the question leaves several supporting
+accounts, each is a lead even if only one fits on the current page.
 
 This extra search considers only current, eligible memories. It checks up
 to 512 UTF-8 bytes each for the question and heading and requires the
@@ -135,6 +157,29 @@ sourced account can supply a passage. The comparison runs after access
 and query filters, before pagination. It never combines records or picks
 a winner by save date. Other searches can still find longer accounts.
 
+When the direct check finds no source, search can also suggest a passage
+to inspect in a plain-text memory of up to 4,096 bytes. A query such as
+“bicycle museum” can find “Fuimos al museo en bicicleta.” A question
+about how someone got to the museum can find that story too. The
+destination matches, and a bicycle is a means of transport. Both clues
+must occur in one sentence, outside source credits and the final Details
+section. A single phrase such as “book club” counts once.
+
+A complete capitalized name written the same way in both languages can
+also pair with a translated topic. For example, “What happened with Inés
+and the camera?” can find “Inés arregló la cámara.” The result reports
+`["camera", "shared_name"]` in `recallReason.lexical.translatedTerms`.
+Other matches list two concepts or a concept and a category. This match
+alone cannot select evidence. An independent check can still support an
+existing semantic match.
+
+The vocabulary covers common terms in English, Spanish, French, German,
+Portuguese, Japanese, Chinese, Korean, Malay and Thai. Grammar coverage
+varies by language. Code lookups, literal searches and explicit semantic
+searches keep their existing behavior. No network translation, rewritten
+accounts or new index is required. See the
+[cross-language evaluation](cross-language-recall.md) for measured limits.
+
 In a story's final `## Details` block, the `When` field may supply a time
 clue. A date in the `Source` field or a UTC offset in `Time zone` cannot.
 The same distinction applies to recognizable older leading source credits.
@@ -142,11 +187,8 @@ The same distinction applies to recognizable older leading source credits.
 The experimental E5 configuration reports `search.evidencePolicy` as
 `multilingual-v3`. It checks some direct property and timing questions in
 the same clause, and limits when one sentence can carry a subject into
-the next. In this profile an exact basic katakana
-transcription can resolve a missing subject when the heading and statement
-both confirm it. The resulting byte range belongs to the current revision's
-content. These checks are limited by vocabulary, grammar and possible
-ambiguities. If a cursor predates a policy change, restart the search.
+the next. The direct checks above run across all hybrid profiles.
+If a cursor predates a policy change, restart the search.
 
 For example, a potluck note that only names the host remains a lead when asked when it happened. A weekday in the note gives the reader a clue to verify. Time expressions in other languages, relative dates and ambiguous words can fool this check. Paraphrases and translations often stay in the leads list. Read promising leads and retry with the original wording before concluding that a fact is unknown.
 

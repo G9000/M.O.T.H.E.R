@@ -1,117 +1,151 @@
-mother|mom|mum	madre|mamá	mère|maman	mutter|mama	mãe|mamãe	母|お母さん|母親	母亲|妈妈	어머니|엄마
-father|dad	padre|papá	père|papa	vater|papa	pai|papai	父|お父さん|父親	父亲|爸爸	아버지|아빠
-daughter	hija	fille	tochter	filha	娘	女儿	딸
-son	hijo	fils	sohn	filho	息子	儿子	아들
-sister	hermana	sœur|soeur	schwester	irmã	姉|妹	姐姐|妹妹	언니|누나|여동생
-brother	hermano	frère	bruder	irmão	兄|弟	哥哥|弟弟	형|오빠|남동생
-grandmother|grandma	abuela	grand-mère|mamie	großmutter|oma	avó|vovó	祖母|おばあちゃん	奶奶|外婆|姥姥	할머니|외할머니
-grandfather|grandpa	abuelo	grand-père|papi	großvater|opa	avô|vovô	祖父|おじいちゃん	爷爷|外公|姥爷	할아버지|외할아버지
-cousin	primo|prima	cousin|cousine	cousin|cousine	primo|prima	いとこ|従兄弟|従姉妹	表哥|表弟|表姐|表妹|堂哥|堂弟|堂姐|堂妹	사촌
-parents	padres	parents	eltern	pais	両親	父母|爸妈	부모님|부모
-family	familia	famille	familie	família	家族	家庭|家人	가족
-kitchen	cocina	cuisine	küche	cozinha	台所|キッチン	厨房	부엌|주방
-bedroom	dormitorio|recámara	chambre à coucher	schlafzimmer	quarto de dormir	寝室	卧室	침실
-bathroom	baño|cuarto de baño	salle de bains|salle de bain	badezimmer	banheiro|casa de banho	浴室|お風呂場	浴室|卫生间	욕실|화장실
-garden	jardín	jardin	garten	jardim	庭|庭園	花园	정원
-balcony	balcón	balcon	balkon	varanda|sacada	バルコニー|ベランダ	阳台	발코니|베란다
-refrigerator|fridge	refrigerador|nevera|frigorífico	réfrigérateur|frigo	kühlschrank	geladeira|frigorífico	冷蔵庫	冰箱	냉장고
-washing machine	lavadora	machine à laver|lave-linge	waschmaschine	máquina de lavar roupa	洗濯機	洗衣机	세탁기
-sofa|couch	sofá	canapé	sofa|couch	sofá	ソファ|ソファー	沙发	소파
-dog	perro|perra	chien|chienne	hund|hündin	cachorro|cão|cadela	犬|いぬ	狗|犬	개|강아지
-cat	gato|gata	chat|chatte	katze|kater	gato|gata	猫|ねこ	猫	고양이
-rabbit	conejo|coneja	lapin|lapine	kaninchen	coelho|coelha	うさぎ|ウサギ|兎	兔子	토끼
-hamster	hámster	hamster	hamster	hamster	ハムスター	仓鼠	햄스터
-horse	caballo	cheval	pferd	cavalo	馬|うま	马	말
-parrot	loro|papagayo	perroquet	papagei	papagaio	オウム|インコ	鹦鹉	앵무새
-turtle|tortoise	tortuga	tortue	schildkröte	tartaruga	亀|カメ|かめ	乌龟|龟	거북이|거북
-school	escuela|colegio	école	schule	escola|colégio	学校	学校	학교
-university	universidad	université	universität|uni	universidade	大学	大学	대학교|대학
-student	estudiante|alumno|alumna	étudiant|étudiante|élève	student|studentin|schüler|schülerin	estudante|aluno|aluna	学生|生徒	学生	학생
-teacher	profesor|profesora|maestro|maestra	enseignant|enseignante|professeur|professeure	lehrer|lehrerin	professor|professora	教師|先生	老师|教师	교사|선생님
-homework	deberes|tarea escolar	devoirs	hausaufgaben	lição de casa|trabalho de casa	宿題	家庭作业|作业	숙제
-exam|examination	examen	examen	prüfung|klausur	prova|exame	試験|テスト	考试	시험
-textbook	libro de texto	manuel scolaire	schulbuch|lehrbuch	livro didático|manual escolar	教科書	课本|教科书	교과서
-library	biblioteca	bibliothèque	bibliothek|bücherei	biblioteca	図書館	图书馆	도서관
-classroom	aula|salón de clases	salle de classe	klassenzimmer	sala de aula	教室	教室	교실
-office	oficina	bureau	büro	escritório	オフィス|事務所	办公室	사무실
-coworker|co-worker|colleague	compañero de trabajo|compañera de trabajo|colega	collègue	kollege|kollegin	colega de trabalho	同僚	同事	직장 동료|동료
-boss	jefe|jefa	patron|patronne|chef	chef|chefin	chefe	上司	老板|上司	상사
-meeting	reunión	réunion	besprechung|sitzung	reunião	会議|打ち合わせ	会议	회의
-salary	sueldo|salario	salaire	gehalt	salário	給料|給与	工资|薪水	급여|월급
-job interview	entrevista de trabajo|entrevista laboral	entretien d'embauche	vorstellungsgespräch|bewerbungsgespräch	entrevista de emprego	採用面接|就職面接	求职面试|招聘面试	채용 면접|취업 면접
-deadline	fecha límite|plazo	date limite|échéance	frist|abgabetermin	prazo|data limite	締め切り|締切|期限	截止日期|截止时间	마감일|마감 기한
-conference	conferencia|congreso	conférence|congrès	konferenz|tagung	conferência|congresso	カンファレンス|学会	研讨会|大会	콘퍼런스|학술 대회
-contract	contrato	contrat	vertrag	contrato	契約|契約書	合同|合约	계약|계약서
-friend	amigo|amiga	ami|amie	freund|freundin	amigo|amiga	友達|友人	朋友	친구
-neighbor|neighbour	vecino|vecina	voisin|voisine	nachbar|nachbarin	vizinho|vizinha	隣人|お隣さん	邻居	이웃
-volunteer	voluntario|voluntaria	bénévole|volontaire	freiwilliger|freiwillige	voluntário|voluntária	ボランティア	志愿者|义工	자원봉사자
-community center|community centre	centro comunitario|centro cívico	centre communautaire|maison de quartier	bürgerzentrum|gemeindezentrum	centro comunitário	公民館|コミュニティセンター	社区中心	주민센터|커뮤니티 센터
-playground	parque infantil|área de juegos	aire de jeux	spielplatz|kinderspielplatz	parque infantil|parquinho	遊び場|児童遊園	儿童游乐场	놀이터
-park	parque	parc	park	parque	公園	公园	공원
-festival	festival|festividad	festival|fête	festival|fest	festival|festividade	祭り|フェスティバル	节庆|节日	축제
-team	equipo	équipe	mannschaft|team	equipe|equipa|time	チーム	团队|队伍	팀
-car|automobile	coche|auto|automóvil|carro	voiture|automobile	auto|automobil	carro|automóvel	車|自動車	汽车|轿车	자동차|승용차
-bicycle|bike	bicicleta|bici	vélo|bicyclette	fahrrad	bicicleta|bike	自転車	自行车|单车	자전거
-motorcycle|motorbike	motocicleta|moto	moto|motocyclette	motorrad	motocicleta|moto	バイク|オートバイ	摩托车	오토바이|모터사이클
-bus	autobús|bus	autobus|bus	bus|autobus	ônibus|autocarro	バス	公交车|公共汽车|巴士	버스
-train	tren	train	zug	trem|comboio	電車|列車	火车|列车	기차|열차
-subway|metro	metro|subterráneo	métro	u-bahn|untergrundbahn	metrô|metro	地下鉄	地铁	지하철
-taxi|taxicab	taxi	taxi	taxi	táxi	タクシー	出租车|的士	택시
-airplane|aeroplane|plane	avión	avion	flugzeug	avião	飛行機	飞机	비행기
-airport	aeropuerto	aéroport	flughafen	aeroporto	空港	机场	공항
-train station|railway station	estación de tren|estación de ferrocarril	gare|gare ferroviaire	bahnhof	estação de trem|estação ferroviária	駅|鉄道駅	火车站|铁路车站	기차역|철도역
-parking lot|car park	estacionamiento|aparcamiento	parking|parc de stationnement	parkplatz	estacionamento|parque de estacionamento	駐車場	停车场	주차장
-hobby	pasatiempo|afición	loisir|passe-temps	hobby|freizeitbeschäftigung	passatempo|hobby	趣味	爱好	취미
-photography	fotografía	photographie	fotografie	fotografia	写真撮影	摄影	사진 촬영
-guitar	guitarra	guitare	gitarre	guitarra|violão	ギター	吉他	기타
-piano	piano	piano	klavier	piano	ピアノ	钢琴	피아노
-concert	concierto	concert	konzert	concerto|show	コンサート|演奏会	音乐会|演唱会	콘서트|음악회
-museum	museo	musée	museum	museu	博物館	博物馆	박물관
-movie theater|movie theatre|cinema	cine	cinéma	kino	cinema	映画館	电影院	영화관|극장
-soccer|association football	fútbol|futbol	football|foot	fußball	futebol	サッカー	足球	축구
-basketball	baloncesto|básquetbol	basket-ball|basketball	basketball	basquete|basquetebol	バスケットボール|バスケ	篮球	농구
-tennis	tenis	tennis	tennis	tênis|ténis	テニス	网球	테니스
-chess	ajedrez	échecs	schach	xadrez	チェス	国际象棋	체스
-camping	campamento|acampada	camping	camping|zelten	acampamento|campismo	キャンプ	露营	캠핑
-fishing	pesca	pêche	angeln|fischfang	pesca	釣り	钓鱼	낚시
-supermarket	supermercado	supermarché	supermarkt	supermercado	スーパー|スーパーマーケット	超市	슈퍼마켓|마트
-bakery	panadería	boulangerie	bäckerei	padaria	パン屋	面包店	빵집|제과점
-restaurant	restaurante	restaurant	restaurant|gaststätte	restaurante	レストラン	餐厅|餐馆	식당|레스토랑
-café|coffee shop	cafetería	café	café|kaffeehaus	cafeteria|café	カフェ|喫茶店	咖啡馆|咖啡店	카페|커피숍
-pharmacy|drugstore	farmacia	pharmacie	apotheke	farmácia|drogaria	薬局	药店|药房	약국
-post office	oficina de correos	bureau de poste	postamt|postfiliale	agência dos correios|posto de correios	郵便局	邮局	우체국
-bank	banco	banque	bank	banco	銀行	银行	은행
-receipt	recibo|comprobante de pago	reçu|ticket de caisse	quittung|kassenbon	recibo|comprovante de pagamento	領収書|レシート	收据|小票	영수증
-invoice	factura	facture	rechnung	fatura|nota fiscal	請求書	发票	청구서|송장
-hair salon	peluquería|salón de belleza	salon de coiffure	friseursalon	salão de beleza|salão de cabeleireiro	美容院|美容室	美发店|理发店	미용실
-parcel|package	paquete	colis	paket|päckchen	encomenda|pacote	小包	包裹	소포|택배
-birthday	cumpleaños	anniversaire de naissance|anniversaire	geburtstag	aniversário	誕生日	生日	생일
-wedding	boda	mariage|noces	hochzeit	casamento	結婚式	婚礼	결혼식
-wedding anniversary	aniversario de bodas	anniversaire de mariage	hochzeitstag	aniversário de casamento	結婚記念日	结婚纪念日	결혼기념일
-graduation ceremony	ceremonia de graduación	cérémonie de remise des diplômes	abschlussfeier	cerimônia de formatura|colação de grau	卒業式	毕业典礼	졸업식
-vacation	vacaciones	vacances	urlaub|ferien	férias	休暇|バカンス	假期|休假	휴가
-trip|journey	viaje	voyage	reise	viagem	旅行|旅	旅行	여행
-hotel	hotel	hôtel	hotel	hotel	ホテル	酒店|旅馆	호텔
-reservation|booking	reserva	réservation	reservierung|buchung	reserva	予約	预订|预约	예약
-passport	pasaporte	passeport	reisepass	passaporte	パスポート|旅券	护照	여권
-suitcase	maleta	valise	koffer|reisekoffer	mala de viagem	スーツケース	行李箱|旅行箱	여행 가방|캐리어
-itinerary	itinerario|plan de viaje	itinéraire|programme de voyage	reiseplan|reiseroute	roteiro de viagem|itinerário	旅程|旅行日程	行程|旅行路线	여행 일정|여행 경로
-calendar	calendario	calendrier	kalender	calendário	カレンダー|暦	日历	달력|캘린더
-doctor's appointment|medical appointment	cita médica	rendez-vous médical	arzttermin	consulta médica	診察予約|診療予約	就诊预约|门诊预约	진료 예약
-doctor|physician	médico|médica|doctor|doctora	médecin|docteur	arzt|ärztin	médico|médica	医師|医者	医生|大夫	의사
-dentist	dentista|odontólogo|odontóloga	dentiste	zahnarzt|zahnärztin	dentista	歯科医|歯医者	牙医	치과 의사|치과의사
-nurse	enfermero|enfermera	infirmier|infirmière	krankenpfleger|krankenschwester|pflegefachkraft	enfermeiro|enfermeira	看護師	护士	간호사
-hospital	hospital	hôpital	krankenhaus|klinik	hospital	病院	医院	병원
-medication|medicine	medicamento|medicina	médicament	medikament|arzneimittel	medicamento|remédio	薬|医薬品	药物|药品	약|의약품
-headache	dolor de cabeza	mal de tête|céphalée	kopfschmerzen	dor de cabeça	頭痛	头痛|头疼	두통
-allergy	alergia	allergie	allergie	alergia	アレルギー	过敏	알레르기
-vaccine	vacuna	vaccin	impfstoff	vacina	ワクチン	疫苗	백신
-umbrella	paraguas	parapluie	regenschirm	guarda-chuva	傘	雨伞	우산
-wallet	billetera|cartera	portefeuille	geldbörse|portemonnaie	carteira	財布	钱包	지갑
-backpack|rucksack	mochila	sac à dos	rucksack	mochila	リュック|バックパック	背包|双肩包	배낭|백팩
-mobile phone|cell phone|cellphone	teléfono móvil|celular	téléphone portable|téléphone mobile	handy|mobiltelefon	celular|telemóvel	携帯電話|スマホ	手机	휴대폰|핸드폰
-computer	computadora|computador|ordenador	ordinateur	computer|rechner	computador	コンピューター|パソコン	电脑|计算机	컴퓨터
-headphones	auriculares|audífonos	casque audio|écouteurs	kopfhörer	fones de ouvido|auscultadores	ヘッドホン|ヘッドフォン	耳机	헤드폰
-camera	cámara de fotos|cámara fotográfica	appareil photo|appareil photographique	kamera|fotoapparat	câmera fotográfica|máquina fotográfica	カメラ	相机|照相机	카메라
-house key	llave de casa	clé de maison|clé de la maison	hausschlüssel	chave de casa	家の鍵	家门钥匙	집 열쇠
-eyeglasses|spectacles	gafas|anteojos	lunettes|lunettes de vue	brille	óculos|óculos de grau	眼鏡|メガネ	眼镜	안경
+bookstore|bookshop	librería	librairie	buchhandlung	livraria	本屋|書店	书店|書店	서점	kedai buku	ร้านหนังสือ
+kiosk|booth	quiosco|kiosco	kiosque	kiosk	quiosque	売店	售货亭|售貨亭	매점	kiosk	ตู้ขายของ
+mother|mom|mum	madre|mamá	mère|maman	mutter|mama	mãe|mamãe	母|お母さん|母親	母亲|妈妈|母親|媽媽	어머니|엄마	ibu|emak|mak	แม่
+father|dad	padre|papá	père|papa	vater|papa	pai|papai	父|お父さん|父親	父亲|爸爸|父親	아버지|아빠	bapa|ayah	พ่อ
+daughter|daughters	hija|hijas	fille|filles	tochter|töchter	filha|filhas	娘	女儿|女兒	딸	anak perempuan	ลูกสาว
+son|sons	hijo|hijos	fils	sohn|söhne	filho|filhos	息子	儿子|兒子	아들	anak lelaki	ลูกชาย
+sister|sisters	hermana|hermanas	sœur|soeur|sœurs|soeurs	schwester|schwestern	irmã|irmãs	姉|妹	姐姐|妹妹	언니|누나|여동생	kakak|adik perempuan	พี่สาว|น้องสาว
+brother|brothers	hermano|hermanos	frère|frères	bruder|brüder	irmão|irmãos	兄|弟	哥哥|弟弟	형|오빠|남동생	abang|adik lelaki	พี่ชาย|น้องชาย
+grandmother|grandma	abuela	grand-mère|mamie	großmutter|oma	avó|vovó	祖母|おばあちゃん	奶奶|外婆|姥姥	할머니|외할머니	nenek	ยาย|ย่า
+grandfather|grandpa	abuelo	grand-père|papi	großvater|opa	avô|vovô	祖父|おじいちゃん	爷爷|外公|姥爷|爺爺|姥爺	할아버지|외할아버지	datuk|atuk	ตา|ปู่
+cousin	primo|prima	cousin|cousine	cousin|cousine	primo|prima	いとこ|従兄弟|従姉妹	表哥|表弟|表姐|表妹|堂哥|堂弟|堂姐|堂妹	사촌	sepupu	ลูกพี่ลูกน้อง
+parents	padres	parents	eltern	pais	両親	父母|爸妈|爸媽	부모님|부모	ibu bapa	พ่อแม่
+family	familia	famille	familie	família	家族	家庭|家人	가족	keluarga	ครอบครัว
+kitchen	cocina	cuisine	küche	cozinha	台所|キッチン	厨房|廚房	부엌|주방	dapur	ห้องครัว
+bedroom	dormitorio|recámara	chambre à coucher	schlafzimmer	quarto de dormir	寝室	卧室|臥室	침실	bilik tidur	ห้องนอน
+bathroom	baño|cuarto de baño	salle de bains|salle de bain	badezimmer	banheiro|casa de banho	浴室|お風呂場	浴室|卫生间|衛生間	욕실|화장실	bilik mandi|bilik air	ห้องน้ำ
+garden	jardín	jardin	garten	jardim	庭|庭園	花园|花園	정원	taman bunga|kebun	สวน
+balcony	balcón	balcon	balkon	varanda|sacada	バルコニー|ベランダ	阳台|陽臺|陽台	발코니|베란다	balkoni	ระเบียง
+refrigerator|fridge	refrigerador|nevera|frigorífico	réfrigérateur|frigo	kühlschrank	geladeira|frigorífico	冷蔵庫	冰箱	냉장고	peti sejuk	ตู้เย็น
+washing machine	lavadora	machine à laver|lave-linge	waschmaschine	máquina de lavar roupa	洗濯機	洗衣机|洗衣機	세탁기	mesin basuh	เครื่องซักผ้า
+sofa|couch	sofá	canapé	sofa|couch	sofá	ソファ|ソファー	沙发|沙發	소파	sofa	โซฟา
+dog	perro|perra	chien|chienne	hund|hündin	cachorro|cão|cadela	犬|いぬ	狗|犬	개|강아지	anjing	สุนัข|หมา
+cat	gato|gata	chat|chatte	katze|kater	gato|gata	猫|ねこ	猫|貓	고양이	kucing	แมว
+rabbit	conejo|coneja	lapin|lapine	kaninchen	coelho|coelha	うさぎ|ウサギ|兎	兔子	토끼	arnab	กระต่าย
+hamster	hámster	hamster	hamster	hamster	ハムスター	仓鼠|倉鼠	햄스터	hamster	หนูแฮมสเตอร์
+horse	caballo	cheval	pferd	cavalo	馬|うま	马|馬	말	kuda	ม้า
+parrot	loro|papagayo	perroquet	papagei	papagaio	オウム|インコ	鹦鹉|鸚鵡	앵무새	burung kakak tua|burung nuri	นกแก้ว
+turtle|tortoise	tortuga	tortue	schildkröte	tartaruga	亀|カメ|かめ	乌龟|龟|烏龜|龜	거북이|거북	kura-kura|penyu	เต่า
+school	escuela|colegio	école	schule	escola|colégio	学校	学校|學校	학교	sekolah	โรงเรียน
+university	universidad	université	universität|uni	universidade	大学	大学|大學	대학교|대학	universiti	มหาวิทยาลัย
+student	estudiante|alumno|alumna	étudiant|étudiante|élève	student|studentin|schüler|schülerin	estudante|aluno|aluna	学生|生徒	学生|學生	학생	pelajar|murid	นักเรียน|นักศึกษา
+teacher	profesor|profesora|maestro|maestra	enseignant|enseignante|professeur|professeure	lehrer|lehrerin	professor|professora	教師|先生	老师|教师|老師|教師	교사|선생님	guru|cikgu	ครู|อาจารย์
+homework	deberes|tarea escolar	devoirs	hausaufgaben	lição de casa|trabalho de casa	宿題	家庭作业|作业|家庭作業|作業	숙제	kerja rumah	การบ้าน
+exam|examination	examen	examen	prüfung|klausur	prova|exame	試験|テスト	考试|考試	시험	peperiksaan	ข้อสอบ|การสอบ
+textbook	libro de texto	manuel scolaire	schulbuch|lehrbuch	livro didático|manual escolar	教科書	课本|教科书|課本|教科書	교과서	buku teks	หนังสือเรียน
+library	biblioteca	bibliothèque	bibliothek|bücherei	biblioteca	図書館	图书馆|圖書館	도서관	perpustakaan	ห้องสมุด
+classroom	aula|salón de clases	salle de classe	klassenzimmer	sala de aula	教室	教室	교실	bilik darjah	ห้องเรียน
+office	oficina	bureau	büro	escritório	オフィス|事務所	办公室|辦公室	사무실	pejabat	สำนักงาน|ออฟฟิศ
+coworker|co-worker|colleague	compañero de trabajo|compañera de trabajo|colega	collègue	kollege|kollegin	colega de trabalho	同僚	同事	직장 동료|동료	rakan sekerja	เพื่อนร่วมงาน
+boss	jefe|jefa	patron|patronne|chef	chef|chefin	chefe	上司	老板|上司|老闆	상사	ketua|bos	หัวหน้า
+meeting	reunión	réunion	besprechung|sitzung	reunião	会議|打ち合わせ	会议|會議	회의	mesyuarat|perjumpaan	การประชุม|ประชุม
+club	club	club	verein|klub	clube	クラブ|部活	俱乐部|社团|俱樂部|社團	동아리|클럽	kelab	ชมรม
+book club|reading group	club de lectura	club de lecture	lesekreis|buchclub	clube de leitura|clube do livro	読書会	读书会|讀書會	독서 모임|독서회	kelab buku|kelab membaca	ชมรมหนังสือ|ชมรมอ่านหนังสือ
+choir	coro	chorale	chor|kirchenchor	coro|coral	合唱団|聖歌隊	合唱团|合唱團	합창단	koir	คณะนักร้องประสานเสียง
+class|lesson	clase	cours	unterricht|stunde	lição	授業|レッスン	课程|课|課程|課	수업|강좌	kelas|pelajaran	ชั้นเรียน|บทเรียน
+rehearsal|practice	ensayo|práctica	répétition	probe|übung	ensaio|prática	練習|リハーサル	排练|练习|排練|練習	연습|리허설	latihan	การซ้อม|ซ้อม
+workshop	taller	atelier	werkstatt	ateliê	工房	工作室|工坊	공방	bengkel	เวิร์กช็อป|ห้องช่าง
+shop|store	tienda|comercio	magasin|boutique	laden|geschäft	loja	店|商店	商店|店铺|店鋪	가게|상점	kedai	ร้านค้า|ร้าน
+salary	sueldo|salario	salaire	gehalt	salário	給料|給与	工资|薪水|工資	급여|월급	gaji	เงินเดือน
+job interview	entrevista de trabajo|entrevista laboral	entretien d'embauche	vorstellungsgespräch|bewerbungsgespräch	entrevista de emprego	採用面接|就職面接	求职面试|招聘面试|求職面試|招聘面試	채용 면접|취업 면접	temu duga kerja	สัมภาษณ์งาน
+deadline	fecha límite|plazo	date limite|échéance	frist|abgabetermin	prazo|data limite	締め切り|締切|期限	截止日期|截止时间|截止時間	마감일|마감 기한	tarikh akhir	กำหนดส่ง
+conference	conferencia|congreso	conférence|congrès	konferenz|tagung	conferência|congresso	カンファレンス|学会	研讨会|大会|研討會|大會	콘퍼런스|학술 대회	persidangan	การประชุมวิชาการ
+contract	contrato	contrat	vertrag	contrato	契約|契約書	合同|合约|合約	계약|계약서	kontrak	สัญญา
+friend	amigo|amiga	ami|amie	freund|freundin	amigo|amiga	友達|友人	朋友	친구	kawan|rakan|sahabat	เพื่อน
+neighbor|neighbour	vecino|vecina	voisin|voisine	nachbar|nachbarin	vizinho|vizinha	隣人|お隣さん	邻居|鄰居	이웃	jiran	เพื่อนบ้าน
+volunteer	voluntario|voluntaria	bénévole|volontaire	freiwilliger|freiwillige	voluntário|voluntária	ボランティア	志愿者|义工|志願者|義工	자원봉사자	sukarelawan	อาสาสมัคร
+community center|community centre	centro comunitario|centro cívico	centre communautaire|maison de quartier	bürgerzentrum|gemeindezentrum	centro comunitário	公民館|コミュニティセンター	社区中心|社區中心	주민센터|커뮤니티 센터	pusat komuniti|balai raya	ศูนย์ชุมชน
+playground	parque infantil|área de juegos	aire de jeux	spielplatz|kinderspielplatz	parque infantil|parquinho	遊び場|児童遊園	儿童游乐场|兒童遊樂場	놀이터	taman permainan	สนามเด็กเล่น
+park	parque	parc	park	parque	公園	公园|公園	공원	taman|taman awam	สวนสาธารณะ
+festival	festival|festividad	festival|fête	festival|fest	festival|festividade	祭り|フェスティバル	节庆|节日|節慶|節日	축제	perayaan|pesta	เทศกาล
+team	equipo	équipe	mannschaft|team	equipe|equipa|time	チーム	团队|队伍|團隊|隊伍	팀	pasukan	ทีม
+car|automobile	coche|auto|automóvil|carro	voiture|automobile	auto|automobil	carro|automóvel	車|自動車	汽车|轿车|汽車|轎車	자동차|승용차	kereta	รถยนต์
+bicycle|bike	bicicleta|bici	vélo|bicyclette	fahrrad	bicicleta|bike	自転車	自行车|单车|自行車|單車	자전거	basikal	จักรยาน
+motorcycle|motorbike	motocicleta|moto	moto|motocyclette	motorrad	motocicleta|moto	バイク|オートバイ	摩托车|摩托車|機車	오토바이|모터사이클	motosikal|motosikal berkuasa tinggi	รถจักรยานยนต์|มอเตอร์ไซค์
+bus	autobús|bus	autobus|bus	bus|autobus	ônibus|autocarro	バス	公交车|公共汽车|巴士|公交車|公車|公共汽車	버스	bas	รถโดยสาร|รถเมล์
+train	tren	train	zug	trem|comboio	電車|列車	火车|列车|火車|列車	기차|열차	kereta api|keretapi	รถไฟ
+subway|metro	metro|subterráneo	métro	u-bahn|untergrundbahn	metrô|metro	地下鉄	地铁|地鐵|捷運	지하철	kereta api bawah tanah	รถไฟใต้ดิน
+taxi|taxicab	taxi	taxi	taxi	táxi	タクシー	出租车|的士|出租車|計程車	택시	teksi	แท็กซี่
+airplane|aeroplane|plane	avión	avion	flugzeug	avião	飛行機	飞机|飛機	비행기	kapal terbang|pesawat	เครื่องบิน
+airport	aeropuerto	aéroport	flughafen	aeroporto	空港	机场|機場	공항	lapangan terbang	สนามบิน
+train station|railway station	estación de tren|estación de ferrocarril	gare|gare ferroviaire	bahnhof	estação de trem|estação ferroviária	駅|鉄道駅	火车站|铁路车站|火車站|鐵路車站	기차역|철도역	stesen kereta api|stesen keretapi	สถานีรถไฟ
+parking lot|car park	estacionamiento|aparcamiento	parking|parc de stationnement	parkplatz	estacionamento|parque de estacionamento	駐車場	停车场|停車場	주차장	tempat letak kereta	ลานจอดรถ
+hobby	pasatiempo|afición	loisir|passe-temps	hobby|freizeitbeschäftigung	passatempo|hobby	趣味	爱好|愛好	취미	hobi	งานอดิเรก
+photography	fotografía	photographie	fotografie	fotografia	写真撮影	摄影|攝影	사진 촬영	fotografi|seni foto	การถ่ายภาพ
+guitar	guitarra	guitare	gitarre	guitarra|violão	ギター	吉他	기타	gitar	กีตาร์
+piano	piano	piano	klavier	piano	ピアノ	钢琴|鋼琴	피아노	piano	เปียโน
+music	música	musique	musik	música	音楽	音乐|音樂	음악	muzik	ดนตรี
+violin	violín	violon	geige|violine	violino	バイオリン|ヴァイオリン	小提琴	바이올린	biola	ไวโอลิน
+dance|dancing	baile|danza	danse	tanz	dança	ダンス|舞踊	舞蹈|跳舞	무용|댄스	tarian	การเต้นรำ
+pottery	cerámica	poterie	keramik|töpfern	cerâmica	陶芸	陶艺|陶藝	도예	tembikar	เครื่องปั้นดินเผา
+painting	pintura	peinture	malerei	pintura	絵画	绘画|繪畫	회화	lukisan|melukis	ภาพวาด|วาดภาพ
+swimming	natación	natation	schwimmen	natação	水泳	游泳	수영	berenang|renang	ว่ายน้ำ
+hiking	senderismo	randonnée	wandern	caminhada	ハイキング|登山	徒步|远足|遠足	등산	mendaki|kembara	เดินป่า
+yoga	yoga	yoga	yoga	ioga|yoga	ヨガ	瑜伽	요가	yoga	โยคะ
+gardening	jardinería	jardinage	gartenarbeit	jardinagem	園芸|ガーデニング	园艺|園藝	원예	berkebun	ทำสวน
+vegetable garden|kitchen garden	huerto	potager	gemüsegarten	horta	菜園	菜园|菜園	텃밭	kebun sayur|kebun dapur	สวนผัก
+community garden	huerto comunitario	jardin partagé	gemeinschaftsgarten	horta comunitária	市民農園|共同菜園	社区菜园|社区花园|社區菜園|社區花園	공동 텃밭	kebun komuniti	สวนชุมชน
+plot|allotment	parcela	parcelle	parzelle	talhão	区画	地块|地塊	구획	petak|lot tanah	แปลง
+bonsai|bonsaï	bonsái	bonsaï	bonsai	bonsai	盆栽	盆景	분재	bonsai	บอนไซ
+kite|kites	cometa	cerf-volant	drachen	pipa	凧	风筝|風箏	연	layang-layang|wau	ว่าว
+market	mercado	marché	markt	mercado	市場|マーケット	市场|市場	시장	pasar	ตลาด
+stall|stand	puesto	étal|stand	marktstand	banca|barraca	屋台|露店	摊位|攤位	노점	gerai|warung	แผง|แผงลอย|ซุ้ม
+book|books	libro|libros	livre|livres	buch|bücher	livro|livros	書籍|図書	书籍|書籍	책|도서	buku	หนังสือ
+move|moving house|relocation	mudanza	déménagement	umzug	mudança	引っ越し|引越し	搬家	이사	pindah rumah|berpindah rumah	ย้ายบ้าน
+home|house	casa|hogar	maison|foyer	haus|zuhause	casa|lar	家|自宅	家|住宅	집	rumah	บ้าน
+apartment|flat	piso|apartamento	appartement	wohnung	apartamento	アパート|マンション	公寓	아파트	pangsapuri|apartmen	อพาร์ตเมนต์
+breakfast	desayuno	petit déjeuner	frühstück	café da manhã	朝食	早餐	아침 식사	sarapan|sarapan pagi	อาหารเช้า
+lunch	almuerzo	déjeuner	mittagessen	almoço	昼食	午餐	점심	makan tengah hari	อาหารกลางวัน
+dinner	cena	dîner	abendessen	jantar	夕食	晚餐	저녁 식사	makan malam	อาหารเย็น
+tea	té	thé	tee	chá	お茶	茶叶|茶葉	차	teh	ชา
+party	fiesta	soirée	party	festa	パーティー	聚会|聚會	파티	parti|majlis	งานเลี้ยง
+concert	concierto	concert	konzert	concerto|show	コンサート|演奏会	音乐会|演唱会|音樂會|演唱會	콘서트|음악회	konsert	คอนเสิร์ต
+museum	museo	musée	museum	museu	博物館	博物馆|博物館	박물관	muzium	พิพิธภัณฑ์
+movie theater|movie theatre|cinema	cine	cinéma	kino	cinema	映画館	电影院|電影院	영화관|극장	pawagam	โรงภาพยนตร์|โรงหนัง
+soccer|association football	fútbol|futbol	football|foot	fußball	futebol	サッカー	足球	축구	bola sepak	ฟุตบอล
+basketball	baloncesto|básquetbol	basket-ball|basketball	basketball	basquete|basquetebol	バスケットボール|バスケ	篮球|籃球	농구	bola keranjang	บาสเกตบอล
+tennis	tenis	tennis	tennis	tênis|ténis	テニス	网球|網球	테니스	tenis	เทนนิส
+chess	ajedrez	échecs	schach	xadrez	チェス	国际象棋|國際象棋|西洋棋	체스	catur	หมากรุก
+camping	campamento|acampada	camping	camping|zelten	acampamento|campismo	キャンプ	露营|露營	캠핑	perkhemahan|berkhemah	ตั้งแคมป์
+fishing	pesca	pêche	angeln|fischfang	pesca	釣り	钓鱼|釣魚	낚시	memancing	ตกปลา
+supermarket	supermercado	supermarché	supermarkt	supermercado	スーパー|スーパーマーケット	超市	슈퍼마켓|마트	pasar raya	ซูเปอร์มาร์เก็ต
+bakery	panadería	boulangerie	bäckerei	padaria	パン屋	面包店|麵包店	빵집|제과점	kedai roti|kedai kek dan roti|bakeri	ร้านขนมปัง|ร้านเบเกอรี่
+restaurant	restaurante	restaurant	restaurant|gaststätte	restaurante	レストラン	餐厅|餐馆|餐廳|餐館	식당|레스토랑	restoran|kedai makan	ร้านอาหาร
+café|coffee shop	cafetería	café	café|kaffeehaus	cafeteria|café	カフェ|喫茶店	咖啡馆|咖啡店|咖啡館	카페|커피숍	kafe|kedai kopi	ร้านกาแฟ|คาเฟ่
+pharmacy|drugstore	farmacia	pharmacie	apotheke	farmácia|drogaria	薬局	药店|药房|藥店|藥房|藥局	약국	farmasi|kedai ubat	ร้านขายยา
+post office	oficina de correos	bureau de poste	postamt|postfiliale	agência dos correios|posto de correios	郵便局	邮局|郵局	우체국	pejabat pos	ที่ทำการไปรษณีย์
+bank	banco	banque	bank	banco	銀行	银行|銀行	은행	bank	ธนาคาร
+receipt	recibo|comprobante de pago	reçu|ticket de caisse	quittung|kassenbon	recibo|comprovante de pagamento	領収書|レシート	收据|小票|收據	영수증	resit	ใบเสร็จ
+invoice	factura	facture	rechnung	fatura|nota fiscal	請求書	发票|發票	청구서|송장	invois	ใบแจ้งหนี้
+hair salon	peluquería|salón de belleza	salon de coiffure	friseursalon	salão de beleza|salão de cabeleireiro	美容院|美容室	美发店|理发店|美髮店|理髮店	미용실	salun rambut	ร้านทำผม
+parcel|package	paquete	colis	paket|päckchen	encomenda|pacote	小包	包裹	소포|택배	bungkusan	พัสดุ
+birthday	cumpleaños	anniversaire de naissance|anniversaire	geburtstag	aniversário	誕生日	生日	생일	hari jadi|hari lahir	วันเกิด
+wedding	boda	mariage|noces	hochzeit	casamento	結婚式	婚礼|婚禮	결혼식	perkahwinan|majlis perkahwinan	งานแต่งงาน
+wedding anniversary	aniversario de bodas	anniversaire de mariage	hochzeitstag	aniversário de casamento	結婚記念日	结婚纪念日|結婚紀念日	결혼기념일	ulang tahun perkahwinan	วันครบรอบแต่งงาน
+graduation ceremony	ceremonia de graduación	cérémonie de remise des diplômes	abschlussfeier	cerimônia de formatura|colação de grau	卒業式	毕业典礼|畢業典禮	졸업식	majlis graduasi|majlis konvokesyen	พิธีรับปริญญา
+vacation	vacaciones	vacances	urlaub|ferien	férias	休暇|バカンス	假期|休假	휴가	percutian|cuti	วันหยุด
+trip|journey	viaje	voyage	reise	viagem	旅行|旅	旅行	여행	perjalanan|lawatan	การเดินทาง|ทริป
+hotel	hotel	hôtel	hotel	hotel	ホテル	酒店|旅馆|旅館	호텔	hotel	โรงแรม
+reservation|booking	reserva	réservation	reservierung|buchung	reserva	予約	预订|预约|預訂|預約	예약	tempahan	การจอง
+passport	pasaporte	passeport	reisepass	passaporte	パスポート|旅券	护照|護照	여권	pasport	หนังสือเดินทาง|พาสปอร์ต
+suitcase	maleta	valise	koffer|reisekoffer	mala de viagem	スーツケース	行李箱|旅行箱	여행 가방|캐리어	beg pakaian	กระเป๋าเดินทาง
+itinerary	itinerario|plan de viaje	itinéraire|programme de voyage	reiseplan|reiseroute	roteiro de viagem|itinerário	旅程|旅行日程	行程|旅行路线|旅行路線	여행 일정|여행 경로	jadual perjalanan	แผนการเดินทาง
+calendar	calendario	calendrier	kalender	calendário	カレンダー|暦	日历|日曆	달력|캘린더	kalendar	ปฏิทิน
+doctor's appointment|medical appointment	cita médica	rendez-vous médical	arzttermin	consulta médica	診察予約|診療予約	就诊预约|门诊预约|就診預約|門診預約	진료 예약	janji temu doktor|temu janji doktor	นัดแพทย์|นัดหมอ
+doctor|physician	médico|médica|doctor|doctora	médecin|docteur	arzt|ärztin	médico|médica	医師|医者	医生|大夫|醫生	의사	doktor	แพทย์|หมอ
+dentist	dentista|odontólogo|odontóloga	dentiste	zahnarzt|zahnärztin	dentista	歯科医|歯医者	牙医|牙醫	치과 의사|치과의사	doktor gigi	ทันตแพทย์|หมอฟัน
+nurse	enfermero|enfermera	infirmier|infirmière	krankenpfleger|krankenschwester|pflegefachkraft	enfermeiro|enfermeira	看護師	护士|護士	간호사	jururawat	พยาบาล
+hospital	hospital	hôpital	krankenhaus|klinik	hospital	病院	医院|醫院	병원	hospital	โรงพยาบาล
+medication|medicine	medicamento|medicina	médicament	medikament|arzneimittel	medicamento|remédio	薬|医薬品	药物|药品|藥物|藥品	약|의약품	ubat|ubat-ubatan	ยารักษาโรค
+headache	dolor de cabeza	mal de tête|céphalée	kopfschmerzen	dor de cabeça	頭痛	头痛|头疼|頭痛|頭疼	두통	sakit kepala	ปวดหัว|ปวดศีรษะ
+allergy	alergia	allergie	allergie	alergia	アレルギー	过敏|過敏	알레르기	alahan	ภูมิแพ้
+vaccine	vacuna	vaccin	impfstoff	vacina	ワクチン	疫苗	백신	vaksin	วัคซีน
+umbrella	paraguas	parapluie	regenschirm	guarda-chuva	傘	雨伞|雨傘	우산	payung	ร่ม
+wallet	billetera|cartera	portefeuille	geldbörse|portemonnaie	carteira	財布	钱包|錢包	지갑	dompet	กระเป๋าสตางค์
+backpack|rucksack	mochila	sac à dos	rucksack	mochila	リュック|バックパック	背包|双肩包|雙肩包	배낭|백팩	beg galas	กระเป๋าเป้
+mobile phone|cell phone|cellphone	teléfono móvil|celular	téléphone portable|téléphone mobile	handy|mobiltelefon	celular|telemóvel	携帯電話|スマホ	手机|手機	휴대폰|핸드폰	telefon bimbit|telefon mudah alih	โทรศัพท์มือถือ|มือถือ
+computer	computadora|computador|ordenador	ordinateur	computer|rechner	computador	コンピューター|パソコン	电脑|计算机|電腦|計算機	컴퓨터	komputer	คอมพิวเตอร์
+headphones	auriculares|audífonos	casque audio|écouteurs	kopfhörer	fones de ouvido|auscultadores	ヘッドホン|ヘッドフォン	耳机|耳機	헤드폰	fon kepala	หูฟัง
+camera	cámara|cámara de fotos|cámara fotográfica	appareil photo|appareil photographique	kamera|fotoapparat	câmera|câmera fotográfica|máquina fotográfica	カメラ	相机|照相机|相機|照相機	카메라	kamera	กล้องถ่ายรูป|กล้อง
+house key	llave de casa	clé de maison|clé de la maison	hausschlüssel	chave de casa	家の鍵	家门钥匙|家門鑰匙	집 열쇠	kunci rumah	กุญแจบ้าน
+eyeglasses|spectacles	gafas|anteojos	lunettes|lunettes de vue	brille	óculos|óculos de grau	眼鏡|メガネ	眼镜|眼鏡	안경	cermin mata	แว่นตา

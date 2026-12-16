@@ -5,147 +5,65 @@
 use super::{Mode, Query, Record, dialogue};
 use serde_json::{Value, json};
 
+mod activity;
+mod names;
+mod phrasing;
+mod qualification;
+mod schedule;
+use names::Subject;
+pub(super) use names::latin;
+use phrasing::{Owner, detail, heading, normalize_question, parse};
+use qualification::{qualified, withdrawal};
+
 const TERMS: &str = include_str!("concepts.tsv");
-const OWNER_FIRST: [&str; 5] = ["'s ", "’s ", "の", "的", "의 "];
-const OBJECT_FIRST: [&str; 4] = [" de ", " do ", " da ", " von "];
-
-fn without_article(text: &str) -> &str {
-    [
-        "el ", "la ", "le ", "l'", "l’", "o ", "a ", "der ", "die ", "das ",
-    ]
-    .iter()
-    .find_map(|prefix| text.strip_prefix(prefix))
-    .unwrap_or(text)
-}
-
-fn object_first(text: &str) -> Option<(&str, &str)> {
-    OBJECT_FIRST
-        .iter()
-        .find_map(|word| without_article(text).rsplit_once(word))
-}
-
+const SENTENCE_END: [char; 7] = ['.', '!', '?', '。', '！', '？', '\n'];
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Field {
     Name,
     Location,
+    Opens,
+    Closes,
+    Venue,
+    Weekday,
+    LessonDay,
+    Action(activity::Action),
 }
 
-/// Exact basic katakana transliteration only. No fuzzy matches, inferred
-/// long vowels, alternate spellings, initials or partial names.
-fn latin(kana: &str) -> Option<String> {
-    const ROWS: &[(&str, &str)] = &[
-        ("アイウエオ", "a i u e o"),
-        ("カキクケコ", "ka ki ku ke ko"),
-        ("サシスセソ", "sa shi su se so"),
-        ("タチツテト", "ta chi tsu te to"),
-        ("ナニヌネノ", "na ni nu ne no"),
-        ("ハヒフヘホ", "ha hi fu he ho"),
-        ("マミムメモ", "ma mi mu me mo"),
-        ("ヤユヨ", "ya yu yo"),
-        ("ラリルレロ", "ra ri ru re ro"),
-        ("ワン", "wa n"),
-        ("ガギグゲゴ", "ga gi gu ge go"),
-        ("ザジズゼゾ", "za ji zu ze zo"),
-        ("ダデド", "da de do"),
-        ("バビブベボ", "ba bi bu be bo"),
-        ("パピプペポ", "pa pi pu pe po"),
-    ];
-    let mut out = String::new();
-    for c in kana.chars() {
-        let syllable = ROWS.iter().find_map(|(row, sounds)| {
-            sounds
-                .split_ascii_whitespace()
-                .nth(row.chars().position(|x| x == c)?)
-        })?;
-        out.push_str(syllable);
-    }
-    (out.len() >= 4).then_some(out)
-}
-
-fn normalize_question(question: &str) -> String {
-    let lower = question.trim().to_lowercase().replace('’', "'");
-    for (contraction, full) in [("what's ", "what is "), ("where's ", "where is ")] {
-        if let Some(rest) = lower.strip_prefix(contraction) {
-            return format!("{full}{rest}");
+impl Field {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Location => "location",
+            Self::Opens => "opening_hours",
+            Self::Closes => "closing_hours",
+            Self::Venue => "venue",
+            Self::Weekday | Self::LessonDay => "weekday",
+            Self::Action(action) => action.label(),
         }
     }
-    lower
 }
 
-fn parse(q: &str) -> Option<(&str, &str, Field)> {
-    let q = q
-        .trim()
-        .trim_start_matches('¿')
-        .trim_end_matches(['?', '？'])
-        .trim_end();
-    for (prefix, suffix, field) in [
-        ("what is ", " called", Field::Name),
-        ("what is ", " named", Field::Name),
-        ("what is ", "'s name", Field::Name),
-        ("what is the name of ", "", Field::Name),
-        ("where is ", " located", Field::Location),
-        ("where is ", "", Field::Location),
-        ("cómo se llama ", "", Field::Name),
-        ("comment s'appelle ", "", Field::Name),
-        ("como se chama ", "", Field::Name),
-        ("wie heißt ", "", Field::Name),
-        ("dónde está ", "", Field::Location),
-        ("où est ", "", Field::Location),
-        ("onde fica ", "", Field::Location),
-        ("wo ist ", "", Field::Location),
-        ("di mana ", "", Field::Location),
-        ("siapa nama ", "", Field::Name),
-        ("", "の名前は何ですか", Field::Name),
-        ("", "の名前は", Field::Name),
-        ("", "はどこですか", Field::Location),
-        ("", "的名字是什么", Field::Name),
-        ("", "叫什么", Field::Name),
-        ("", "在哪里", Field::Location),
-        ("", "在哪儿", Field::Location),
-        ("", "의 이름은 뭐야", Field::Name),
-        ("", "은 어디에 있어", Field::Location),
-        ("", "는 어디에 있어", Field::Location),
-        ("", "은 어디야", Field::Location),
-        ("", "는 어디야", Field::Location),
-    ] {
-        // A question may switch languages for the property as well as the noun.
-        let text = if suffix == "叫什么" {
-            ["名字", "name", "名前", "이름"]
-                .iter()
-                .find_map(|s| q.strip_suffix(s))
-                .map(str::trim_end)
-                .unwrap_or(q)
-        } else {
-            q
-        };
-        if let Some(inner) = text
-            .strip_prefix(prefix)
-            .and_then(|s| s.strip_suffix(suffix))
-        {
-            let parts = OWNER_FIRST
-                .into_iter()
-                .find_map(|p| inner.split_once(p))
-                .or_else(|| object_first(inner).map(|(object, owner)| (owner, object)))
-                .or_else(|| {
-                    suffix
-                        .contains("어디")
-                        .then(|| inner.split_once(' '))
-                        .flatten()
-                });
-            if let Some((owner, object)) = parts {
-                return Some((owner.trim(), object.trim(), field));
-            }
-        }
+pub(super) fn requested_owner(q: &str) -> Option<&str> {
+    match parse(q)?.0 {
+        Owner::Named(name) => Some(name),
+        Owner::Writer => None,
     }
-    None
 }
 
 fn valid_name(value: &str) -> bool {
     let value = value.split(',').next().unwrap_or("").trim();
     !value.is_empty()
+        && !value.ends_with(['吗', '嗎', '吧', '呢'])
         && !matches!(
             value,
             "unknown"
+                | "unverified"
+                | "unconfirmed"
+                | "unavailable"
+                | "unnamed"
+                | "undisclosed"
+                | "unspecified"
+                | "tba"
                 | "pending"
                 | "undecided"
                 | "tbd"
@@ -155,16 +73,32 @@ fn valid_name(value: &str) -> bool {
                 | "desconocido"
                 | "desconhecido"
                 | "unbekannt"
+                | "belum"
+                | "tiada"
+                | "อะไร"
+                | "ที่ไหน"
+                | "ยังไม่ทราบ"
                 | "未定"
                 | "未知"
+                | "不详"
+                | "不詳"
+                | "不知道"
+                | "不清楚"
+                | "待定"
+                | "什么"
+                | "什麼"
                 | "不明"
                 | "미정"
         )
-        && value.chars().all(char::is_alphabetic)
+        && value.chars().all(names::letter)
 }
 
 fn says(rest: &str, field: Field) -> bool {
     match field {
+        Field::Action(_) => false,
+        Field::Opens | Field::Closes => schedule::hours(rest, field),
+        Field::Venue => schedule::venue(rest),
+        Field::Weekday | Field::LessonDay => schedule::weekday(rest),
         Field::Name => [
             " is called ",
             " is named ",
@@ -174,6 +108,8 @@ fn says(rest: &str, field: Field) -> bool {
             " s’appelle ",
             " se chama ",
             " heißt ",
+            " bernama ",
+            "ชื่อ",
             "叫",
             "的名字是",
             "の名前は",
@@ -183,6 +119,9 @@ fn says(rest: &str, field: Field) -> bool {
         .filter_map(|s| rest.strip_prefix(s))
         .any(valid_name),
         Field::Location => {
+            if schedule::weekday(rest) {
+                return false;
+            }
             let korean = ["는 ", "은 "]
                 .iter()
                 .filter_map(|p| rest.strip_prefix(p))
@@ -204,53 +143,50 @@ fn says(rest: &str, field: Field) -> bool {
                     " est à ",
                     " fica em ",
                     " ist in ",
+                    " terletak di ",
+                    " berada di ",
+                    "อยู่ที่",
                     "在",
                 ]
                 .iter()
                 .filter_map(|s| rest.strip_prefix(s))
-                .any(valid_name)
+                .any(|place| {
+                    let noun =
+                        phrasing::without_article(place.strip_prefix("the ").unwrap_or(place));
+                    valid_name(place) || term_row(TERMS, noun).is_some()
+                })
         }
     }
 }
 
-fn detail<'a>(text: &'a str, owner: &str, entry: &str) -> Option<&'a str> {
-    let longest = |text: &'a str| {
-        entry
-            .split(['\t', '|'])
-            .filter_map(|word| text.strip_prefix(word))
-            .min_by_key(|s| s.len())
-    };
-    if let Some(tail) = text.strip_prefix(owner) {
-        return OWNER_FIRST
-            .iter()
-            .find_map(|p| tail.strip_prefix(p))
-            .and_then(longest);
-    }
-    let (noun, rest) = object_first(text)?;
-    if !entry.split(['\t', '|']).any(|word| word == noun) {
-        return None;
-    }
-    rest.strip_prefix(owner).filter(|s| s.starts_with(' '))
-}
-
 struct Property<'a> {
-    subject: &'a str,
+    subject: Owner<Subject<'a>>,
     entry: &'a str,
     field: Field,
 }
 
-fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
-    let (subject, object, field) = parse(query)?;
-    if !(2..=48).contains(&subject.chars().count()) || !subject.chars().all(char::is_alphabetic) {
-        return None;
-    }
-    let entry = terms
+fn term_row<'a>(terms: &'a str, object: &str) -> Option<&'a str> {
+    terms
         .lines()
         .find(|row| row.split(['\t', '|']).any(|w| w == object))
-        .or_else(|| {
-            ((2..=48).contains(&object.chars().count()) && object.chars().all(char::is_alphabetic))
-                .then_some(object)
-        })?;
+}
+
+fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
+    let (subject, object, field) = parse(query)?;
+    let subject = match subject {
+        Owner::Writer => Owner::Writer,
+        Owner::Named(name) => Owner::Named(Subject::new(name)?),
+    };
+    let (object, field) = match (field, schedule::lesson(object)) {
+        (Field::Weekday, Some(activity)) => (activity, Field::LessonDay),
+        _ => (object, field),
+    };
+    let entry = term_row(terms, object).or_else(|| {
+        (!matches!(field, Field::Action(_) | Field::LessonDay)
+            && (2..=48).contains(&object.chars().count())
+            && object.chars().all(char::is_alphabetic))
+        .then_some(object)
+    })?;
     Some(Property {
         subject,
         entry,
@@ -264,122 +200,189 @@ pub(crate) enum Claim {
         start: usize,
         end: usize,
         kind: &'static str,
+        name_match: Option<&'static str>,
     },
+    Unconfirmed(&'static str),
     Review(&'static str),
 }
 
 impl Claim {
     pub(super) fn citation(&self) -> Result<Value, &'static str> {
         match self {
-            Self::Direct { start, end, kind } => Ok(json!({
+            Self::Direct {
+                start, end, kind, ..
+            } => Ok(json!({
                 "kind":kind, "source":"content", "startByte":start, "endByte":end
             })),
+            Self::Unconfirmed(_) => Err("missing_name"),
             Self::Review(reason) => Err(reason),
         }
     }
 }
 
-fn withdrawal(statement: &str) -> bool {
-    statement.starts_with("correction:")
-        || [
-            "that was ",
-            "that is ",
-            "this was ",
-            "this is ",
-            "it was ",
-            "it is ",
-        ]
-        .iter()
-        .filter_map(|s| statement.strip_prefix(s))
-        .any(|s| {
-            matches!(
-                s,
-                "wrong" | "incorrect" | "a mistake" | "an error" | "not true"
-            )
-        })
+/// Only the narrative can make a claim. Keep a slice of the original so
+/// offsets in the citation still refer to the full stored UTF-8 content.
+pub(super) fn narrative(body: &str) -> (usize, &str) {
+    let text = super::without_source_credit(body.trim_start());
+    let text = if text.starts_with("Source:") {
+        text.split_once('\n').map_or("", |(_, rest)| rest)
+    } else {
+        text
+    };
+    let mut len = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim() == "## Details" {
+            break;
+        }
+        len += line.len();
+    }
+    (body.len() - text.len(), &text[..len])
 }
 
-fn qualified(statement: &str) -> bool {
-    super::evidence::uncertain(statement)
-        || statement.contains([';', '；'])
-        || [
-            " if ",
-            " unless ",
-            " si ",
-            " wenn ",
-            " se for ",
-            " but ",
-            " however ",
-            " actually ",
-            " or ",
-            " incorrect",
-            " mistaken",
-            " wrong",
-            " error",
-            " pero ",
-            " mais ",
-            " aber ",
-            " mas ",
-        ]
-        .iter()
-        .any(|s| statement.contains(s))
+enum Assertion {
+    Other,
+    IntroducesPlace,
+    RefersBack,
+    Direct,
+    Disputed,
 }
 
-fn locate(property: &Property<'_>, title: &str, body: &str, transliterate: bool) -> Option<Claim> {
+fn assertion(
+    sentence: &str,
+    owner: Owner<&str>,
+    entry: &str,
+    topic: &str,
+    field: Field,
+    previous: bool,
+) -> Assertion {
+    let raw = sentence.trim().trim_end_matches(['.', '。', '!', '！']);
+    let lower = raw.to_lowercase();
+    if previous && withdrawal(&lower) {
+        return Assertion::Disputed;
+    }
+    let text = lower.strip_prefix("correction: ").unwrap_or(&lower);
+    let direct = detail(text, owner, entry);
+    let found = match (field, owner, direct) {
+        (Field::Action(action), Owner::Named(name), _) => action.confirms(text, name, entry),
+        (_, _, Some(rest)) => says(rest, field),
+        (Field::Venue, Owner::Named(name), _) => schedule::hosts(text, name, topic),
+        (Field::Opens | Field::Closes, Owner::Named(name), _) => {
+            if let Some(rest) = text.strip_prefix("it").filter(|s| s.starts_with(' ')) {
+                if previous && qualified(rest) {
+                    return Assertion::Disputed;
+                }
+                if says(rest, field) {
+                    return Assertion::RefersBack;
+                }
+            }
+            if schedule::introduces(raw, name, topic) && !qualified(text) {
+                return Assertion::IntroducesPlace;
+            }
+            false
+        }
+        _ => false,
+    };
+    if (direct.is_some() || found) && qualified(text) {
+        Assertion::Disputed
+    } else if found {
+        Assertion::Direct
+    } else {
+        Assertion::Other
+    }
+}
+
+fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
     let Property {
-        subject,
+        ref subject,
         entry,
         field,
     } = *property;
     let title = title.to_lowercase();
-    let titled = |owner: &str| {
-        title
-            .strip_prefix(owner)
-            .is_some_and(|r| OWNER_FIRST.iter().any(|s| r.starts_with(s)))
-            || object_first(&title).is_some_and(|(noun, name)| {
-                name == owner && entry.split(['\t', '|']).any(|s| s == noun)
-            })
-    };
-    let latin = transliterate.then(|| latin(subject)).flatten();
-    let owner = if titled(subject) {
-        subject
+    let (label, topic) = heading(&title)?;
+    let noun = if field == Field::LessonDay {
+        schedule::lesson(topic)
     } else {
-        latin.as_deref().filter(|s| titled(s))?
+        Some(topic)
     };
-    let mut start = 0;
-    let mut clue = None;
-    for sentence in body.split_inclusive(['.', '!', '?', '。', '！', '？', '\n']) {
-        let at = start;
-        start += sentence.len();
-        let statement = sentence
-            .trim()
-            .trim_end_matches(['.', '。', '!', '！'])
-            .to_lowercase();
-        if clue.is_some() && withdrawal(&statement) {
-            return Some(Claim::Review("uncertain_account"));
-        }
-        let text = statement.strip_prefix("correction: ").unwrap_or(&statement);
-        let Some(rest) = detail(text, owner, entry) else {
-            continue;
-        };
-        if qualified(text) {
-            return Some(Claim::Review("uncertain_account"));
-        }
-        if says(rest, field) {
-            if clue.is_some() {
-                return Some(Claim::Review("uncertain_account"));
-            }
-            clue = Some(Claim::Direct {
-                start: at,
-                end: start,
-                kind: match field {
-                    Field::Name => "name",
-                    Field::Location => "location",
-                },
-            });
-        }
+    let on_topic = entry.split(['\t', '|']).any(|term| Some(term) == noun);
+    let scheduled = matches!(
+        field,
+        Field::Opens | Field::Closes | Field::Venue | Field::Weekday | Field::LessonDay
+    );
+    let (mut end, story) = narrative(body);
+    let describes = |owner| {
+        story.split_inclusive(SENTENCE_END).any(|sentence| {
+            let text = sentence.trim_start().to_lowercase();
+            let text = text.strip_prefix("correction: ").unwrap_or(&text);
+            detail(text, owner, topic).is_some()
+                || matches!(
+                    assertion(sentence, owner, entry, topic, field, false),
+                    Assertion::Direct | Assertion::IntroducesPlace | Assertion::Disputed
+                )
+        })
+    };
+    if !on_topic && (scheduled || matches!(subject, Owner::Writer)) {
+        let conflicting_lesson = field == Field::LessonDay && noun.is_some() && describes(label);
+        return conflicting_lesson.then_some(Claim::Review("missing_topic"));
     }
-    clue
+    // A heading alone cannot invalidate an independent match in the story.
+    // A conflicting statement about the requested object can.
+    let conflict = || {
+        (on_topic
+            && (describes(label) || matches!(subject, Owner::Writer) && describes(Owner::Writer)))
+        .then_some(Claim::Review("missing_name"))
+    };
+    let (owner, name_match, confirmed) = match (subject, label) {
+        (Owner::Writer, Owner::Writer) => (Owner::Writer, None, true),
+        (Owner::Named(name), Owner::Named(label)) => match name.align(label) {
+            Some(s) => (Owner::Named(s.owner), s.reason, true),
+            None if on_topic && name.uses_different_script(label) => {
+                (Owner::Named(label), None, false)
+            }
+            None => return conflict(),
+        },
+        _ => return conflict(),
+    };
+    let entry = if field == Field::LessonDay {
+        topic
+    } else {
+        entry
+    };
+    let mut clue = None;
+    let mut introduced = None;
+    for sentence in story.split_inclusive(SENTENCE_END) {
+        end += sentence.len();
+        let at = end - sentence.trim_start().len();
+        let prior = introduced.take();
+        let start = match assertion(sentence, owner, entry, topic, field, clue.is_some()) {
+            Assertion::Other => continue,
+            Assertion::Disputed => return Some(Claim::Review("uncertain_account")),
+            Assertion::IntroducesPlace => {
+                introduced = Some(at);
+                continue;
+            }
+            Assertion::RefersBack if prior.is_none() && clue.is_none() => continue,
+            Assertion::RefersBack => prior.unwrap_or(at),
+            Assertion::Direct => at,
+        };
+        if clue.is_some() {
+            return Some(Claim::Review("uncertain_account"));
+        }
+        clue = Some(if confirmed {
+            Claim::Direct {
+                start,
+                end,
+                kind: field.label(),
+                name_match,
+            }
+        } else {
+            Claim::Unconfirmed(field.label())
+        });
+    }
+    clue.or_else(|| {
+        (on_topic || matches!(field, Field::Action(_)))
+            .then_some(Claim::Review("missing_attribute"))
+    })
 }
 
 #[cfg(test)]
@@ -389,27 +392,35 @@ fn check(
     title: &str,
     body: &str,
 ) -> Option<(usize, usize, &'static str)> {
-    match locate(
-        &property(terms, &normalize_question(query))?,
-        title,
-        body,
-        true,
-    )? {
-        Claim::Direct { start, end, kind } => Some((start, end, kind)),
-        Claim::Review(_) => None,
+    match locate(&property(terms, &normalize_question(query))?, title, body)? {
+        Claim::Direct {
+            start, end, kind, ..
+        } => Some((start, end, kind)),
+        Claim::Review(_) | Claim::Unconfirmed(_) => None,
     }
 }
 
 /// Match a complete statement even when the query and account use different
 /// words for the object. Only compare sources inside this authorized search.
-pub(crate) fn include_direct_claims(query: &Query, records: &mut [Record]) {
-    if query.mode != Mode::Hybrid || query.text.len() > 512 || !dialogue::question(&query.text) {
+pub(crate) fn include_cross_language(query: &Query, records: &mut [Record]) {
+    if query.mode != Mode::Hybrid
+        || query.text.len() > 512
+        || query.is_identifier()
+        || super::tokens(&query.text)
+            .any(|t| super::identifier(t) && t.contains(|c: char| c.is_ascii_digit()))
+    {
         return;
     }
     let lower = normalize_question(dialogue::core_question(&query.text));
-    let Some(request) = property(TERMS, &lower) else {
+    if let Some(request) = property(TERMS, &lower)
+        && include_direct_claims(query, records, &request)
+    {
         return;
-    };
+    }
+    super::translated::include_translated_leads(query, records, &lower);
+}
+
+fn include_direct_claims(query: &Query, records: &mut [Record], request: &Property<'_>) -> bool {
     let mut matches = 0;
     for r in records.iter_mut().filter(|r| query.includes(r)) {
         if r.value["kind"] != "memory" {
@@ -420,8 +431,10 @@ pub(crate) fn include_direct_claims(query: &Query, records: &mut [Record]) {
         if title.len() > 512 || body.len() > 2048 || body.trim_start().starts_with(['{', '[']) {
             continue;
         }
-        if let Some(mut account) = locate(&request, title, body, false) {
-            if !matches!(
+        if let Some(mut account) = locate(request, title, body) {
+            if matches!(request.subject, Owner::Writer) && r.value["basis"] != "owner_statement" {
+                account = Claim::Review("unverified_speaker");
+            } else if !matches!(
                 r.value["basis"].as_str(),
                 Some("owner_statement" | "source")
             ) {
@@ -433,13 +446,18 @@ pub(crate) fn include_direct_claims(query: &Query, records: &mut [Record]) {
             r.support = Some(dialogue::Support::Claim(account));
         }
     }
-    if matches > 1 {
-        for r in records {
-            if let Some(dialogue::Support::Claim(account @ Claim::Direct { .. })) = &mut r.support {
-                *account = Claim::Review("multiple_accounts");
+    for r in records {
+        match &mut r.support {
+            Some(dialogue::Support::Claim(account @ Claim::Direct { .. })) if matches > 1 => {
+                *account = Claim::Review("multiple_accounts")
             }
+            Some(dialogue::Support::Claim(Claim::Unconfirmed(_))) if matches == 0 => {
+                r.literal = true
+            }
+            _ => {}
         }
     }
+    matches > 0
 }
 
 pub(super) fn corroborate(record: &super::Record, q: &str) -> Option<Value> {
@@ -454,9 +472,11 @@ pub(super) fn corroborate(record: &super::Record, q: &str) -> Option<Value> {
         return None;
     }
     let question = normalize_question(q);
-    locate(&property(TERMS, &question)?, title, body, true)?
-        .citation()
-        .ok()
+    let request = property(TERMS, &question)?;
+    if matches!(request.subject, Owner::Writer) && record.value["basis"] != "owner_statement" {
+        return None;
+    }
+    locate(&request, title, body)?.citation().ok()
 }
 
 #[cfg(test)]
@@ -464,10 +484,130 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_standalone_retraction_takes_precedence_over_an_earlier_statement() {
+        let q = "What is Iwan's dog named?";
+        for (title, fact, retraction) in [
+            (
+                "Iwan's dog",
+                "Iwan's dog is called Bolt.",
+                "That description was incorrect.",
+            ),
+            (
+                "El perro de Iwan",
+                "El perro de Iwan se llama Oro.",
+                "Eso es falso.",
+            ),
+            (
+                "Le chien de Iwan",
+                "Le chien de Iwan s'appelle Pomme.",
+                "C’était une erreur.",
+            ),
+            ("Iwanの犬", "Iwanの犬の名前はユキ。", "それは間違いでした。"),
+            ("Iwan的狗", "Iwan的狗叫旺旺。", "这条信息有误。"),
+            ("Iwan의 개", "Iwan의 개의 이름은 봄.", "그건 틀렸어요."),
+            (
+                "Anjing milik Iwan",
+                "Anjing milik Iwan bernama Bintang.",
+                "Itu tidak benar.",
+            ),
+            ("สุนัขของIwan", "สุนัขของIwanชื่อดาว", "ข้อมูลนี้ผิด"),
+            (
+                "Der Hund von Iwan",
+                "Der Hund von Iwan heißt Rex.",
+                "Das stimmt nicht.",
+            ),
+            (
+                "O cão de Iwan",
+                "O cão de Iwan se chama Figo.",
+                "Isso estava errado.",
+            ),
+        ] {
+            assert!(check(super::TERMS, q, title, fact).is_some(), "{fact}");
+            let story = format!("{fact}\n{retraction}");
+            assert!(check(super::TERMS, q, title, &story).is_none(), "{story}");
+        }
+        let fact = "Correction: Iwan's dog is called Velvet.";
+        let corrected = format!("{fact} The earlier spelling was wrong.");
+        assert_eq!(
+            check(super::TERMS, q, "Iwan's dog", &corrected),
+            Some((0, fact.len(), "name"))
+        );
+        assert!(
+            check(
+                super::TERMS,
+                q,
+                "Iwan's dog",
+                "Iwan's dog is named Unconfirmed."
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn unrelated_headings_cannot_override_independent_word_or_passage_matches() {
+        for (query, title, note) in [
+            (
+                "Where is Maya's dog?",
+                "Luca's dog",
+                "While we were looking for Luca's pet, Maya took her dog to the park.",
+            ),
+            (
+                "What day is Bruno's meeting?",
+                "Tariq's meeting",
+                "Bruno and Tariq agreed to hold Bruno's meeting on Tuesday.",
+            ),
+            (
+                "Where is my violin?",
+                "Lotte's violin",
+                "I stored my violin in the case next to hers.",
+            ),
+            (
+                "Where is my bicycle?",
+                "Tina's house",
+                "I left my bicycle in her shed.",
+            ),
+            (
+                "Where is Julia's cat?",
+                "The weekend",
+                "Julia took the cat to the vet.",
+            ),
+            (
+                "Where is Kota's rehearsal held?",
+                "Kota's diary",
+                "Kota rehearses at the village hall.",
+            ),
+            (
+                "What day is Lynn's lesson?",
+                "Lynn's new teacher",
+                "Lynn has swimming lessons every Monday.",
+            ),
+        ] {
+            let normalized = normalize_question(query);
+            let property = property(super::TERMS, &normalized).expect("recognized question");
+            assert!(super::locate(&property, title, note).is_none(), "{title}");
+        }
+    }
+
+    #[test]
+    fn a_claim_about_a_different_subject_still_blocks_a_coincidental_match() {
+        let request = property(super::TERMS, "where is moa's dog?").unwrap();
+        for statement in [
+            "Mona's dog is in Paris.",
+            "Mona's dog is at home with Moa.",
+            "Mona's dog was last seen in the park.",
+        ] {
+            assert!(matches!(
+                locate(&request, "Mona's dog", statement),
+                Some(Claim::Review("missing_name"))
+            ));
+        }
+    }
+
+    #[test]
     fn vocabulary_is_a_partition_of_complete_terms() {
         let mut seen = std::collections::HashMap::new();
         for (index, row) in super::TERMS.lines().enumerate() {
-            assert_eq!(row.split('\t').count(), 8);
+            assert_eq!(row.split('\t').count(), 10);
             for term in row.split(['\t', '|']) {
                 assert!(!term.is_empty() && term.trim() == term);
                 assert_eq!(term, term.to_lowercase());

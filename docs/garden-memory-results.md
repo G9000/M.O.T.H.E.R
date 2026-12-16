@@ -2,6 +2,9 @@
 
 15 December 2026 · Windows · synthetic data only
 
+For the next comparison across all three search profiles, see
+[cross-language recall and evidence, 16 December](cross-language-recall.md).
+
 ## What changed for a reader
 
 [Today](garden-explorer.md#today) offers another way into the same Garden.

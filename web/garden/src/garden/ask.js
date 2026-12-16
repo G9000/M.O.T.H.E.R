@@ -18,11 +18,15 @@ const leadReasons = new Map([
   ['multiple_accounts', 'Several accounts give this detail. Compare the originals.'],
   ['uncertain_account', 'This account questions or corrects the detail.'],
   ['inferred_account', 'This detail comes from an assistant’s interpretation.'],
+  ['unverified_speaker', 'The speaker uses “I” or “my”. Check whose words these are.'],
+  ['translated_terms', 'The topic matches in translation. Check who and what the original describes.'],
 ]);
 
 export function evidenceLabel(record, evidence) {
   if (record.leadOnly || (Array.isArray(evidence?.ids) && !evidence.ids.includes(record.id)))
     return 'Possible lead · ' + (leadReasons.get(record.leadOnly) ?? 'Similar wording or meaning. Check the original.');
+  if (Array.isArray(evidence?.ids) && record.recallReason?.lexical?.nameMatch)
+    return 'Suggested source · The name matched across scripts. Check the spelling in the original.';
   if (Array.isArray(evidence?.ids)) return 'Suggested source · Read the original to verify.';
   return '';
 }

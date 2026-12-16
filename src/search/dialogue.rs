@@ -60,6 +60,10 @@ pub(crate) struct Intent {
 #[derive(Debug)]
 pub(crate) enum Support {
     Claim(Claim),
+    Translated {
+        terms: [&'static str; 2],
+        missing_name: bool,
+    },
     Related {
         name: Option<String>,
         project: bool,
@@ -83,8 +87,24 @@ impl Support {
     }
 
     pub(super) fn reason(&self) -> Option<Value> {
-        if let Self::Claim(Claim::Direct { kind, .. }) = self {
-            return Some(json!({"property": kind}));
+        if let Self::Translated { terms, .. } = self {
+            return Some(json!({"translatedTerms":terms}));
+        }
+        if let Self::Claim(Claim::Review(reason)) = self {
+            return Some(json!({"propertyCheck":reason}));
+        }
+        if let Self::Claim(Claim::Unconfirmed(kind)) = self {
+            return Some(json!({"property":kind, "propertyCheck":"missing_name"}));
+        }
+        if let Self::Claim(Claim::Direct {
+            kind, name_match, ..
+        }) = self
+        {
+            let mut reason = json!({"property": kind});
+            if let Some(via) = name_match {
+                reason["nameMatch"] = json!(via);
+            }
+            return Some(reason);
         }
         let Self::Related {
             name,

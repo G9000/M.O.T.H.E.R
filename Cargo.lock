@@ -651,6 +651,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1145,6 +1151,18 @@ dependencies = [
  "rand_distr",
  "zerocopy",
 ]
+
+[[package]]
+name = "hanconv"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea5aef8625ba6ce42df2dd8de6c629cc230a5d192aebc074af5fe8c779ea5dbc"
+
+[[package]]
+name = "hanja_hangul"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c81a397c6e75c8fab0ae4b957e91811efbaaaa148bbcb90146e55a4f90580c2"
 
 [[package]]
 name = "hashbrown"
@@ -1645,6 +1663,7 @@ dependencies = [
 name = "mother-workspace"
 version = "0.6.0"
 dependencies = [
+ "aho-corasick",
  "base64 0.13.1",
  "candle-core",
  "candle-nn",
@@ -1652,7 +1671,10 @@ dependencies = [
  "chrono",
  "clap",
  "crossterm",
+ "deunicode",
  "fs2",
+ "hanconv",
+ "hanja_hangul",
  "hmac",
  "interprocess",
  "jsonschema",

@@ -495,6 +495,66 @@ fn multilingual_search_is_an_explicit_host_choice_and_fails_to_literal() {
     );
 }
 
+fn check_cross_language_sources(client: &mut Client, workspace: &str, generation: &str) {
+    let prefix = "Source: synthetic diary\n\n先週。";
+    let sentence = "ユリカの犬の名前はモモ。";
+    let content = format!("{prefix}{sentence}\n\n## Details\n- When: Friday");
+    let saved = client.call(
+        "mother_write_record",
+        json!({
+            "workspaceId":workspace, "generation":generation,
+            "operationId":uuid::Uuid::new_v4().to_string(), "expectedRevision":0,
+            "record":{"kind":"memory","title":"ユリカの犬","content":content,
+                "status":"active","basis":"owner_statement"}
+        }),
+    );
+    let id = &saved["record"]["id"];
+    for (tool, field) in [
+        ("mother_search_context", "query"),
+        ("mother_query", "question"),
+    ] {
+        let page = client.call(tool, json!({(field):"Siapa nama anjing milik Yurika?"}));
+        assert_eq!(
+            page["search"]["answerEvidence"]["ids"],
+            json!([id]),
+            "{tool}"
+        );
+        let reason = &page["records"][0]["recallReason"];
+        assert_eq!(reason["lexical"]["nameMatch"], "transcription");
+        let proof = &reason["corroboration"];
+        assert_eq!(proof["source"], "content");
+        assert_eq!(proof["startByte"], prefix.len());
+        assert_eq!(proof["endByte"], prefix.len() + sentence.len());
+        let different = client.call(tool, json!({(field):"Siapa nama anjing milik Yuriko?"}));
+        assert_eq!(different["search"]["answerEvidence"]["ids"], json!([]));
+    }
+    let current = client.call("mother_get_record", json!({"id":id}));
+    assert_eq!(current["content"], content);
+    assert_eq!(current["revision"], 1);
+}
+
+#[test]
+fn native_stdio_cites_original_cross_language_passages_without_an_encoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    check_cross_language_sources(&mut Client::connect(&config), &workspace, &generation);
+}
+
+#[test]
+#[ignore = "requires an explicit verified local MiniLM directory"]
+fn minilm_cites_original_cross_language_passages_through_native_stdio() {
+    let model = std::env::var_os("MOTHER_EVAL_MODEL_DIR").expect("provide pinned MiniLM assets");
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::with_profile(&config, Some("minilm"), Path::new(&model));
+    check_cross_language_sources(&mut client, &workspace, &generation);
+    let page = client.call(
+        "mother_query",
+        json!({"question":"What is Yurika's dog called?"}),
+    );
+    assert_eq!(page["search"]["semanticUsed"], true);
+}
+
 #[test]
 #[ignore = "requires an explicit verified local E5 directory"]
 fn opt_in_e5_answers_through_the_native_stdio_host() {
@@ -514,6 +574,7 @@ fn opt_in_e5_answers_through_the_native_stdio_host() {
         answer["search"]["answerEvidence"]["ids"],
         json!([saved["record"]["id"]])
     );
+    check_cross_language_sources(&mut client, &workspace, &generation);
 }
 
 #[test]

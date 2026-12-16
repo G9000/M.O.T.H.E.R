@@ -49,31 +49,37 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
 
 fn clock(text: &str) -> bool {
     text.split(|c: char| !c.is_alphanumeric() && c != ':')
-        .any(|token| {
-            if matches!(token, "noon" | "midnight") {
-                return true;
-            }
-            let meridiem = token
-                .strip_suffix("am")
-                .or_else(|| token.strip_suffix("pm"));
-            let reading = meridiem.unwrap_or(token);
-            let hour = if let Some((h, m)) = reading.split_once(':') {
-                if m.len() != 2 || !matches!(m.parse::<u8>(), Ok(0..=59)) {
-                    return false;
-                }
-                h
-            } else if meridiem.is_some() {
-                reading
-            } else {
-                return false;
-            };
-            hour.len() <= 2
-                && if meridiem.is_some() {
-                    matches!(hour.parse::<u8>(), Ok(1..=12))
-                } else {
-                    matches!(hour.parse::<u8>(), Ok(0..=23))
-                }
-        })
+        .any(clock_token)
+}
+
+pub(super) fn clock_token(token: &str) -> bool {
+    if matches!(token, "noon" | "midnight") {
+        return true;
+    }
+    let meridiem = token
+        .strip_suffix("am")
+        .or_else(|| token.strip_suffix("pm"));
+    let reading = meridiem.unwrap_or(token);
+    let hour = if let Some((h, m)) = reading.split_once(':') {
+        if m.len() != 2
+            || !m.bytes().all(|c| c.is_ascii_digit())
+            || !matches!(m.parse::<u8>(), Ok(0..=59))
+        {
+            return false;
+        }
+        h
+    } else if meridiem.is_some() {
+        reading
+    } else {
+        return false;
+    };
+    hour.len() <= 2
+        && hour.bytes().all(|c| c.is_ascii_digit())
+        && if meridiem.is_some() {
+            matches!(hour.parse::<u8>(), Ok(1..=12))
+        } else {
+            matches!(hour.parse::<u8>(), Ok(0..=23))
+        }
 }
 
 fn count(terms: &[&str]) -> bool {
