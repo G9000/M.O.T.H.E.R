@@ -42,6 +42,58 @@ pub(super) fn incomplete_match(record: &Record, question: &str) -> Option<&'stat
         return Some("missing_name");
     }
     let lexical = record.lexical.as_ref()?;
+    if record.value["kind"] == "memory"
+        && super::dialogue::question(question)
+        && !lexical.possible_name_only
+        && !lexical.missing_name
+        && record.support.is_none()
+        && let Some(raw) = record.value["content"].as_str()
+        && raw.len() <= MAX_BYTES
+        && !raw.trim_start().starts_with(['{', '['])
+    {
+        if super::claims::only_subject_and_object(question, &lexical.words, raw) {
+            return Some("missing_attribute");
+        }
+        // A heading can name a topic without the source making a claim
+        // about it. Check what survives in the narrative on its own.
+        let story = super::claims::narrative(raw).1;
+        if lexical.words.len() >= 2
+            && subject(question).any(|person| {
+                let name = person.to_lowercase();
+                lexical.words.contains(&name)
+                    && !words(title).any(|w| w.to_lowercase() == name)
+                    && lexical.words.iter().filter(|t| **t != name).all(|term| {
+                        words(title).any(|w| w.to_lowercase() == *term)
+                            && !words(story).any(|w| w.to_lowercase() == *term)
+                    })
+            })
+        {
+            return Some("name_only");
+        }
+        // Disjoint proper names (a traveller and a city, for example)
+        // can overlap without the event in the question ever taking place.
+        if lexical.words.len() >= 2
+            && lexical.words.iter().all(|term| {
+                words(question)
+                    .any(|w| w.starts_with(char::is_uppercase) && w.to_lowercase() == *term)
+            })
+            && !words(title).any(|w| lexical.words.contains(&w.to_lowercase()))
+        {
+            return Some("name_only");
+        }
+        // A name in a qualified statement cannot be paired with the detail
+        // asserted about somebody else in another sentence.
+        if subject(question).any(|word| {
+            let key = word.to_lowercase();
+            lexical.words.contains(&key)
+                && story.split_inclusive(BREAKS).any(|sentence| {
+                    let lower = sentence.to_lowercase();
+                    words(&lower).any(|t| t == key) && super::claims::qualified(&lower)
+                })
+        }) {
+            return Some("uncertain_account");
+        }
+    }
     if let Some((_, predicate)) = question
         .split_once("どこで")
         .or_else(|| question.split_once("いつ"))

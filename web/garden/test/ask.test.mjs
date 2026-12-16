@@ -14,6 +14,11 @@ test('Ask distinguishes suggested sources from leads on each live page', () => {
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'inferred_account'}, evidence), /interpretation/);
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'unverified_speaker'}, evidence), /whose words/);
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'translated_terms'}, evidence), /translation/i);
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'working_context'}, evidence), /project/i);
+  assert.match(ask.evidenceLabel({id:'b',leadOnly:'completed_terms'}, evidence), /completed step/i);
+  const read = {id:'a',recallReason:{corroboration:{kind:'extractive_passage',source:'completed'}}};
+  assert.match(ask.evidenceLabel(read, evidence), /^Suggested source.*completed step/i);
+  assert.match(ask.evidenceLabel(read, {ids:[]}), /^Possible lead/);
   const written = {id:'a',recallReason:{lexical:{nameMatch:'transcription'}}};
   assert.match(ask.evidenceLabel(written, evidence), /^Suggested source.*name.*script/i);
   assert.match(ask.evidenceLabel(written, {ids:[]}), /^Possible lead/);

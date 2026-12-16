@@ -29,6 +29,9 @@ struct Options {
     /// Use the pinned multilingual E5 assets in MOTHER_EVAL_MODEL_DIR. Requires --splits dev or dev,seen.
     #[arg(long, requires = "splits", conflicts_with = "scale")]
     e5: bool,
+    /// Check hybrid leads using the pinned offline models in MOTHER_EVAL_READER_DIR.
+    #[arg(long,requires="splits",conflicts_with_all=["scale","candidate_depth"])]
+    reader: bool,
 }
 fn main() -> ExitCode {
     let options = Options::parse();
@@ -53,7 +56,13 @@ fn main() -> ExitCode {
             }
         } else {
             let splits: Vec<&str> = options.splits.iter().map(String::as_str).collect();
-            evaluation::run_profile(assets, &splits)?
+            if options.reader {
+                let root = std::env::var_os("MOTHER_EVAL_READER_DIR")
+                    .ok_or("--reader requires MOTHER_EVAL_READER_DIR")?;
+                evaluation::run_with_reader(assets, &splits, Some(std::path::Path::new(&root)))?
+            } else {
+                evaluation::run_profile(assets, &splits)?
+            }
         };
         if let Some(path) = &options.baseline {
             let baseline = serde_json::from_reader(std::fs::File::open(path)?)?;

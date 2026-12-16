@@ -61,6 +61,7 @@ fn screen(title: &str, content: &str, question: &str, model: &EmbeddingProfile) 
         &[vec![1., 0.]],
         &Progress::default(),
         model,
+        None,
     )
     .unwrap()
 }
@@ -323,6 +324,7 @@ fn contrast_page(mode: &str, cursor: Option<&Value>, profile: &EmbeddingProfile)
         &[vec![1., 0.]],
         &Progress::default(),
         profile,
+        None,
     )
 }
 
@@ -412,8 +414,10 @@ fn hybrid_passage(title: &str, content: &str, question: &str, passage: &str) -> 
             exact_identifier: false,
             similarity: Some(0.8),
             span: Some((start, start + passage.len())),
+            reader_step: None,
         }],
         json!({"effectiveMode":"hybrid"}),
+        None,
     )
     .unwrap()
 }
@@ -577,6 +581,7 @@ fn semantic_codes_page_recent_exact_hits_before_strong_alternatives() {
             &[vec![1., 0.]],
             &Progress::default(),
             profile,
+            None,
         )
         .unwrap()
     };

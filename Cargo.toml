@@ -29,6 +29,7 @@ clap = { version = "4", features = ["derive"] }
 deunicode = { version = "=1.6.2", default-features = false }
 hanconv = { version = "=0.6.0", default-features = false }
 hanja_hangul = { version = "=0.3.1", default-features = false }
+icu_casemap = "2"
 rand = "0.9"
 rmcp = { version = "3.9", default-features = false, features = ["server", "transport-io"] }
 serde = { version = "1", features = ["derive"] }
@@ -37,6 +38,9 @@ sha2 = "0.10"
 subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread"] }
+unicode-normalization = "0.1"
+unicode-script = "0.5"
+unicode-segmentation = "1.13"
 ureq = { version = "=3.5.1", default-features = false, features = ["rustls"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }

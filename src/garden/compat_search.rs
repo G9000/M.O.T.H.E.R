@@ -147,6 +147,7 @@ impl LocalModel {
 #[derive(Debug)]
 pub struct NativeSearch {
     choice: LocalModel,
+    reader: Option<search::reader::Reader>,
     model_dir: Option<PathBuf>,
     gate: Mutex<()>,
     model: Mutex<Option<LocalEmbedder>>,
@@ -170,10 +171,30 @@ impl NativeSearch {
     pub fn with_model(model_dir: PathBuf, choice: LocalModel) -> Self {
         Self::configured(Some(model_dir), choice)
     }
+    /// Opt in to offline passage verification. The directory must contain
+    /// both pinned models. Unavailable assets leave the ordinary checks intact.
+    #[must_use]
+    pub fn with_reader(mut self, dir: PathBuf) -> Self {
+        self.reader = Some(search::reader::Reader::new(dir));
+        self
+    }
+
+    /// Load and check the exact assets before an isolated comparison.
+    pub fn verify_reader(&self) -> Result<&'static str> {
+        self.reader
+            .as_ref()
+            .filter(|r| r.available())
+            .map(|_| search::reader::POLICY)
+            .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local passage reader unavailable"))
+    }
+
+    fn reader_for(&self, query: &Query) -> Option<&search::reader::Reader> {
+        self.reader.as_ref().filter(|r| r.for_query(query))
+    }
     /// Resolve the configured local model directory without accessing a provider or network.
     pub fn from_environment() -> Self {
         let profile = std::env::var_os("MOTHER_SEARCH_PROFILE");
-        match profile.as_deref().map(std::ffi::OsStr::to_str) {
+        let search = match profile.as_deref().map(std::ffi::OsStr::to_str) {
             None | Some(Some("minilm")) => {
                 Self::configured(crate::embedding::model_directory().ok(), LocalModel::MiniLm)
             }
@@ -188,13 +209,18 @@ impl NativeSearch {
                 search.model_error = Mutex::new(Some(
                     "Unknown MOTHER_SEARCH_PROFILE. Use minilm or multilingual-e5-small.".into(),
                 ));
-                search
+                return search;
             }
+        };
+        match std::env::var_os("MOTHER_READER_DIR") {
+            Some(path) => search.with_reader(path.into()),
+            None => search,
         }
     }
     fn configured(model_dir: Option<PathBuf>, choice: LocalModel) -> Self {
         Self {
             choice,
+            reader: None,
             model_dir,
             gate: Mutex::new(()),
             model: Mutex::new(None),
@@ -266,6 +292,16 @@ impl NativeSearch {
             return fallback(store, auth, &query, &self.terms, "model_busy");
         };
         if self.load(&mut model).is_err() {
+            drop(model);
+            if let Some(reader) = self.reader_for(&query) {
+                let fingerprint = snapshot.fingerprint.clone();
+                let page = snapshot.literal_with_reader(
+                    &query,
+                    Some("model_unavailable"),
+                    Some(reader),
+                )?;
+                return self.after_read(store, auth, &query, &fingerprint, page);
+            }
             // Missing assets fail at once and the snapshot still answers. Waiting for the
             // model or reading invalid weights can take seconds, and a revocation or
             // revision may have landed meanwhile, so then read again.
@@ -278,6 +314,22 @@ impl NativeSearch {
             .as_ref()
             .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local model unavailable"))?;
         run(self, store, auth, &query, snapshot, encoder)
+    }
+    /// Reading can outlast a grant or a revision. Never serve the earlier
+    /// ranking when the authorized snapshot changed during inference.
+    fn after_read(
+        &self,
+        store: &GardenStore,
+        auth: Audience<'_>,
+        query: &Query,
+        before: &str,
+        page: Value,
+    ) -> Result<Value> {
+        let current = capture(store, auth, query, &self.terms)?;
+        if current.fingerprint != before {
+            return current.literal_response(query, Some("workspace_changed"));
+        }
+        Ok(page)
     }
     fn wait_model(&self, wait: Duration) -> Option<MutexGuard<'_, Option<LocalEmbedder>>> {
         let started = Instant::now();
@@ -650,6 +702,7 @@ fn capture_in(
             search::question::Focus::new(text, prepared.iter().map(|p| p.document.as_ref()))
         });
     let mut records = Vec::with_capacity(values.len());
+    let anchors = search::working::Anchors::new(query);
     let mut buffer = Vec::new();
     for ((value, prepared), (id, revision, _, text)) in values.into_iter().zip(prepared).zip(texts)
     {
@@ -670,7 +723,7 @@ fn capture_in(
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
-        records.push(Record {
+        let mut record = Record {
             id,
             revision,
             digest: prepared.digest,
@@ -686,7 +739,23 @@ fn capture_in(
             phrase,
             lexical,
             alias,
-        });
+        };
+        if record.value["kind"] == "checkpoint" && query.mode != Mode::Literal {
+            search::working::append_steps(&mut record.text, &record.value);
+            record.digest = contracts::hash(&record.text).into();
+        }
+        if query.mode == Mode::Hybrid
+            && (!anchors.is_empty() || record.value["kind"] == "checkpoint")
+            && query.includes(&record)
+            && super::view::memory_space(&record.value) == crate::capture::Space::Working
+            && let Some(lead) = anchors
+                .find(&record)
+                .or_else(|| search::working::step_lead(query, &words, &record))
+        {
+            record.literal = true;
+            record.support = Some(lead);
+        }
+        records.push(record);
     }
     search::include_cross_language(query, &mut records);
     let mut base = json!({"workspace":workspace,"access":access,
@@ -1017,15 +1086,20 @@ fn run(
         .unwrap_or_else(|e| e.into_inner())
         .remember(&scope, limits.bytes, published);
     let temporary = query.plan.as_ref().map(|_| std::mem::take(&mut progress));
+    let reader = search.reader_for(query);
+    let before = reader.map(|_| current.fingerprint.clone());
     if profile != crate::embedding::profile() {
         current.fingerprint.push_str(&scope);
     }
     let mut response = search::semantic_response_validated(
-        current, query, &cached, &vectors, &progress, &profile,
+        current, query, &cached, &vectors, &progress, &profile, reader,
     )?;
     if let Some(temporary) = temporary {
         response["search"]["temporaryRecords"] = json!(temporary.new_records);
         response["search"]["semanticPhrasings"] = json!(vectors.len());
+    }
+    if let Some(fingerprint) = before {
+        return search.after_read(store, auth, query, &fingerprint, response);
     }
     Ok(response)
 }
@@ -1072,11 +1146,12 @@ struct Eligible {
 }
 
 fn eligible_record(value: &Value) -> Result<Eligible> {
-    let text = format!(
+    let mut text = format!(
         "{}\n{}",
         contracts::string(value, "title")?,
         contracts::string(value, "content")?
     );
+    search::working::append_steps(&mut text, value);
     Ok(Eligible {
         id: contracts::string(value, "id")?.into(),
         revision: contracts::integer(value, "revision", 1, 9007199254740991)?,

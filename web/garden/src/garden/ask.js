@@ -20,11 +20,18 @@ const leadReasons = new Map([
   ['inferred_account', 'This detail comes from an assistant’s interpretation.'],
   ['unverified_speaker', 'The speaker uses “I” or “my”. Check whose words these are.'],
   ['translated_terms', 'The topic matches in translation. Check who and what the original describes.'],
+  ['working_context', 'The project matches. Check the work notes for the detail.'],
+  ['completed_terms', 'Related words appear in a completed step. Check the original handoff.'],
 ]);
 
 export function evidenceLabel(record, evidence) {
   if (record.leadOnly || (Array.isArray(evidence?.ids) && !evidence.ids.includes(record.id)))
     return 'Possible lead · ' + (leadReasons.get(record.leadOnly) ?? 'Similar wording or meaning. Check the original.');
+  const proof = record.recallReason?.corroboration;
+  if (Array.isArray(evidence?.ids) && proof?.kind === 'extractive_passage')
+    return proof.source === 'completed'
+      ? 'Suggested source · Check this completed step in the original handoff.'
+      : 'Suggested source · Check the name and detail in the original wording.';
   if (Array.isArray(evidence?.ids) && record.recallReason?.lexical?.nameMatch)
     return 'Suggested source · The name matched across scripts. Check the spelling in the original.';
   if (Array.isArray(evidence?.ids)) return 'Suggested source · Read the original to verify.';

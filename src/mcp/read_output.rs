@@ -128,9 +128,21 @@ fn compact_record(record: &mut Value) {
     record["excerpt"] = json!("");
     record["truncated"] = json!(true);
     record["compact"] = json!(true);
-    if let Some(m) = record.get_mut("match").and_then(Value::as_object_mut) {
-        m.remove("text");
+    for key in ["match", "passage"] {
+        if let Some(m) = record.get_mut(key).and_then(Value::as_object_mut) {
+            m.remove("text");
+            m.insert("truncated".into(), json!(true));
+        }
     }
+}
+
+#[test]
+fn compact_work_records_keep_field_coordinates_without_the_step_text() {
+    let mut record = json!({"excerpt":"summary","passage":{"text":"a long handoff","source":"completed","completedIndex":1,"endByte":14}});
+    compact_record(&mut record);
+    assert!(record["passage"].get("text").is_none());
+    assert_eq!(record["passage"]["completedIndex"], 1);
+    assert_eq!(record["passage"]["truncated"], true);
 }
 
 /// Fit as many page records as possible: keep every record by compacting from the tail

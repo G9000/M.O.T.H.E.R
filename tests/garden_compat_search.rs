@@ -934,6 +934,10 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
 mod conversational;
 #[path = "garden_compat_search/multilingual.rs"]
 mod multilingual;
+#[path = "garden_compat_search/pairs.rs"]
+mod pairs;
+#[path = "garden_compat_search/working.rs"]
+mod working;
 
 #[test]
 fn an_identifier_ranks_first_even_when_other_records_share_its_words() {

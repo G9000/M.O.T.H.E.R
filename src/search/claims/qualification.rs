@@ -5,7 +5,7 @@ fn starts(text: &str, prefixes: &str) -> bool {
     prefixes.split('|').any(|s| text.starts_with(s))
 }
 
-pub(super) fn withdrawal(statement: &str) -> bool {
+pub(in crate::search) fn withdrawal(statement: &str) -> bool {
     if starts(
         statement,
         "correction:|corrección:|rectification:|korrektur:|correção:|pembetulan:|แก้ไข|更正|訂正|修正|정정",
@@ -50,7 +50,7 @@ pub(super) fn withdrawal(statement: &str) -> bool {
     })
 }
 
-pub(super) fn qualified(statement: &str) -> bool {
+pub(in crate::search) fn qualified(statement: &str) -> bool {
     crate::search::evidence::uncertain(statement)
         || statement.contains([';', '；'])
         || [

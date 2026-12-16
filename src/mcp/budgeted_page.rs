@@ -29,12 +29,24 @@ fn preview(source: &Value, bytes: usize) -> Value {
     if clip(&mut card, "excerpt", bytes) {
         card["truncated"] = json!(true);
     }
-    if let Some(m) = card.get_mut("match")
-        && clip(m, "text", bytes)
-    {
-        m["truncated"] = json!(true);
+    for key in ["match", "passage"] {
+        if let Some(m) = card.get_mut(key)
+            && clip(m, "text", bytes)
+        {
+            m["truncated"] = json!(true);
+        }
     }
     card
+}
+
+#[test]
+fn short_work_previews_never_split_a_scalar_or_move_original_offsets() {
+    let full = json!({"excerpt":"one","passage":{"source":"completed","completedIndex":2,"text":"庭の作業","startByte":8,"endByte":20}});
+    let card = preview(&full, 7);
+    assert_eq!(card["passage"]["text"], "庭の");
+    assert_eq!(card["passage"]["truncated"], true);
+    assert_eq!(card["passage"]["endByte"], 20);
+    assert_eq!(full["passage"]["text"], "庭の作業");
 }
 
 /// Build the header once per attempt. Field summaries describe any material
@@ -75,6 +87,7 @@ fn header(source: &Value, bytes: usize, include_extras: bool) -> Value {
                 "reason",
                 "scope",
                 "answerEvidence",
+                "reader",
                 "identifierPolicy",
             ],
         );

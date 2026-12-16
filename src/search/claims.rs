@@ -13,7 +13,7 @@ mod schedule;
 use names::Subject;
 pub(super) use names::latin;
 use phrasing::{Owner, detail, heading, normalize_question, parse};
-use qualification::{qualified, withdrawal};
+pub(super) use qualification::{qualified, withdrawal};
 
 const TERMS: &str = include_str!("concepts.tsv");
 const SENTENCE_END: [char; 7] = ['.', '!', '?', '。', '！', '？', '\n'];
@@ -48,6 +48,50 @@ pub(super) fn requested_owner(q: &str) -> Option<&str> {
         Owner::Named(name) => Some(name),
         Owner::Writer => None,
     }
+}
+
+/// A model may find a value even when it belongs to a different owner.
+/// Keep the same identity and first-person requirements as direct claims.
+pub(super) fn compatible_speaker(q: &str, statement: &str, owner_statement: bool) -> bool {
+    let normalized = normalize_question(q);
+    match parse(&normalized) {
+        Some((Owner::Writer, ..)) => owner_statement,
+        Some((Owner::Named(requested), ..)) => {
+            let Some(person) = Subject::new(requested) else {
+                return false;
+            };
+            let text = statement.to_lowercase();
+            super::question::whole_phrase(&text, requested)
+                || super::working::words(&text).any(|word| person.align(word).is_some())
+        }
+        None => true,
+    }
+}
+
+/// An overlap consisting entirely of an owner and an object cannot answer a
+/// request for its name. Reuse the direct-claim grammar even with a generic title.
+pub(super) fn only_subject_and_object(q: &str, matched: &[String], body: &str) -> bool {
+    let normalized = normalize_question(q);
+    let Some((owner, object, Field::Name)) = parse(&normalized) else {
+        return false;
+    };
+    let Owner::Named(name) = owner else {
+        return false;
+    };
+    if !matched.iter().all(|t| {
+        super::working::words(name)
+            .chain(super::working::words(object))
+            .any(|w| w == t)
+    }) {
+        return false;
+    }
+    let entry = term_row(TERMS, object).unwrap_or(object);
+    !narrative(body).1.split_inclusive(SENTENCE_END).any(|s| {
+        matches!(
+            assertion(s, Owner::Named(name), entry, object, Field::Name, false),
+            Assertion::Direct
+        )
+    })
 }
 
 fn valid_name(value: &str) -> bool {

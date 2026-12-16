@@ -72,10 +72,10 @@ const MAX_TEXT_BYTES: usize = 256 * 1024;
 const CLS_TOKEN: u32 = 101;
 const SEP_TOKEN: u32 = 102;
 
-struct Asset {
-    name: &'static str,
-    size: u64,
-    sha256: &'static str,
+pub(crate) struct Asset {
+    pub(crate) name: &'static str,
+    pub(crate) size: u64,
+    pub(crate) sha256: &'static str,
 }
 struct PinnedModel {
     id: &'static str,
@@ -193,9 +193,11 @@ fn valid_digest(bytes: &[u8], asset: &Asset) -> bool {
     bytes.len() as u64 == asset.size && format!("{:x}", Sha256::digest(bytes)) == asset.sha256
 }
 
-fn read_asset(dir: &Path, asset: &Asset) -> Result<Vec<u8>> {
+pub(crate) fn read_asset(dir: &Path, asset: &Asset) -> Result<Vec<u8>> {
     let file = open_asset(dir, asset)?;
-    let mut bytes = Vec::with_capacity(asset.size as usize);
+    let mut bytes = Vec::new();
+    let size = usize::try_from(asset.size + 1).map_err(|_| unavailable())?;
+    bytes.try_reserve_exact(size).map_err(|_| unavailable())?;
     file.take(asset.size + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| unavailable())?;

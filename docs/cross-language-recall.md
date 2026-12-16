@@ -2,6 +2,9 @@
 
 16 December 2026 · Windows x64 · synthetic Gardens
 
+For the follow-up on completed steps and the optional passage reader, see
+[multilingual search for memories and handoffs](multilingual-handoffs.md).
+
 A reader can ask in one language and open the original memory in another.
 The [search guide](semantic-search.md#questions-in-another-language) explains
 which matches can supply a passage. For example, a story about cycling to a

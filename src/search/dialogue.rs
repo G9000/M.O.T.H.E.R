@@ -10,8 +10,10 @@ const PREFIXES: &[&str] = &[
     "remind", "find",
 ];
 
+pub(super) const QUESTION_MARKS: [char; 3] = ['?', '？', '؟'];
+
 pub(super) fn question(text: &str) -> bool {
-    text.ends_with(['?', '？']) || english(text)
+    text.ends_with(QUESTION_MARKS) || english(text)
 }
 
 fn english(text: &str) -> bool {
@@ -60,6 +62,15 @@ pub(crate) struct Intent {
 #[derive(Debug)]
 pub(crate) enum Support {
     Claim(Claim),
+    Subject(String),
+    Work {
+        name: String,
+        completed: Option<usize>,
+    },
+    Step {
+        terms: Vec<String>,
+        completed: usize,
+    },
     Translated {
         terms: [&'static str; 2],
         missing_name: bool,
@@ -76,6 +87,14 @@ pub(crate) enum Support {
 }
 
 impl Support {
+    pub(super) fn completion(&self) -> Option<usize> {
+        match self {
+            Self::Work { completed, .. } | Self::Related { completed, .. } => *completed,
+            Self::Step { completed, .. } => Some(*completed),
+            _ => None,
+        }
+    }
+
     pub(super) fn answered(&self) -> bool {
         matches!(
             self,
@@ -87,6 +106,19 @@ impl Support {
     }
 
     pub(super) fn reason(&self) -> Option<Value> {
+        if let Self::Subject(name) = self {
+            return Some(json!({"subjectAnchor":name}));
+        }
+        if let Self::Step { terms, completed } = self {
+            return Some(json!({"queryWords":terms,"completedIndex":completed}));
+        }
+        if let Self::Work { name, completed } = self {
+            let mut reason = json!({"workingAnchor":name});
+            if let Some(index) = completed {
+                reason["completedIndex"] = json!(index)
+            }
+            return Some(reason);
+        }
         if let Self::Translated { terms, .. } = self {
             return Some(json!({"translatedTerms":terms}));
         }
@@ -144,8 +176,8 @@ fn statements(text: &str) -> String {
     }
     plain
         .split(". ")
-        .flat_map(|part| part.split_inclusive(['\n', '?', '？', '!', '！', '。', ';', '；']))
-        .filter(|part| !part.ends_with(['?', '？']))
+        .flat_map(|part| part.split_inclusive(['\n', '?', '？', '؟', '!', '！', '。', ';', '；']))
+        .filter(|part| !part.ends_with(QUESTION_MARKS))
         .collect::<Vec<_>>()
         .join(". ")
 }
@@ -407,7 +439,7 @@ impl Intent {
     fn match_text(&self, text: &str, title: &str, completed: Option<usize>) -> Option<Support> {
         let mut support = self.match_terms(text, title, completed)?;
         if let Support::Related { question_only, .. } = &mut support
-            && text.contains(['?', '？'])
+            && text.contains(QUESTION_MARKS)
         {
             // Keep the hit for navigation. Only promote it if statements still
             // support the subject and topics after removing the questions.

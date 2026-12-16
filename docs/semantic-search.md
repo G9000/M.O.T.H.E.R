@@ -88,14 +88,21 @@ and any embedding offsets keep their original sources. Existing permissions,
 kind and area selections still apply. To ask about handoffs in `mother_query`,
 select `kind: "checkpoint"` explicitly.
 
+The [multilingual handoff search and passage reader](multilingual-handoffs.md)
+also check project names embedded in other scripts and the words in each
+completed step. A working match can show a short `passage` alongside the
+summary. `working_context` and `completed_terms` are leads. The optional
+reader can recommend a source with the original field and UTF-8 byte range.
+It requires a separate local opt-in. MiniLM remains the default encoder.
+
 Hybrid questions keep whole phrases first, followed by complete topic matches
 supported by statements. When the topics come only from a question marked
-with `?` or `？`, the result remains a lead. For example, “Did we choose local
+with `?`, `？` or `؟`, the result remains a lead. For example, “Did we choose local
 backups?” cannot establish a decision. “We chose local backups” in the same
 record or a completed checkpoint step can supply that evidence.
 Within the first 20 results, candidates that pass the evidence check come
 before unverified leads while preserving exact phrases. This stable second
-pass applies to questions ending in `?` or `？` as well as recognized English
+pass applies to questions ending in `?`, `？` or `؟` as well as recognized English
 openings. It runs before pagination, date order and period comparison.
 `search.questionRanking` reports how many candidates it checked. Changing the
 relevant project aliases or the ranking policy invalidates old cursors.
@@ -225,7 +232,11 @@ With a model loaded, a question that has no answer in memory usually still retur
 
 Responses report requested/effective mode, whether semantics participated, fallback/partial reason, model/profile and coverage. `semanticUsed: false` must not be described as semantic retrieval. Omitted candidates, unindexed records, partial coverage and zero-token records are distinct outcomes. A prepared vector is not evidence of actual host recall.
 
-Semantic passage previews include byte offsets into the exact `title + "\n" + content` string and explicit truncation. Contextual preview offsets and exact scored embedding offsets remain separate. Fetch the current full record before editing or acting; a vector score or excerpt is navigation, not proof of the claim.
+The encoder sees `title + "\n" + content`, followed on checkpoints by each
+`"\n" + completed[i]` in order. The embedding offsets reference this exact
+input. Preview and citation offsets refer to the field named in `source`.
+Use `completedIndex` for a single step. Fetch the current full record before
+editing or acting. A vector score or excerpt can help locate a passage.
 
 ## Background indexing
 

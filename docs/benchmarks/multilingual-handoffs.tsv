@@ -1,0 +1,73 @@
+batch	kind	title	question	supports	distractor
+varied	checkpoint	Dahlia storage notes	Dahlia の画像はどの形式で保存されましたか？	Les images de Dahlia ont été enregistrées au format WebP.	Les images de Dahlia ont été pesées avant un éventuel passage à WebP.
+varied	checkpoint	Cambios de Nori	Who finished the Nori layout review?	Yasmin terminó la revisión del diseño de Nori.	Yasmin encargó a otra persona la revisión del diseño de Nori.
+varied	checkpoint	Fase final	Em que dia da semana o teste de Condor terminou?	Der Test für Condor endete am Dienstag.	Der Test für Condor begann am Dienstag.
+varied	checkpoint	Pipeline	Mango-63 这次通过了几项测试？	The Mango-63 run passed 48 tests.	The Mango-63 run used 48 workers.
+varied	checkpoint	Entrega	¿Qué nombre recibió la nueva versión de Ufuk?	Ufuk'un yeni sürümüne Gökyüzü adı verildi.	Ufuk'un yeni sürümünde Gökyüzü adı önerildi ancak reddedildi.
+varied	checkpoint	Maple trial	Maple 的原型是用什么材料做的？	ต้นแบบ Maple ทำจากไม้ไผ่	ทีม Maple คิดว่าจะใช้ไม้ไผ่กับต้นแบบถัดไป
+varied	checkpoint	Deployment	Sur quelle branche les changements de Topaz ont-ils été intégrés ?	Topaz の変更は maple-edge ブランチにマージされました。	Topaz の変更は maple-edge ブランチでテストされただけです。
+varied	checkpoint	Dune handoff	Kepada siapa dokumen Dune dihantar?	Rahim sent the Dune document to Amina.	Amina sent Rahim a different document about Sand.
+varied	checkpoint	Pruebas	أين أُجري اختبار Cobalt؟	El ensayo de Cobalt se realizó en Mérida.	El ensayo de Cobalt se transmitió a Mérida desde un lugar no divulgado.
+varied	checkpoint	Druck	How many pages did we print for Vanda?	Nous avons imprimé quatorze pages pour Vanda.	Nous avons imprimé quatorze affiches pour Vanda.
+varied	checkpoint	Review status	Кто проверил перевод Arbor?	Arbor 번역을 검토한 사람은 수진입니다.	수진은 Arbor 번역을 검토해 달라고 부탁했습니다.
+varied	checkpoint	Cadangan	Where is the Sagu backup stored?	Salinan sandaran Sagu disimpan pada cakera hijau.	Cakera hijau untuk salinan sandaran Sagu masih kosong.
+varied	checkpoint	Zeitplan	Quando è stata pubblicata la versione di Olmo?	A versão de Olmo foi publicada em 21 de março.	A versão de Olmo estava prevista para 21 de março mas foi adiada.
+varied	checkpoint	送信済み	Which channel carried the final Saffron report?	أرسلنا تقرير Saffron النهائي عبر قناة الأشجار.	ناقشنا في قناة الأشجار متى نرسل تقرير Saffron النهائي.
+varied	checkpoint	Cấu hình	Lark 的日志现在存放在哪个文件夹？	Nhật ký của Lark hiện được lưu trong thư mục lá xanh.	Thư mục lá xanh chứa mẫu nhật ký cũ của Lark.
+varied	checkpoint	Trial log	फ़ाइल को Zinnia-52 में किस प्रारूप में निर्यात किया गया था?	The file was exported as CSV in Zinnia-52.	The file was exported as CSV in Zinnia-520.
+varied	memory	Une promenade	¿Qué le compró Omar a su hermano?	Omar bought a compass for his brother.	Omar’s brother bought a compass for him.
+varied	memory	Une histoire de famille	What instrument did Renata play in the concert?	Renata a joué de la flûte au concert.	Renata a vendu sa flûte avant le concert et est restée dans le public.
+varied	memory	Growing season	Hugo 在花园里种了什么？	Hugo planted yellow beans in the garden.	Hugo painted the garden gate yellow.
+varied	memory	旅の記録	How did Lina get to the lighthouse?	Lina chegou ao farol de barco.	Lina chegou ao porto de barco, mas não foi ao farol.
+varied	memory	Hinter der Bühne	Ayo は誰に花を渡しましたか？	Ayo gab seiner Mutter die Blumen.	Seine Mutter gab Ayo die Blumen.
+varied	memory	A household note	¿Qué postre hizo Valeria para la fiesta?	Valeria preparou pudim de coco para a festa.	Valeria levou pratos para servir o pudim de coco de um vizinho na festa.
+varied	memory	The potter	どこで Noor は陶芸を習いましたか？	Noor learnt pottery in Ipoh.	Noor saw a pottery exhibition in Ipoh.
+varied	memory	Un paseo	Quel jour Selim va-t-il au marché ?	Selim pergi ke pasar setiap hari Ahad.	Pasar yang biasa dikunjungi Selim tutup setiap hari Ahad.
+varied	memory	Um domingo	What did Isha order at the café?	Isha ने कैफ़े में मसाला चाय मँगाई।	Isha ने कैफ़े में मसाला चाय की कीमत पूछी लेकिन कुछ नहीं मँगाया।
+varied	memory	Atelier du soir	Marta 用什么颜色涂了椅子？	Marta ha dipinto la sedia di blu.	Marta ha comprato una scatola blu per gli attrezzi da usare sulla sedia.
+varied	memory	出発	How long did Marek spend on the island?	Marek провёл на острове три дня.	Marek добирался до острова три дня.
+varied	memory	Volunteers	ใครสอน Nisa ว่ายน้ำ	Nisa learnt to swim from her cousin Irfan.	Nisa taught her cousin Irfan to swim.
+varied	memory	At home	Welk dier adopteerde Anika?	Anika adoptó un conejo gris.	Anika cuidó una semana el conejo gris de sus vecinos.
+varied	memory	Food diaries	Karim 昨晚做了什么汤？	صنع Karim حساء العدس الليلة الماضية.	اشترى Karim عدساً لتحضير الحساء غداً.
+varied	memory	Family album	What did Rosa give her aunt on her birthday?	Rosa는 이모 생일에 손수 만든 목도리를 선물했다.	Rosa는 생일에 이모에게서 목도리를 선물로 받았다.
+varied	memory	Der Ausflug	Lisboa 的 Inês 在哪儿学会了烘焙？	Inês de Lisboa aprendeu a fazer pão em Coimbra.	Inês de Lisboa comprou pão numa padaria de Coimbra.
+without_id	checkpoint	Recent progress	Which branch received the changes?	変更は安定版ブランチにマージされました。	安定版ブランチへのマージは延期されました。
+without_id	checkpoint	Recent progress	发票寄到了哪里？	Las facturas se enviaron a la oficina de Valencia.	La oficina de Valencia pidió que le enviáramos las facturas.
+without_id	checkpoint	Recent progress	면접은 언제 끝났나요?	The interview finished at half past four.	The interview started at half past four.
+without_id	checkpoint	Recent progress	誰が鍵を返しましたか？	La coordinatrice a rendu les clés.	La coordinatrice a reçu les clés.
+without_id	checkpoint	Recent progress	How many samples were rejected?	تم رفض سبع عينات.	تم فحص سبع عينات.
+without_id	checkpoint	Recent progress	أين أجرينا اختبارات المياه؟	Die Wassertests fanden im Schullabor statt.	Im Schullabor lag die Anleitung für die Wassertests.
+without_id	checkpoint	Recent progress	สั่งรถบัสไว้กี่คัน?	We booked three buses for the trip.	We asked three bus companies for a quote.
+without_id	checkpoint	Recent progress	Quel budget a été approuvé ?	批准的预算是五万日元。	预算申请是五万日元，还在等审批。
+without_id	checkpoint	Recent progress	What time did the new shop open?	ร้านใหม่เปิดตอนเก้าโมงเช้า	ร้านใหม่ปิดตอนเก้าโมงเช้า
+without_id	checkpoint	Recent progress	Сколько времени заняла сборка?	The build took twelve minutes.	The build was queued for twelve minutes.
+without_id	checkpoint	Recent progress	Siapa yang menyemak manuskrip itu?	原稿を確認したのは編集長です。	編集長は原稿の確認を依頼しました。
+without_id	checkpoint	Recent progress	Onde foi instalada a impressora?	프린터를 도서관 입구에 설치했습니다.	도서관 입구에서 프린터를 치웠습니다.
+without_id	checkpoint	Recent progress	हमने लेबल किस रंग में छापे?	We printed the labels in purple.	We put the labels in a purple box.
+without_id	checkpoint	Recent progress	我们以什么格式导出了报告？	Nous avons exporté les rapports au format PDF.	Les rapports étaient déjà au format PDF avant leur conversion.
+without_id	checkpoint	Recent progress	Who fixed the roof?	Tukang kayu membaiki bumbung.	Tukang kayu mengambil gambar kerosakan bumbung.
+without_id	checkpoint	Recent progress	Wo wurden die Ersatzteile aufbewahrt?	Запасные части хранились в подвале.	Запасные части перевезут в подвал завтра.
+without_id	checkpoint	Recent progress	¿Cuándo se publicó el informe final?	अंतिम रिपोर्ट सोमवार को प्रकाशित हुई।	अंतिम रिपोर्ट सोमवार को लिखी गई।
+without_id	checkpoint	Recent progress	Where was the dress rehearsal held?	Buổi tổng duyệt được tổ chức ở nhà hát thành phố.	Nhà hát thành phố đã từ chối cho tổ chức buổi tổng duyệt.
+without_id	checkpoint	Recent progress	회의실에 무엇을 교체했나요?	A lâmpada foi substituída na sala de reuniões.	A lâmpada da sala de reuniões foi inspecionada e mantida.
+without_id	checkpoint	Recent progress	متى وصلت الكتب؟	De boeken kwamen op donderdag aan.	De boeken werden donderdag besteld.
+transfer	checkpoint	Recent progress	Where did we hold the safety briefing?	安全説明会は体育館で行いました。	安全説明会の会場として体育館を提案しました。
+transfer	checkpoint	Recent progress	Сколько коробок доставили?	Se entregaron ocho cajas al almacén.	Quedaron ocho cajas por entregar.
+transfer	checkpoint	Recent progress	Wann wurde die Bühne abgebaut?	The stage was taken down on Sunday.	The stage was put up on Sunday.
+transfer	checkpoint	Recent progress	谁来取了修好的自行车？	La sœur du propriétaire a récupéré le vélo réparé.	La sœur du propriétaire a apporté le vélo à réparer.
+transfer	checkpoint	Recent progress	ما لون الشهادات التي طبعناها؟	Kami mencetak sijil berwarna kuning.	Kami membeli kertas kuning untuk mencetak sijil nanti.
+transfer	checkpoint	Recent progress	신입 교육은 며칠 동안 진행되었나요?	A formação dos novos funcionários durou cinco dias.	A formação dos novos funcionários começará dentro de cinco dias.
+transfer	checkpoint	Recent progress	Who moved the reception desk?	O carpinteiro mudou o balcão da recepção de lugar.	O carpinteiro mediu o balcão da recepção.
+transfer	checkpoint	Recent progress	我们把剩余的油漆放在了哪里？	We stored the leftover paint under the stairs.	We checked under the stairs for leftover paint and found none.
+transfer	checkpoint	Recent progress	Какой урожай мы собрали?	我们收获了一批红薯。	我们种下了一批红薯。
+transfer	checkpoint	Recent progress	荷物はいつ届きましたか？	Paket je stigao u petak ujutro.	Paket je poslan u petak ujutro.
+transfer	checkpoint	Recent progress	How did the team get to the field site?	टीम बस से कार्यस्थल पहुँची।	टीम ने कार्यस्थल जाने वाली बस का समय पूछा।
+transfer	checkpoint	Recent progress	¿Qué pieza de la máquina se cambió?	تم استبدال حزام الآلة.	تم فحص حزام الآلة دون تغييره.
+transfer	checkpoint	Recent progress	Combien de repas ont été servis ?	점심 식사는 서른 명분이 제공되었습니다.	점심 식사는 서른 명분이 필요할 것으로 예상했습니다.
+transfer	checkpoint	Recent progress	Di manakah tiket diperiksa?	Билеты проверяли у северного входа.	Билеты продавали у северного входа.
+transfer	checkpoint	Recent progress	At what time did the first boat leave?	เรือลำแรกออกตอนหกโมงเช้า	เรือลำแรกมาถึงตอนหกโมงเช้า
+transfer	checkpoint	Recent progress	会議の議事録は誰が書きましたか？	Die Sekretärin schrieb das Sitzungsprotokoll.	Die Sekretärin las das Sitzungsprotokoll.
+transfer	checkpoint	Recent progress	ช่างติดตั้งกล้องที่ไหน?	The technician installed the camera above the main entrance.	The technician removed the camera from above the main entrance.
+transfer	checkpoint	Recent progress	Quel matériau a été utilisé pour le sol ?	床には竹を使いました。	床材の候補から竹を外しました。
+transfer	checkpoint	Recent progress	Where was the documentary screened?	Phim tài liệu được chiếu tại thư viện làng.	Phim tài liệu được quay tại thư viện làng.
+transfer	checkpoint	Recent progress	किस दिन परीक्षा हुई?	L'esame si è svolto mercoledì.	L'esame è stato rinviato mercoledì.

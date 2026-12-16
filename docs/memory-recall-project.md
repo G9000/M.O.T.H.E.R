@@ -2,7 +2,9 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [16 December comparison](cross-language-recall.md)
+**Keep MiniLM as the default.** The [multilingual handoff experiment](multilingual-handoffs.md)
+checks completed work and an optional local passage reader.
+The [16 December comparison](cross-language-recall.md)
 checks multilingual recall and supporting passages with each profile.
 The [13 December comparison](memory-recall-gap.md) tested earlier
 evidence checks in the experimental E5 path. We rejected a

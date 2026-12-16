@@ -16,11 +16,25 @@ function accountText(record) {
 
 function supportingSentence(record) {
   const clue = record.recallReason?.corroboration;
+  const passage = record.passage;
+  if (passage?.text && passage.source === 'completed' && record.kind === 'checkpoint') {
+    const index = (record.leadOnly || !clue) ?
+      (record.recallReason?.lexical?.completedIndex ?? record.recallReason?.readerStep) :
+      (clue.source === 'completed' && clue.startByte === passage.startByte && clue.endByte === passage.endByte
+        ? clue.completedIndex : undefined);
+    if (Number.isSafeInteger(index) && index >= 0 && index === passage.completedIndex)
+      return passage.text + (passage.truncated ? '…' : '');
+  }
   if (record.leadOnly || !record.excerpt || clue?.source !== 'content') return '';
   const {startByte, endByte} = clue;
   if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte) || startByte < 0 || endByte <= startByte) return '';
   const bytes = new TextEncoder().encode(record.excerpt);
-  if (endByte > bytes.length) return '';
+  if (endByte > bytes.length) {
+    if (record.truncated && passage?.text && passage.source === 'content' &&
+        passage.startByte === startByte && passage.endByte === endByte)
+      return passage.text + (passage.truncated ? '…' : '');
+    return '';
+  }
   try {
     return new TextDecoder('utf-8', {fatal:true}).decode(bytes.subarray(startByte, endByte)).trim();
   } catch {
@@ -33,8 +47,12 @@ export function questionPassage(record) {
   if (selection !== null) return selection;
   const sentence = supportingSentence(record);
   if (sentence) return sentence;
-  const match = record.match;
+  const match = record.leadOnly || !record.recallReason?.corroboration ? record.match : null;
+  if (match?.source === 'completed' && match.text && record.kind === 'checkpoint')
+    return match.text + (match.truncated ? '…' : '');
   if (match?.startByte > 0 && match.text) return '…' + match.text + (match.truncated ? '…' : '');
+  if (match?.source === 'title+newline+content+completed' && match.text && record.kind === 'checkpoint')
+    return match.text + (match.truncated ? '…' : '');
   return record.excerpt ? storyPreview(record, record.excerpt) + (record.truncated ? '…' : '') : '';
 }
 

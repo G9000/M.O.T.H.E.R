@@ -1,0 +1,81 @@
+memory	Where did Mara catch the coach to the coast?	Mara tomó el autobús para la costa en la plaza de las Palmeras.	Irene tomó el autobús para la costa en la plaza de las Palmeras.
+memory	¿De dónde salió el autobús de Mara a la costa?	Mara caught the coach to the coast at Palm Square.	Mara bought her ticket to the coast online.
+memory	Nina的房间是什么颜色？	Nina a peint sa chambre en vert clair.	Lina a peint sa chambre en vert clair.
+memory	What colour did Nina choose for her room?	Nina a peint sa chambre en vert clair.	Nina n’a pas encore choisi la couleur de sa chambre. Sa soeur préfère le bleu.
+memory	Yukiはいつお祭りに参加しますか？	Yuki will attend the festival on Saturday.	Yumi will attend the festival on Saturday.
+memory	ユウキは何曜日に祭りに行ったの？	Yuki went to the festival on Friday.	Yuji went to the festival on Friday.
+memory	Where did Kaori meet the dancers?	香織は市役所の前で踊り手と合流した。	真由は市役所の前で踊り手と合流した。
+memory	นทีเจอเพื่อนที่ไหน	Natee met a friend by the fountain.	Natasha met a friend by the fountain.
+memory	박유나는 언제 출발했어?	朴侑娜星期三动身了。	朴侑真星期三动身了。
+memory	A que horas começou o desfile em Candeias?	Die Parade in Candeias begann um acht Uhr.	Die Parade in Schliersee begann um acht Uhr.
+memory	Кто первым заметил затмение?	Ay tutulmasını ilk fark eden Deniz oldu.	Deniz brought her telescope to watch the eclipse.
+memory	أين تتدرب مايا على الجمباز؟	Maya practices gymnastics at Orchard Hall.	Maya's sister trains at Orchard Hall.
+memory	Di manakah Nurin mengambil pas untuk pesta itu?	Nurin picked up her festival pass at the north entrance.	Nurin belum mengambil pasnya. Amir mengambil pasnya di pintu utara.
+memory	When did Nadine book the swimming lesson?	नादीन ने बुधवार को तैराकी का सबक़ बुक किया।	नादीन ने बुधवार को नृत्य का सबक़ बुक किया।
+memory	Where does the quartet rehearse?	Il quartetto si esercita nella vecchia stazione.	The choir rehearses at the old station.
+memory	米娜的猫叫什么名字？	Mina's cat is called Cider.	Mira's cat is called Cider.
+memory	What is the name of Keiko's kitten?	恵子の子猫の名前はタロウです。	優香の子猫の名前はタロウです。
+memory	Siapa nama kucing Melina?	Melina adını Zencefil koyduğu bir kedi sahiplendi.	Melina adopted a dog and named it Ginger.
+memory	Comment s'appelle le chien de Naïs ?	Naïs adoptó a un perro llamado Tilo.	Naïs voulait appeler son futur chien Tilo.
+memory	Wie sind wir zum Museum gekommen?	我們搭渡輪去了博物館。	We talked about taking a ferry to the museum. We haven't chosen yet.
+memory	Мария в какой день ходит на занятия фортепиано?	María va a clases de piano los viernes.	Diego va a clases de piano los viernes.
+checkpoint	A.R.C.H. 最终部署到哪个分支？	A.R.C.H. was deployed to the cedar-stable branch.	The team proposed cedar-stable as a future branch for A.R.C.H.
+checkpoint	La mise à jour de Nova a été publiée sur quelle branche ?	We released Nova to the juniper branch on Friday.	We considered pushing Nova to the juniper branch, but decided against it.
+checkpoint	Nimbus の修正をどのブランチにマージしましたか？	We merged the Nimbus fix into stable-v2.	We merged the Nimbo fix into stable-v2.
+checkpoint	Cabang manakah yang digunakan untuk pelancaran Solara?	We shipped Solara from the release-green branch.	We shipped Solaris from the release-green branch.
+checkpoint	На какую ветку выложили версию Orchid?	Orchid was published on the release branch.	Orchid passed tests. The publish target remains undecided.
+checkpoint	Orchid hangi dala birleştirildi?	Il progetto Orchid è stato unito al ramo principale.	Orchard was merged into the main branch.
+checkpoint	إلى أي فرع دُمج إصلاح S.H.O.R.E.؟	We merged the S.H.O.R.E. fix into the winter branch.	We merged the HARBOR fix into the winter branch.
+checkpoint	Cinder कमिट किस ब्रांच में गया?	El cambio de Cinder llegó a la rama estable.	El cambio de Candle llegó a la rama estable.
+checkpoint	แพตช์ของ Orion ถูกผสานเข้าไปในสาขาไหน	The Orion patch was merged into stable.	Should the Orion patch go into stable?
+checkpoint	What storage did Lumen end up using?	Lumen은 로그를 로컬 SQLite 데이터베이스에 저장합니다.	Lumen은 무엇을 사용할지 아직 결정되지 않았습니다. SQLite는 후보 중 하나입니다.
+checkpoint	Welcher Datenspeicher wurde für Nimbus gewählt?	A equipe do Nimbus escolheu PostgreSQL para armazenamento.	A equipe do Nimbus não escolheu PostgreSQL para armazenamento.
+checkpoint	Où sont conservées les sauvegardes de Lumen ?	Lumen のバックアップを外付け SSD に保存しています。	Lumen のバックアップを外付け SSD に保存するかどうかは未定です。
+checkpoint	For Zephyr, how many checks passed?	Zephyr 的三十七个测试都通过了。	Zephyr 今天开始测试。测试计划包含三十七项。
+checkpoint	¿Quién aprobó el diseño de Indigo?	Leila approved Indigo's final design.	Leila did not approve Indigo's final design.
+checkpoint	Who approved the renewal of Amber?	وقع سليم على الموافقة النهائية لتجديد Amber.	Salim asked who should approve the Amber renewal.
+checkpoint	Quem ficou responsável pela revisão do Marlin?	Yasmin a pris en charge la relecture du projet Marlin.	Le projet Marlin a été reporté par Yasmin.
+checkpoint	What is the deadline for the Birch review?	Die Frist für die Prüfung von Birch endet am 15. September.	Die Frist für die Prüfung von Birch ist noch unklar. Das nächste Treffen ist am 15. September.
+checkpoint	¿Cuándo se terminó la migración de Kepler?	The Kepler migration finished on March 9.	The Kepler migration was due on March 9.
+checkpoint	Which system did Canary use for its database?	Canary 的数据库使用 MySQL。	Canary 的数据库没有使用 MySQL。
+checkpoint	가넷 프로젝트의 검토자는 누구였나요?	Garnet was reviewed by Arun.	We still need to choose a reviewer for Garnet. Arun is on leave.
+checkpoint	Girasol の本番データベースは何ですか？	La base de datos de producción de Girasol es MariaDB.	Para Girasol evaluamos MariaDB, pero al final no la elegimos.
+checkpoint	Which database does Harbour use now?	Nous avons migré Harbour vers PostgreSQL la semaine dernière.	Nous avions envisagé PostgreSQL pour Harbour, sans prendre de décision.
+checkpoint	Chúng ta dùng cơ sở dữ liệu nào cho Pike?	Proyek Pike menggunakan basis data SQLite.	Proyek Pike sedang membandingkan SQLite dengan MySQL.
+checkpoint	Qui a validé la maquette de Saffron ?	دانا وافقت على تصميم Saffron النهائي.	ننتظر موافقة دانا على تصميم Saffron.
+checkpoint	谁审查了 Copper 的合并请求？	La revisione della richiesta di integrazione di Copper è stata fatta da Fabio.	Fabio ha aperto la richiesta di integrazione di Copper. Non è stata ancora revisionata.
+checkpoint	Para qual ramo enviamos o patch do Brisa?	پچ Brisa را در شاخهٔ سپید ادغام کردیم.	O ramo alvo da correção de Brisa ainda não foi decidido.
+checkpoint	Into which branch did the Orchid-86 change land?	Orchid-86 の変更は sakura にマージされました。	Orchid-860 の変更は sakura にマージされました。
+checkpoint	¿A qué rama se fusionó el arreglo de Pineapple?	Pineapple 的修复已合并到 aurora 分支。	我们在测试环境里试过 Pineapple 的 aurora 分支，修复尚未合并。
+checkpoint	Wie viele Tests hat der letzte Lauf für Renard bestanden?	The last Renard build passed 26 tests.	The last Renard build skipped 26 tests.
+checkpoint	Combien de tests ont réussi pour Reef ?	في مشروع Reef نجح ٢٣ اختبارًا.	٢٣ اختبارًا في Reef لم تنجح.
+checkpoint	When did we finish deploying Atlas?	Élesbe tettük az Atlas rendszert július tizenharmadikán.	Atlas was due on July 13, deployment never happened.
+checkpoint	Когда вышло обновление Prism?	Prism güncellemesi 18 Eylül'de yayınlandı.	Prism güncellemesi 18 Eylül için planlandı, tarih kesin değil.
+checkpoint	Orchestre는 어떤 글꼴을 사용하기로 했어?	Für Orchestre haben wir die Schriftart Atkinson Hyperlegible gewählt.	Für Orchestre stehen Inter und Atkinson Hyperlegible zur Wahl.
+checkpoint	Di mana kami menyimpan salinan sandaran Dawn?	We stored the Dawn backup in the Lisbon vault.	Dawn backups were never moved to the Lisbon vault.
+checkpoint	Кому доручили тестування Mallow?	Testy projektu Mallow powierzono Adzie.	Ada napisała kod Mallow, тестування ще нікому не доручили.
+checkpoint	Which branch received the Birchwood release?	Se publicó Birchwood en la rama zircon.	La versión de Birchwood se publicó en la rama zircon. Rectificación: el envío se canceló.
+checkpoint	Themis 那批数据有多少行？	Themis had 87,000 rows in the final batch.	Themis had 87,000 bytes in the final batch.
+checkpoint	Who chaired the weekly meeting for Caravel?	Rapat mingguan Caravel dipimpin oleh Ayu.	Ayu took notes at the Caravel weekly meeting.
+checkpoint	Ποιος ολοκλήρωσε τη μετάφραση του Coral;	Miriam finished translating Coral.	Miriam volunteered to translate Coral.
+checkpoint	Kestrel 的備份存在哪一個城市？	La sauvegarde de Kestrel est conservée à Oslo.	La sauvegarde de Kestrel a été réalisée par une équipe basée à Oslo.
+memory	Nora ở khách sạn nào ở Hội An?	Nora se hospedó en el Hotel Linterna de Hội An.	Nora pasó por delante del Hotel Linterna cuando salió a caminar por Hội An.
+memory	Minh 的乐队星期几排练？	Minh's band rehearses on Mondays.	Minh's band used to practise on Mondays. That schedule was canceled.
+memory	What instrument did Inés learn at school?	Inés a appris à jouer du violoncelle à l'école.	La cousine d'Inés a appris à jouer du violoncelle à l'école.
+memory	İpek kahvesini nasıl içer?	Η İpek πίνει τον καφέ της χωρίς ζάχαρη.	Η İpek έφτιαξε καφέ χωρίς ζάχαρη για έναν φίλο.
+memory	¿Qué día visitó Raquel la feria?	Raquel poszła na targi w środę.	Raquel chciała pójść na targi w środę, jednak została w domu.
+memory	Where did Emil find the lost backpack?	Emil fand den verlorenen Rucksack unter der Holzbrücke.	Emil suchte unter der Holzbrücke vergeblich nach dem verlorenen Rucksack.
+memory	Sami が誕生日に作った料理は？	생일에 Sami가 김치찌개를 끓였다.	Sami의 친구가 생일에 김치찌개를 끓였다.
+memory	Que moyen de transport a pris Mei pour aller au travail ?	Mei rode the tram to work.	Mei watched a tram go past from the office.
+memory	Скільки котів живе у Hana?	Hana 有三只猫。	Hana 为朋友照顾过三只猫。
+memory	What was the title of Camila’s exhibition?	A exposição da Camila chamava-se Jardins de Vidro.	Camila visitou uma exposição chamada Jardins de Vidro.
+memory	ماذا زرعت Sofia في الحديقة؟	Sofia planted peas in the garden.	Sofia bought peas at the market.
+memory	איפה קנה Ravi את הקערה הכחולה?	Ravi bought the blue bowl at the beach market.	Ravi saw a blue bowl at the beach market but left without it.
+memory	Naila ने अपना जन्मदिन किस शहर में मनाया?	Naila comemorou seu aniversário em Braga.	Naila nasceu em Braga, mas não comemorou lá seu aniversário.
+memory	¿Dónde se bajó Lucia del tranvía?	Lucia è scesa dal tram a Porta Nuova.	Lucia è salita sul tram a Porta Nuova.
+memory	Who taught Farid to play chess?	أخته مريم علمت Farid لعب الشطرنج.	Farid علّم أخته مريم لعب الشطرنج.
+memory	Who baked the cake for Lina?	Mona a préparé le gâteau de Lina.	Lina a préparé le gâteau de Mona.
+memory	Apa hidangan kegemaran Hana?	Hana's favourite dish is chicken rice.	Anna's favourite dish is chicken rice.
+memory	เมื่อไรที่ Rina ถึงไทเป	Rina arrived in Taipei on Sunday morning.	Rina left Taipei on Sunday morning.
+memory	Кто вел семинар для Amélie?	Sébastien a animé l'atelier d'Amélie.	Sébastien a assisté à l'atelier d'Amélie.
+memory	Cô giáo của Yara đã tặng cuốn sách nào?	Yara's teacher gave her a book called Moonlight.	Yara gave her teacher a book called Moonlight.

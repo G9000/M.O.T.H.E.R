@@ -29,8 +29,20 @@ impl Client {
         Self::with_profile(path, None, &path.parent().unwrap().join("missing-model"))
     }
     fn with_profile(path: &Path, profile: Option<&str>, model: &Path) -> Self {
+        Self::with_assets(path, profile, model, None)
+    }
+    fn with_assets(
+        path: &Path,
+        profile: Option<&str>,
+        model: &Path,
+        reader: Option<&Path>,
+    ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_mother"));
         command.env_remove("MOTHER_SEARCH_PROFILE");
+        command.env_remove("MOTHER_READER_DIR");
+        if let Some(dir) = reader {
+            command.env("MOTHER_READER_DIR", dir);
+        }
         if let Some(value) = profile {
             command.env("MOTHER_SEARCH_PROFILE", value);
         }
@@ -117,6 +129,14 @@ fn configured(
     initialize_v1: bool,
     graph: bool,
 ) -> (std::path::PathBuf, String, String) {
+    configured_for(dir, initialize_v1, graph, false)
+}
+fn configured_for(
+    dir: &Path,
+    initialize_v1: bool,
+    graph: bool,
+    work: bool,
+) -> (std::path::PathBuf, String, String) {
     let workspace = uuid::Uuid::new_v4().to_string();
     let generation = uuid::Uuid::new_v4().to_string();
     let database = dir.join("native.redb");
@@ -124,6 +144,9 @@ fn configured(
     let auth = if initialize_v1 {
         store.v1_initialize("Synthetic owner persona").unwrap();
         let mut scopes = vec!["read".into(), "memory:write".into()];
+        if work {
+            scopes.push("checkpoint:write".into());
+        }
         if graph {
             scopes.extend([
                 "garden:read".into(),
@@ -592,4 +615,70 @@ fn hosted_native_search_has_truthful_local_model_fallback() {
     assert_eq!(result["search"]["semanticUsed"], false);
     assert_eq!(result["records"].as_array().unwrap().len(), 1);
     assert!(!dir.path().join("semantic.sqlite").exists());
+}
+
+#[test]
+fn multilingual_work_is_scoped_and_distinct_from_answers_over_stdio() {
+    check_work(None);
+}
+
+#[test]
+#[ignore = "requires the pinned local passage reader in MOTHER_EVAL_READER_DIR"]
+fn opt_in_reader_cites_one_completed_step_through_stdio() {
+    let dir = std::env::var_os("MOTHER_EVAL_READER_DIR").expect("provide pinned assets");
+    check_work(Some(Path::new(&dir)));
+}
+
+fn check_work(reader: Option<&Path>) {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured_for(dir.path(), true, false, true);
+    let mut client = Client::with_assets(&config, None, &dir.path().join("absent"), reader);
+    let step = "A.R.C.H. was deployed to the cedar-stable branch.";
+    let saved = client.call(
+        "mother_checkpoint",
+        json!({
+            "workspaceId":workspace,"generation":generation,
+            "operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,
+            "record":{"kind":"checkpoint","status":"active","title":"A.R.C.H. release",
+                "content":"We archived the checks.","completed":["Checks passed.",step],
+                "openQuestions":["Should we deploy Birch-99 as well?"],"nextStep":"Plan Birch-99."}
+        }),
+    );
+    let id = &saved["record"]["id"];
+    let question = "A.R.C.H. 最终部署到哪个分支？";
+    for page in [
+        client.call(
+            "mother_query",
+            json!({"question":question,"kind":"checkpoint"}),
+        ),
+        client.call(
+            "mother_search_context",
+            json!({"query":question,"kind":"checkpoint","mode":"hybrid"}),
+        ),
+    ] {
+        assert_eq!(&page["records"][0]["id"], id);
+        assert_eq!(page["records"][0]["passage"]["text"], step);
+        assert_eq!(page["records"][0]["passage"]["completedIndex"], 1);
+        if reader.is_some() {
+            assert_eq!(page["search"]["reader"]["state"], "supported");
+            assert_eq!(page["search"]["answerEvidence"]["ids"], json!([id]));
+            let proof = &page["records"][0]["recallReason"]["corroboration"];
+            assert_eq!(proof["completedIndex"], 1);
+            assert_eq!(proof["source"], "completed");
+            assert_eq!(proof["endByte"], step.len());
+        } else {
+            assert_eq!(page["records"][0]["leadOnly"], "working_context");
+            assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+        }
+    }
+    let personal = client.call("mother_query", json!({"question":question}));
+    assert_eq!(personal["records"], json!([]));
+    let next = client.call(
+        "mother_query",
+        json!({"question":"Birch-99 最终部署到哪个分支？","kind":"checkpoint"}),
+    );
+    assert_eq!(next["search"]["answerEvidence"]["ids"], json!([]));
+    let current = client.call("mother_get_record", json!({"id":id}));
+    assert_eq!(current["revision"], 1);
+    assert_eq!(current["completed"][1], step);
 }

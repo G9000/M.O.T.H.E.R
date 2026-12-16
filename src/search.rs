@@ -6,9 +6,11 @@ pub(crate) use claims::include_cross_language;
 pub(crate) mod dialogue;
 mod evidence;
 pub(crate) mod question;
+pub(crate) mod reader;
 mod rerank;
 pub(crate) mod terms;
 mod translated;
+pub(crate) mod working;
 use crate::{
     contracts::{self, Kind},
     embedding::EmbeddingProfile,
@@ -191,15 +193,8 @@ pub(crate) struct Snapshot {
 }
 impl Record {
     fn matched_completion(&self) -> Option<&str> {
-        if let Some(dialogue::Support::Related {
-            completed: Some(index),
-            ..
-        }) = &self.support
-        {
-            self.value["completed"].get(*index)?.as_str()
-        } else {
-            None
-        }
+        let index = self.support.as_ref()?.completion()?;
+        self.value["completed"].get(index)?.as_str()
     }
 
     fn contains_identifier(&self, code: &str) -> bool {
@@ -214,6 +209,14 @@ impl Record {
 }
 impl Snapshot {
     pub(crate) fn literal_response(self, query: &Query, reason: Option<&str>) -> Result<Value> {
+        self.literal_with_reader(query, reason, None)
+    }
+    pub(crate) fn literal_with_reader(
+        self,
+        query: &Query,
+        reason: Option<&str>,
+        reader: Option<&reader::Reader>,
+    ) -> Result<Value> {
         let eligible = self.records.iter().filter(|r| query.includes(r)).count();
         let mut hits: Vec<_> = self
             .records
@@ -225,11 +228,12 @@ impl Snapshot {
                 exact_identifier: false,
                 similarity: None,
                 span: None,
+                reader_step: None,
             })
             .collect();
         self.rank(&mut hits, Mode::Literal);
         let metadata = json!({"requestedMode":query.mode.name(),"effectiveMode":"literal","semanticUsed":false,"reason":reason,"model":null,"eligibleRecords":eligible,"indexedRecords":0,"unindexedRecords":eligible,"partialRecords":0,"newlyIndexedRecords":0,"lexicalRanking":crate::lexical::RANKING,"minimumMatchedUnits":crate::lexical::MINIMUM_UNITS});
-        self.response(query, hits, metadata)
+        self.response(query, hits, metadata, reader)
     }
     fn rank(&self, hits: &mut [Hit], mode: Mode) {
         let recent = |a: &Hit, b: &Hit| {
@@ -305,7 +309,13 @@ impl Snapshot {
                 .then_with(|| words(a, b))
         });
     }
-    fn response(mut self, query: &Query, mut hits: Vec<Hit>, mut metadata: Value) -> Result<Value> {
+    fn response(
+        mut self,
+        query: &Query,
+        mut hits: Vec<Hit>,
+        mut metadata: Value,
+        reader: Option<&reader::Reader>,
+    ) -> Result<Value> {
         let mode = if metadata["effectiveMode"] == "literal" {
             Mode::Literal
         } else {
@@ -340,6 +350,7 @@ impl Snapshot {
         if query.mode == Mode::Hybrid {
             self.fingerprint.push_str("direct-properties-v2");
             self.fingerprint.push_str("translated-terms-v1");
+            self.fingerprint.push_str("working-fields-v1");
         }
         if multilingual {
             self.fingerprint.push_str(evidence::MULTILINGUAL);
@@ -347,6 +358,23 @@ impl Snapshot {
         let asks_when =
             query.mode == Mode::Hybrid && time_question(dialogue::core_question(&query.text));
         let standalone = query.mode == Mode::Hybrid && query.is_identifier();
+        let question_ranking = query.mode == Mode::Hybrid
+            && (dialogue::question(&query.text)
+                || hits.iter().any(|h| {
+                    matches!(
+                        self.records[h.ordinal].support,
+                        Some(dialogue::Support::Claim(_))
+                    )
+                }));
+        // A missing optional model must not introduce a ranking pass or
+        // change a cursor for an ordinary keyword query.
+        let reader = reader.filter(|r| {
+            if question_ranking || r.available() {
+                return true;
+            }
+            metadata["reader"] = reader::summary("unavailable", 0);
+            false
+        });
         let mut screened = HashMap::new();
         let mut codes = Vec::new();
         if standalone {
@@ -358,15 +386,7 @@ impl Snapshot {
             self.fingerprint.push_str("exact-code-evidence-v1");
             metadata["identifierPolicy"] =
                 json!({"exactMatchesFirst":true,"exactEvidenceOnly":true});
-        } else if query.mode == Mode::Hybrid
-            && (dialogue::question(&query.text)
-                || hits.iter().any(|h| {
-                    matches!(
-                        self.records[h.ordinal].support,
-                        Some(dialogue::Support::Claim(_))
-                    )
-                }))
-        {
+        } else if question_ranking || reader.is_some() {
             codes.extend(tokens(&query.text).filter(|s| {
                 identifier(s)
                     && s.bytes().any(|b| b.is_ascii_digit())
@@ -379,14 +399,46 @@ impl Snapshot {
                     !r.support.as_ref().is_some_and(dialogue::Support::answered),
                 )
             });
+            let assess = |records: &[Record], hit: &Hit| {
+                let verdict = records[hit.ordinal].screen(
+                    &query.text,
+                    &codes,
+                    asks_when,
+                    multilingual,
+                    hit.span,
+                );
+                (hit.ordinal, verdict)
+            };
+            screened.extend(hits.iter().take(20).map(|h| assess(&self.records, h)));
+            if let Some(reader) = reader
+                && !screened.values().any(std::result::Result::is_ok)
+            {
+                let previous = hits.len();
+                reader.prepare(&mut self, query, &mut hits);
+                screened.extend(
+                    hits.iter()
+                        .take(20)
+                        .skip(previous)
+                        .map(|h| assess(&self.records, h)),
+                );
+            }
             let count = hits.len().min(20);
             let head = &mut hits[..count];
-            for hit in head.iter() {
-                let r = &self.records[hit.ordinal];
-                screened.insert(
-                    hit.ordinal,
-                    r.screen(&query.text, &codes, asks_when, multilingual, hit.span),
-                );
+            stages.push("question");
+            if let Some(reader) = reader {
+                let status = reader.screen(query, &self.records, head, &mut screened);
+                self.fingerprint.push_str(&status.to_string());
+                for h in head.iter() {
+                    self.fingerprint.push_str(&self.records[h.ordinal].id);
+                    if let Some(i) = h.reader_step {
+                        self.fingerprint.push_str(&format!("|reader-step:{i}|"));
+                    }
+                    if let Some(Ok(Some(proof))) = screened.get(&h.ordinal) {
+                        self.fingerprint.push_str(&proof.to_string());
+                    }
+                }
+                metadata["reader"] = status;
+                stages.push("reader");
             }
             head.sort_by_key(|h| {
                 !self.records[h.ordinal].phrase
@@ -396,7 +448,6 @@ impl Snapshot {
             });
             metadata["questionRanking"] = json!({"method":"supported-first-v2","candidates":count});
             self.fingerprint.push_str("supported-first-v2");
-            stages.push("question");
         }
         metadata["stages"] = stages.into();
         if let Some(plan) = &query.plan {
@@ -452,6 +503,7 @@ impl Snapshot {
                         Err(reason) => p["leadOnly"] = json!(reason),
                         Ok(None) => {}
                     }
+                    r.preview_passage(&mut p, preview);
                 }
                 p
             })
@@ -478,6 +530,64 @@ impl Snapshot {
     }
 }
 impl Record {
+    /// A quoted sentence has its own original field, independent of the
+    /// embedding match. Keep the summary and its truncation marker intact.
+    fn preview_passage(&self, card: &mut Value, limit: usize) {
+        if limit == 0 {
+            return;
+        }
+        let reason = &card["recallReason"];
+        let proof = &reason["corroboration"];
+        let (source, field, index) =
+            if proof["kind"] == "extractive_passage" && proof["source"] == "content" {
+                let Some(body) = self.value["content"].as_str() else {
+                    return;
+                };
+                ("content", body, None)
+            } else {
+                if self.value["kind"] != "checkpoint"
+                    || (!proof.is_null() && proof["source"] != "completed")
+                {
+                    return;
+                }
+                let index = if proof.is_null() {
+                    reason["lexical"]["completedIndex"]
+                        .as_u64()
+                        .or_else(|| reason["readerStep"].as_u64())
+                } else {
+                    proof["completedIndex"].as_u64()
+                };
+                let Some(i) = index.and_then(|i| usize::try_from(i).ok()) else {
+                    return;
+                };
+                let Some(step) = self.value["completed"].get(i).and_then(Value::as_str) else {
+                    return;
+                };
+                ("completed", step, Some(i))
+            };
+        let (start, end) = if proof.is_null() {
+            (0, field.len())
+        } else {
+            let (Some(start), Some(end)) = (proof["startByte"].as_u64(), proof["endByte"].as_u64())
+            else {
+                return;
+            };
+            (start as usize, end as usize)
+        };
+        if index.is_none() && end <= card["excerpt"].as_str().unwrap_or_default().len() {
+            return;
+        }
+        let Some(text) = field.get(start..end) else {
+            return;
+        };
+        let max = limit.min(400);
+        card["passage"] = json!({"source":source,
+            "startByte":start,"endByte":end,"text":crate::pagination::excerpt(text,max),
+            "truncated":text.encode_utf16().count()>max});
+        if let Some(i) = index {
+            card["passage"]["completedIndex"] = json!(i);
+        }
+    }
     fn screen(
         &self,
         question: &str,
@@ -489,6 +599,16 @@ impl Record {
         if !codes.iter().all(|code| self.contains_identifier(code)) {
             return Err("missing_identifier");
         }
+        if matches!(self.support, Some(dialogue::Support::Work { .. })) {
+            return Err("working_context");
+        }
+        if matches!(self.support, Some(dialogue::Support::Step { .. })) {
+            return Err("completed_terms");
+        }
+        if matches!(self.support, Some(dialogue::Support::Subject(_))) {
+            return Err("name_only");
+        }
+        let span = span.filter(|&(_, end)| end <= working::summary_end(&self.value));
         if let Some(dialogue::Support::Claim(account)) = &self.support {
             return account.citation().map(Some);
         }
@@ -513,7 +633,7 @@ impl Record {
             })
         ) || self.phrase
             && self.matched_completion().is_none()
-            && question.ends_with(['?', '？'])
+            && question.ends_with(dialogue::QUESTION_MARKS)
             && self.value["content"].as_str().is_some_and(|raw| {
                 crate::capture::search_content(raw).trim().to_lowercase() == question.to_lowercase()
             })
@@ -767,6 +887,7 @@ struct Hit {
     exact_identifier: bool,
     similarity: Option<f32>,
     span: Option<(usize, usize)>,
+    reader_step: Option<usize>,
 }
 impl Hit {
     fn preview(
@@ -815,6 +936,9 @@ impl Hit {
             }
             card["recallReason"]["focused"] = json!(r.focused);
         }
+        if let Some(index) = self.reader_step {
+            card["recallReason"]["readerStep"] = json!(index);
+        }
         if let Some((embedding_start, embedding_end)) = self.span {
             // The encoder's byte offsets refer to the stored JSON. Never apply
             // them to projected conversation text or show the JSON as evidence.
@@ -825,9 +949,25 @@ impl Hit {
                     content.len(),
                     "selected-conversation-preview",
                 )
+            } else if let Some((index, _, note)) =
+                working::step_ranges(v).find(|(_, start, note)| {
+                    *start <= embedding_start && embedding_end <= *start + note.len()
+                })
+            {
+                card["recallReason"]["completedIndex"] = json!(index);
+                (note, 0, note.len(), "completed")
             } else {
-                let (start, end) = context_span(&r.text, embedding_start, embedding_end);
-                (&r.text[start..end], start, end, "title+newline+content")
+                let boundary = working::summary_end(v);
+                let (text, source) = if embedding_end <= boundary {
+                    (
+                        r.text.get(..boundary).unwrap_or(&r.text),
+                        "title+newline+content",
+                    )
+                } else {
+                    (r.text.as_str(), "title+newline+content+completed")
+                };
+                let (start, end) = context_span(text, embedding_start, embedding_end);
+                (&text[start..end], start, end, source)
             };
             let max = if plan.is_some() { limit.min(400) } else { 400 };
             card["match"] = json!({
@@ -838,6 +978,12 @@ impl Hit {
             });
             if projected {
                 card["match"]["embeddingSource"] = json!("title+newline+content");
+            } else if r.text.len() > working::summary_end(v) {
+                card["match"]["embeddingSource"] = json!("title+newline+content+completed");
+                if source == "completed" {
+                    card["match"]["completedIndex"] =
+                        card["recallReason"]["completedIndex"].clone();
+                }
             }
         }
         card
@@ -856,6 +1002,7 @@ pub(crate) fn semantic_response_validated(
     query_vectors: &[Vec<f32>],
     progress: &Progress,
     profile: &EmbeddingProfile,
+    reader: Option<&reader::Reader>,
 ) -> Result<Value> {
     let mut hits = vec![];
     let mut eligible = 0;
@@ -905,6 +1052,7 @@ pub(crate) fn semantic_response_validated(
                 exact_identifier,
                 similarity: semantic.map(|(s, _, _)| s),
                 span: semantic.map(|(_, start, end)| (start, end)),
+                reader_step: None,
             });
         }
     }
@@ -916,7 +1064,7 @@ pub(crate) fn semantic_response_validated(
         } else {
             "index_incomplete"
         };
-        let mut result = snapshot.literal_response(query, Some(reason))?;
+        let mut result = snapshot.literal_with_reader(query, Some(reason), reader)?;
         result["search"]["unembeddableRecords"] = json!(unembeddable);
         result["search"]["newlyIndexedRecords"] = json!(progress.new_records);
         return Ok(result);
@@ -949,7 +1097,7 @@ pub(crate) fn semantic_response_validated(
             metadata["evidencePolicy"] = json!(evidence::MULTILINGUAL);
         }
     }
-    snapshot.response(query, hits, metadata)
+    snapshot.response(query, hits, metadata, reader)
 }
 #[cfg(test)]
 mod tests;
