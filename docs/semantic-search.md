@@ -150,9 +150,20 @@ The result cites the original passage with an inclusive `startByte` and
 exclusive `endByte` in the current revision's UTF-8 content. Read that
 revision before quoting it.
 
+For a recurring activity, check the participant's role. “Which day does
+Inés take dance lessons?” can use “Inés aprende danza cada viernes.”
+under “La clase de danza de Inés”. A sentence about Inés teaching the
+class or considering it leaves the student's schedule open. A group
+performing on a Friday also leaves its rehearsal day open. The day and
+the asserted activity must occur together. A later cancellation can
+invalidate an earlier statement.
+
 `recallReason.lexical.nameMatch` explains matches across scripts. Values
-are `transcription`, `character_variant`, `hanja_reading` and
-`heading_alias`. They describe the spelling comparison. Names can have
+are `transcription`, `character_variant`, `hanja_reading`, `heading_alias`
+and `learned_reading`. The last uses [locally stored spelling
+frequencies](benchmarks/character-readings.md) to compare complete names.
+A shorter heading can supply a name boundary when the sentence also
+gives the full participant. Names can have
 several readings and different people can share a spelling. Check the
 identity in the original. When the question leaves several supporting
 accounts, each is a lead even if only one fits on the current page.
@@ -185,7 +196,7 @@ Portuguese, Japanese, Chinese, Korean, Malay and Thai. Grammar coverage
 varies by language. Code lookups, literal searches and explicit semantic
 searches keep their existing behavior. No network translation, rewritten
 accounts or new index is required. See the
-[cross-language evaluation](cross-language-recall.md) for measured limits.
+[17 December comparison](benchmarks/cross-script-recall.md) for measured limits.
 
 In a story's final `## Details` block, the `When` field may supply a time
 clue. A date in the `Source` field or a UTC offset in `Time zone` cannot.

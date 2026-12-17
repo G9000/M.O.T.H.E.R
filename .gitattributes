@@ -1,0 +1,2 @@
+src/search/claims/readings.tsv text eol=lf
+experiments/multilingual-recall/reading-*.tsv text eol=lf

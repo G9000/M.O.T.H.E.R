@@ -6,13 +6,17 @@ use super::{Mode, Query, Record, dialogue};
 use serde_json::{Value, json};
 
 mod activity;
+mod calendar;
 mod names;
 mod phrasing;
 mod qualification;
+mod readings;
+mod recurring;
 mod schedule;
+mod transducer;
 use names::Subject;
 pub(super) use names::latin;
-use phrasing::{Owner, detail, heading, normalize_question, parse};
+use phrasing::{Owner, canonical, detail, heading, normalize_question, parse};
 pub(super) use qualification::{qualified, withdrawal};
 
 const TERMS: &str = include_str!("concepts.tsv");
@@ -26,6 +30,7 @@ enum Field {
     Venue,
     Weekday,
     LessonDay,
+    Recurring(recurring::Role),
     Action(activity::Action),
 }
 
@@ -37,7 +42,7 @@ impl Field {
             Self::Opens => "opening_hours",
             Self::Closes => "closing_hours",
             Self::Venue => "venue",
-            Self::Weekday | Self::LessonDay => "weekday",
+            Self::Weekday | Self::LessonDay | Self::Recurring(_) => "weekday",
             Self::Action(action) => action.label(),
         }
     }
@@ -50,6 +55,17 @@ pub(super) fn requested_owner(q: &str) -> Option<&str> {
     }
 }
 
+/// A keyword match can quote a plan or a different person's lesson. When
+/// the question specifies a known role, keep leads until that role is proved.
+pub(super) fn needs_schedule(query: &Query) -> bool {
+    if !can_compare(query) {
+        return false;
+    }
+    let q = normalize_question(dialogue::core_question(&query.text));
+    // Even an unrecognized activity needs the right participant.
+    matches!(parse(&q), Some((_, _, Field::Recurring(_))))
+}
+
 /// A model may find a value even when it belongs to a different owner.
 /// Keep the same identity and first-person requirements as direct claims.
 pub(super) fn compatible_speaker(q: &str, statement: &str, owner_statement: bool) -> bool {
@@ -60,7 +76,7 @@ pub(super) fn compatible_speaker(q: &str, statement: &str, owner_statement: bool
             let Some(person) = Subject::new(requested) else {
                 return false;
             };
-            let text = statement.to_lowercase();
+            let text = canonical(statement);
             super::question::whole_phrase(&text, requested)
                 || super::working::words(&text).any(|word| person.align(word).is_some())
         }
@@ -139,10 +155,10 @@ fn valid_name(value: &str) -> bool {
 
 fn says(rest: &str, field: Field) -> bool {
     match field {
-        Field::Action(_) => false,
+        Field::Action(_) | Field::Recurring(_) => false,
         Field::Opens | Field::Closes => schedule::hours(rest, field),
         Field::Venue => schedule::venue(rest),
-        Field::Weekday | Field::LessonDay => schedule::weekday(rest),
+        Field::Weekday | Field::LessonDay => calendar::weekday(rest),
         Field::Name => [
             " is called ",
             " is named ",
@@ -163,7 +179,7 @@ fn says(rest: &str, field: Field) -> bool {
         .filter_map(|s| rest.strip_prefix(s))
         .any(valid_name),
         Field::Location => {
-            if schedule::weekday(rest) {
+            if calendar::weekday(rest) {
                 return false;
             }
             let korean = ["는 ", "은 "]
@@ -226,9 +242,14 @@ fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
         _ => (object, field),
     };
     let entry = term_row(terms, object).or_else(|| {
+        let minimum = if matches!(field, Field::Recurring(_)) {
+            1
+        } else {
+            2
+        };
         (!matches!(field, Field::Action(_) | Field::LessonDay)
-            && (2..=48).contains(&object.chars().count())
-            && object.chars().all(char::is_alphabetic))
+            && (minimum..=48).contains(&object.chars().count())
+            && object.chars().all(names::letter))
         .then_some(object)
     })?;
     Some(Property {
@@ -300,7 +321,7 @@ fn assertion(
     previous: bool,
 ) -> Assertion {
     let raw = sentence.trim().trim_end_matches(['.', '。', '!', '！']);
-    let lower = raw.to_lowercase();
+    let lower = canonical(raw);
     if previous && withdrawal(&lower) {
         return Assertion::Disputed;
     }
@@ -341,7 +362,10 @@ fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
         entry,
         field,
     } = *property;
-    let title = title.to_lowercase();
+    let title = canonical(title);
+    if let (Field::Recurring(role), Owner::Named(name)) = (field, subject) {
+        return recurring::locate(role, name, entry, &title, body);
+    }
     let (label, topic) = heading(&title)?;
     let noun = if field == Field::LessonDay {
         schedule::lesson(topic)
@@ -356,7 +380,7 @@ fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
     let (mut end, story) = narrative(body);
     let describes = |owner| {
         story.split_inclusive(SENTENCE_END).any(|sentence| {
-            let text = sentence.trim_start().to_lowercase();
+            let text = canonical(sentence.trim_start());
             let text = text.strip_prefix("correction: ").unwrap_or(&text);
             detail(text, owner, topic).is_some()
                 || matches!(
@@ -378,7 +402,7 @@ fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
     };
     let (owner, name_match, confirmed) = match (subject, label) {
         (Owner::Writer, Owner::Writer) => (Owner::Writer, None, true),
-        (Owner::Named(name), Owner::Named(label)) => match name.align(label) {
+        (Owner::Named(name), Owner::Named(label)) => match name.in_claim(label, &title) {
             Some(s) => (Owner::Named(s.owner), s.reason, true),
             None if on_topic && name.uses_different_script(label) => {
                 (Owner::Named(label), None, false)
@@ -444,15 +468,18 @@ fn check(
     }
 }
 
+fn can_compare(query: &Query) -> bool {
+    query.mode == Mode::Hybrid
+        && query.text.len() <= 512
+        && !query.is_identifier()
+        && !super::tokens(&query.text)
+            .any(|t| super::identifier(t) && t.contains(|c: char| c.is_ascii_digit()))
+}
+
 /// Match a complete statement even when the query and account use different
 /// words for the object. Only compare sources inside this authorized search.
 pub(crate) fn include_cross_language(query: &Query, records: &mut [Record]) {
-    if query.mode != Mode::Hybrid
-        || query.text.len() > 512
-        || query.is_identifier()
-        || super::tokens(&query.text)
-            .any(|t| super::identifier(t) && t.contains(|c: char| c.is_ascii_digit()))
-    {
+    if !can_compare(query) {
         return;
     }
     let lower = normalize_question(dialogue::core_question(&query.text));

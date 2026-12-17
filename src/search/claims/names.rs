@@ -1,8 +1,9 @@
-//! Compare complete subject spellings without guessing a translation.
-//! Only the question and the heading may use different scripts. The statement
-//! must use the spelling from its own heading.
+//! Compare subject spellings across scripts. The statement must repeat the
+//! local name from its heading. Dated events may supply a longer full name.
+use super::readings;
 use hanconv::TextDictionary;
 use std::{collections::HashMap, sync::LazyLock};
+use unicode_normalization::char::is_combining_mark;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Script {
@@ -61,10 +62,11 @@ pub(super) fn letter(c: char) -> bool {
 
 fn valid(text: &str) -> bool {
     (2..=48).contains(&text.chars().count())
-        && text.split([' ', '-']).count() <= 4
-        && text
-            .split([' ', '-', '\'', '’'])
-            .all(|part| part.starts_with(char::is_alphabetic) && part.chars().all(letter))
+        && text.split(readings::SEPARATORS).count() <= 4
+        && text.split(readings::SEPARATORS).all(|part| {
+            part.starts_with(char::is_alphabetic)
+                && part.chars().all(|c| letter(c) || is_combining_mark(c))
+        })
 }
 
 fn character(text: &str) -> Option<char> {
@@ -172,6 +174,47 @@ pub(super) struct Subject<'a> {
 }
 
 impl<'a> Subject<'a> {
+    /// Use a learned reading only in a claim that must independently repeat
+    /// the local subject in its body. Never use it to expand aliases.
+    pub(super) fn in_claim<'s>(&self, label: &'s str, title: &str) -> Option<Spelling<'s>> {
+        self.align(label).or_else(|| {
+            (valid(label) && readings::matches(self.text, label, title)).then_some(Spelling {
+                owner: label,
+                reason: Some("learned_reading"),
+            })
+        })
+    }
+
+    pub(super) fn participant<'s>(
+        &self,
+        full: &'s str,
+        label: &str,
+        title: &str,
+    ) -> Option<Spelling<'s>> {
+        if label == full {
+            return self.in_claim(full, title);
+        }
+        // A name divider can separate the given name in a foreign spelling.
+        // Spaces and apostrophes could introduce a relative or another actor.
+        if self.text == label
+            && valid(full)
+            && full
+                .split_once(['・', '·'])
+                .is_some_and(|(first, last)| first == label && last.chars().all(letter))
+        {
+            return Some(Spelling {
+                owner: full,
+                reason: None,
+            });
+        }
+        // Validate the full name. A single Han character may mark its
+        // boundary in the heading but cannot identify a person on its own.
+        (valid(full) && readings::full_name(self.text, full, label, title)).then_some(Spelling {
+            owner: full,
+            reason: (self.text != full).then_some("learned_reading"),
+        })
+    }
+
     pub(super) fn uses_different_script(&self, other: &str) -> bool {
         valid(other) && latin(self.text) != latin(other)
     }
@@ -217,6 +260,26 @@ impl<'a> Subject<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_heading_needs_the_rest_of_the_name_in_the_sentence() {
+        let name = Subject::new("yuki yamada").unwrap();
+        assert!(name.participant("山田雪", "雪", "雪の歌").is_some());
+        for (actor, label) in [
+            ("雪", "雪"),
+            ("田雪", "雪"),
+            ("高橋雪", "雪"),
+            ("山田雪", "冬"),
+        ] {
+            assert!(name.participant(actor, label, "雪の歌").is_none());
+        }
+        assert!(
+            Subject::new("yuki")
+                .unwrap()
+                .participant("山田雪", "雪", "雪の歌")
+                .is_none()
+        );
+    }
 
     #[test]
     fn a_reading_is_never_an_alias_between_names_in_the_same_script() {

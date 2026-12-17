@@ -1,8 +1,17 @@
 //! Parse ownership, question phrasing and the object of a statement.
 use super::{Field, activity};
+use unicode_normalization::UnicodeNormalization;
 
 const OWNER_FIRST: [&str; 5] = ["'s ", "’s ", "の", "的", "의 "];
 const OBJECT_FIRST: [&str; 6] = [" de ", " do ", " da ", " von ", " milik ", "ของ"];
+
+pub(super) fn prefix<'s>(s: &'s str, forms: &str) -> Option<&'s str> {
+    forms.split('|').find_map(|p| s.strip_prefix(p))
+}
+
+pub(super) fn suffix<'s>(s: &'s str, forms: &str) -> Option<&'s str> {
+    forms.split('|').find_map(|p| s.strip_suffix(p))
+}
 
 pub(super) fn without_article(text: &str) -> &str {
     [
@@ -52,8 +61,17 @@ fn writer_noun(text: &str) -> Option<(&str, &str)> {
         .find_map(|suffix| text.split_once(suffix))
 }
 
+/// Compare canonically equivalent text, retaining accents and word breaks.
+/// Offsets always come from the original sentence before normalization.
+pub(super) fn canonical(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
+    text.to_lowercase().nfc().collect()
+}
+
 pub(super) fn normalize_question(question: &str) -> String {
-    let lower = question.trim().to_lowercase().replace('’', "'");
+    let lower = canonical(question.trim()).replace('’', "'");
     for (contraction, full) in [("what's ", "what is "), ("where's ", "where is ")] {
         if let Some(rest) = lower.strip_prefix(contraction) {
             return format!("{full}{rest}");
@@ -70,6 +88,9 @@ pub(super) fn parse(q: &str) -> Option<(Owner<&str>, &str, Field)> {
         .trim_end();
     if let Some((name, object, field)) = activity::parse(q) {
         return Some((Owner::Named(name), object, field));
+    }
+    if let Some((name, object, role)) = super::recurring::parse(q) {
+        return Some((Owner::Named(name), object, Field::Recurring(role)));
     }
     if let Some(rest) = q.strip_prefix("where does ")
         && let Some((subject, activity)) = rest

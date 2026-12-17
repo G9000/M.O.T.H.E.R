@@ -2,7 +2,10 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [multilingual handoff experiment](multilingual-handoffs.md)
+**Keep MiniLM as the default.** The [17 December comparison](benchmarks/cross-script-recall.md)
+raised cross-language support from 10 to 16 of 30 questions. All six gains
+came from development stories. The target remains 24.
+The [multilingual handoff experiment](multilingual-handoffs.md)
 checks completed work and an optional local passage reader.
 The [16 December comparison](cross-language-recall.md)
 checks multilingual recall and supporting passages with each profile.

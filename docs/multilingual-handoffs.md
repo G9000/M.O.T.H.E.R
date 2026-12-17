@@ -2,6 +2,10 @@
 
 16 December 2026 · Windows x64 · Synthetic records
 
+The [17 December follow-up](benchmarks/cross-script-recall.md) covers
+name readings and recurring activities. The measurements below describe
+the earlier handoff and reader experiment.
+
 **Keep the reader off by default.** In the [measured comparison](benchmarks/multilingual-handoffs.md),
 adding it to E5 raised the number of cross-language questions with a
 supporting source from 10 to 14 out of 30. The target is 24. A separate

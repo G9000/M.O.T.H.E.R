@@ -6,71 +6,34 @@ use crate::search::attribute::clock_token;
 /// Keep the activity when translating a class. Matching the word "lesson"
 /// alone cannot establish that it is the same one.
 pub(super) fn lesson(noun: &str) -> Option<&str> {
-    ["clase de ", "cours de ", "aula de ", "kelas ", "บทเรียน"]
+    [
+        "clase de ",
+        "clases de ",
+        "cours de ",
+        "aula de ",
+        "aulas de ",
+        "kelas ",
+        "บทเรียน",
+    ]
+    .iter()
+    .find_map(|s| noun.strip_prefix(s))
+    .or_else(|| {
+        [
+            " lesson",
+            " lessons",
+            " class",
+            " classes",
+            "unterricht",
+            "のレッスン",
+            "の授業",
+            "课",
+            "課",
+            " 수업",
+        ]
         .iter()
-        .find_map(|s| noun.strip_prefix(s))
-        .or_else(|| {
-            [
-                " lesson",
-                " class",
-                "unterricht",
-                "のレッスン",
-                "の授業",
-                "课",
-                "課",
-                " 수업",
-            ]
-            .iter()
-            .find_map(|s| noun.strip_suffix(s))
-        })
-        .filter(|s| !s.is_empty())
-}
-
-pub(super) fn weekday(rest: &str) -> bool {
-    let days = [
-        (
-            " is on ",
-            "",
-            "monday|tuesday|wednesday|thursday|friday|saturday|sunday",
-        ),
-        (
-            " es el ",
-            "",
-            "lunes|martes|miércoles|jueves|viernes|sábado|domingo",
-        ),
-        (
-            " a lieu le ",
-            "",
-            "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche",
-        ),
-        (
-            " ist am ",
-            "",
-            "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag",
-        ),
-        (
-            " é na ",
-            "",
-            "segunda-feira|terça-feira|quarta-feira|quinta-feira|sexta-feira",
-        ),
-        (" é no ", "", "sábado|domingo"),
-        (
-            " pada hari ",
-            "",
-            "isnin|selasa|rabu|khamis|jumaat|sabtu|ahad",
-        ),
-        ("は", "曜日です", "月|火|水|木|金|土|日"),
-        ("在星期", "", "一|二|三|四|五|六|天|日"),
-        ("是星期", "", "一|二|三|四|五|六|天|日"),
-        ("은 ", "요일이다", "월|화|수|목|금|토|일"),
-        ("는 ", "요일이다", "월|화|수|목|금|토|일"),
-        ("วัน", "", "จันทร์|อังคาร|พุธ|พฤหัสบดี|ศุกร์|เสาร์|อาทิตย์"),
-    ];
-    days.iter().any(|(before, after, options)| {
-        rest.strip_prefix(before)
-            .and_then(|s| s.strip_suffix(after))
-            .is_some_and(|value| options.split('|').any(|day| day == value))
+        .find_map(|s| noun.strip_suffix(s))
     })
+    .filter(|s| !s.is_empty())
 }
 
 pub(super) fn hours(rest: &str, field: Field) -> bool {

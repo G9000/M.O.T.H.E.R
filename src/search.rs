@@ -348,7 +348,7 @@ impl Snapshot {
         }
         let multilingual = metadata.get("evidencePolicy").is_some();
         if query.mode == Mode::Hybrid {
-            self.fingerprint.push_str("direct-properties-v2");
+            self.fingerprint.push_str("direct-properties-v3");
             self.fingerprint.push_str("translated-terms-v1");
             self.fingerprint.push_str("working-fields-v1");
         }
@@ -357,6 +357,7 @@ impl Snapshot {
         }
         let asks_when =
             query.mode == Mode::Hybrid && time_question(dialogue::core_question(&query.text));
+        let needs_schedule = claims::needs_schedule(query);
         let standalone = query.mode == Mode::Hybrid && query.is_identifier();
         let question_ranking = query.mode == Mode::Hybrid
             && (dialogue::question(&query.text)
@@ -404,6 +405,7 @@ impl Snapshot {
                     &query.text,
                     &codes,
                     asks_when,
+                    needs_schedule,
                     multilingual,
                     hit.span,
                 );
@@ -497,7 +499,14 @@ impl Snapshot {
                     p["leadOnly"] = json!("missing_identifier");
                 } else if query.mode == Mode::Hybrid {
                     match screened.remove(&h.ordinal).unwrap_or_else(|| {
-                        r.screen(&query.text, &codes, asks_when, multilingual, h.span)
+                        r.screen(
+                            &query.text,
+                            &codes,
+                            asks_when,
+                            needs_schedule,
+                            multilingual,
+                            h.span,
+                        )
                     }) {
                         Ok(Some(clue)) => p["recallReason"]["corroboration"] = clue,
                         Err(reason) => p["leadOnly"] = json!(reason),
@@ -593,6 +602,7 @@ impl Record {
         question: &str,
         codes: &[&str],
         asks_when: bool,
+        needs_schedule: bool,
         multilingual: bool,
         span: Option<(usize, usize)>,
     ) -> std::result::Result<Option<Value>, &'static str> {
@@ -641,6 +651,9 @@ impl Record {
             return Err("question_only");
         }
         let question = dialogue::core_question(question);
+        if needs_schedule && self.value["kind"] == "memory" {
+            return Err("missing_attribute");
+        }
         let Some(reason) = self.lead_only(question, asks_when, multilingual, span) else {
             return Ok(None);
         };
