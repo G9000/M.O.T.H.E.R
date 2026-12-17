@@ -3,7 +3,16 @@ use super::{Field, activity};
 use unicode_normalization::UnicodeNormalization;
 
 const OWNER_FIRST: [&str; 5] = ["'s ", "’s ", "の", "的", "의 "];
-const OBJECT_FIRST: [&str; 6] = [" de ", " do ", " da ", " von ", " milik ", "ของ"];
+const OBJECT_FIRST: [&str; 8] = [
+    " de ",
+    " d'",
+    " d’",
+    " do ",
+    " da ",
+    " von ",
+    " milik ",
+    "ของ",
+];
 
 pub(super) fn prefix<'s>(s: &'s str, forms: &str) -> Option<&'s str> {
     forms.split('|').find_map(|p| s.strip_prefix(p))
@@ -25,7 +34,8 @@ pub(super) fn without_article(text: &str) -> &str {
 fn object_first(text: &str) -> Option<(&str, &str)> {
     OBJECT_FIRST
         .iter()
-        .find_map(|word| without_article(text).rsplit_once(word))
+        .filter_map(|word| without_article(text).rsplit_once(word))
+        .max_by_key(|(noun, _)| noun.len())
 }
 
 /// A first-person possessive is meaningful only in the owner's own words.
@@ -72,7 +82,11 @@ pub(super) fn canonical(text: &str) -> String {
 
 pub(super) fn normalize_question(question: &str) -> String {
     let lower = canonical(question.trim()).replace('’', "'");
-    for (contraction, full) in [("what's ", "what is "), ("where's ", "where is ")] {
+    for (contraction, full) in [
+        ("what's ", "what is "),
+        ("where's ", "where is "),
+        ("when's ", "when is "),
+    ] {
         if let Some(rest) = lower.strip_prefix(contraction) {
             return format!("{full}{rest}");
         }
@@ -91,6 +105,12 @@ pub(super) fn parse(q: &str) -> Option<(Owner<&str>, &str, Field)> {
     }
     if let Some((name, object, role)) = super::recurring::parse(q) {
         return Some((Owner::Named(name), object, Field::Recurring(role)));
+    }
+    if let Some(request) = super::dates::question(q) {
+        return Some(request);
+    }
+    if let Some((name, object, activity)) = super::places::question(q) {
+        return Some((Owner::Named(name), object, Field::ActivityPlace(activity)));
     }
     if let Some(rest) = q.strip_prefix("where does ")
         && let Some((subject, activity)) = rest
@@ -266,10 +286,10 @@ pub(super) fn detail<'a>(text: &'a str, owner: Owner<&str>, entry: &str) -> Opti
             .find_map(|p| tail.strip_prefix(p))
             .and_then(longest);
     }
-    let (noun, rest) = object_first(text)?;
-    if !entry.split(['\t', '|']).any(|word| word == noun) {
-        return None;
-    }
+    // Parse the known noun before its owner. A later preposition can be
+    // part of the value, as in a day followed by "de abril".
+    let tail = longest(without_article(text))?;
+    let rest = OBJECT_FIRST.iter().find_map(|p| tail.strip_prefix(p))?;
     rest.trim_start()
         .strip_prefix(owner)
         .filter(|s| s.starts_with(' ') || s.starts_with(|c| matches!(c, 'ก'..='๎')))

@@ -5,6 +5,113 @@ fn starts(text: &str, prefixes: &str) -> bool {
     prefixes.split('|').any(|s| text.starts_with(s))
 }
 
+/// A later sentence can refer to a fact without repeating its owner.
+/// A demonstrative, a change of state, or another mention of the value
+/// leaves the combined account unresolved. A new subject can stand alone.
+pub(super) fn supersedes(text: &str) -> bool {
+    if qualified(text)
+        || starts(
+            text,
+            concat!(
+                "this |that |these |those |it |it's |that’s |actually |however |instead |now |",
+                "esto |eso |aquello |este |esta |esa |ese |en realidad |sin embargo |ahora |",
+                "ce |ceci |cela |ça |c'est |c’est |cette |cet |ces |en fait |finalement |en revanche |maintenant |",
+                "das |dies |dieser |diese |dieses |inzwischen |stattdessen |allerdings |jetzt |",
+                "isso |isto |aquilo |essa |esse |na verdade |agora |",
+                "ini |itu |sebenarnya |sekarang |sebaliknya |",
+                "これ|それ|この|その|実は|代わりに|現在|今は|",
+                "这|這|那|其实|其實|后来|後來|现在|現在|改为|改為|改在|",
+                "이 |그 |이것|그것|사실은|대신|지금|",
+                "นี่|นั่น|ตอนนี้|ภายหลัง|ที่จริง"
+            ),
+        )
+    {
+        return true;
+    }
+    // Check whole words in spaced writing systems. The temporal and
+    // locative nouns are deliberately conservative even in affirmations.
+    const VALUES: &str = "date dates day time times hours schedule address place location venue
+        fecha fechas hora horario día dirección lugar sitio sede
+        jour heure heures horaire horaires adresse lieu endroit salle
+        datum tag uhr uhrzeit termin zeiten adresse ort standort
+        data dia horas horário endereço local sítio
+        tarikh hari masa waktu jadual alamat tempat lokasi";
+    const STATUS: &str =
+        "correction mistake incorrect closed discontinued withdrawn cancelled canceled
+        proposed provisional tentative guess outdated expired stopped ended
+        cambió corregido cerró cerrado cerrada suspendido suspendida provisional pendiente
+        fermé fermée fermeture déplacé annulé annulée provisoire arrêté arrêtée
+        geschlossen eingestellt vorläufig offen beendet unsicher
+        fechou fechado fechada encerrado encerrada corrigido ditutup berpindah sementara";
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
+        .any(|word| {
+            VALUES
+                .split_ascii_whitespace()
+                .chain(STATUS.split_ascii_whitespace())
+                .any(|s| s == word)
+        })
+        || [
+            "no longer",
+            "ya no ",
+            "ne fait plus",
+            "nicht mehr",
+            "não mais",
+            "tidak lagi",
+            "日付",
+            "日時",
+            "時間",
+            "時刻",
+            "場所",
+            "会場",
+            "未確定",
+            "仮の",
+            "閉店",
+            "閉鎖",
+            "休業",
+            "廃止",
+            "日期",
+            "时间",
+            "時間",
+            "地点",
+            "地點",
+            "地址",
+            "场地",
+            "場地",
+            "另行",
+            "作废",
+            "作廢",
+            "关门",
+            "關門",
+            "停业",
+            "停業",
+            "倒闭",
+            "倒閉",
+            "不再",
+            "歇业",
+            "歇業",
+            "날짜",
+            "시간",
+            "시각",
+            "장소",
+            "주소",
+            "바뀌",
+            "바뀐",
+            "폐업",
+            "문을 닫",
+            "중단",
+            "วันที่",
+            "เวลา",
+            "สถานที่",
+            "ที่อยู่",
+            "ปิดกิจการ",
+            "ปิดถาวร",
+            "เลิกกิจการ",
+        ]
+        .iter()
+        .any(|s| text.contains(s))
+}
+
 pub(in crate::search) fn withdrawal(statement: &str) -> bool {
     if starts(
         statement,
@@ -52,6 +159,47 @@ pub(in crate::search) fn withdrawal(statement: &str) -> bool {
 
 pub(in crate::search) fn qualified(statement: &str) -> bool {
     crate::search::evidence::uncertain(statement)
+        || statement.split(|c: char| !c.is_alphabetic()).any(|word| {
+            matches!(
+                word,
+                "unconfirmed"
+                    | "unverified"
+                    | "uncertain"
+                    | "untrue"
+                    | "false"
+                    | "falso"
+                    | "falsa"
+                    | "incierto"
+                    | "incierta"
+                    | "pendiente"
+                    | "jamás"
+                    | "faux"
+                    | "fausse"
+                    | "incertaine"
+                    | "non"
+                    | "aucun"
+                    | "aucune"
+                    | "falsch"
+                    | "unklar"
+                    | "ungewiss"
+                    | "unbestätigt"
+                    | "kein"
+                    | "keine"
+                    | "não"
+                    | "incerto"
+                    | "incerta"
+                    | "talvez"
+                    | "nenhum"
+                    | "nenhuma"
+                    | "mungkin"
+                    | "jika"
+                    | "kalau"
+                    | "tidak"
+                    | "bukan"
+                    | "belum"
+                    | "atau"
+            )
+        })
         || statement.contains([';', '；'])
         || [
             " if ",
@@ -66,8 +214,6 @@ pub(in crate::search) fn qualified(statement: &str) -> bool {
             " o ",
             " ou ",
             " oder ",
-            " unconfirmed",
-            " unverified",
             " unclear",
             " incorrect",
             " mistaken",
@@ -87,13 +233,6 @@ pub(in crate::search) fn qualified(statement: &str) -> bool {
             " mais ",
             " aber ",
             " mas ",
-            " mungkin ",
-            " jika ",
-            " kalau ",
-            " tidak ",
-            " bukan ",
-            " belum ",
-            " atau ",
             "ไม่",
             "อาจจะ",
             "ถ้า",

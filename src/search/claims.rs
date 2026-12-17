@@ -5,15 +5,22 @@
 use super::{Mode, Query, Record, dialogue};
 use serde_json::{Value, json};
 
+mod account;
 mod activity;
 mod calendar;
+mod dates;
+mod interval;
 mod names;
 mod phrasing;
+mod pivot;
+mod places;
 mod qualification;
 mod readings;
 mod recurring;
+mod retail;
 mod schedule;
 mod transducer;
+mod vocabulary;
 use names::Subject;
 pub(super) use names::latin;
 use phrasing::{Owner, canonical, detail, heading, normalize_question, parse};
@@ -30,6 +37,10 @@ enum Field {
     Venue,
     Weekday,
     LessonDay,
+    When,
+    EventDate,
+    EventTime,
+    ActivityPlace(places::Activity),
     Recurring(recurring::Role),
     Action(activity::Action),
 }
@@ -42,6 +53,9 @@ impl Field {
             Self::Opens => "opening_hours",
             Self::Closes => "closing_hours",
             Self::Venue => "venue",
+            Self::EventDate | Self::When => "event_date",
+            Self::EventTime => "event_time",
+            Self::ActivityPlace(_) => "activity_location",
             Self::Weekday | Self::LessonDay | Self::Recurring(_) => "weekday",
             Self::Action(action) => action.label(),
         }
@@ -63,7 +77,17 @@ pub(super) fn needs_schedule(query: &Query) -> bool {
     }
     let q = normalize_question(dialogue::core_question(&query.text));
     // Even an unrecognized activity needs the right participant.
-    matches!(parse(&q), Some((_, _, Field::Recurring(_))))
+    match parse(&q) {
+        Some((
+            _,
+            _,
+            Field::Recurring(_) | Field::EventDate | Field::EventTime | Field::ActivityPlace(_),
+        )) => true,
+        Some((Owner::Named(_), object, Field::Opens | Field::Closes)) => {
+            retail::Shop::parse(object).is_some()
+        }
+        _ => false,
+    }
 }
 
 /// A model may find a value even when it belongs to a different owner.
@@ -155,7 +179,12 @@ fn valid_name(value: &str) -> bool {
 
 fn says(rest: &str, field: Field) -> bool {
     match field {
-        Field::Action(_) | Field::Recurring(_) => false,
+        Field::Action(_)
+        | Field::Recurring(_)
+        | Field::When
+        | Field::EventDate
+        | Field::EventTime
+        | Field::ActivityPlace(_) => false,
         Field::Opens | Field::Closes => schedule::hours(rest, field),
         Field::Venue => schedule::venue(rest),
         Field::Weekday | Field::LessonDay => calendar::weekday(rest),
@@ -223,6 +252,7 @@ struct Property<'a> {
     subject: Owner<Subject<'a>>,
     entry: &'a str,
     field: Field,
+    shop: Option<retail::Shop<'a>>,
 }
 
 fn term_row<'a>(terms: &'a str, object: &str) -> Option<&'a str> {
@@ -241,21 +271,36 @@ fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
         (Field::Weekday, Some(activity)) => (activity, Field::LessonDay),
         _ => (object, field),
     };
-    let entry = term_row(terms, object).or_else(|| {
-        let minimum = if matches!(field, Field::Recurring(_)) {
-            1
+    let shop =
+        if matches!(field, Field::Opens | Field::Closes) && matches!(subject, Owner::Named(_)) {
+            retail::Shop::parse(object)
         } else {
-            2
+            None
         };
-        (!matches!(field, Field::Action(_) | Field::LessonDay)
-            && (minimum..=48).contains(&object.chars().count())
-            && object.chars().all(names::letter))
-        .then_some(object)
-    })?;
+    let entry = term_row(terms, object)
+        .or_else(|| match field {
+            Field::ActivityPlace(_)
+            | Field::LessonDay
+            | Field::Recurring(recurring::Role::Learner) => vocabulary::lookup(object),
+            _ => None,
+        })
+        .or_else(|| shop.map(|_| object))
+        .or_else(|| {
+            let minimum = if matches!(field, Field::Recurring(_)) {
+                1
+            } else {
+                2
+            };
+            (!matches!(field, Field::Action(_) | Field::LessonDay)
+                && (minimum..=48).contains(&object.chars().count())
+                && object.chars().all(names::letter))
+            .then_some(object)
+        })?;
     Some(Property {
         subject,
         entry,
         field,
+        shop,
     })
 }
 
@@ -356,23 +401,55 @@ fn assertion(
     }
 }
 
-fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
+fn locate(property: &Property<'_>, original_title: &str, body: &str) -> Option<Claim> {
     let Property {
         ref subject,
         entry,
         field,
+        shop,
     } = *property;
-    let title = canonical(title);
+    let title = canonical(original_title);
     if let (Field::Recurring(role), Owner::Named(name)) = (field, subject) {
         return recurring::locate(role, name, entry, &title, body);
     }
-    let (label, topic) = heading(&title)?;
+    let Some((label, topic)) = heading(&title) else {
+        return account::standalone(property, body);
+    };
+    // A preposition in a journal title can resemble possession. Only
+    // fall back when the heading describes no known object or lesson.
+    let journal = || {
+        if term_row(TERMS, topic).is_none() && schedule::lesson(topic).is_none() {
+            account::standalone(property, body)
+        } else {
+            None
+        }
+    };
+    if let (Some(business), Owner::Named(requested), Owner::Named(local)) = (shop, subject, label) {
+        return business.locate(field, requested, local, topic, &title, body);
+    }
+    if let (Field::ActivityPlace(activity), Owner::Named(person), Owner::Named(local)) =
+        (field, subject, label)
+    {
+        if !entry.split(['\t', '|']).any(|term| topic.contains(term)) {
+            return journal();
+        }
+        return Some(account::named(
+            person,
+            local,
+            person.in_claim(local, &title),
+            |owner| places::locate(body, owner, entry, activity),
+        ));
+    }
     let noun = if field == Field::LessonDay {
         schedule::lesson(topic)
     } else {
         Some(topic)
     };
     let on_topic = entry.split(['\t', '|']).any(|term| Some(term) == noun);
+    let event = matches!(field, Field::When | Field::EventDate | Field::EventTime);
+    if event && !on_topic {
+        return journal();
+    }
     let scheduled = matches!(
         field,
         Field::Opens | Field::Closes | Field::Venue | Field::Weekday | Field::LessonDay
@@ -402,15 +479,26 @@ fn locate(property: &Property<'_>, title: &str, body: &str) -> Option<Claim> {
     };
     let (owner, name_match, confirmed) = match (subject, label) {
         (Owner::Writer, Owner::Writer) => (Owner::Writer, None, true),
-        (Owner::Named(name), Owner::Named(label)) => match name.in_claim(label, &title) {
-            Some(s) => (Owner::Named(s.owner), s.reason, true),
-            None if on_topic && name.uses_different_script(label) => {
-                (Owner::Named(label), None, false)
+        (Owner::Named(name), Owner::Named(label)) => {
+            match name.in_claim(label, &title).or_else(|| {
+                if event {
+                    name.first_component(label, original_title)
+                } else {
+                    None
+                }
+            }) {
+                Some(s) => (Owner::Named(s.owner), s.reason, true),
+                None if on_topic && name.uses_different_script(label) => {
+                    (Owner::Named(label), None, false)
+                }
+                None => return conflict(),
             }
-            None => return conflict(),
-        },
+        }
         _ => return conflict(),
     };
+    if event {
+        return Some(dates::locate(body, owner, entry, field).attributed(name_match, confirmed));
+    }
     let entry = if field == Field::LessonDay {
         topic
     } else {

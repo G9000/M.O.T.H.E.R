@@ -6,6 +6,12 @@
 mod align;
 #[path = "fit_readings/calibrate.rs"]
 mod calibrate;
+#[path = "../src/search/claims/pivot.rs"]
+mod pivot;
+#[path = "fit_readings/pivots.rs"]
+mod pivots;
+#[path = "fit_readings/reverse.rs"]
+mod reverse;
 #[path = "../src/search/claims/transducer.rs"]
 mod transducer;
 
@@ -124,6 +130,12 @@ fn collect(line: &str, pools: &mut BTreeMap<&'static str, Vec<Sample>>) {
 }
 
 fn main() -> io::Result<()> {
+    let (reverse, mut pivots) = match &std::env::args().skip(1).collect::<Vec<_>>()[..] {
+        [] => (false, None),
+        [flag] if flag == "--reverse" => (true, None),
+        [flag] if flag == "--pivot" => (false, Some(pivots::Trainer::default())),
+        _ => return Err(io::Error::other("Usage: fit_readings [--reverse|--pivot]")),
+    };
     let mut input = io::stdin().lock();
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut line = String::new();
@@ -153,8 +165,39 @@ fn main() -> io::Result<()> {
             .collect();
         let table = align::train(&words);
         let calibration: Vec<_> = pairs.iter().filter(|(hash, ..)| hash % 20 == 0).collect();
-        let Some(budget) = calibrate::limit(group, &table, &calibration) else {
+        let Some(budget) = calibrate::limit(
+            group,
+            &table,
+            &calibration,
+            None,
+            !reverse && pivots.is_none(),
+        ) else {
             return Err(io::Error::other(format!("Cannot calibrate {group}")));
+        };
+        if let Some(trainer) = &mut pivots {
+            trainer.add(
+                group,
+                pivot::Profile {
+                    limit: budget,
+                    entries: table,
+                },
+                &pairs,
+                &calibration,
+            );
+            continue;
+        }
+        let (table, budget) = if reverse {
+            let inverse = reverse::train(&words, &table);
+            let primary = Some((&table, budget));
+            let Some(extra) = calibrate::limit(group, &inverse, &calibration, primary, true) else {
+                return Err(io::Error::other(format!("Cannot verify {group}")));
+            };
+            if extra == 0 {
+                continue;
+            }
+            (inverse, extra)
+        } else {
+            (table, budget)
         };
         writeln!(output, "@{group}\t{budget}")?;
         for ((letter, next), readings) in table {
@@ -169,6 +212,9 @@ fn main() -> io::Result<()> {
             }
             writeln!(output)?;
         }
+    }
+    if let Some(trainer) = pivots {
+        trainer.emit(&mut output)?;
     }
     output.flush()
 }

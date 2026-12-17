@@ -303,10 +303,11 @@ pub(super) fn include_translated_leads(query: &Query, records: &mut [Record], qu
         if r.value["kind"] != "memory" {
             continue;
         }
-        let missing_name = match &r.support {
-            Some(Support::Claim(claims::Claim::Review("missing_name"))) => true,
+        let (missing_name, disputed) = match &r.support {
+            Some(Support::Claim(claims::Claim::Review("missing_name"))) => (true, false),
+            Some(Support::Claim(claims::Claim::Review("uncertain_account"))) => (false, true),
             Some(Support::Claim(_)) => continue,
-            _ => false,
+            _ => (false, false),
         };
         let Some(body) = r.value["content"].as_str().filter(|s| s.len() <= MAX_BODY) else {
             continue;
@@ -317,6 +318,11 @@ pub(super) fn include_translated_leads(query: &Query, records: &mut [Record], qu
         let (_, story) = claims::narrative(body);
         if let Some(terms) = lookup.related(story) {
             r.literal = true;
+            // Discover the same independent leads even when a later sentence
+            // disputes the claim. Keep that veto for every evidence path.
+            if disputed {
+                continue;
+            }
             r.support = Some(Support::Translated {
                 terms,
                 missing_name,

@@ -38,7 +38,13 @@ fn score(table: &Table<String>, native: &str, latin: &str, change: Option<usize>
     best
 }
 
-fn measure(table: &Table<String>, samples: &[&Sample]) -> (usize, [Counts; MAX + 1]) {
+type Primary<'a> = (&'a Table<String>, usize);
+
+fn measure(
+    table: &Table<String>,
+    samples: &[&Sample],
+    primary: Option<Primary<'_>>,
+) -> (usize, [Counts; MAX + 1]) {
     let mut counts: [Counts; MAX + 1] = Default::default();
     let mut n = 0;
     for (i, (_, native, latin)) in samples.iter().enumerate() {
@@ -46,10 +52,21 @@ fn measure(table: &Table<String>, samples: &[&Sample]) -> (usize, [Counts; MAX +
             continue;
         }
         n += 1;
-        let real = score(table, native, latin, None);
-        let modified = score(table, native, latin, Some(i));
+        // Budget zero is the forward-only result. Never mix directions
+        // within a word or count the same accepted example twice.
+        let required = |text: &str, change| {
+            if primary.is_some_and(|(first, limit)| {
+                score(first, native, text, change).is_some_and(|s| s <= limit)
+            }) {
+                Some(0)
+            } else {
+                score(table, native, text, change).map(|s| s.max(1))
+            }
+        };
+        let real = required(latin, None);
+        let modified = required(latin, Some(i));
         let other = &samples[(i + 101) % samples.len()].2;
-        let rotated = score(table, native, other, None);
+        let rotated = required(other, None);
         for (budget, entry) in counts.iter_mut().enumerate() {
             entry.labels += usize::from(real.is_some_and(|s| s <= budget));
             entry.modified += usize::from(modified.is_some_and(|s| s <= budget));
@@ -59,15 +76,27 @@ fn measure(table: &Table<String>, samples: &[&Sample]) -> (usize, [Counts; MAX +
     (n, counts)
 }
 
-pub(super) fn limit(group: &str, table: &Table<String>, samples: &[&Sample]) -> Option<usize> {
+pub(super) fn limit(
+    group: &str,
+    table: &Table<String>,
+    samples: &[&Sample],
+    primary: Option<Primary<'_>>,
+    report: bool,
+) -> Option<usize> {
     let split = samples.len().min(5000);
     let (calibration, rest) = samples.split_at(split);
-    let (n, counts) = measure(table, calibration);
+    let (n, counts) = measure(table, calibration, primary);
     let ceiling = if n < MIN_FOR_FULL_RANGE { 7 } else { MAX };
-    let limit = (1..=ceiling).rev().find(|&budget| {
+    let limit = (0..=ceiling).rev().find(|&budget| {
         let c = &counts[budget];
-        c.modified * 200 <= n && c.rotated == 0 && c.labels > 0
+        let enough = primary.is_none()
+            || budget == 0
+            || (n >= MIN_FOR_FULL_RANGE && c.labels > counts[0].labels);
+        enough && c.modified * 200 <= n && c.rotated == 0 && c.labels > 0
     })?;
+    if !report {
+        return Some(limit);
+    }
     let report = |set: &str, n: usize, c: &Counts| {
         eprintln!(
             "{group}\t{set}\t{limit}\t{n}\t{}\t{}\t{}",
@@ -79,7 +108,7 @@ pub(super) fn limit(group: &str, table: &Table<String>, samples: &[&Sample]) -> 
     let last = calibration.last()?.0;
     let start = rest.partition_point(|s| s.0 == last);
     if start < rest.len() {
-        let (n, counts) = measure(table, &rest[start..]);
+        let (n, counts) = measure(table, &rest[start..], primary);
         report("validation", n, &counts[limit]);
     }
     Some(limit)

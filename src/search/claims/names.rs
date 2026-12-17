@@ -5,6 +5,40 @@ use hanconv::TextDictionary;
 use std::{collections::HashMap, sync::LazyLock};
 use unicode_normalization::char::is_combining_mark;
 
+// Preserve kinship and occupational titles on both sides. A bare name
+// cannot stand in for a relative or a different professional role.
+fn titled(text: &str) -> Option<(usize, &str)> {
+    const FORMS: &[(&str, &str)] = &[
+        (
+            "aunt |auntie |aunty |tía |tante |tia |mak cik |makcik |ป้า",
+            "阿姨|おばさん| 이모| 고모",
+        ),
+        (
+            "uncle |tío |oncle |onkel |tio |pak cik |pakcik |ลุง",
+            "叔叔|おじさん| 삼촌",
+        ),
+        (
+            "grandmother |grandma |abuela |grand-mère |oma |avó |nenek |ย่า|ยาย",
+            "奶奶|外婆|おばあさん| 할머니",
+        ),
+        (
+            "grandfather |grandpa |abuelo |grand-père |opa |avô |datuk |ปู่|ตา",
+            "爷爷|爺爺|外公|おじいさん| 할아버지",
+        ),
+        ("doctor |doctora |docteur |doktor |หมอ", "医生|醫生| 의사"),
+        (
+            "teacher |maestro |maestra |professeur |lehrer |lehrerin |professor |professora |cikgu |ครู",
+            "老师|老師|先生| 선생님",
+        ),
+    ];
+    FORMS.iter().enumerate().find_map(|(index, (first, last))| {
+        super::phrasing::prefix(text, first)
+            .or_else(|| super::phrasing::suffix(text, last))
+            .filter(|s| valid(s))
+            .map(|name| (index, name))
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Script {
     Latin,
@@ -174,14 +208,62 @@ pub(super) struct Subject<'a> {
 }
 
 impl<'a> Subject<'a> {
+    pub(super) fn literal(&self) -> &'a str {
+        self.text
+    }
+
     /// Use a learned reading only in a claim that must independently repeat
     /// the local subject in its body. Never use it to expand aliases.
     pub(super) fn in_claim<'s>(&self, label: &'s str, title: &str) -> Option<Spelling<'s>> {
         self.align(label).or_else(|| {
-            (valid(label) && readings::matches(self.text, label, title)).then_some(Spelling {
+            if !valid(label) {
+                return None;
+            }
+            let reason = if readings::matches(self.text, label, title) {
+                "learned_reading"
+            } else if readings::shared(self.text, label, title) {
+                "shared_reading"
+            } else {
+                return None;
+            };
+            Some(Spelling {
                 owner: label,
-                reason: Some("learned_reading"),
+                reason: Some(reason),
             })
+        })
+    }
+
+    pub(super) fn with_title<'s>(&self, label: &'s str, title: &str) -> Option<Spelling<'s>> {
+        match (titled(self.text), titled(label)) {
+            (None, None) => self.in_claim(label, title),
+            (Some((a, request)), Some((b, local))) if a == b => {
+                let matched = Subject::new(request)?.in_claim(local, title)?;
+                Some(Spelling {
+                    owner: label,
+                    reason: matched.reason.or(Some("matching_title")),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// A literal first component can refer to a fully spelled out participant
+    /// in a dated account. The caller still has to prove the entire local name.
+    pub(super) fn first_component<'s>(&self, label: &'s str, title: &str) -> Option<Spelling<'s>> {
+        let (first, _) = label.split_once(' ')?;
+        if first != self.text || !valid(label) {
+            return None;
+        }
+        let (super::Owner::Named(raw), _) = super::heading(title)? else {
+            return None;
+        };
+        (super::canonical(raw) == label
+            && raw.split(' ').all(|s| {
+                s.starts_with(char::is_uppercase) && s.chars().count() >= 2 && s.chars().all(letter)
+            }))
+        .then_some(Spelling {
+            owner: label,
+            reason: Some("heading_component"),
         })
     }
 

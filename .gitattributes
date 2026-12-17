@@ -1,2 +1,6 @@
 src/search/claims/readings.tsv text eol=lf
+src/search/claims/reverse_readings.tsv text eol=lf
+src/search/claims/reading_background.tsv text eol=lf
+src/search/claims/topic_labels.tsv text eol=lf
 experiments/multilingual-recall/reading-*.tsv text eol=lf
+experiments/multilingual-recall/lesson-directions.tsv text eol=lf

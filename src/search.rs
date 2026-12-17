@@ -348,8 +348,8 @@ impl Snapshot {
         }
         let multilingual = metadata.get("evidencePolicy").is_some();
         if query.mode == Mode::Hybrid {
-            self.fingerprint.push_str("direct-properties-v3");
-            self.fingerprint.push_str("translated-terms-v1");
+            self.fingerprint.push_str("direct-properties-v4");
+            self.fingerprint.push_str("translated-terms-v2");
             self.fingerprint.push_str("working-fields-v1");
         }
         if multilingual {

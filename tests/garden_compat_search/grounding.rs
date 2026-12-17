@@ -1,6 +1,120 @@
 use super::{NativeSearch, fixture, found, ids, json, write};
 
 #[test]
+fn a_spelled_out_first_component_cannot_choose_between_people() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let query = "Anika の concert は何月何日ですか？";
+    let ask = || found(&search, &store, &auth, query, "hybrid");
+    for (label, who) in [
+        ("Anika Rose", "Anika"),
+        ("Anika Stone", "Ada Stone"),
+        ("Anikah Hall", "Anikah Hall"),
+        ("Anika from school", "Anika from school"),
+    ] {
+        write(
+            &store,
+            &auth,
+            &template,
+            &format!("{label}'s concert"),
+            &format!("{who}'s concert is on April 6."),
+        );
+    }
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+    let first = write(
+        &store,
+        &auth,
+        &template,
+        "Anika Lake's concert",
+        "Anika Lake has a concert. The concert is on April 5.",
+    );
+    let page = ask();
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([first]));
+    assert_eq!(
+        page["records"][0]["recallReason"]["lexical"]["nameMatch"],
+        "heading_component"
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Anika Moss's concert",
+        "Anika Moss's concert is on 9 October.",
+    );
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+    assert_eq!(
+        found(
+            &search,
+            &store,
+            &auth,
+            "When is Anika Lake's concert?",
+            "hybrid"
+        )["search"]["answerEvidence"]["ids"],
+        json!([first])
+    );
+}
+
+#[test]
+fn an_unsettled_fact_with_two_translated_clues_remains_a_lead() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let id = write(
+        &store,
+        &auth,
+        &template,
+        "En ville",
+        "Le mariage de Farida aura lieu le 12 décembre. Cette date reste provisoire.",
+    );
+    let q = "What date is Farida's wedding?";
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(page["records"][0]["id"], id);
+    assert_eq!(page["records"][0]["leadOnly"], "uncertain_account");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+}
+
+#[test]
+fn an_event_date_needs_one_current_account_and_a_complete_passage() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "When is Anita's concert?";
+    let title = "El concierto de Anita";
+    let insert = |text: &str| write(&store, &auth, &template, title, text);
+    let answers =
+        |mode| found(&search, &store, &auth, q, mode)["search"]["answerEvidence"]["ids"].clone();
+    for note in [
+        "El concierto de Julia será el 12 de noviembre.",
+        "La boda de Anita será el 12 de noviembre.",
+        "Anita tiene un concierto. El concierto de Julia será el 12 de noviembre.",
+        "Anita tiene un concierto. El concierto será el 31 de noviembre.",
+        "El concierto de Anita será el 12 de noviembre. Se ha cancelado.",
+        "El concierto de Anita será el 12 de noviembre o el 13 de noviembre.",
+        "Anita tiene un concierto.\n## Details\nEl concierto será el 12 de noviembre.",
+    ] {
+        insert(note);
+        assert_eq!(answers("hybrid"), json!([]), "{note}");
+    }
+    let prefix = "🎶 Música.\n";
+    let passage = "Anita tiene un concierto. El concierto será el 12 de noviembre.";
+    let first = insert(&format!("{prefix}{passage} Las entradas están agotadas."));
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([first]));
+    assert_eq!(page["records"][0]["id"], first);
+    let proof = &page["records"][0]["recallReason"]["corroboration"];
+    assert_eq!(proof["kind"], "event_date");
+    assert_eq!(proof["startByte"], prefix.len());
+    assert_eq!(proof["endByte"], prefix.len() + passage.len());
+    assert!(answers("literal").is_null());
+    let second = insert("El concierto de Anita es el 7 de agosto.");
+    let page = search
+        .search(&store, &auth, json!({"query":q,"limit":1}))
+        .unwrap();
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+    assert_eq!(page["records"][0]["leadOnly"], "multiple_accounts");
+    store.set_keepsake(&second, true).unwrap();
+    assert_eq!(answers("hybrid"), json!([first]));
+}
+
+#[test]
 fn whole_readings_link_an_assertion_across_writing_systems() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));

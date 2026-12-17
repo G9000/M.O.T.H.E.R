@@ -37,6 +37,9 @@ pub(super) fn lesson(noun: &str) -> Option<&str> {
 }
 
 pub(super) fn hours(rest: &str, field: Field) -> bool {
+    if matches!(field, Field::Opens | Field::Closes) && super::interval::stated(rest) {
+        return true;
+    }
     let (prefixes, suffixes): (&[&str], &[(&str, &str)]) = match field {
         Field::Opens => (
             &[
@@ -85,13 +88,16 @@ pub(super) fn hours(rest: &str, field: Field) -> bool {
     if suffixes.iter().any(|(before, after)| {
         rest.strip_prefix(before)
             .and_then(|s| s.strip_suffix(after))
-            .is_some_and(|s| clock_token(s.trim()))
+            .is_some_and(super::interval::time)
     }) {
         return true;
     }
     let Some(value) = prefixes.iter().find_map(|p| rest.strip_prefix(p)) else {
         return false;
     };
+    if super::interval::time(value) {
+        return true;
+    }
     let mut tokens = value.split_whitespace();
     let Some(time) = tokens.next() else {
         return false;
@@ -167,7 +173,7 @@ pub(super) fn introduces(text: &str, owner: &str, topic: &str) -> bool {
             .any(|s| matches!(s, "and" | "or" | "his" | "her" | "their"))
 }
 
-fn location(value: &str) -> bool {
+pub(super) fn location(value: &str) -> bool {
     let value = value.strip_prefix("the ").unwrap_or(value);
     (1..=4).contains(&value.split_whitespace().count())
         && value.split_whitespace().all(|part| {

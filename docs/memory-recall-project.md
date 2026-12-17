@@ -2,9 +2,12 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
-**Keep MiniLM as the default.** The [17 December comparison](benchmarks/cross-script-recall.md)
-raised cross-language support from 10 to 16 of 30 questions. All six gains
-came from development stories. The target remains 24.
+**Keep MiniLM as the default.** The [journal and event comparison](benchmarks/narrative-recall.md)
+raised cross-language source selection from 16 to 18 of 30. The same
+21 questions had a relevant record in the first five. Both gains came
+from development stories. Previously seen stories remain at 1 of 12.
+The target is 24 of 30. The [earlier spelling and schedule comparison](benchmarks/cross-script-recall.md)
+raised support from 10 to 16.
 The [multilingual handoff experiment](multilingual-handoffs.md)
 checks completed work and an optional local passage reader.
 The [16 December comparison](cross-language-recall.md)

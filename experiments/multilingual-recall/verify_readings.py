@@ -106,7 +106,10 @@ def main():
     arg = argparse.ArgumentParser(description=__doc__)
     arg.add_argument("baseline", type=Path, nargs="?", help="omit for the profile check")
     arg.add_argument("candidate", type=Path)
-    arg.add_argument("--set", choices=["development", "contrasts", "profiles"], default="contrasts")
+    arg.add_argument(
+        "--set", default="contrasts",
+        choices=["development", "contrasts", "profiles", "reverse", "narratives", "journals"],
+    )
     arg.add_argument("--model", choices=["mini", "e5"])
     arg.add_argument("--model-dir", type=Path)
     args = arg.parse_args()
@@ -117,8 +120,9 @@ def main():
     if bool(args.model) != bool(args.model_dir):
         arg.error("supply --model and --model-dir together")
     model = [args.model, args.model_dir.resolve(strict=True)] if args.model else []
-    if args.set == "profiles":
-        path = Path(__file__).resolve().parents[2] / "src/search/claims/readings.tsv"
+    if args.set in {"profiles", "reverse"}:
+        filename = "readings.tsv" if args.set == "profiles" else "reverse_readings.tsv"
+        path = Path(__file__).resolve().parents[2] / "src/search/claims" / filename
         cases = list(profile_checks(path.read_text(encoding="utf-8")))
     else:
         path = Path(__file__).with_name(f"reading-{args.set}.tsv")
@@ -146,6 +150,8 @@ def main():
         baseline_controls=summarize(controls[0]), candidate_controls=summarize(controls[1]),
         paired=outcomes,
     ), indent=2))
+    if args.set == "reverse" and any(not row["supported"] for row in after):
+        raise SystemExit(1)
     if (outcomes["support_losses"] or outcomes["lower_ranks"]
             or any(row["extra"] for scores in (after, controls[1]) for row in scores)):
         raise SystemExit(1)

@@ -71,6 +71,50 @@ pub(super) fn weekday(rest: &str) -> bool {
     })
 }
 
+/// A recurring time can qualify an assertion without answering a question
+/// about a particular weekday. Consume the entire list of days.
+pub(super) fn recurrence(text: &str) -> bool {
+    if matches!(
+        text,
+        " every day"
+            | " todos los días"
+            | " tous les jours"
+            | " täglich"
+            | " todos os dias"
+            | " setiap hari"
+            | "ทุกวัน"
+            | "毎日"
+            | "每天"
+            | "매일"
+    ) {
+        return true;
+    }
+    CALENDARS.iter().any(|&(_, _, days, position)| {
+        let (lead, join, before, after) = match position {
+            After(forms) => (forms, " and | y | et | und | e | dan ", "", ""),
+            Japanese => ("毎週", "と", "", "曜日"),
+            Korean => ("매주 ", "과 |와 ", "", "요일"),
+            Chinese => ("每", "和|、", "星期|周|週", ""),
+            Thai => ("ทุก", "และ", "วัน", ""),
+        };
+        let Some(list) = prefix(text, lead) else {
+            return false;
+        };
+        let day = |s: &str| {
+            let Some(word) = prefix(s, before).and_then(|s| s.strip_suffix(after)) else {
+                return false;
+            };
+            days.split('|').any(|d| {
+                word == d || matches!(position, After(_)) && word.strip_suffix('s') == Some(d)
+            })
+        };
+        day(list)
+            || join
+                .split('|')
+                .any(|link| list.split_once(link).is_some_and(|(a, b)| day(a) && day(b)))
+    })
+}
+
 /// Changes can be reported separately from the original day. An unresolved
 /// change keeps the whole account available for review.
 pub(super) fn revised(text: &str) -> bool {
@@ -287,6 +331,33 @@ pub(super) enum Day<'a> {
     Absent,
     Unclear,
     Dated(Cow<'a, str>),
+}
+
+/// A frequency can appear between the actor and the place. Require an
+/// entire calendar expression so a relative, modal or quotation cannot fit.
+pub(super) fn frequency(text: &str) -> bool {
+    if matches!(text, "每天" | "每日" | "每周" | "每週" | "每月" | "每年") {
+        return true;
+    }
+    let Some(day) =
+        suffix(text, "一|二|三|四|五|六|日|天").and_then(|d| suffix(d, "周|週|星期|礼拜|禮拜"))
+    else {
+        return false;
+    };
+    if matches!(day, "每" | "每个" | "每個") {
+        return true;
+    }
+    let Some(ordinal) = prefix(day, "每月|每个月|每個月") else {
+        return false;
+    };
+    let ordinal = ordinal.strip_prefix('的').unwrap_or(ordinal);
+    let ordinal = suffix(ordinal, "个|個").unwrap_or(ordinal);
+    ordinal.strip_prefix('第').is_some_and(|n| {
+        matches!(
+            n,
+            "一" | "二" | "三" | "四" | "五" | "1" | "2" | "3" | "4" | "5"
+        )
+    })
 }
 
 pub(super) fn clause(text: &str) -> Day<'_> {

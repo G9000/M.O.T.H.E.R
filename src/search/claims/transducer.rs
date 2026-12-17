@@ -7,16 +7,28 @@ pub(super) const MAX_LETTERS: usize = 32;
 pub(super) type Table<T> = BTreeMap<(char, Option<char>), Vec<(u16, T)>>;
 
 pub(super) fn cost<T: AsRef<str>>(native: &str, latin: &str, table: &Table<T>) -> Option<u16> {
+    trace(native.chars(), latin, table, |_, _, _, _| {})
+}
+
+/// Training traces complete paths through exactly the arcs used in search.
+/// Search needs no backpointers and only keeps the three active rows.
+pub(super) fn trace<T: AsRef<str>>(
+    native: impl Iterator<Item = char>,
+    latin: &str,
+    table: &Table<T>,
+    mut remember: impl FnMut(usize, usize, usize, usize),
+) -> Option<u16> {
     if !latin.is_ascii() || latin.len() > MAX_LETTERS || latin.is_empty() {
         return None;
     }
     let mut current = [u16::MAX; MAX_LETTERS + 1];
     let mut next = [u16::MAX; MAX_LETTERS + 1];
     current[0] = 0;
-    let mut chars = native.chars().peekable();
+    let mut chars = native.peekable();
+    let mut row = 0;
     while let Some(c) = chars.next() {
         let mut second = [u16::MAX; MAX_LETTERS + 1];
-        let advance = |following, dest: &mut [u16]| {
+        let mut advance = |following: Option<char>, dest: &mut [u16]| {
             let Some(choices) = table.get(&(c, following)) else {
                 return;
             };
@@ -28,7 +40,16 @@ pub(super) fn cost<T: AsRef<str>>(native: &str, latin: &str, table: &Table<T>) -
                     let s = part.as_ref();
                     if latin[i..].starts_with(s) {
                         let slot = &mut dest[i + s.len()];
-                        *slot = (*slot).min(base.saturating_add(*weight));
+                        let score = base.saturating_add(*weight);
+                        if score < *slot {
+                            *slot = score;
+                            remember(
+                                row,
+                                i,
+                                row + 1 + usize::from(following.is_some()),
+                                i + s.len(),
+                            );
+                        }
                     }
                 }
             }
@@ -39,6 +60,7 @@ pub(super) fn cost<T: AsRef<str>>(native: &str, latin: &str, table: &Table<T>) -
         }
         current = next;
         next = second;
+        row += 1;
     }
     let score = current[latin.len()];
     (score != u16::MAX).then_some(score)

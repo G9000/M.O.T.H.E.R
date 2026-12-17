@@ -132,20 +132,46 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 
 ### Questions in another language
 
-Hybrid search checks short questions about names, places, opening and
-closing hours, weekdays, meetings and some everyday activities. This
+Hybrid search checks short questions about names, places, dates, times,
+opening and closing hours, weekdays and some everyday activities. This
 works with either local encoder and when no encoder is available. For
 example, “Siapa nama anjing milik Yurika?” can find “ユリカの犬の名前はモモ。”
 under the heading “ユリカの犬”. “What’s my dog’s name?” can find
 “Mi perro se llama Chispa.” under “Mi perro” when its basis is
 `owner_statement`. Quoted sources can use “my” for someone else.
 
-The subject must appear in the heading and in the statement. The object
-must match directly or through the vocabulary. A weekday needs the requested
-event in the same statement. A business opening time can follow an
-immediately preceding sentence identifying the business and its owner.
-Recognized corrections, cancellations and expressions of uncertainty
-can keep a statement out of the evidence list.
+Garden normally checks the subject in both the heading and the statement.
+For a journal entry with a general title, a single sentence can establish
+an event date, time or activity location. It must give the participant's
+exact name, the event or activity and the answer together. A different
+spelling still needs a matching heading. The [topic vocabulary](benchmarks/topic-labels.md)
+helps compare whole lesson subjects and products across languages.
+
+“Where does Sofia teach guitar?” can use “Sofia enseña guitarra en la
+escuela.” A lesson Sofia attends leaves the teaching question unanswered.
+If the question specifies who she teaches or what she helps them make,
+those details must also match.
+
+“When is Vera's move?” can use “Vera se muda a León. La mudanza será el
+14 de julio.” under “Mudanza de Vera”. The first sentence identifies the
+participant and event. The next one repeats the event and supplies the
+date. Garden quotes both. A question specifically asking for a date
+requires a calendar date. A clock time alone cannot supply one. A missing
+year stays unspecified. Ambiguous numeric dates such as `3/4/2028` are
+left for review.
+
+For an opening or closing time, Garden also checks the business type,
+seller and product when the question names them. The schedule must
+describe that business. A market's own opening time cannot establish
+when an individual stand opens. Spoken hours remain as written.
+
+A later correction, cancellation or unresolved reference to the same
+time or place can keep a claim out of the evidence list. An independently
+related passage may still appear as a lead marked `uncertain_account`.
+These checks recognize common phrasings and can miss indirect speech,
+regional expressions and implied corrections. A harmless reference back
+to a date can also trigger review.
+
 The result cites the original passage with an inclusive `startByte` and
 exclusive `endByte` in the current revision's UTF-8 content. Read that
 revision before quoting it.
@@ -158,12 +184,16 @@ performing on a Friday also leaves its rehearsal day open. The day and
 the asserted activity must occur together. A later cancellation can
 invalidate an earlier statement.
 
-`recallReason.lexical.nameMatch` explains matches across scripts. Values
-are `transcription`, `character_variant`, `hanja_reading`, `heading_alias`
-and `learned_reading`. The last uses [locally stored spelling
-frequencies](benchmarks/character-readings.md) to compare complete names.
-A shorter heading can supply a name boundary when the sentence also
-gives the full participant. Names can have
+`recallReason.lexical.nameMatch` explains how two spellings were linked.
+`transcription`, `character_variant`, `hanja_reading` and `heading_alias`
+use a transcription, a character variant, a Hanja reading or an explicit
+alias. `learned_reading` and `shared_reading` use [local character
+frequencies](benchmarks/character-readings.md). The latter compares two
+non-Latin scripts through a shared Latin spelling. `matching_title`
+retains a family or professional title. `heading_component` marks a
+first name in an event question when the heading and account give the
+same longer name. A shorter heading can also supply a boundary when
+the statement gives the full participant. Names can have
 several readings and different people can share a spelling. Check the
 identity in the original. When the question leaves several supporting
 accounts, each is a lead even if only one fits on the current page.
@@ -196,7 +226,8 @@ Portuguese, Japanese, Chinese, Korean, Malay and Thai. Grammar coverage
 varies by language. Code lookups, literal searches and explicit semantic
 searches keep their existing behavior. No network translation, rewritten
 accounts or new index is required. See the
-[17 December comparison](benchmarks/cross-script-recall.md) for measured limits.
+[journal comparison](benchmarks/narrative-recall.md) and the
+[earlier name comparison](benchmarks/cross-script-recall.md) for measured limits.
 
 In a story's final `## Details` block, the `When` field may supply a time
 clue. A date in the `Source` field or a UTC offset in `Time zone` cannot.

@@ -29,9 +29,9 @@ fn decode(mut key: u32) -> String {
 }
 
 pub(super) struct Word {
-    native: Vec<char>,
-    latin: String,
-    reversed: Option<String>,
+    pub(super) native: Vec<char>,
+    pub(super) latin: String,
+    pub(super) reversed: Option<String>,
 }
 
 impl Word {
