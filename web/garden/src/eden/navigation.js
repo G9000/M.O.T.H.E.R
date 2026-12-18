@@ -1,4 +1,5 @@
 import layout from './layout.json' with { type: 'json' };
+import { elevation, trailName, trailOpen } from './trails.js';
 import { BATCH, locationOf } from '../sanctuary/plan.js';
 export { BATCH, eventOn, filtered, recordedOn } from '../sanctuary/plan.js';
 
@@ -13,6 +14,7 @@ export const PLACES = {
 
 const borders = Object.values(PLACES);
 export function locationName({ x, z }) {
+  if (outside(x,z)) return trailName(x,z);
   if (z > 5 && Math.abs(x) < 3.4) return 'Garden entrance';
   if (Math.hypot(x, z) < 8.4) return z < 0 || (z < 2.95 && Math.abs(x)<2.6) ? 'Statue court' : 'Rose arcade';
   const direction = Math.atan2(x, z);
@@ -32,11 +34,18 @@ const obstacles = [
   ...[-1,1].map(side => [layout.statue[0]+side*1.26,layout.statue[1]-.50,.75,.64]),
   ...layout.islands.map(([x, z, w, d]) => [x, z, w + .09, d + .09]),
 ];
-export function floorAt(x, z) {
-  if (!(x*x + z*z <= layout.outerBed ** 2)) return null;
+export const outside = (x,z) => x*x+z*z > layout.outerBed**2;
+
+export function walkable(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (outside(x,z)) return trailOpen(x,z);
   for (const [u, v, w, d] of obstacles)
-    if (((x-u)/w)**2 + ((z-v)/d)**2 < 1) return null;
-  return 0;
+    if (((x-u)/w)**2 + ((z-v)/d)**2 < 1) return false;
+  return true;
+}
+
+export function floorAt(x,z) {
+  return walkable(x,z) ? elevation(x,z) : null;
 }
 
 export function occluded(eye, stop) {
@@ -100,8 +109,8 @@ export function walker() {
     const dz=(-forward*Math.cos(p.yaw)+side*Math.sin(p.yaw))*distance;
     const steps=Math.max(1,Math.ceil(distance/.06));
     for(let i=0;i<steps;i++) {
-      if(floorAt(p.x+dx/steps,p.z)!==null)p.x+=dx/steps;
-      if(floorAt(p.x,p.z+dz/steps)!==null)p.z+=dz/steps;
+      if(walkable(p.x+dx/steps,p.z))p.x+=dx/steps;
+      if(walkable(p.x,p.z+dz/steps))p.z+=dz/steps;
     }
   }
   return {p,go,step};

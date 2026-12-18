@@ -1,5 +1,39 @@
 import { DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Sphere } from 'three';
 
+// Keep a dense draw list. When an instance leaves, only the last visible matrix moves.
+function drawList(mesh, source, slots) {
+  const buffer = mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  const ids = new Uint32Array(mesh.count);
+  let count=0, first=Infinity, end=0;
+  mesh.frustumCulled=false;
+
+  function put(slot,id) {
+    slots[id]=slot;
+    ids[slot]=id;
+    for(let j=0;j<16;j++) buffer.array[slot*16+j]=source[id*16+j];
+    first=Math.min(first,slot);
+    end=Math.max(end,slot+1);
+  }
+  return {
+    add(id) { put(count++,id); },
+    remove(id) {
+      const slot=slots[id];
+      count--;
+      if(slot<count) put(slot,ids[count]);
+    },
+    flush() {
+      mesh.count=count;
+      mesh.visible=count>0;
+      if(first<count) {
+        buffer.addUpdateRange(first*16,(Math.min(count,end)-first)*16);
+        buffer.needsUpdate=true;
+      }
+      first=Infinity;
+      end=0;
+    },
+  };
+}
+
 export function batches(root) {
   const lod = new Map(), originals = [];
   root.traverse(mesh => {
@@ -29,51 +63,50 @@ export function batches(root) {
       far.userData.surface = surface;
       mesh.parent.add(far);
     }
-    for (const batch of [mesh,far]) if (batch) {
-      batch.instanceMatrix.setUsage(DynamicDrawUsage);
-      batch.frustumCulled=false;
-    }
+    const slots=new Uint32Array(mesh.count), current=Array(mesh.count).fill(null);
+    const nearList=drawList(mesh,source,slots), farList=far && drawList(far,source,slots);
     const meadow=mesh.name==='Grove_Meadow';
     const range = meadow ? 18 : ({ Grass:16, Fern:20, Leaf:26, Rose:26 }[surface] ?? Infinity);
     const stride=meadow||mesh.name.startsWith('Grove_Crown') ? 12 : 0;
     const groundcover=meadow || surface==='Grass' || surface==='Fern';
-    return { mesh, far, source, bounds, range, stride, groundcover };
+    return { mesh, far, nearList, farList, current, bounds, range, stride, groundcover };
   });
 
   function update(camera, quality=1, shadows=false) {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    const detail = shadows ? 0 : 7.8*quality;
+    const detail2 = shadows ? 0 : (7.8*quality)**2;
     const sparse=quality<.8;
-    for (const { mesh, far, source, bounds, range, stride, groundcover } of sets) {
-      mesh.count=0;
-      if (far) far.count=0;
+    for (const { mesh, far, nearList, farList, current, bounds, range, stride, groundcover } of sets) {
       if(stride) {
         const count=mesh.geometry.index.count;
         const leaves=Math.ceil(count*quality*quality/stride);
         mesh.geometry.setDrawRange(0,sparse ? Math.min(count,leaves*stride) : count);
       }
-      const limit = shadows ? Infinity : range*Math.max(.56,quality);
+      const limit2 = shadows ? Infinity : (range*Math.max(.56,quality))**2;
       if(shadows && sparse && groundcover){
         mesh.visible=false;
+        if(far)far.visible=false;
         continue;
       }
       for (let i=0; i<bounds.length; i+=4) {
         sphere.center.fromArray(bounds,i);
         sphere.radius=bounds[i+3];
-        if (!frustum.intersectsSphere(sphere)) continue;
-        const d2=sphere.center.distanceToSquared(camera.position);
-        if (d2>limit*limit) continue;
-        if(sparse && i%8!==0 && ((groundcover && d2>16) || (far && d2>121)))continue;
-        const batch = far && d2>detail*detail ? far : mesh;
-        const start = i*4, offset = batch.count++*16;
-        const target = batch.instanceMatrix.array;
-        for (let j=0; j<16; j++) target[offset+j]=source[start+j];
+        const id=i/4;
+        /** @type {ReturnType<typeof drawList> | null} */
+        let next=null;
+        if(frustum.intersectsSphere(sphere)){
+          const d2=sphere.center.distanceToSquared(camera.position);
+          const skip=sparse && i%8!==0 && ((groundcover && d2>16) || (far && d2>121));
+          if(d2<=limit2 && !skip) next=farList && d2>detail2 ? farList : nearList;
+        }
+        if(current[id]===next)continue;
+        current[id]?.remove(id);
+        next?.add(id);
+        current[id]=next;
       }
-      for (const b of [mesh,far]) if (b) {
-        b.visible = b.count>0;
-        if (b.visible) b.instanceMatrix.needsUpdate=true;
-      }
+      nearList.flush();
+      farList?.flush();
     }
   }
   return { update, dispose() { for (const {far} of sets) far?.dispose(); } };

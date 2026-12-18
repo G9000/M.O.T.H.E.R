@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { pipeline } from './pipeline.js';
+import { frameBudget, renderSize } from './quality.js';
 import { LIGHTS } from './lighting.js';
-import { walker, clamp, floorAt, statueView } from './navigation.js';
+import { walker, clamp, floorAt, outside, statueView } from './navigation.js';
 import { statuePicker, withinReach } from './statue.js';
 import { pollenPath } from './pollen-path.js';
 import { butterflyGuide, perch, pickCutting } from './butterfly.js';
@@ -12,6 +13,7 @@ import { wildlife } from './wildlife.js';
 import { petalFall } from './petals.js';
 import { visiblePlants, hitPlant, focusPlant, gazePlant } from './sight.js';
 import { groundPoint,route } from './route.js';
+import { strollFrom, viewpoint } from './trails.js';
 
 export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,onMove,onSight,onHover,onTravel,onResume,onLocation,onGuide,onLand,onInterrupt}) {
   const engine=pipeline(canvas,garden);
@@ -24,12 +26,12 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   const {p,step,go:arrive}=walker(),keys=new Set();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let watch,plot,selected,lens,drag,animation,previousTime,pair;
-  let visibility,inView=true;
-  let guide,flight,rest;
+  let visibility,inView=true,contextLost=false;
+  let guide,flight,rest,stroll;
   let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
-  const fullQuality=engine.compact ? .65 : 1;
-  let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,slow=0,quality=fullQuality,lastFrame=0;
-  let stalled=0, onDemand=false;
+  const budget=frameBudget(engine.compact);
+  let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,lastFrame=0;
+  let stalled=0, responsive=0, onDemand=false;
   const still=()=>reduced.matches || onDemand;
   /** @type {'start'|'court'|null} */
   let landmark='start';
@@ -58,12 +60,15 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     engine.dispose();
     garden.dispose();
   }
+  function resizeBuffers(w,h){
+    const {width,height}=renderSize(w,h,devicePixelRatio||1,engine.compact,budget.quality);
+    engine.resize(width,height,budget.quality);
+    dirty=true;
+  }
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
-    if (!w || !h) return;
-    const maxPixels=engine.compact ? 1550000 : 3000000;
-    const ratio=Math.min(Math.max(1.28,devicePixelRatio||1),1.75,Math.sqrt(maxPixels*quality/(w*h)),1.7*quality);
-    engine.resize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)),quality);
+    if (contextLost || !w || !h) return;
+    resizeBuffers(w,h);
     if(landmark && !reading){
       arrive(landmark,w/h);
       fov=landmark==='court' ? clamp(.68*h/w,1.006,1.16) : 1.006;
@@ -71,7 +76,6 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     }
     frameSize(w,h);
     if(pair)frameComparison(w,h);
-    dirty=true;
   }
   function frameSize(w,h){
     if(!w || !h)return;
@@ -112,7 +116,8 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       onInterrupt();
       return true;
     }
-    if(!path.length)return false;
+    if(!path.length && !stroll)return false;
+    stroll=null;
     path=[];
     dirty=true;
     onTravel(null);
@@ -148,6 +153,28 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     fov=1.006;
     resize();
     clear();
+  }
+  function walkTrail(){
+    if(stroll){stopWalking();return;}
+    release();
+    landmark=null;
+    fov=1.006;
+    const advance=strollFrom(p);
+    const start=advance(still() ? 8 : 0);
+    if(!still() && outside(p.x,p.z)){
+      if(Math.hypot(start.x-p.x,start.z-p.z)>.045)path=route(p,start);
+    }else Object.assign(p,start);
+    if(!still())stroll=advance;
+    resize();
+    follow();
+  }
+  function visit(index){
+    release();
+    landmark=null;
+    fov=1.006;
+    Object.assign(p,viewpoint(index));
+    resize();
+    follow();
   }
   function framePair(stop){
     const aim=V(...stop.center);
@@ -336,7 +363,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     if(next!==gaze){gaze=next;redraw=true;}
     if(hovered && !plants.some(p=>p.stop===hovered))highlight(null);
     onSight(options.marks?plants:[],width,height,gaze);
-    if (!selected && !paused) onLocation?.(p,landmark==='start');
+    if (!selected && !paused) onLocation?.(p,landmark==='start',!!stroll,still());
     if(path.length){
       const goal=path.at(-1);
       const ground=floorAt(goal.x,goal.z);
@@ -378,6 +405,16 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       follow();
       return;
     }
+    if(stroll && !manual && !path.length){
+      if(still()){stopWalking();return;}
+      ramp=Math.min(1,ramp+dt*2.6);
+      const pose=stroll(dt*options.pace*(keys.has('shift')?4.6:1.87)*ramp);
+      turnToward(pose.yaw,pose.pitch,dt);
+      p.x=pose.x;
+      p.z=pose.z;
+      follow();
+      return;
+    }
     if(!manual && !path.length){ramp=0;return;}
     landmark=null;
     greeting.cancel();
@@ -394,6 +431,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       while(path.length && remaining>0){
         const target=path[0],dx=target.x-p.x,dz=target.z-p.z;
         const distance=Math.hypot(dx,dz);
+        if(stroll)turnToward(Math.atan2(dx,-dz),-.09,dt);
         if(distance<=remaining){
           p.x=target.x;p.z=target.z;
           if(target.yaw!==undefined){
@@ -412,18 +450,24 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     }
     follow();
   }
+  function turnToward(yaw,pitch,dt){
+    const turn=yaw-p.yaw;
+    const fraction=1-Math.exp(-7*dt);
+    p.yaw+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn))*fraction,-dt*2.15,dt*2.15);
+    p.pitch+=(pitch-p.pitch)*fraction;
+  }
   function render(now){
     const elapsed=(now-(previousTime??now))*.001;
     const dt=Math.min(.12,Math.max(.001,elapsed));
     previousTime=now;
-    if(reading && !inView){previousTime=null;return;}
-    if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth){
+    if(contextLost || (reading && !inView)){previousTime=null;return;}
+    if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth || !canvas.clientHeight){
       previousTime=null;
       release(true);return;
     }
     stalled=elapsed>.18 ? stalled+1 : Math.max(0,stalled-1);
     if(stalled>=3 && !onDemand){onDemand=true;dirty=true;}
-    if(!paused || pair)clock+=dt;
+    if((!paused || pair) && !still())clock+=dt;
     if(!paused && !reading)update(dt);
     if(hoverPoint && now-lastHit>=50){
       canvas.classList.toggle('sg-over-statue',onStatue(hoverPoint.x,hoverPoint.y));
@@ -431,22 +475,24 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       lastHit=now;
     }
     if(greeting.update(now,still(),engine.uniforms.greeting.value))redraw=true;
-    const moving=keys.size||drag?.moved||flight||path.length||stick.x||stick.y;
-    if(quality<fullQuality && !moving){quality=fullQuality;resize();}
-    if(!dirty&&!redraw&&((paused&&!pair)||still()||now-lastFrame<(reading?52:32)))return;
+    const moving=keys.size>Number(keys.has('shift'))||drag?.moved||flight||stroll||path.length||stick.x||stick.y;
+    if(onDemand) {
+      responsive=moving && elapsed<.04 ? responsive+dt : 0;
+      if(responsive>.6){onDemand=false;responsive=0;dirty=true;}
+    }
+    const quality=budget.quality;
+    budget.update(dt,moving);
+    if(quality!==budget.quality)resizeBuffers(canvas.clientWidth,canvas.clientHeight);
     if(portraitView && portraitView.scale!==portraitView.goal){
       const v=portraitView;
       const remaining=v.goal-v.scale;
-      const interval=Math.min(.09,Math.max(dt,(now-lastFrame)/1000));
+      const interval=Math.min(.09,dt);
       v.scale=still() || paused || Math.abs(remaining)<.001 ? v.goal : v.scale+remaining*(1-Math.exp(-13*interval));
       frameSize(canvas.clientWidth,canvas.clientHeight);
       dirty=true;
     }
-    if(moving && dt>.055)slow++;
-    else if(!moving)slow=0;
-    const target=slow>2 && moving ? .48 : fullQuality;
-    if(quality!==target){quality=target;resize();}
-    const t=still()?0:clock;
+    if(!dirty&&!redraw&&((paused&&!pair)||still()||now-lastFrame<(reading?52:32)))return;
+    const t=reduced.matches?0:clock;
     if(dirty){
       if(!pair)frameVisit(canvas.clientWidth,canvas.clientHeight);
       refreshSight();
@@ -547,16 +593,22 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     },{passive:false});
     listen(window,'blur',()=>release(true));
     listen(reduced,'change',()=>{dirty=true;});
-    listen(canvas,'webglcontextrestored',()=>{engine.restore();stalled=0;onDemand=false;dirty=true;});
+    listen(canvas,'webglcontextlost',()=>{contextLost=true;engine.loseContext();});
+    listen(canvas,'webglcontextrestored',()=>{
+      contextLost=false;
+      stalled=responsive=0;
+      onDemand=false;
+      resize();
+    });
     animation=requestAnimationFrame(frame);
   } catch(error){dispose();throw error;}
-  return {keys,go,clear,choose,compare,orbit,dispose,highlight,stick,stopWalking,release,
+  return {keys,go,walkTrail,visit,clear,choose,compare,orbit,dispose,highlight,stick,stopWalking,release,
     fly,skipFlight,endGuide,gather,highlightCutting,cuttingAt,
     firstFrame(){render(performance.now());},
     configure(settings){
       Object.assign(options,settings);
       if('scenery' in settings){
-        release();
+        if(!stroll)release();
         if(plot?.mesh)plot.mesh.visible=!options.scenery;
       }
       if(!options.marks)highlight(null);

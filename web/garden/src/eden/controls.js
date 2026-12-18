@@ -18,7 +18,7 @@ const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stro
 const butterfly=icon('M12 11C10 7 3 2 2 5c-1 4 1 8 5 8-4 1-3 7 0 7 2 0 4-3 5-6 1 3 3 6 5 6 3 0 4-6 0-7 4 0 6-4 5-8-1-3-8 2-10 6Zm0 0v5m0-6L10 6m2 4 2-4');
 const keyboard=icon('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8');
 export const controls = `
-  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. G follows the butterfly. Q asks about memories. L opens memories. C explores connections. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
+  <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. P explores the endless paths. G follows the butterfly. Q asks about memories. L opens memories. C explores connections. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
   <div class="sg-markers" data-ui="markers" role="group" aria-label="Nearby memories"></div>
   <div class="sg-goal" data-ui="goal" hidden></div>
   <button type="button" class="sg-greet" data-ui="greet" aria-label="Hold to greet M.O.T.H.E.R" aria-live="polite" aria-keyshortcuts="E" hidden>
@@ -43,6 +43,15 @@ export const controls = `
   <button type="button" class="sg-invitation" data-action="wander" title="Visit up to three memories · G" aria-keyshortcuts="G" hidden>
     ${butterfly}<span>Follow the butterfly</span><kbd>G</kbd>
   </button>
+  <div class="sg-trail" data-ui="trail" hidden>
+    <button data-action="trail" aria-keyshortcuts="P">
+      ${icon('M4 21c15-5 19-8 10-10S3 7 13 3m-2 18c14-7 12-10 4-12S10 6 16 3')}
+      <span data-ui="trailLabel">Endless paths</span><kbd>P</kbd>
+    </button>
+    <button data-action="return" hidden title="Return to entrance · Home" aria-label="Return to entrance" aria-keyshortcuts="Home">
+      ${icon('m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10')}
+    </button>
+  </div>
   <div class="sg-flight" hidden data-ui="flight">
     ${butterfly}<span data-ui="destinationBed" role="status"></span>
     <button data-action="skip" title="Skip ahead · Space" aria-keyshortcuts="Space">Skip ahead ${right}</button>
@@ -61,6 +70,7 @@ export const controls = `
     <div class="sg-shortcuts">
       <div>Ask the Garden <kbd>Q</kbd></div>
       <div data-ui="guideHelp">Follow the butterfly <kbd>G</kbd></div>
+      <div>Explore the endless paths <kbd>P</kbd></div>
       <div data-ui="flightHelp">Skip to the next stop <kbd>Space</kbd></div>
       <div>Explore connections <kbd>C</kbd></div>
       <div>Walk <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
@@ -90,6 +100,12 @@ export const controls = `
     <h3>Garden locations · this page</h3>
     <div class="sg-places" data-ui="places"></div>
     <button type="button" class="sg-court" data-action="court">Statue court <small>M.O.T.H.E.R</small>${right}</button>
+    <details class="sg-views">
+      <summary class="sg-court">Beyond the gates <small>Explore</small>${right}</summary>
+      <div class="sg-places" data-ui="vistas">
+        <button type="button" data-action="trailMenu">Endless paths <small>Stroll · P</small></button>
+      </div>
+    </details>
     <label class="sg-light">Time of day <select data-ui="light"></select></label>
     <button class="sg-wander-menu" data-action="guide" aria-keyshortcuts="G" title="Visit up to three memories · G" hidden>${butterfly} Follow the butterfly <kbd>G</kbd></button>
     <button class="sg-scenery" data-action="scenery" aria-keyshortcuts="F">Scenery only <kbd>F</kbd><small>Tap or press Esc to return</small></button>

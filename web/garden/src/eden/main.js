@@ -3,7 +3,8 @@ import './journal.css';
 import './wander.css';
 import { gardenAppearance } from '../garden/seed.js';
 import { walkPool, makeWalk } from './wander.js';
-import { BATCH, PLACES, eventOn, filtered, recordedOn, locationName } from './navigation.js';
+import { nearGate, vistas } from './trails.js';
+import { BATCH, PLACES, eventOn, filtered, recordedOn, locationName, outside } from './navigation.js';
 import { splitClue, hasTags } from '../garden/browse.js';
 import { LIGHTS } from './lighting.js';
 export { loadGarden } from './resources.js';
@@ -41,6 +42,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   const listeners = (target, type, cb) => target.addEventListener(type, cb, { signal });
   const places = Object.entries(PLACES).map(([key, value]) => [key, value.name]);
   const here = ui('here');
+  const paths=ui('trail'),pathLabel=ui('trailLabel'),home=action('return'),wander=action('wander');
   const counters = new Map();
   const previousParent = filters?.parentNode;
   const sibling = filters?.nextSibling;
@@ -58,6 +60,18 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     ui('places').append(button);
   }
   action('gallery').hidden = !onGallery;
+  for(const [index,name] of vistas.entries()){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=name;
+    listeners(button,'click',()=>{
+      deselect();
+      openPanel();
+      hideHint();
+      world.visit(index);
+    });
+    ui('vistas').append(button);
+  }
   action('today').hidden = !onToday;
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
@@ -442,8 +456,14 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       comparisonTop: () => panel === 'album' ? panels.album.offsetTop : panels.paths.offsetTop,
       onGuide:startWalk, onLand:arrive, onInterrupt:endWalk,
       garden, signal, greeting, onPick: choose, onSight:pins.update, onHover:pins.hover,
-      onLocation(point,entrance) {
-        action('wander').hidden = !entrance || !pool.length;
+      onLocation(point,entrance,strolling,still) {
+        const invite=entrance && !!pool.length;
+        if(wander.hidden===invite)wander.hidden=!invite;
+        const away=outside(point.x,point.z) || strolling || nearGate(point);
+        if(paths.hidden===(entrance || away))paths.hidden=!entrance && !away;
+        if(home.hidden===away)home.hidden=!away;
+        const label=strolling?'Stop stroll':!away?'Endless paths':still?'Next bend':'Stroll';
+        if(pathLabel.textContent!==label)pathLabel.textContent=label;
         const name = locationName(point);
         if (here.textContent !== name) here.textContent = name;
       },
@@ -487,7 +507,15 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     if(!options.tap || !options.marks)hideHint();
     world.configure(options);
   }
+  function explore(){
+    if(panel)openPanel();
+    if(active || walk.length)deselect();
+    hideHint();
+    world.walkTrail();
+    toCanvas();
+  }
   const actions = {
+    trail:explore,trailMenu:explore,return:()=>actions.home(),
     wander:startWalk, guide:startWalk, again:startWalk, continue:nextStop, album:finishWalk,
     previousStop:()=>{ if (stopAt>0) { stopAt--; travel(); } },
     doneWalking:()=>openPanel(), returnHome:()=>openPanel(),
@@ -580,7 +608,9 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   listeners(stage, 'keydown', e => {
     if (stage.closest('[inert], [hidden], [aria-hidden="true"]') || e.altKey || e.ctrlKey || e.metaKey) return;
     const key = e.key.toLowerCase();
-    if (key==='g' && !e.repeat && pool.length && !e.target.closest('input,select,textarea')) {
+    if (key==='p' && !e.repeat && (!panel || panel==='menu') && !e.target.closest('input,select,textarea')) {
+      explore();
+    } else if (key==='g' && !e.repeat && pool.length && !e.target.closest('input,select,textarea')) {
       if (panel === 'album' && pool.length > 1) startWalk();
       else if (!panel && stage.dataset.wander === 'visiting') nextStop();
       else if (panel === 'menu' || (!walk.length && !panel)) startWalk();

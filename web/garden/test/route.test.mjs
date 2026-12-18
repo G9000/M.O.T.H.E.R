@@ -54,7 +54,7 @@ test('every place can be reached from the entrance without a jump', () => {
 });
 
 test('invalid or already reached destinations have no walking route', () => {
-  for (const invalid of [null, {}, point(NaN, 1), point(0, 20), point(0, -3.35),
+  for (const invalid of [null, {}, point(NaN, 1), point(4, 15.4), point(0, -3.35),
     point(1.56, 6.48), point(5.25, 7), point(-7.8, 0), start]) {
     assert.deepEqual(route(start, invalid), []);
     assert.deepEqual(route(invalid, start), []);
@@ -80,5 +80,5 @@ test('ignore sky, planted borders, off-canvas input and invalid lenses', () => {
     assert.equal(groundPoint(p, ...args), null);
   }
   assert.equal(groundPoint(null, .5, .5, 1, 1), null);
-  assert.equal(groundPoint({ ...p, z: 1000 }, .5, .8, 1, 1), null);
+  assert.equal(groundPoint({ ...p, z: Infinity }, .5, .8, 1, 1), null);
 });

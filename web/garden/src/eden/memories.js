@@ -15,7 +15,7 @@ const mix=(a,b,t)=>{
   return ch(16)*65536+ch(8)*256+ch(0);
 };
 
-function garden(detail=false) {
+function garden(closeUp=false) {
   const positions=[],colors=[],indices=[],uvs=[],uvs2=[];
   let slot=0, region=0, low, high;
   function start(id=slot+1) {
@@ -59,7 +59,7 @@ function garden(detail=false) {
     scene.add(mesh);
     return mesh;
   }
-  return {surface,finish,detail,start,crown,set region(value){region=value;}};
+  return {surface,finish,closeUp,detail:closeUp,start,crown,set region(value){region=value;}};
 }
 
 function frame(origin,bearing,tilt=0) {
@@ -213,6 +213,7 @@ function corolla(b,a,point,r,hex,rand) {
   const iris=form==='bearded iris';
   const rose=form==='rose'||form==='camellia';
   const ray=form==='daisy'||form==='sunflower';
+  const [columns,rows]=b.closeUp ? [16,16] : b.detail ? [8,10] : ray||rose ? [2,3] : [4,6];
   const tiers=iris ? [[3,.96,-.22,.44],[3,.51,1.19,.4]] :
     rose ? [[8,.9,.49,.43],[7,.67,.76,.387],[6,.434,.87,.31],[4,.24,.9,.241]] :
     form==='tulip' ? [[3,.64,1.05,.566],[3,.515,1.13,.489]] :
@@ -226,14 +227,14 @@ function corolla(b,a,point,r,hex,rand) {
       const dye=mix(hex,0xffebd2,.18*rand());
       const shade=mix(0x621637,hex,.33);
       const wave=rand()*TAU;
-      b.surface(b.detail?8:ray||rose?2:4,b.detail?10:ray||rose?3:6,(u,v)=>{
+      b.surface(columns,rows,(u,v)=>{
         const s=2*u-1;
-        const ripple=sin(9*u+wave+v*2)*v**4;
+        const ripple=(sin(9*u+wave+v*2)+(b.closeUp ? .33*cos(21*u+wave) : 0))*v**4;
         if(rose){
           const arc=PI/count*(.64+.57*sin(PI*.79*v)-.22*v**6);
           const sweep=angle+.42*v+arc*s+.085*index+.044*sin(wave+v*3);
           const reach=len*v+r*(.045+.137*sin(PI*v)+(.059+.045*s-.094*s*s)*v**6+.013*ripple);
-          const h=up*(.59*v+.41*v*v)-r*(.081*v**8+.112*s*s*v-.023*ripple);
+          const h=up*(.59*v+.41*v*v)-r*(.094*v**8+.112*s*s*v-.041*ripple);
           const blush=mix(0x9e3057,dye,.45+.41*v);
           const base=mix(shade,blush,.15+.85*Math.sqrt(v));
           const edge=mix(dye,0xffefd9,.23+.11*sin(wave));
@@ -327,7 +328,8 @@ export function portrait(scene,material,stop,inBed=false) {
   const px=inBed ? stop.partner[0] : x+offset*cos(bearing)-.12*sin(bearing);
   const pz=inBed ? stop.partner[2] : z-offset*sin(bearing)-.12*cos(bearing);
   bloom(b,px,y,pz,{...companion,turn:bearing},inBed ? .48 : .62);
-  const crowns=[first,b.crown()];
+  // Keep the guide on its original perch when the same plant gains finer petals on landing.
+  const crowns=inBed ? stop.crowns : [first,b.crown()];
   return {mesh:b.finish('Reading pair',scene,material),crowns,height};
 }
 

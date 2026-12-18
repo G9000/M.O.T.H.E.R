@@ -49,7 +49,8 @@ function pigment(lighting) {
         vec3 n=normalize(surfaceNormal);
         if(dot(v,n)<0.)n=-n;
         float facing=dot(n,sun);
-        float rim=pow(1.-max(0.,dot(v,n)),2.3);
+        float edge=1.-clamp(dot(v,n),0.,1.);
+        float rim=pow(edge,2.3);
         float light=detail.w*pulse;
         float kind=detail.z;
         vec3 direct=radiance*sunlightAt(point,n);
@@ -58,12 +59,19 @@ function pigment(lighting) {
           float s=detail.x*2.-1., u=detail.y;
           float margin=kind<1.5 ? max(abs(s),u) : u;
           float glow=max(rim,smoothstep(.73,1.,margin));
-          float line=s*(2.92+.62*u)+.093*sin(s*6.+u*4.);
-          float rib=1.-smoothstep(.012,.136,abs(fract(line+.5)-.5));
-          float vein=cos(6.283185*line)*.037-rib*.093+.105*exp(-abs(s)*42.);
-          c+=dye*(.25+.41*max(0.,-facing)*direct);
-          if(kind<1.5)c*=1.+vein*(1.-smoothstep(1.3,3.,length(cameraPosition-point)));
-          c+=light*(dye*.59+vec3(1.,.59,.16)*(.084+.45*glow)+.22*glow*glow);
+          float through=max(0.,-facing);
+          c+=dye*(.19+(.32+.37*glow)*through*direct);
+          if(kind<1.5){
+            float line=s*(3.28+1.42*u)+.16*sin(s*6.+u*4.);
+            float rib=1.-smoothstep(.014,.118,abs(fract(line+.5)-.5));
+            float fibre=sin(26.*line+2.*cos(11.*u+s*3.));
+            float vein=cos(6.283185*line)*.05-rib*.119+.093*exp(-abs(s)*36.)+.035*fibre;
+            float close=1.-smoothstep(1.45,3.2,length(cameraPosition-point));
+            c*=mix(vec3(.78,.56,.69),vec3(1.),smoothstep(.13,.89,u));
+            c+=dye*direct*(.115*edge*edge+.043*glow);
+            c*=1.+vein*close;
+          }
+          c+=light*(dye*.46+vec3(1.,.55,.22)*(.061+.34*glow)+.19*glow*glow);
         }else if(kind>3.5){
           c+=dye*.12+vec3(1.,.59,.18)*(.09+.59*rim)*light;
         }else{
@@ -130,7 +138,7 @@ function pollen(scene) {
       void main(){
         float d=dot(offset,offset);
         float core=shine.x*exp(-d*23.);
-        float mist=(.49+.12*shine.x)*exp(-d*4.5);
+        float mist=(.31+.24*shine.x)*exp(-d*5.4);
         vec3 tint=mix(vec3(1.,.59,.135),vec3(1.,.975,.74),core);
         gl_FragColor=vec4(tint,(mist+core)*shine.y*(1.-smoothstep(.62,1.,d)));
       }`,

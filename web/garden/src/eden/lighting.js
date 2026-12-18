@@ -4,13 +4,12 @@ import {
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
 
-export const LIGHTS = ['Daylight','Sunset','Moonrise'];
-const sunlight = [
-  [3.14, 2.49, 1.76], [2.34, 1.19, .55], [.16, .21, .35],
+const skies = [
+  { name:'Daylight', direction:layout.sun, direct:[3.14,2.49,1.76], bounce:[1.21,1.24,1.28] },
+  { name:'Sunset', direction:[-.54,.52,.72], direct:[4.75,2.04,.65], bounce:[.95,.72,.86] },
+  { name:'Moonrise', direction:[.30,.96,.03], direct:[.24,.37,.71], bounce:[.2,.31,.58] },
 ];
-const bounce = [
-  [1.21, 1.24, 1.28], [1.14, .82, .87], [.21, .33, .58],
-];
+export const LIGHTS = skies.map(sky=>sky.name);
 
 export const irradiance = `
   uniform highp sampler3D ambientCube;
@@ -21,6 +20,9 @@ export const irradiance = `
     return 4.*c*c;
   }
   vec3 ambient(vec3 point,vec3 n) {
+    float outdoors=smoothstep(14.,22.,length(point.xz));
+    vec3 sky=vec3(.32,.36,.43)*(.72+.28*n.y);
+    if(outdoors>=1.)return sky*indirect;
     vec3 p=point+.18*n;
     vec2 uv=clamp(.5+p.xz/(grid.x*grid.z),.5/grid.x,1.-.5/grid.x);
     float y=clamp((p.y-grid.w)/grid.z+.5,.5,grid.y-.5)/grid.y;
@@ -29,7 +31,7 @@ export const irradiance = `
     vec3 flux=w.x*probe(coord,step(n.x,0.))+
               w.y*probe(coord,2.+step(n.y,0.))+
               w.z*probe(coord,4.+step(n.z,0.));
-    return (flux+vec3(.042,.055,.067)*(.86+.29*n.y))*indirect;
+    return mix(flux+vec3(.042,.055,.067)*(.86+.29*n.y),sky,outdoors)*indirect;
   }
 `;
 
@@ -38,46 +40,66 @@ export const shadows = `
   uniform mat4 sunClip;
   uniform vec3 sun, radiance;
   uniform float shadowStep;
+  uniform int taps;
   float sunlightAt(vec3 p,vec3 n) {
-    float slope=1.-abs(dot(n,sun));
-    vec3 q=(sunClip*vec4(p+n*(.005+.015*slope),1.)).xyz*.5+.5;
+    float facing=dot(n,sun);
+    float slope=1.-abs(facing);
+    vec3 offset=n*sign(facing)*(.003+.013*slope);
+    vec3 q=(sunClip*vec4(p+offset,1.)).xyz*.5+.5;
     if (any(greaterThan(abs(q.xy-.5),vec2(.499)))) return 1.;
-    float z=q.z-.00018-.00013*slope;
-    float dz=max(0.,z-textureLod(sunDepth,q.xy,0.).r);
-    float size=shadowStep*(1.14+min(3.1,38.*dz));
-    float sum=0.;
-    for (int i=0; i<12; i++) {
-      float a=float(i)*2.399963;
-      vec2 st=q.xy+vec2(cos(a),sin(a))*size*sqrt((float(i)+.5)/12.);
+    float z=q.z-.00012-.00017*slope;
+    float gap=0., sum=0.;
+    for(int i=0;i<4;i++){
+      vec2 uv=q.xy+(vec2(i%2,i/2)-.5)*shadowStep*1.6;
+      float blocker=textureLod(sunDepth,uv,0.).r;
+      gap+=max(0.,z-blocker);
+      sum+=step(z,blocker);
+    }
+    float size=shadowStep*1.12+min(.0012,.0045*gap);
+    vec2 spoke=vec2(size,0.);
+    for (int i=4; i<taps; i++) {
+      vec2 st=q.xy+spoke*sqrt((float(i)-3.5)/float(taps-4));
+      spoke=mat2(-.737369,.67549,-.67549,-.737369)*spoke;
       sum+=step(z,textureLod(sunDepth,st,0.).r);
     }
-    return sum/12.;
+    float edge=max(abs(q.x-.5),abs(q.y-.5));
+    return mix(sum/float(taps),1.,smoothstep(.37,.5,edge));
   }
 `;
 
 const vertex = `
   attribute vec4 color;
+  attribute float groundCover;
   varying vec2 leafUV;
   varying vec3 point, surfaceNormal, dye;
-  uniform float seconds;
+  uniform float seconds, patchRange;
   void main() {
     mat4 m=modelMatrix;
     #ifdef USE_INSTANCING
       m=m*instanceMatrix;
     #endif
     point=(m*vec4(position,1.)).xyz;
-    surfaceNormal=normalize(mat3(m)*normal);
+    if(groundCover>.5) {
+      float distanceToPatch=distance(cameraPosition.xz,m[3].xz);
+      point.y-=1.36*smoothstep(patchRange-5.,patchRange,distanceToPatch);
+    }
+    mat3 basis=mat3(m);
+    vec3 scale2=vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+    surfaceNormal=normalize(basis*(normal/max(scale2,vec3(.000001))));
     leafUV=uv;
     dye=color.rgb;
+    #ifdef USE_INSTANCING_COLOR
+      dye*=instanceColor;
+    #endif
     #ifdef MARBLE
-      dye*=.79;
+      dye*=.73;
     #endif
     #if defined(LEAF) || defined(GROVE) || defined(GRASS) || defined(FERN) || defined(ROSE)
       vec3 root=m[3].xyz;
-      float variation=fract(dot(root,vec3(19.31,7.13,41.27)));
+      float variation=fract(dot(root,vec3(19.3125,7.13,41.2734375)));
       dye*=mix(vec3(.84,.91,.92),vec3(1.16,1.08,.93),variation);
       float t=seconds;
-      float wind=sin(1.34*t+.97*point.x+.81*point.z)+.36*sin(2.73*t+2.5*point.y);
+      float wind=sin(1.34*t+.9817477*point.x+.7853982*point.z)+.36*sin(2.73*t+2.5*point.y);
       float bend=min(length(point-root),1.);
       #ifdef ROSE
         bend*=smoothstep(.08,.46,point.y);
@@ -113,16 +135,23 @@ const fragment = `
     if (dot(n,v)<0.) n=-n;
     vec3 albedo=dye;
     float spec=.045;
+    float coverage=1.;
     #if defined(LEAF) || defined(FERN) || defined(GRASS)
       vec4 texel=texture2D(pigment,leafUV);
-      if(texel.a<.46)discard;
+      #ifdef ALPHA_TO_COVERAGE
+        float edge=clamp(.5*fwidth(texel.a),.01,.45);
+        coverage=smoothstep(.46-edge,.46+edge,texel.a);
+        if(coverage==0.)discard;
+      #else
+        if(texel.a<.46)discard;
+      #endif
       albedo*=texel.rgb;
       spec=.082;
       #ifdef LEAF
         albedo*=vec3(.71,.74,.68);
       #endif
     #elif defined(LIME)
-      vec3 textureColor=stone(point*.7,n);
+      vec3 textureColor=stone(point*.703125,n);
       albedo*=mix(vec3(1.),textureColor,.62);
       float damp=(1.-smoothstep(.04,.92,point.y))*(1.-smoothstep(.21,.56,textureColor.g));
       albedo*=mix(vec3(1.),vec3(.39,.49,.27),damp*.81);
@@ -136,7 +165,7 @@ const fragment = `
       albedo*=mix(vec3(1.),stone(point*.36,n),.34);
       spec=.12;
     #elif defined(WOOD)
-      albedo*=stone(point*vec3(.7,.39,.7),n)*1.44;
+      albedo*=stone(point*vec3(.703125,.39,.703125),n)*1.44;
     #endif
     #if defined(LIME) || defined(PAVING) || defined(WOOD)
       vec3 px=dFdx(point), py=dFdy(point);
@@ -155,11 +184,15 @@ const fragment = `
       indirectLight+=indirect*vec3(.05,.053,.053);
     #endif
     #if defined(LEAF) || defined(GROVE) || defined(FERN) || defined(GRASS) || defined(ROSE)
-      diffuse+=.46*max(0.,-facing);
-      indirectLight+=indirect*vec3(.052,.065,.043);
+      float through=max(0.,-facing);
+      float backlight=pow(max(0.,dot(-v,sun)),4.);
+      diffuse+=through*(.44+.48*backlight);
+      indirectLight+=indirect*vec3(.054,.069,.056);
       #ifdef ROSE
-        indirectLight+=indirect*.126;
+        indirectLight+=indirect*vec3(.151,.108,.117);
+        direct*=mix(vec3(1.),vec3(1.34,.87,.78),through);
       #else
+        direct*=mix(vec3(1.),vec3(1.11,1.26,.69),through);
         indirectLight*=.58+.42*smoothstep(.015,.37,point.y);
       #endif
     #endif
@@ -168,7 +201,7 @@ const fragment = `
     float sheen=pow(max(0.,dot(n,halfVector)),24.);
     result+=direct*spec*sheen*(.22+.78*diffuse);
     #ifdef MARBLE
-      result+=.028*indirect+vec3(.091,.068,.044)*direct*pow(1.-abs(dot(n,v)),3.);
+      result+=vec3(.024,.032,.055)*indirect+vec3(.11,.08,.058)*direct*pow(1.-clamp(dot(n,v),0.,1.),3.);
     #endif
     #ifdef PEARL
       float rim=pow(1.-clamp(dot(n,v),0.,1.),1.7);
@@ -177,18 +210,18 @@ const fragment = `
       result+=vec3(7.,3.35,1.6)*greeting.x;
     #endif
     #if defined(MARBLE) || defined(LIME)
-      if(greeting.x>0.) {
+      if(greeting.x>0. || hour>1.5) {
         vec3 delta=pearl-point;
         float d=length(delta);
         float lamp=(.18+.82*max(0.,dot(n,delta/max(.01,d))))/(.09+d*d);
-        result+=albedo*vec3(1.,.60,.32)*lamp*greeting.x;
+        result+=albedo*vec3(1.,.60,.32)*lamp*(greeting.x+.14*step(1.5,hour));
         #ifdef MARBLE
           float ring=1.-smoothstep(0.,.56,abs(d-greeting.y*3.55));
           result+=vec3(1.15,.67,.34)*ring*greeting.x;
         #endif
       }
     #endif
-    gl_FragColor=vec4(result,1.);
+    gl_FragColor=vec4(result,coverage);
   }
 `;
 
@@ -221,17 +254,16 @@ export function lighting(renderer, garden, compact) {
     format:RedFormat,
     depthTexture:new DepthTexture(size,size,UnsignedIntType),
   });
-  const sun = new Vector3(...layout.sun).normalize();
+  const sun = new Vector3();
+  const anchor=new Vector3();
   const camera = new OrthographicCamera(-17,17,17,-17,.1,58);
-  camera.position.copy(sun).multiplyScalar(29);
-  camera.lookAt(0,0,0);
-  camera.updateMatrixWorld();
   const uniforms = {
     pearl:{value:root.getObjectByName('Pearl_Heart').getWorldPosition(new Vector3())},
     greeting:{value:new Vector2(0,-1)},
-    sun:{value:sun}, sunClip:{value:new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)},
-    sunDepth:{value:atlas.depthTexture}, shadowStep:{value:1/size}, ambientCube:{value:volume}, grid:{value:grid},
-    radiance:{value:new Color()}, indirect:{value:new Color()}, seconds:{value:0}, hour:{value:0}, focus:{value:0},
+    sun:{value:sun}, sunClip:{value:new Matrix4()},
+    sunDepth:{value:atlas.depthTexture}, shadowStep:{value:1/size}, taps:{value:12},
+    ambientCube:{value:volume}, grid:{value:grid},patchRange:{value:23},
+    radiance:{value:new Color()}, indirect:{value:new Color()}, seconds:{value:0}, hour:{value:-1}, focus:{value:0},
   };
   const materials=new Map(), casters=new Map();
   root.traverse(mesh=>{
@@ -240,10 +272,14 @@ export function lighting(renderer, garden, compact) {
     const cutout=['Leaf','Grass','Fern'].includes(kind);
     const key=cutout ? kind : 'opaque';
     const pigment={value:textures[kind] || textures.Lime};
-    if(!materials.has(kind))materials.set(kind,new ShaderMaterial({
-      name:kind, uniforms:{...uniforms,pigment}, defines:{[kind.toUpperCase()]:1},
-      vertexShader:vertex, fragmentShader:fragment, side:DoubleSide,
-    }));
+    if(!materials.has(kind)){
+      const surface=new ShaderMaterial({
+        name:kind, uniforms:{...uniforms,pigment}, defines:{[kind.toUpperCase()]:1},
+        vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,alphaToCoverage:cutout && !compact,
+      });
+      Object.assign(surface.defaultAttributeValues,{groundCover:[0]});
+      materials.set(kind,surface);
+    }
     if(!casters.has(key))casters.set(key,new ShaderMaterial({
       name:'Shadow · '+key, uniforms:{pigment}, defines:cutout?{CUTOUT:1}:{},
       colorWrite:false, side:DoubleSide, vertexShader:casterVertex, fragmentShader:casterFragment,
@@ -251,15 +287,18 @@ export function lighting(renderer, garden, compact) {
     mesh.material=materials.get(kind);
     mesh.userData.caster=casters.get(key);
   });
-  function bakeShadow(view,plants) {
-    view.update(camera,compact ? .65 : 1,true);
+  function bakeShadow(view,plants,land) {
+    if(root.visible)view.update(camera,compact ? .65 : 1,true);
+    land.update(camera,1,true);
     const original=plants?.material;
+    const objects=[root,land.woods];
     try {
-      root.traverse(m=>{ if(m.isMesh) m.material=m.userData.caster; });
+      for(const group of objects)group.traverse(m=>{ if(m.isMesh) m.material=m.userData.caster; });
       renderer.setRenderTarget(atlas);
       renderer.render(root,camera);
+      renderer.autoClear=false;
+      renderer.render(land.woods,camera);
       if(plants) {
-        renderer.autoClear=false;
         plants.material=casters.get('opaque');
         renderer.render(plants,camera);
       }
@@ -267,16 +306,27 @@ export function lighting(renderer, garden, compact) {
       if(plants) plants.material=original;
       renderer.autoClear=true;
       renderer.setRenderTarget(null);
-      root.traverse(m=>{ if(m.isMesh) m.material=materials.get(m.userData.surface); });
+      for(const group of objects)group.traverse(m=>{ if(m.isMesh) m.material=materials.get(m.userData.surface); });
     }
   }
   return {
     uniforms, bakeShadow,
-    update(t,hour) {
-      uniforms.hour.value=hour;
+    update(t,hour,eye=anchor) {
       uniforms.seconds.value=t;
-      uniforms.radiance.value.fromArray(sunlight[hour]);
-      uniforms.indirect.value.fromArray(bounce[hour]);
+      const outer=eye.x**2+eye.z**2>14.5**2;
+      const x=outer ? Math.round(eye.x/8)*8 : 0,z=outer ? Math.round(eye.z/8)*8 : 0;
+      if(uniforms.hour.value===hour && anchor.x===x && anchor.z===z)return false;
+      anchor.set(x,0,z);
+      const sky=skies[hour];
+      uniforms.hour.value=hour;
+      uniforms.radiance.value.fromArray(sky.direct);
+      uniforms.indirect.value.fromArray(sky.bounce);
+      sun.fromArray(sky.direction).normalize();
+      camera.position.copy(sun).multiplyScalar(29).add(anchor);
+      camera.lookAt(anchor);
+      camera.updateMatrixWorld();
+      uniforms.sunClip.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      return true;
     },
     dispose() {
       for(const mat of [...materials.values(),...casters.values()])mat.dispose();

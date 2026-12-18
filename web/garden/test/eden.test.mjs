@@ -24,7 +24,10 @@ test('the central aisle is open but a long step cannot cross stone or a planted 
   move('w',5);
   assert.ok(p.z<0 && p.z>layout.statue[1]);
   move('s',20);
-  assert.ok(Math.abs(p.z-layout.outerBed)<.1);
+  assert.ok(p.z>layout.outerBed+5);
+  Object.assign(p,{x:3,z:13,yaw:0});
+  move('s',20);
+  assert.ok(Math.abs(Math.hypot(p.x,p.z)-layout.outerBed)<.1);
   for(const place of Object.keys(PLACES)){
     go(place);
     assert.equal(floorAt(p.x,p.z),0,place);

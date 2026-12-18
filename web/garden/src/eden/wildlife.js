@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3,
 } from 'three';
+import { elevation, originAt, randomFor, TILE } from './trails.js';
 
 const { sin, cos, PI } = Math, turn = PI*2;
 
@@ -160,7 +161,8 @@ function lanterns(scene) {
     [6.28,.77,1.43],[-7.8,.36,-2.24],[4.8,1.28,-4.6],[-3.84,.89,-5.22],
     [-8.21,.94,5.42],[8.79,.62,5.2],[11.74,1.2,-2.7],[-12.1,.81,2.78],
   ];
-  for(const [x,y,z] of sites){
+  const density=13;
+  for(const [x,y,z] of [...sites,...Array(25*density).fill([0,0,0])]){
     const n=positions.length/3;
     for(let i=0;i<4;i++)positions.push(x,y,z);
     uvs.push(-1,-1,1,-1,1,1,-1,1);
@@ -182,7 +184,7 @@ function lanterns(scene) {
         float d=length(q.xyz);
         float blink=.5+.5*cos(t*2.89+.73*sin(p+t*1.4));
         glow=(.02+.96*pow(blink,4.))*smoothstep(.85,1.82,d);
-        glow*=hour<1.5 ? .57 : .93;
+        glow*=(hour<1.5 ? .57 : .93)*(1.-smoothstep(14.,27.,d));
         offset=uv;
         q.xy+=uv*clamp(.018*d,.065,.19);
         gl_Position=projectionMatrix*q;
@@ -198,16 +200,41 @@ function lanterns(scene) {
         gl_FragColor=vec4(light,glow*(1.49*core+.27*exp(-d*5.)));
       }`,
   });
-  return meshFor(scene,'Fireflies',material,{positions,uvs,indices,colors:null});
+  const mesh=meshFor(scene,'Fireflies',material,{positions,uvs,indices,colors:null});
+  mesh.frustumCulled=false;
+  const point=mesh.geometry.attributes.position;
+  let col=Infinity,row=Infinity;
+  function follow(eye) {
+    const i=Math.round(eye.x/TILE),j=Math.round(eye.z/TILE);
+    if(i===col && j===row)return;
+    col=i;row=j;
+    const dx=originAt(i*TILE),dz=originAt(j*TILE);
+    const start=dx || dz ? sites.length : 0;
+    let n=sites.length;
+    for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+      const rand=randomFor(u-851,v+210);
+      for(let s=0;s<density;s++){
+        const x=(u+rand()-.5)*TILE,z=(v+rand()-.5)*TILE;
+        const y=elevation(x,z)+.57+rand()*1.36;
+        if(x*x+z*z<17**2)continue;
+        for(let k=0;k<4;k++)point.setXYZ(4*n+k,x-dx,y,z-dz);
+        n++;
+      }
+    }
+    point.needsUpdate=true;
+    mesh.geometry.setDrawRange(6*start,6*(n-start));
+  }
+  return {mesh,follow};
 }
 
 export function wildlife(scene,camera) {
   const wings=scales(), fold=wings.uniforms.fold.value;
   const insects=[0x59c8ff,0xff9529,0xffefbe].map((color,i)=>butterfly(scene,wings,i+1,color));
-  const lights=lanterns(scene);
+  const {mesh:lights,follow}=lanterns(scene);
   function update(t,hour=0,reading=false) {
     const eye=camera.position;
     lights.visible=!reading && hour>0;
+    if(lights.visible)follow(eye);
     lights.material.uniforms.seconds.value=t;
     lights.material.uniforms.hour.value=hour;
     for(let i=0;i<insects.length;i++){

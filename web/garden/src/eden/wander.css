@@ -1,4 +1,33 @@
 .sg-walk .sg-over-guide, .sg-walk.sg-over-cutting {cursor:pointer;}
+.sg-trail {
+  position:absolute;
+  right:var(--right);
+  bottom:var(--bottom);
+  display:flex;
+  align-items:stretch;
+  gap:5px;
+}
+.sg-walk .sg-trail button {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:46px;
+  padding:0 14px;
+  color:#fff;
+  background:var(--glass);
+  border:1px solid var(--wire);
+  backdrop-filter:blur(14px);
+  font:500 14px/1.2 var(--face);
+}
+.sg-trail button svg {width:19px;color:#e5edbd;}
+.sg-menu .sg-views {margin:0;font-size:inherit;}
+.sg-menu .sg-views summary {cursor:pointer;}
+.sg-views summary:hover {background:var(--hover);}
+.sg-views[open] summary svg {transform:rotate(90deg);}
+.sg-views summary::-webkit-details-marker {display:none;}
+.sg-walk .sg-trail button:hover {background:#0f1713ec;}
+.sg-walk:is([data-selected],[data-panel],[data-wander]) .sg-trail,
+.sg-walk:has(.sg-trail:not([hidden])) .sg-hint {display:none;}
 .sg-walk .sg-invitation,
 .sg-flight {
   position:absolute;
@@ -18,7 +47,7 @@
   white-space:nowrap;
 }
 .sg-walk .sg-invitation:hover {background:#061016ec;border-color:#fff;}
-.sg-walk .sg-invitation kbd, .sg-wander-menu kbd {
+.sg-walk .sg-invitation kbd, .sg-wander-menu kbd, .sg-trail kbd {
   border:1px solid var(--wire);
   padding:2px 5px;
   font:500 11px/1.1 var(--face);
@@ -149,6 +178,12 @@
   .sg-studies button {font-size:13px;padding:10px 5px;}
   .sg-studies small {font-size:11px;}
   .sg-album .sg-tools button {font-size:13px;}
+}
+@media (max-width:670px),(any-pointer:coarse) {
+  .sg-trail {bottom:calc(var(--bottom) + 51px);}
+  .sg-walk:has(.sg-invitation:not([hidden])) .sg-trail {bottom:calc(var(--bottom) + 102px);}
+  .sg-trail kbd {display:none;}
+  .sg-walk .sg-trail button {font-size:13px;padding:0 11px;}
 }
 @media (max-width:359px) {
   .sg-invitation svg,.sg-flight>svg {display:none;}

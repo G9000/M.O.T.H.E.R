@@ -120,6 +120,10 @@ The walk is the default. From the Reading room, choose **Garden walk** to return
 
 Walk beneath the rose-covered arches with **WASD**, or click a spot on the path. The garden finds a route around the columns, planted borders and statue. Press **Escape** to stop, or take over with the keyboard. Drag or use the arrow keys to look around. Scroll to zoom, hold **Shift** to walk faster, and press **Home** to return to the entrance.
 
+Choose **Endless paths** or press **P** to stroll out through the roses. Press **P** again to stop, or drag and walk to take a different turn. With reduced motion, each press moves to the next stretch of path. The house button returns you to the entrance.
+
+Open **Beyond the gates** in the garden menu to visit the rose meadows, orchard, bluebell wood, sunlit fields or lily pool. Wind your way back to find the same landmarks. These outer paths are scenery. Your memory flowers stay in the original garden, and **L** opens the book wherever you are.
+
 Click the six-winged M.O.T.H.E.R statue under the trees to walk to her, or choose **Statue court** from the garden menu. Face her from the front. When the prompt appears, hold **E** or press and hold the statue or the prompt for 0.8 seconds. The pearl lights up and the glow spreads across the wings. Release early or walk away to cancel. This greeting stays in the walk. It opens no conversation and saves nothing.
 
 Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to a bed, or open the reading room and gallery.
