@@ -1,5 +1,6 @@
 import './panels.css';
 import './home.css';
+import './room.css';
 import './ask.css';
 import './reader.css';
 import './today.css';
@@ -11,8 +12,9 @@ import { createChapters } from './chapters.js';
 import { createJournal } from './journal-editor.js';
 import { createWalks } from './walks.js';
 import { describe, createViewer } from './media.js';
-import { eligible, inArea, readingInArea, scopedMedia } from './browse.js';
+import { eligible, filterCount, inArea, readingInArea, readingSource, scopedMedia } from './browse.js';
 import { readingRoom } from './room.js';
+import { keep, readingStyle, recall } from './reading-style.js';
 import { mountCollection } from './collection.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -23,9 +25,10 @@ function lighting(morning) {
   $('#theme').textContent = $('#light').title = label;
   $('#light').setAttribute('aria-label', label);
 }
-lighting(false);
+lighting(recall('garden-light', 'dusk') === 'morning');
 $('#light').onclick = $('#theme').onclick = () => {
   lighting(document.documentElement.dataset.light !== 'morning');
+  keep('garden-light', document.documentElement.dataset.light);
   $('.tools').open = false;
 };
 
@@ -108,7 +111,9 @@ async function launch() {
     const current = readingInArea(info, questions.hidden ? scope() : questionScope(), new Set(all().map(r => r.id)));
     return current || { filtered: true };
   }
+  const typography = readingStyle(document.documentElement);
   const reader = createReader($('#reader'), {
+    typography,
     fetchReading: getFull,
     snapshotOf: get,
     all,
@@ -142,6 +147,7 @@ async function launch() {
     reader.open(id, from, order, lens);
   }
   const room = readingRoom({
+    typography,
     snapshot: () => snapshot,
     records: () => scoped,
     scope,
@@ -149,6 +155,10 @@ async function launch() {
     walk,
     getFull,
     changed: coverage,
+    resetScope: () => {
+      $('#garden-scope').reset();
+      changeScope();
+    },
   });
   const ask = createAsk(questions, {
     snapshot: () => snapshot, scope: questionScope, read, walk, dismiss: dismissAsk,
@@ -171,7 +181,7 @@ async function launch() {
     if (questions.hidden) return;
     ask.close();
     scene?.askVisible(false);
-    $('#garden-scope').prepend(...choices);
+    $('#scope-toggle').after(...choices);
     $('main').inert = $('.mast').inert = false;
     if (returnTo?.isConnected) returnTo.focus({preventScroll:true});
     returnTo = null;
@@ -181,12 +191,15 @@ async function launch() {
     $('#notice').textContent = message;
   }
   function coverage() {
+    const count = filterCount(scope());
+    $('#scope-toggle').textContent = count ? 'Filters (' + count + ')' : 'Filters';
+    if (view === 'read') {
+      $('#coverage').textContent = readingSource(snapshot, room.history);
+      return;
+    }
     const label = snapshot.demo ? 'Sample Garden' : snapshot.liveRevision ? 'Live Garden' : 'Offline snapshot';
-    const recent = scoped.length + ' in this view' + (snapshot.records.length < snapshot.total ? ' · Partial snapshot' : '');
-    $('#coverage').textContent =
-      label +
-      '  ·  ' +
-      (view === 'read' && snapshot.liveRevision && !room.history ? 'Searching all eligible records' : recent);
+    const partial = snapshot.records.length < snapshot.total;
+    $('#coverage').textContent = label + ' · ' + scoped.length + ' in this view' + (partial ? ' · Partial snapshot' : '');
   }
   function library() {
     const key = JSON.stringify(scope());
@@ -352,8 +365,16 @@ async function launch() {
     const entered = view !== next;
     if (entered && view === 'today') today.close();
     view = next;
+    if (entered) {
+      if (view === 'read') {
+        $('#filters .options').prepend($('#garden-scope'));
+        $('#room .list-info').append($('#coverage'));
+      } else {
+        $('main').prepend($('#garden-scope'));
+        $('#garden-scope').append($('#coverage'));
+      }
+    }
     home.toggleAttribute('data-walk', view === 'walk');
-    home.toggleAttribute('data-room', view === 'read' || view === 'today');
     $('.tools').open = false;
     for (const button of document.querySelectorAll('button[data-view]:not([data-view="ask"])'))
       button.setAttribute('aria-pressed', String(button.getAttribute('data-view') === next));
@@ -403,7 +424,7 @@ async function launch() {
     });
   }
   function changeScope() {
-    room.reset();
+    if (view !== 'read') room.reset();
     $('#media-clue').value = '';
     rescope();
     ask.clear();
@@ -417,6 +438,8 @@ async function launch() {
     } else void show(view, undefined, true);
   }
   $('#visibility').onchange = $('#sensitivity').onchange = $('#area').onchange = $('#keepsakes').onchange = () => changeScope();
+  const toggleScope = $('#scope-toggle');
+  toggleScope.onclick = () => toggleScope.setAttribute('aria-expanded', String(toggleScope.getAttribute('aria-expanded') !== 'true'));
   for (const button of document.querySelectorAll('button[data-view]')) {
     const next = button.getAttribute('data-view');
     button.addEventListener('click', () => {
@@ -491,7 +514,7 @@ async function launch() {
   }
   $('#loading').remove();
   $('main').hidden = false;
-  const initial = params.get('view');
+  const initial = params.get('view') ?? (sample ? document.documentElement.dataset.start : undefined);
   await show(initial && ['read', 'today', 'timeline', 'library', 'gallery', 'letters', 'preservation'].includes(initial)
     ? initial : 'walk');
   if (initial === 'ask') openAsk();

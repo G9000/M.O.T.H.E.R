@@ -1,6 +1,6 @@
 # Memory Garden
 
-The Garden opens at the rose arch. Select a flower to read its memory, press **C** to explore a connection, or press **Q** to ask a question. Choose **Today** in the toolbar for a daily selection or open the **Reading room** from the garden menu. Only the walk needs WebGL 2.
+The Garden opens at the rose arch. Select a flower to read its memory, press **C** to explore a connection, or press **Q** to ask a question. Choose **Today** in the toolbar for a daily selection or the open book for the **Reading room**. Only the walk needs WebGL 2.
 
 ## Open it
 
@@ -36,7 +36,7 @@ In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensi
 
 Saving Private, Sensitive or Unclassified blocks shared readers. Only Shared or Public paired with Non-sensitive permits a separately granted shared reader to read that revision. Public never publishes a link. Owner and companion permissions remain separate. For compatibility, unmarked memories display Private and Unclassified by default and still honor explicit record grants until a privacy choice is saved. Review those grants before sharing.
 
-**Area** filters memories by context. A story about the first printed proofs arriving can appear under **Work**. A reminder to pack oranges for the ferry stays outside the Garden even when it belongs to **Personal**. The owner service applies the [memory space](memory-spaces.md) filter before counting, paging or choosing pinned records. It also omits earlier working notes from the revision excerpts. The originals remain in the store.
+**Area** filters memories by context. In the Reading room and on small screens, open **Filters** to see these choices. A story about the first printed proofs arriving can appear under **Work**. A reminder to pack oranges for the ferry stays outside the Garden even when it belongs to **Personal**. The owner service applies the [memory space](memory-spaces.md) filter before counting, paging or choosing pinned records. It also omits earlier working notes from the revision excerpts. The originals remain in the store.
 
 ## Today
 
@@ -69,7 +69,13 @@ The [question engine](memory-query.md) finds relevant accounts. A match alone ca
 
 ## Find a moment
 
-In the Reading room, press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows which words matched. A live search may show an extra passage if the match is further down the page. Use **Filters** to choose an exact writer ID.
+In the [desktop Reading room](garden-room-desktop.png), the memory list and story scroll separately. On a [phone](garden-room-mobile.png), tap the list icon or the search field to browse. Choosing a memory closes the list and brings the story into view.
+
+The row below search shows the result count and the source. A checkmark appears beside the open memory. If you see **50 of 83**, choose **Show more records** to load the next page.
+
+Press **/** to focus search. Enter distinctive words, move through the results with the arrow keys and press **Enter** on a result to focus the story. Choose **Open full record** for the full reader. The active record shows which words matched. A live search may show an extra passage if the match is further down the page.
+
+Open **Filters** to choose an area, visibility, sensitivity, keepsakes, writer or snapshot history. Switching snapshot history on or off keeps the current memory and reading tab when that memory appears in the refreshed results. **Reset filters** keeps your search words and tags.
 
 - **Live Garden** reads eligible current titles and full content from the owner. It applies the selected area, keepsakes and record filters before pagination. Each meaningful clue word must match. Exact phrases, words in titles, pins and recency affect order. A blank clue browses all eligible records. A clue made only of ignored words returns no matches.
 - Search requests use an authenticated, same-origin `POST /api/garden/search` with a JSON body up to 4,096 bytes. Clues are limited to 320 UTF-8 bytes. The UI loads 50 results at a time. Each page reads the current store. Concurrent changes can shift page boundaries. Repeating the search refreshes the results.
@@ -93,7 +99,7 @@ These are browsing controls within an owner-authorized page. They do not change 
 
 ## Reading a memory
 
-The [Garden memory format](memory-format.md) keeps the story first. Open **Source & timing** under the title for the reported period, time zone, source, copyable addresses and save time when available. A **Dated** label comes from the writing or an older title. Only explicit event dates affect the calendar. **The Archive** keeps the original wording.
+The [Garden memory format](memory-format.md) keeps the story first. In the full reader, open **••• → Source & timing** for the reported period, time zone, source, copyable addresses and save time when available. A **Dated** label comes from the writing or an older title. Only explicit event dates affect the calendar. **The Archive** keeps the original wording.
 
 In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. **The Archive** shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
 
@@ -103,9 +109,13 @@ In **Reading room**, type `#` for tag suggestions from the visible snapshot. Com
 
 Reading titles leave off familiar catalog labels such as `Owner preference |`. The reader keeps your paragraph breaks and adds space between sentences in long blocks of prose. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
 
-The same flower marks a memory in the list and reader. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
+A shaded row with a checkmark shows the current memory in both the sidebar and the full reader’s list of nearby titles. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
 
-Choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **The Archive**. With a perspective focused, use the arrow keys, Home or End. Open **•••** for text size, full-screen reading, memory settings, tags and available source details. The page count at the end of the story opens nearby titles. Escape dismisses an open menu first. Choose **Garden** or press Escape again to leave the reader. The browser remembers reader preferences. It keeps the Garden session in tab storage when available.
+The Reading room starts with light text on black. Use the half-circle button to switch between light and dark. Choose **Aa** in the Reading room or the full reader to change text size, serif or sans serif type, and line spacing. Both views share those settings. The browser remembers your choices when local storage is available.
+
+In the full reader, choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **The Archive**. With a perspective focused, use the arrow keys, Home or End. Use the expand button for full-screen reading. It hides the date, location and any open 3D view. Press it again to restore them without losing your place. **•••** opens memory settings, tags and available source details.
+
+The end of the story names the previous and next memories. Choose the page count to browse nearby titles. Escape dismisses an open menu first. Choose the back arrow or press Escape again to leave the reader. The Garden session stays in tab storage when available.
 
 ## Walking
 
@@ -137,7 +147,7 @@ Nearby titles start visible. A thin line points from each title to its flower. A
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
 
-Choose **Read** to open a live view of the selected flower above the story. Scroll through the picture and text together. The arrows below the story follow the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+Choose **Read** to open the story. Choose **View in 3D** above the title to see the selected flower, then **Hide 3D view** to return to the text. The arrows below the story follow the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
 Hover over the flower, tap it or focus it with the keyboard to reveal its controls. Drag across the flower to turn the camera. Use the controls in the frame to zoom, reset the camera or pause and resume motion. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 
@@ -214,7 +224,7 @@ For a read-only preview against a compatible running owner, `node web/garden/pre
 
 Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Press **Q**, try **blue ticket**, then choose **Visit in the Garden**.
 
-Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 14 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Choose the **Work** area to find **The first field notebook**. Add `?records=420` to try a larger garden. Omit `--walk` to open the larger sample by default. Production builds exclude the demo.
+Run `npm run sample -- <new-file.html> --read` to create an offline Reading room with 12 invented records, including one keepsake. Use `--walk` instead to start at the entrance with 14 sample records. Select **The last ferry** and follow its link to **A little longer on the pier**. Choose the **Work** area to find **The first field notebook**. Omit both flags or add `?records=420` to try a larger garden. Production builds exclude the demo.
 
 For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
 

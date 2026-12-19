@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inArea, readingInArea, scopedMedia, searchPages, snapshotPage, splitClue, tagSuggestions } from '../src/garden/browse.js';
+import { filterCount, inArea, readingInArea, readingSource, resultCount, scopedMedia, searchPages, snapshotPage, splitClue, tagSuggestions } from '../src/garden/browse.js';
 
 const record = (id, fields = {}) => ({
   id,
@@ -17,6 +17,33 @@ const personal = { ...all, area: 'personal' };
 const snapshot = { workspaceId: 'example', generation: 'first' };
 const params = { ...personal, offset: 0, limit: 50, clue: 'blue pier' };
 const page = { ...snapshot, offset: 0, total: 1, shown: 1, records: [record('visible')], nextOffset: null };
+
+test('the sidebar reports a single count unless more results are available', () => {
+  assert.equal(resultCount(1, 1, false), '1 memory');
+  assert.equal(resultCount(11, 11, false), '11 memories');
+  assert.equal(resultCount(0, 0, true), '0 results');
+  assert.equal(resultCount(1, 1, true), '1 result');
+  assert.equal(resultCount(50, 83, true), '50 of 83');
+  assert.equal(resultCount(83, 83, true), '83 results');
+});
+
+test('the source identifies partial snapshots separately from live full-text searches', () => {
+  const partial = { ...page, total: 2 };
+  const live = { ...partial, liveRevision: 8 };
+  assert.equal(readingSource({ ...page, demo: true }, false), 'Sample Garden');
+  assert.equal(readingSource(page, false), 'Offline snapshot');
+  assert.equal(readingSource(page, true), 'Snapshot history');
+  assert.equal(readingSource(partial, false), 'Partial snapshot');
+  assert.equal(readingSource(live, false), 'Live Garden · Full text');
+  assert.equal(readingSource(live, true), 'History · Partial snapshot');
+});
+
+test('the filter label counts each selection separately and excludes the search words and tags', () => {
+  assert.equal(filterCount({ ...all, actor: '', history: false, tags: ['ticket'], clue: 'pier' }), 0);
+  const scope = { ...personal, privacy: { visibility: 'private', sensitivity: 'sensitive' }, includeKeepsakes: true };
+  assert.equal(filterCount(scope), 4);
+  assert.equal(filterCount({ ...scope, actor: 'writer', history: true }), 6);
+});
 
 test('only saved accounts remain visible across legacy view choices and work areas', () => {
   const story = record('story', { area:'work', title:'Proud of my first release', tags:['working'] });

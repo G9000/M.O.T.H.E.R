@@ -7,14 +7,9 @@ const close = icon('M6 6l12 12M18 6 6 18');
 const left = icon('m15 5-7 7 7 7');
 const right = icon('m9 5 7 7-7 7');
 const glass = icon('M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5M7 10h7m-3.5-3.5v7');
-const pin = icon('M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z');
 const search = icon('M20 20l-5.2-5.2M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0');
 const link = icon('m9 15 6-6M7 11l-2 2a4.25 4.25 0 1 0 6 6l2-2M11 7l2-2a4.25 4.25 0 1 1 6 6l-2 2');
 const tag = icon('M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z');
-const flower = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M12 18C5 17 3 13 2 7c4 1 7 3 10 8 3-5 6-7 10-8-1 6-3 10-10 11Z"/>
-  <path d="M7.5 10c.8-3.1 2.1-5.7 4.5-8 2.3 2.3 3.6 4.9 4.5 8M4 19c4 2 12 2 16 0"/>
-</svg>`;
 const butterfly=icon('M12 11C10 7 3 2 2 5c-1 4 1 8 5 8-4 1-3 7 0 7 2 0 4-3 5-6 1 3 3 6 5 6 3 0 4-6 0-7 4 0 6-4 5-8-1-3-8 2-10 6Zm0 0v5m0-6L10 6m2 4 2-4');
 const keyboard=icon('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8');
 export const controls = `
@@ -27,12 +22,13 @@ export const controls = `
   </button>
   <div class="sg-bar">
   <button class="sg-where" data-action="where" aria-controls="eden-menu" aria-expanded="false" title="Garden locations">
-    ${pin}<span data-ui="here">Garden entrance</span>${icon('m6 9 6 6 6-6')}
+    <span data-ui="here">Garden entrance</span>${icon('m6 9 6 6 6-6')}
   </button>
   <div class="sg-nav">
     <button data-action="today" aria-label="Today" title="Today">${icon('M4 5h16v15H4zM8 3v4m8-4v4M4 10h16m-12 5h3')}<span>Today</span></button>
     <button data-action="ask" aria-label="Ask the Garden" aria-keyshortcuts="Q /" title="Ask the Garden · Q" aria-haspopup="dialog" aria-controls="ask">${search}<span>Ask <kbd>Q</kbd></span></button>
-    <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${book}<span>Memories</span></button>
+    <button data-action="find" aria-label="Memories" title="Memories · L" aria-keyshortcuts="L" aria-expanded="false" aria-controls="eden-find">${icon('M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5')}<span>Memories</span></button>
+    <button data-action="room" aria-label="Reading room" title="Open the Reading room">${book}<span>Reading room</span></button>
     <button data-action="menu" aria-label="Garden menu" title="Garden menu · Esc" aria-keyshortcuts="Escape" aria-expanded="false" aria-controls="eden-menu">${menu}</button>
   </div>
   </div>
@@ -128,12 +124,12 @@ export const controls = `
       <label>Month<select data-ui="date"></select></label>
     </div>
     <label class="sg-check"><input type="checkbox" data-ui="pinned"> Pinned only</label></details>
-    <div class="sg-row sg-pager">
+    <div class="sg-row sg-pager" data-ui="pager">
       <button data-action="back" aria-label="Previous memories">${left}</button>
       <span data-ui="total" role="status"></span>
       <button data-action="more" aria-label="Next memories">${right}</button>
     </div>
-    <div class="sg-list" data-ui="list" role="group" aria-label="Visit a memory"></div>
+    <div class="sg-list memory-list" data-ui="list" role="group" aria-label="Visit a memory"></div>
   </section>
   <section class="sg-caption sg-panel" aria-label="Selected memory" hidden>
     <div class="sg-walk-step" data-ui="step" hidden>
@@ -142,7 +138,6 @@ export const controls = `
     </div>
     <button data-action="retrace" class="sg-return" hidden>${left}<span></span></button>
     <div class="sg-summary">
-      <div class="sg-emblem">${flower}</div>
       <div class="sg-identity">
         <div class="sg-kind"><span data-ui="kindLine"></span><span data-ui="dateLine"></span></div>
         <h2 data-ui="title" aria-live="polite"></h2>

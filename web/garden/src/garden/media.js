@@ -59,13 +59,14 @@ export function createViewer(root, signal) {
   let onClose = () => {};
   root.innerHTML = `
     <div class="v-shade" data-close></div>
-    <figure class="v-frame">
+    <figure class="v-frame" tabindex="0" aria-labelledby="viewer-title">
       <div class="v-media"></div>
       <figcaption class="v-text"></figcaption>
     </figure>
     <button class="v-nav v-prev" aria-label="Previous" data-step="-1"><svg viewBox="0 0 24 24" class="ico"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg></button>
     <button class="v-nav v-next" aria-label="Next" data-step="1"><svg viewBox="0 0 24 24" class="ico"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></svg></button>
     <button class="v-close" aria-label="Close" data-close>×</button>`;
+  const frame = root.querySelector('.v-frame');
   const media = root.querySelector('.v-media');
   const text = root.querySelector('.v-text');
 
@@ -81,6 +82,7 @@ export function createViewer(root, signal) {
   function show(i) {
     at = (i + list.length) % list.length;
     const p = list[at];
+    frame.scrollTop = 0;
     clearFrame();
     const ticket = request;
     function display(url) {
@@ -102,7 +104,7 @@ export function createViewer(root, signal) {
     const when = p.at ? new Date(p.at).toLocaleDateString(undefined, DAY) : '';
     text.innerHTML = `
       <span class="v-kind">${esc(p.kind === 'image' ? 'Photo' : p.kind === 'audio' ? 'Recording' : 'Video')}${p.origin ? ` · ${esc(p.origin)}` : ''}</span>
-      <h2>${esc(p.title)}</h2>
+      <h2 id="viewer-title">${esc(p.title)}</h2>
       ${when ? `<p class="v-when">${esc(when)}</p>` : ''}
       ${p.readings.map((r) => `<div class="v-read"><b>${esc(r.label)}</b><p>${esc(r.text)}</p>${r.by ? `<span>by ${esc(r.by)}</span>` : ''}</div>`).join('')}
       <dl>
@@ -151,16 +153,13 @@ export function createViewer(root, signal) {
   };
 }
 
-/** A small painted stand-in for a recording or a video before its first frame is known. */
+/** Label for a recording or a video without a preview frame. */
 export function placeholder(p, size = 512) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   if (!g) return c;
-  const grad = g.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, p.kind === 'audio' ? '#6d5aa8' : '#3f6c8f');
-  grad.addColorStop(1, p.kind === 'audio' ? '#d99ab4' : '#9fc7c0');
-  g.fillStyle = grad;
+  g.fillStyle = '#101010';
   g.fillRect(0, 0, size, size);
   g.fillStyle = 'rgba(255, 255, 255, 0.92)';
   g.font = `${size * 0.3}px system-ui, sans-serif`;

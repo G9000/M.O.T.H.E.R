@@ -29,6 +29,24 @@ export function visible(record, scope) {
   );
 }
 
+export function filterCount(scope) {
+  const { area, includeKeepsakes, privacy, actor, history } = scope;
+  return [area !== 'all', includeKeepsakes, privacy?.visibility, privacy?.sensitivity, actor, history].filter(Boolean).length;
+}
+
+export function resultCount(shown, total, filtered) {
+  if (shown < total) return `${shown} of ${total}`;
+  if (filtered) return total === 1 ? '1 result' : `${total} results`;
+  return total === 1 ? '1 memory' : `${total} memories`;
+}
+
+export function readingSource(snapshot, history) {
+  if (snapshot.liveRevision && !history) return 'Live Garden · Full text';
+  if (snapshot.records.length < snapshot.total) return history ? 'History · Partial snapshot' : 'Partial snapshot';
+  if (history) return 'Snapshot history';
+  return snapshot.demo ? 'Sample Garden' : 'Offline snapshot';
+}
+
 // A scoped snapshot cannot establish the classification of an omitted source.
 // Hold dependent records back until the live search confirms them.
 export function inArea(records, scope) {

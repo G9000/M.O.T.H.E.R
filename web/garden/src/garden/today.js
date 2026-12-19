@@ -2,7 +2,7 @@ import { errorMessage } from '../../public/errors.js';
 import { areaName, kindName, readingTitle, recordDate, reflection } from './identity.js';
 import { preview } from './prose.js';
 import { questionPassage } from './questions.js';
-import { esc, icon, study } from './reading-nav.js';
+import { esc, icon } from './reading-nav.js';
 import { localDay, todaySuggestions } from './today-data.js';
 import { inMemoryView } from './browse.js';
 
@@ -27,7 +27,6 @@ function source(item, row, feature = false) {
   const quote = passage(row, feature ? 250 : 138);
   const action = archive ? 'Review in The Archive' : feature ? 'Read the story' : 'Open record';
   return `<button type="button" class="day-source" data-suggestion="${item.index}" data-source="${item.sources.indexOf(row)}">
-    ${study(row.id)}
     <span class="day-account">
       <small>${byline(row)}</small>
       <strong>${title}</strong>

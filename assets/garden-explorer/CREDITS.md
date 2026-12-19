@@ -4,6 +4,8 @@ M.O.T.H.E.R. supplies the reading room, garden plan, Blender masonry and plantin
 
 ## Garden assets
 
+The six-wing mark uses the project's 144-pixel web version of `assets/mother-logo.png`, bundled locally for offline use.
+
 The draped body of the M.O.T.H.E.R statue is adapted from [Greek Goddess Marble Statue](https://mint.gg/free-3d-models/greek-goddess-marble-statue) on Mint, released under CC0. The face, flower-trimmed veil, six wings, pearl and carved emblem were modelled for this garden, drawing on the project's portrait and logo.
 
 [Poly Haven](https://polyhaven.com/license) supplied these CC0 assets. Each page credits its artists.

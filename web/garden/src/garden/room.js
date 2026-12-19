@@ -1,19 +1,45 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
+import { eligible, filterCount, resultCount, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
-import { areaName, kindName, markerDetail, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
-import { connections, icon, study } from './reading-nav.js';
+import { areaName, kindName, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
+import { connections, icon, memoryLabel, revealCurrent } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
 import { matchNote, paragraphs, preview, storyHtml } from './prose.js';
 import { narrative, privacyPills } from './privacy.js';
 import { story, storyText } from './story.js';
 
-export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed }) {
+export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed, resetScope, typography }) {
   const $ = (selector) => document.querySelector(selector);
   const results = $('#matches'),
     search = $('#clue'),
     article = $('#room article');
+  const shelf = $('#room aside'), browse = $('#browse');
+  const narrow = matchMedia('(max-width: 760px)');
+  function browseList(open) {
+    browse.setAttribute('aria-expanded', String(open));
+    if (open) revealCurrent(results);
+  }
+  function startStory(focus = false) {
+    $('.letter').scrollTop = 0;
+    if (focus || narrow.matches) $('#name').focus({ preventScroll:true });
+    if (narrow.matches) {
+      browseList(false);
+      article.scrollIntoView({ block: 'start' });
+    }
+  }
+  browse.onclick = () => browseList(browse.getAttribute('aria-expanded') !== 'true');
+  search.onfocus = () => {
+    $('#filters').open = $('#room-type .rtype').open = false;
+    if (narrow.matches) browseList(true);
+  };
+  $('#room-type').innerHTML = typography.controls();
+  $('#room-type').onclick = e => typography.change(e.target.closest('button'));
+  document.addEventListener('click', e => {
+    if (!(e.target instanceof Element)) return;
+    if (!e.target.closest('#room-type')) $('#room-type .rtype').open = false;
+    if (!shelf.contains(e.target) && document.activeElement !== search) browseList(false);
+  });
   const pages = searchPages(searchGarden);
   /** @type {ReturnType<typeof fromSnapshot> | null} */
   let reading = null;
@@ -65,7 +91,6 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const reflection = witness && letter(witness);
     article.hidden = false;
     $('#empty').hidden = true;
-    $('#room-study').innerHTML = study(row.id);
     $('#category').textContent = [
       reflection?.heading ? 'Highly private' : null,
       lens === 'archive' ? areaName(row) + ' · ' + kindName(row) : readingLabel(row),
@@ -73,7 +98,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       row.pinned ? 'Pinned' : null,
       !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
     ].filter(Boolean).join(' · ');
-    if (row.kind === 'memory') $('#category').insertAdjacentHTML('beforeend',privacyPills(lens === 'mother' && witness ? witness : data));
+    $('#room-privacy').innerHTML = row.kind === 'memory' ? privacyPills(lens === 'mother' && witness ? witness : data) : '';
     $('#name').textContent = lens === 'archive' ? row.title : readingTitle(row);
     $('#room-tags').replaceChildren(...(data.tags ?? []).map(tag => {
       const button = document.createElement('button');
@@ -154,23 +179,25 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
-    for (const field of ['category', 'name', 'dates', 'room-tags', 'room-study', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
+    for (const field of ['category', 'name', 'dates', 'room-tags', 'room-privacy', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
   }
-  async function choose(id, move = false) {
+  async function choose(id) {
     const row = byId(id);
     if (!row) return;
     const ticket = ++version;
-    selected = id;
-    lens = isReflection(row) ? 'mother' : 'owner';
-    let active;
+    if (selected !== id) {
+      $('.letter').scrollTop = 0;
+      selected = id;
+      lens = isReflection(row) ? 'mother' : 'owner';
+    }
     for (const b of results.children) {
       const picked = b.dataset.id === id;
       b.setAttribute('aria-pressed', String(picked));
-      if (picked) active = b;
+      b.tabIndex = picked ? 0 : -1;
     }
     reading = fromSnapshot(row, records());
     detail();
-    if (move) active?.scrollIntoView({ block: 'nearest' });
+    revealCurrent(results);
     const full = await getFull(id).catch(() => null);
     if (ticket !== version) return;
     if (full?.filtered) {
@@ -183,21 +210,15 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     }
   }
   function list(row) {
-    const b = document.createElement('button'),
-      line = document.createElement('span');
+    const b = document.createElement('button');
     b.type = 'button';
     b.dataset.id = row.id;
+    b.tabIndex = -1;
     b.setAttribute('aria-pressed', String(selected === row.id));
-    b.innerHTML = study(row.id);
-    const title = document.createElement('b'),
-      meta = document.createElement('small');
-    title.textContent = readingTitle(row);
-    meta.textContent = (row.pinned ? '★ ' : '') + (row.keepsake ? 'Keepsake · ' : '') + markerDetail(row);
-    line.append(title, meta);
-    b.append(line);
-    b.onclick = () => {
+    b.innerHTML = memoryLabel(row);
+    b.onclick = (event) => {
       void choose(row.id);
-      if (matchMedia('(max-width:720px)').matches) article.scrollIntoView({ block: 'nearest' });
+      startStory(event.detail === 0);
     };
     return b;
   }
@@ -215,8 +236,9 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       offset: append ? nextOffset : 0,
       limit: 50,
     };
-    const filters = [params.actor, params.history ? 'History' : ''].filter(Boolean);
-    $('#filters summary').textContent = filters.length ? 'Filters (' + filters.length + ')' : 'Filters';
+    const filters = filterCount(params);
+    $('#filter-label').textContent = filters ? 'Filters (' + filters + ')' : 'Filters';
+    $('#filters').toggleAttribute('data-active', filters > 0);
     $('#more').disabled = true;
     if (!append) {
       rows = [];
@@ -236,7 +258,8 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       rows.push(...additions);
       nextOffset = page.nextOffset;
       results.append(...additions.map(list));
-      $('#count').textContent = rows.length + ' of ' + page.total + ' · ' + (live() ? 'Full text' : 'Snapshot');
+      const filtered = Boolean(params.clue || params.tags.length || filters);
+      $('#count').textContent = resultCount(rows.length, page.total, filtered);
       $('#more').hidden = nextOffset === null;
       $('#more').textContent = 'Show more records';
       if (!rows.length) {
@@ -249,7 +272,10 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
         return;
       }
       if (!append) void choose(byId(keepId) ? keepId : rows[0].id);
-      else results.children[rows.length - additions.length]?.focus({ preventScroll: true });
+      else {
+        results.children[rows.length - additions.length]?.focus();
+        detail();
+      }
     } catch (error) {
       if (ticket !== queryVersion) return;
       $('#count').textContent = 'Search unavailable';
@@ -265,6 +291,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     }
   }
   function debounce() {
+    if (narrow.matches && document.activeElement === search) browseList(true);
     queryVersion++;
     pages.cancel();
     clearTimeout(timer);
@@ -279,14 +306,14 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   search.oninput = $('#actor').oninput = debounce;
   $('#history').onchange = () => {
     changed();
-    void query(false, null);
+    void query();
   };
   $('#clearFilters').onclick = () => {
     $('#actor').value = '';
     $('#history').checked = false;
     $('#filters').open = false;
-    changed();
-    void query(false, null);
+    $('#filters summary').focus();
+    resetScope();
   };
   $('#more').onclick = () => query(nextOffset !== null);
   $('#room-links').onclick = e => {
@@ -298,7 +325,10 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   };
   $('#visit').innerHTML = icon('walk') + 'Walk there';
   $('#next').innerHTML = '<span>Next</span><b id="next-name"></b>' + icon('forward');
-  $('#next').onclick = () => choose(rows[(ids().indexOf(selected) + 1) % rows.length].id, true);
+  $('#next').onclick = () => {
+    void choose(rows[(ids().indexOf(selected) + 1) % rows.length].id);
+    startStory();
+  };
   $('#open').onclick = (e) => read(selected, e.currentTarget, ids(), lens);
   $('#visit').onclick = () => walk(selected);
   for (const b of article.querySelectorAll('[data-lens]'))
@@ -307,6 +337,19 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       detail();
     };
   $('#room').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const menu = $('#room details[open]');
+      if (menu) {
+        e.preventDefault();
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      } else if (browse.getAttribute('aria-expanded') === 'true') {
+        e.preventDefault();
+        browseList(false);
+        browse.focus();
+      }
+      return;
+    }
     const button = e.target.closest('#matches button');
     const at = button ? ids().indexOf(button.dataset.id) : -1;
     if (e.target !== search && !button) return;

@@ -7,6 +7,7 @@ const reset = icon('M4 9a8.3 8.3 0 1 1 1 8M4 4v5h5');
 export function mountJournal(root,{canvas,specimen,place,lights,light,showLight,adjust,paused,pause}) {
   const frame=document.createElement('div');
   frame.className='sg-portrait';
+  frame.id='reader-portrait';
   frame.innerHTML=`
     <div class="sg-orbit" tabindex="0" role="group"></div>
     <div class="sg-photobar">
@@ -20,7 +21,7 @@ export function mountJournal(root,{canvas,specimen,place,lights,light,showLight,
     </div>
     <span class="sg-gesture" aria-hidden="true">Drag to turn</span>`;
   const page=root.querySelector('.rpage');
-  page.querySelector('.rhead').before(frame);
+  page.querySelector('.rcaption').after(frame);
   page.querySelector('.rplace').textContent=[specimen,place].filter(Boolean).join('  /  ');
   canvas.inert=true;
   frame.prepend(canvas);

@@ -13,7 +13,8 @@ const HARNESSES = ['claude-code', 'codex', 'chatgpt', 'owner', 'cursor'];
 
 function sampleSize() {
   const requested = Number(new URLSearchParams(location.search).get('records'));
-  return requested || (document.documentElement.dataset.start === 'walk' ? 14 : 420);
+  const start = document.documentElement.dataset.start;
+  return requested || (start === 'walk' ? 14 : start === 'read' ? 12 : 420);
 }
 
 export function demoSnapshot(count = sampleSize()) {
@@ -94,16 +95,9 @@ export function demoSnapshot(count = sampleSize()) {
   return { workspaceId: 'demo',generation:'demo-generation',generatedAt: new Date(now).toISOString(), total: count, shown: count, records };
 }
 
-/** Invented photos for the grove: little painted scenes, made here, with the fields the gallery listing carries. */
+/** Text-only image fixtures keep the sample gallery usable without personal media. */
 export async function demoMedia(count = 14) {
   const rand = seeded(7);
-  const skies = [
-    ['#7fb2e5', '#f8d9b0'],
-    ['#f1a77f', '#ffe3b5'],
-    ['#2f3d73', '#d17d8f'],
-    ['#9ad0e8', '#e8f3ea'],
-    ['#6f5aa8', '#f2b6c4'],
-  ];
   const words = ['harbour at dusk', 'the old orchard', 'lanterns by the river', 'morning over the hill', 'a letter on the desk', 'snow on the ridge', 'the kitchen window'];
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -113,26 +107,17 @@ export async function demoMedia(count = 14) {
     c.height = wide ? 640 : 860;
     const g = c.getContext('2d');
     if (!g) continue;
-    const [top, low] = skies[i % skies.length];
-    const sky = g.createLinearGradient(0, 0, 0, c.height);
-    sky.addColorStop(0, top);
-    sky.addColorStop(0.7, low);
-    g.fillStyle = sky;
-    g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(255, 245, 220, 0.9)';
-    g.beginPath();
-    g.arc(c.width * (0.2 + rand() * 0.6), c.height * (0.25 + rand() * 0.2), 30 + rand() * 40, 0, Math.PI * 2);
-    g.fill();
-    for (let h = 0; h < 3; h++) {
-      g.fillStyle = `hsl(${100 + rand() * 60}, ${30 + h * 10}%, ${45 - h * 10}%)`;
-      g.beginPath();
-      g.moveTo(0, c.height);
-      for (let x = 0; x <= c.width; x += 40) g.lineTo(x, c.height * (0.55 + h * 0.12) + Math.sin(x * 0.01 + h * 2 + i) * 30);
-      g.lineTo(c.width, c.height);
-      g.fill();
-    }
-    const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
     const title = words[i % words.length];
+    g.fillStyle = '#101010';
+    g.fillRect(0, 0, c.width, c.height);
+    g.textAlign = 'center';
+    g.fillStyle = '#aaa';
+    g.font = '24px system-ui';
+    g.fillText('Sample attachment ' + (i + 1), c.width / 2, c.height / 2 - 22);
+    g.fillStyle = '#fff';
+    g.font = '500 38px system-ui';
+    g.fillText(title, c.width / 2, c.height / 2 + 40, c.width - 64);
+    const blob = await new Promise((done) => c.toBlob(done, 'image/png'));
     const at = new Date(Date.UTC(2026, 10, 20) - rand() * 300 * 86400000).toISOString();
     out.push({
       blob,

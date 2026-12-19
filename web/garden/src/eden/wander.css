@@ -19,13 +19,13 @@
   backdrop-filter:blur(14px);
   font:500 14px/1.2 var(--face);
 }
-.sg-trail button svg {width:19px;color:#e5edbd;}
+.sg-trail button svg {width:19px;color:#eee;}
 .sg-menu .sg-views {margin:0;font-size:inherit;}
 .sg-menu .sg-views summary {cursor:pointer;}
 .sg-views summary:hover {background:var(--hover);}
 .sg-views[open] summary svg {transform:rotate(90deg);}
 .sg-views summary::-webkit-details-marker {display:none;}
-.sg-walk .sg-trail button:hover {background:#0f1713ec;}
+.sg-walk .sg-trail button:hover {background:#0f0f0fec;}
 .sg-walk:is([data-selected],[data-panel],[data-wander]) .sg-trail,
 .sg-walk:has(.sg-trail:not([hidden])) .sg-hint {display:none;}
 .sg-walk .sg-invitation,
@@ -41,19 +41,19 @@
   padding:0 16px;
   border:1px solid var(--wire);
   color:#fff;
-  background:#071016bd;
+  background:var(--glass);
   backdrop-filter:blur(16px);
   font:500 14px/1.2 var(--face);
   white-space:nowrap;
 }
-.sg-walk .sg-invitation:hover {background:#061016ec;border-color:#fff;}
+.sg-walk .sg-invitation:hover {background:#080808ec;border-color:#fff;}
 .sg-walk .sg-invitation kbd, .sg-wander-menu kbd, .sg-trail kbd {
   border:1px solid var(--wire);
   padding:2px 5px;
   font:500 11px/1.1 var(--face);
 }
 :is(.sg-invitation,.sg-flight,.sg-walk-step,.sg-wander-menu,.sg-album header)>svg {
-  color:#a8edff;
+  color:#eee;
   flex:none;
   width:21px;
   height:21px;
@@ -71,7 +71,7 @@
   border-top:1px solid var(--line);
 }
 .sg-wander-menu kbd {margin-left:auto;}
-.sg-flight {padding:0 0 0 14px;max-width:calc(100% - var(--edge)*2);background:#070c12dc;}
+.sg-flight {padding:0 0 0 14px;max-width:calc(100% - var(--edge)*2);background:#080808dc;}
 .sg-flight span {min-width:0;overflow:hidden;text-overflow:ellipsis;}
 .sg-flight button {
   display:flex;
@@ -85,14 +85,14 @@
 }
 .sg-flight button svg {height:17px;width:17px;}
 .sg-flight button:hover {background:var(--hover);}
-.sg-flight [data-action="skip"] {color:#bcf3ff;}
+.sg-flight [data-action="skip"] {color:#eee;}
 .sg-walk-step {
   display:flex;
   align-items:center;
   gap:9px;
   padding:9px 18px;
   border-bottom:1px solid var(--wire);
-  color:#c0f0ff;
+  color:#eee;
   font:500 13px/1.4 var(--face);
 }
 .sg-walk-step [data-action="previousStop"] {
@@ -118,10 +118,10 @@
   color:var(--ink);
 }
 .sg-walk[data-wander="visiting"] .sg-caption :is([data-action="prev"],[data-action="next"],[data-action="inspect"]) {display:none;}
-.sg-walk[data-wander="visiting"] .sg-tools [data-action="read"] {background:transparent;color:white;}
+.sg-walk[data-wander="visiting"] .sg-tools [data-action="read"] {background:transparent;color:white;outline-color:white;}
 .sg-walk[data-wander="visiting"] .sg-tools [data-action="read"]:hover {background:var(--hover);}
-.sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]) {background:#f6fbfc;color:#0a1017;}
-.sg-walk .sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]):hover {background:#c9eaf1;}
+.sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]) {background:#fafafa;color:#0a0a0a;}
+.sg-walk .sg-tools :is([data-action="continue"],[data-action="album"],[data-action="again"]):hover {background:#ddd;}
 .sg-panel.sg-album {
   width:min(570px,100% - 2 * var(--edge));
   padding:0;
@@ -129,7 +129,7 @@
   top:auto;
   transform:translateX(-50%);
   bottom:var(--bottom);
-  background:#070d12d1;
+  background:#080808eb;
   border-color:var(--wire);
 }
 .sg-album header {padding:4px 8px 4px 16px;}
@@ -149,8 +149,7 @@
   min-width:0;
 }
 .sg-studies button+button {border-left:1px solid var(--line);}
-.sg-studies button[data-lit] {background:#88ddfa1c;box-shadow:inset 0 -2px #a8edff;}
-.sg-studies .sg-study {width:42px;height:42px;margin-bottom:2px;}
+.sg-studies button[data-lit] {background:var(--chosen);}
 .sg-studies strong {
   font-weight:500;
   overflow-wrap:anywhere;
@@ -190,7 +189,6 @@
 }
 @media (max-height:500px) {
   .sg-studies button {padding:6px;font-size:12px;}
-  .sg-studies .sg-study {width:26px;height:26px;}
   .sg-studies small {display:none;}
   .sg-album header {padding-block:0;}
   .sg-album .sg-tools button {min-height:38px;}
@@ -211,6 +209,5 @@
   .sg-studies {grid-auto-flow:row;}
   .sg-studies button {flex-direction:row;gap:12px;padding:6px 14px;text-align:left;}
   .sg-studies button+button {border-left:0;border-top:1px solid var(--line);}
-  .sg-studies .sg-study {width:33px;height:33px;flex:none;margin:0;}
   .sg-studies small {display:none;}
 }

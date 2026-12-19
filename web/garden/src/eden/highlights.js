@@ -1,6 +1,5 @@
 import { icon } from '../garden/reading-nav.js';
 import { markers, markerWidth } from './sight.js';
-import { illustration } from '../garden/specimen.js';
 import { readingTitle, markerDetail } from '../garden/identity.js';
 
 // Reuse the same small set of buttons as the user moves. Titles are
@@ -22,7 +21,7 @@ export function highlights(root,{choose,highlight,listen,connections}) {
     const button=document.createElement('button');
     button.type='button';
     button.className='sg-marker';
-    button.innerHTML='<span class="sg-seal">'+illustration(stop.appearance)+'</span>'+
+    button.innerHTML='<span class="sg-seal" aria-hidden="true"></span>'+
       '<span class="sg-word"><strong></strong><small></small></span>'+
       '<svg class="sg-thread" width="1" height="1" aria-hidden="true"><path fill="none" stroke="currentColor"/><circle r="3.5" fill="currentColor"/></svg>';
     const title=readingTitle(stop.record), detail=markerDetail(stop.record);

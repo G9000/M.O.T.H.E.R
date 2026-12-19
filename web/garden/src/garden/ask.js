@@ -2,7 +2,7 @@ import { errorMessage } from '../../public/errors.js';
 import { eligible, visible, inArea, inMemoryView, searchPages } from './browse.js';
 import { snapshotQuestion, questionPassage } from './questions.js';
 import { areaName, recordDate, readingTitle, kindName } from './identity.js';
-import { icon, study } from './reading-nav.js';
+import { icon } from './reading-nav.js';
 import { queryGarden, searchGarden } from './session.js';
 
 const capacity = 24;
@@ -148,7 +148,6 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       else if (record.recallReason?.semantic) body.append(node('small', record.recallReason.lexical ?
         'Words and similar meaning' : 'Similar meaning'));
     }
-    button.innerHTML = study(record.id);
     button.append(body);
     button.onclick = () => read(record.id, button, (recent ? items : rows).map(r => r.id),
       record.basis === 'model_inference' ? 'mother' : 'owner');

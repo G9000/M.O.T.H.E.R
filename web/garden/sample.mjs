@@ -26,8 +26,9 @@ const {
 if (!js || !css || !html || !notices || Object.keys(files).length !== 4 || !js.includes('The last ferry'))
   throw Error('Check the sample bundle before embedding it.');
 const credits = await readFile(new URL('./GARDEN-CREDITS.md', import.meta.url), 'utf8');
+const start = process.argv.includes('--walk') ? 'walk' : process.argv.includes('--read') ? 'read' : '';
 const page = html
-  .replace('<html lang="en">', process.argv.includes('--walk') ? '<html lang="en" data-start="walk">' : '<html lang="en">')
+  .replace('<html lang="en">', start ? `<html lang="en" data-start="${start}">` : '<html lang="en">')
   .replace(
     '<head>',
     "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data: blob:; media-src blob:; form-action 'none'; base-uri 'none'\">"

@@ -1,18 +1,17 @@
 import './style.css';
 import './journal.css';
 import './wander.css';
-import { gardenAppearance } from '../garden/seed.js';
 import { walkPool, makeWalk } from './wander.js';
 import { nearGate, vistas } from './trails.js';
 import { BATCH, PLACES, eventOn, filtered, recordedOn, locationName, outside } from './navigation.js';
-import { splitClue, hasTags } from '../garden/browse.js';
+import { splitClue, hasTags, resultCount } from '../garden/browse.js';
 import { LIGHTS } from './lighting.js';
 export { loadGarden } from './resources.js';
 import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
-import { illustration } from '../garden/specimen.js';
 import { readingLabel, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
+import { memoryLabel, revealCurrent } from '../garden/reading-nav.js';
 import { mountJournal } from './journal.js';
 import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
@@ -162,7 +161,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     ui('studies').replaceChildren(...walk.map(({record},index)=>{
       const button=document.createElement('button');
       button.type='button';
-      button.innerHTML=illustration(gardenAppearance(record.id));
       const title=document.createElement('strong');
       title.textContent=readingTitle(record);
       const detail=document.createElement('small');
@@ -206,8 +204,11 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     stage.toggleAttribute('data-panel', !!name);
     world.pause(asking || !!name);
     canvas.tabIndex = name ? -1 : 0;
-    if (name==='find') ui('search').focus({preventScroll:true});
-    else if (name === 'paths') action('follow').focus({preventScroll:true});
+    if (name === 'find') {
+      panels.find.scrollTop = 0;
+      ui('search').focus({preventScroll:true});
+      revealCurrent(ui('list'));
+    } else if (name === 'paths') action('follow').focus({preventScroll:true});
     else if (name) panels[name].querySelector('button').focus({ preventScroll: true });
     else toCanvas();
   }
@@ -216,6 +217,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   function deselect(keepWalk = false) {
     if (!keepWalk) endWalk();
     active = null;
+    ui('list').querySelector('[aria-current]')?.removeAttribute('aria-current');
     inspecting = partner = false;
     card.hidden = true;
     world.clear();
@@ -223,6 +225,9 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   }
   function showCard() {
     const { record, place, appearance, companion } = active;
+    const list = ui('list');
+    list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    list.children[stops.findIndex(stop => stop.record.id === record.id)]?.setAttribute('aria-current', 'true');
     const specimen = partner ? companion.form : appearance.form;
     const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
     here.textContent = placeName;
@@ -233,7 +238,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     ui('dateLine').textContent = inspecting ? 'Drag to rotate' : recordDate(record);
     ui('kindLine').textContent = (record.pinned ? '★ ' : '') + readingLabel(record);
     ui('inspectLabel').textContent = inspecting ? 'Back' : 'Inspect';
-    select('.sg-emblem').innerHTML = illustration(partner ? companion : appearance);
     related = links.from(record.id);
     action('paths').hidden = inspecting || !related.length;
     ui('pathCount').textContent = related.length + (related.length === 1 ? ' path' : ' paths');
@@ -289,10 +293,13 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       count.textContent = key === 'start' ? Math.min(2, stops.length) : stops.filter(stop => stop.place === key).length;
     }
     const number = choices.length;
-    const shown = number ? (start + 1) + '–' + (start + stops.length) + ' of ' + number : 'No matching memories';
-    ui('total').textContent = shown;
+    const paged = number > BATCH;
+    ui('pager').hidden = !paged && number > 0 && number === records.length;
+    ui('total').textContent = paged ? (start + 1) + '–' + (start + stops.length) + ' of ' + number
+      : number ? resultCount(number, number, true) : 'No matching memories';
     action('find').title = 'Memories · ' + number + ' · L';
     const back=action('back'), more=action('more'), focused=document.activeElement;
+    back.hidden = more.hidden = !paged;
     back.disabled = page === 0;
     more.disabled = start + stops.length >= number;
     if (panel==='find' && ((focused===back && back.disabled) || (focused===more && more.disabled))) {
@@ -303,14 +310,10 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.index = String(i);
-      button.innerHTML = illustration(stop.appearance);
-      const title = document.createElement('span');
-      title.textContent = readingTitle(stop.record);
-      const meta = document.createElement('small');
-      meta.textContent = [readingLabel(stop.record), PLACES[stop.place].name, recordDate(stop.record)].filter(Boolean).join(' · ');
+      const meta = [readingLabel(stop.record), PLACES[stop.place].name, recordDate(stop.record)];
       const count = links.count(stop.record.id);
-      if (count) meta.textContent += ' · ' + count + (count === 1 ? ' path' : ' paths');
-      button.append(title,meta);
+      if (count) meta.push(count + (count === 1 ? '\u00a0path' : '\u00a0paths'));
+      button.innerHTML = memoryLabel(stop.record, meta.filter(Boolean).join(' · '));
       return button;
     }));
     ui('list').scrollTop = 0;
@@ -512,6 +515,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     world.walkTrail();
     toCanvas();
   }
+  const leaveForRoom = () => { world.keys.clear(); onExit(); };
   const actions = {
     trail:explore,trailMenu:explore,return:()=>actions.home(),
     wander:startWalk, guide:startWalk, again:startWalk, continue:nextStop, album:finishWalk,
@@ -544,7 +548,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       labelMode(true);
       configure();
     },
-    exit: () => { world.keys.clear(); onExit(); },
+    exit: leaveForRoom, room: leaveForRoom,
     today: () => { world.keys.clear(); onToday?.(); },
     gallery: () => { world.keys.clear(); onGallery?.(); },
     read, inspect,

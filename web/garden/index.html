@@ -5,18 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Memory Garden · M.O.T.H.E.R.</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="./src/garden/mother-logo.webp?inline" type="image/webp">
 </head>
 <body>
   <div id="home">
     <header class="mast">
-      <div class="wordmark" aria-label="M.O.T.H.E.R.">
-        <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2">
-          <ellipse cx="18" cy="18" rx="16" ry="6" transform="rotate(-42 18 18)"/>
-          <ellipse cx="18" cy="18" rx="16" ry="6" transform="rotate(42 18 18)"/>
-          <circle cx="18" cy="18" r="3" fill="currentColor"/><circle cx="29" cy="7" r="2" fill="currentColor"/>
-        </svg>
-        <span>MOTHER</span>
+      <div class="wordmark">
+        <img src="./src/garden/mother-logo.webp?inline" alt="" width="38" height="38">
+        <span>M.O.T.H.E.R</span>
       </div>
       <nav aria-label="Garden views" class="views">
         <button data-view="walk" aria-pressed="true">Garden walk</button>
@@ -41,6 +37,7 @@
     <noscript>Enable JavaScript to read your local Garden.</noscript>
     <main hidden>
       <form class="filters" id="garden-scope">
+        <button type="button" id="scope-toggle" aria-expanded="false" aria-controls="area visibility sensitivity keepsakes">Filters</button>
         <label>Area
           <select id="area" form="garden-scope">
             <option value="all">All areas</option><option value="personal">Personal</option><option value="work">Work</option>
@@ -81,38 +78,49 @@
         <div id="today-pages"></div>
       </section>
       <section id="room" aria-label="Reading room">
-        <aside>
+        <aside aria-label="Memories">
+          <h2>Memories</h2>
+          <button id="browse" aria-label="Browse memories" aria-controls="results" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+          </button>
           <label class="find"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16L21 21"/></svg>
-          <input type="search" id="clue" autocomplete="off" spellcheck="false" aria-label="Find a moment by words or #tags" placeholder="Search memories or #tags"><kbd>/</kbd></label>
-          <div class="memory-tags" id="tag-suggestions" aria-label="Matching tags in this snapshot"></div>
-          <div class="toolsline">
-            <span id="count" role="status"></span>
-            <details id="filters"><summary>Filters</summary>
-              <div class="options">
-                <label>Writer<input id="actor" placeholder="Exact writer ID" autocomplete="off" list="authors" maxlength="128"></label><datalist id="authors"></datalist>
-                <label><input id="history" type="checkbox"> Show snapshot history</label>
-                <button id="clearFilters">Reset filters</button>
-              </div>
-            </details>
+          <input type="search" id="clue" autocomplete="off" spellcheck="false" aria-label="Find a moment by words or #tags" aria-keyshortcuts="/" aria-controls="results" placeholder="Search memories or #tags"><kbd>/</kbd></label>
+          <details id="filters">
+            <summary>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h4m5 0h11M2 17h11m5 0h4"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+              <span id="filter-label">Filters</span>
+            </summary>
+            <div class="options">
+              <label>Writer<input id="actor" placeholder="Exact writer ID" autocomplete="off" list="authors" maxlength="128"></label><datalist id="authors"></datalist>
+              <label><input id="history" type="checkbox"> Show snapshot history</label>
+              <button id="clearFilters">Reset filters</button>
+            </div>
+          </details>
+          <div class="memory-tags" id="tag-suggestions" role="group" aria-label="Matching tags in this snapshot"></div>
+          <div class="list-info"><span id="count" role="status"></span></div>
+          <div id="results">
+            <div id="matches" class="memory-list" role="group" aria-label="Memory results"></div>
+            <button id="more" hidden>Show more</button>
           </div>
-          <div id="matches"></div>
-          <button id="more" hidden>Show more</button>
         </aside>
         <div class="letter">
           <p id="empty" role="status"></p>
           <article hidden>
             <header class="ridentity">
-              <div>
-                <div class="caption"><span id="room-study"></span><span id="category"></span></div>
-                <h1 id="name"></h1>
-                <div class="meta" id="dates"></div>
+              <div id="category"></div>
+              <h1 id="name" tabindex="-1"></h1>
+              <div class="dateline">
+                <span id="dates"></span><span id="room-privacy"></span>
+                <div class="memory-tags" id="room-tags" role="group" aria-label="Memory tags"></div>
               </div>
             </header>
-            <div class="memory-tags" id="room-tags" aria-label="Memory tags"></div>
-            <div class="lenses" role="group" aria-label="Perspective">
-              <button data-lens="owner" aria-pressed="true">My Memories</button>
-              <button data-lens="mother" aria-pressed="false">Mother’s Eyes<span id="room-letters" class="rnumber" hidden></span></button>
-              <button data-lens="archive" aria-pressed="false">The Archive</button>
+            <div class="reading-bar">
+              <div class="lenses" role="group" aria-label="Perspective">
+                <button data-lens="owner" aria-pressed="true">My Memories</button>
+                <button data-lens="mother" aria-pressed="false">Mother’s Eyes<span id="room-letters" class="rnumber" hidden></span></button>
+                <button data-lens="archive" aria-pressed="false">The Archive</button>
+              </div>
+              <div id="room-type"></div>
             </div>
             <h2 id="room-letter" hidden></h2>
             <div id="passage" aria-live="polite"></div>
