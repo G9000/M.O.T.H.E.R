@@ -18,13 +18,12 @@ test('the Garden leads, Ask is a dialog and the graph controls are gone', () => 
   assert.doesNotMatch(html, /map-field|map-selection|map-nodes|class="atlas"/);
 });
 
-test('the sample separates a personal reminder and an active handoff from stories about work', () => {
-  const {records} = demoSnapshot(14);
-  const find = (area, memoryView) => inArea(records, { area, memoryView, includeKeepsakes:false });
-  assert.ok(find('work', 'memories').some(r => r.title === 'The first field notebook'));
-  assert.deepEqual(find('personal', 'working').map(r => r.title), ['Oranges for the ferry']);
-  assert.deepEqual(find('work', 'working').map(r => r.title), ['The field guide proofs']);
-  assert.equal(find('all', 'all').length, find('all', 'working').length + find('all', 'memories').length);
+
+test('the sample includes work stories without operational records', () => {
+  const {records} = demoSnapshot(420);
+  assert.ok(records.every(r => r.kind === 'memory' && r.memorySpace !== 'working'));
+  const stories = inArea(records,{area:'work',includeKeepsakes:false});
+  assert.ok(stories.some(r => r.title === 'The first field notebook'));
 });
 
 test('paths explain outgoing, reciprocal and reflected accounts before common attributes', () => {
@@ -80,9 +79,9 @@ const opts={question:'When did we take the ferry?',kind:'memory',area:'personal'
 test('offline Ask applies memory view before paging or counting matching dates', () => {
   const rows=[entry('ordinary'),entry('work',{kind:'task',status:'todo'}),entry('note',{memorySpace:'working'})];
   const working = {...opts,kind:undefined,memoryView:'working',limit:1};
-  assert.equal(snapshotQuestion(rows,working).pagination.matchingRecords,2);
+  assert.equal(snapshotQuestion(rows,working).pagination.matchingRecords,1);
   assert.equal(snapshotQuestion(rows,{...opts,memoryView:'memories'}).pagination.matchingRecords,1);
-  assert.equal(snapshotQuestion(rows,{...working,memoryView:'all'}).pagination.matchingRecords,3);
+  assert.equal(snapshotQuestion(rows,{...working,memoryView:'all'}).pagination.matchingRecords,1);
 });
 test('offline questions stay inside the permitted selection, support more and exclude keepsakes', () => {
   const rows=[entry('a'),entry('b'),entry('c'),entry('retired',{status:'retracted'}),

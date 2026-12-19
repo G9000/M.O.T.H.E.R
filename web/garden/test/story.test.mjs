@@ -7,21 +7,12 @@ import { questionPassage } from '../src/garden/questions.js';
 
 const memory = content => ({ kind:'memory', content, title:'A picnic', basis:'owner_statement' });
 
-test('Ask shows the cited step and keeps summary, lead and step coordinates separate', () => {
-  const step = '実験は成功した。';
-  const passage = {source:'completed',completedIndex:2,startByte:0,endByte:Buffer.byteLength(step),
-    text:step,truncated:false};
+test('Ask withholds checkpoint passages even when a completed step was cited', () => {
+  const passage = {source:'completed',completedIndex:2,text:'Finished the test.'};
   const row = {kind:'checkpoint',excerpt:'Weekly lab notes.',passage,
-    recallReason:{corroboration:{kind:'extractive_passage',source:'completed',completedIndex:2,
-      startByte:0,endByte:passage.endByte}}};
-  assert.equal(questionPassage(row),step);
-  assert.equal(questionPassage({...row,passage:{...passage,completedIndex:1}}),row.excerpt);
-  const mismatch = {source:'completed',completedIndex:1,startByte:0,text:'Another task.'};
-  assert.equal(questionPassage({...row,passage:undefined,match:mismatch}),row.excerpt);
-  assert.equal(questionPassage({...row,passage:{...passage,text:'実験',truncated:true}}),'実験…');
-  const lead = {...row,leadOnly:'working_context',recallReason:{lexical:{completedIndex:2}}};
-  assert.equal(questionPassage(lead),step);
-  assert.equal(questionPassage({...lead,passage:{...passage,completedIndex:3}}),row.excerpt);
+    recallReason:{corroboration:{kind:'extractive_passage',source:'completed',completedIndex:2}}};
+  assert.equal(questionPassage(row),'');
+  assert.equal(questionPassage({...row,kind:'memory',memorySpace:'working'}),'');
 });
 const block = '## Details\n- Source: A handwritten note\n- When: 29 February 2024';
 
@@ -92,12 +83,12 @@ test('selected words and matched evidence keep literal markers even when they lo
   assert.equal(questionPassage({...memory(content), excerpt:content, match:{startByte:12,text:'## Home'}}),'…## Home');
 });
 
-test('Ask distinguishes the suggested working step from an answer and can show a full matching chunk', () => {
+test('Ask excludes working steps and matching chunks from legacy results', () => {
   const row = {kind:'checkpoint',leadOnly:'meaning_only',excerpt:'Progress.',
     recallReason:{readerStep:1},passage:{source:'completed',completedIndex:1,text:'入力を確認した。'}};
-  assert.equal(questionPassage(row),row.passage.text);
-  assert.equal(questionPassage({...row,recallReason:{readerStep:0}}),row.excerpt);
+  assert.equal(questionPassage(row),'');
+  assert.equal(questionPassage({...row,recallReason:{readerStep:0}}),'');
   const match = {source:'title+newline+content+completed',text:'Progress.\nTest finished.',startByte:0};
-  assert.equal(questionPassage({...row,passage:undefined,match}),match.text);
+  assert.equal(questionPassage({...row,passage:undefined,match}),'');
   assert.equal(questionPassage({...row,kind:'memory',match}),row.excerpt);
 });

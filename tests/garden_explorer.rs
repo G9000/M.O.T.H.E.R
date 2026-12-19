@@ -169,6 +169,38 @@ fn query(clue: &str, area: &str) -> Value {
 }
 
 #[test]
+fn an_earlier_working_note_stays_out_of_story_history_but_remains_in_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let garden = Garden::new(&dir.path().join("garden.redb"));
+    let selected = json!({"format":"mother.selected-conversation.v1",
+        "capturedAt":"2026-01-01T00:00:00Z",
+        "originals":[{"speaker":"user","text":"Order the lanterns."}],
+        "memorySpace":"working"});
+    let note = garden.write(None, memory("Reminder", &selected.to_string()));
+    let id = id(&note);
+    garden.write(
+        Some((id, 1)),
+        memory("The parade", "We watched the lights together."),
+    );
+    let view = Some(mother::garden::MemoryView::Memories);
+    let snapshot = garden.store.v1_garden_view_for(10, view).unwrap();
+    let readings = garden.store.v1_garden_readers_for(&[id], view).unwrap();
+    for row in [&snapshot["records"][0], &readings[0]] {
+        assert_eq!(row["historyOmitted"], 1);
+        assert_eq!(row["history"].as_array().unwrap().len(), 1);
+        assert_eq!(row["history"][0]["revision"], 2);
+        assert!(!row.to_string().contains("Order the lanterns"));
+    }
+    let original = garden.store.v1_garden_reader(id).unwrap();
+    assert!(
+        original["history"][0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("Order the lanterns")
+    );
+}
+
+#[test]
 fn memory_views_select_before_paging_without_reclassifying_or_widening_recall() {
     let dir = tempfile::tempdir().unwrap();
     let garden = Garden::new(&dir.path().join("garden.redb"));
@@ -997,43 +1029,41 @@ fn live_explorer_observes_writes_through_the_same_running_owner() {
         "status":"active","nextStep":"Check the next build.","references":[written_id]}
     })).unwrap();
     let handoff_id = id(&handoff["record"]);
-    let work = parse(get("/api/garden?memoryView=working", session));
-    assert_eq!(work["shown"], 1);
-    assert_eq!(work["records"][0]["id"], handoff_id);
-    assert_eq!(work["records"][0]["memorySpace"], "working");
-    let work_rev = work["liveRevision"].as_str().unwrap();
-    assert_eq!(
-        parse(get(
-            &format!("/api/garden?memoryView=working&since={work_rev}"),
-            session
-        )),
-        json!({"unchanged":true})
-    );
-    let normal = parse(get(
-        &format!("/api/garden?memoryView=memories&since={work_rev}"),
-        session,
-    ));
-    assert_eq!(normal["records"][0]["id"], written_id);
-    assert_eq!(normal["total"], 1);
-    assert_eq!(
-        parse(get("/api/garden?memoryView=all", session))["total"],
-        2
-    );
-    let path = format!("/api/garden/records/{handoff_id}?memoryView=");
-    assert_eq!(get(&(path.clone() + "memories"), session).0, 404);
-    assert_eq!(
-        parse(get(&(path + "working"), session))["nextStep"],
-        "Check the next build."
-    );
-    let story = format!("/api/garden/records/{written_id}?memoryView=");
-    assert_eq!(
-        parse(get(&(story.clone() + "memories"), session))["referencedBy"],
-        json!([])
-    );
-    assert_eq!(
-        parse(get(&(story + "all"), session))["referencedBy"][0]["id"],
-        handoff_id
-    );
+
+    for suffix in ["", "?memoryView=memories"] {
+        let normal = parse(get(&format!("/api/garden{suffix}"), session));
+        assert_eq!(normal["records"][0]["id"], written_id);
+        assert_eq!(normal["total"], 1);
+        assert_eq!(normal["memoryView"], "memories");
+        assert_eq!(
+            get(
+                &format!("/api/garden/records/{handoff_id}{suffix}"),
+                session
+            )
+            .0,
+            404
+        );
+        let story = parse(get(
+            &format!("/api/garden/records/{written_id}{suffix}"),
+            session,
+        ));
+        assert_eq!(story["referencedBy"], json!([]));
+    }
+    assert_eq!(search("reconnect")["total"], 0);
+    for view in ["all", "working"] {
+        assert_eq!(
+            get(
+                &format!("/api/garden/records/{handoff_id}?memoryView={view}"),
+                session
+            )
+            .0,
+            400
+        );
+        assert_eq!(
+            get(&format!("/api/garden?memoryView={view}"), session).0,
+            400
+        );
+    }
     for bad in [
         "memoryView=bogus",
         "memoryView=all&memoryView=working",

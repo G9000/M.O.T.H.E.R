@@ -1,5 +1,5 @@
 import { chapterEventDate } from './chapters.js';
-import { eligible, inArea } from './browse.js';
+import { eligible, inArea, inMemoryView } from './browse.js';
 import { clueWords, rankMoments } from './moments.js';
 import { conversation } from './conversation.js';
 import { storyPreview } from './story.js';
@@ -17,14 +17,6 @@ function accountText(record) {
 function supportingSentence(record) {
   const clue = record.recallReason?.corroboration;
   const passage = record.passage;
-  if (passage?.text && passage.source === 'completed' && record.kind === 'checkpoint') {
-    const index = (record.leadOnly || !clue) ?
-      (record.recallReason?.lexical?.completedIndex ?? record.recallReason?.readerStep) :
-      (clue.source === 'completed' && clue.startByte === passage.startByte && clue.endByte === passage.endByte
-        ? clue.completedIndex : undefined);
-    if (Number.isSafeInteger(index) && index >= 0 && index === passage.completedIndex)
-      return passage.text + (passage.truncated ? '…' : '');
-  }
   if (record.leadOnly || !record.excerpt || clue?.source !== 'content') return '';
   const {startByte, endByte} = clue;
   if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte) || startByte < 0 || endByte <= startByte) return '';
@@ -43,16 +35,13 @@ function supportingSentence(record) {
 }
 
 export function questionPassage(record) {
+  if ((record.kind || record.memorySpace) && !inMemoryView(record)) return '';
   const selection = accountText({content:record.excerpt, truncated:record.truncated});
   if (selection !== null) return selection;
   const sentence = supportingSentence(record);
   if (sentence) return sentence;
   const match = record.leadOnly || !record.recallReason?.corroboration ? record.match : null;
-  if (match?.source === 'completed' && match.text && record.kind === 'checkpoint')
-    return match.text + (match.truncated ? '…' : '');
   if (match?.startByte > 0 && match.text) return '…' + match.text + (match.truncated ? '…' : '');
-  if (match?.source === 'title+newline+content+completed' && match.text && record.kind === 'checkpoint')
-    return match.text + (match.truncated ? '…' : '');
   return record.excerpt ? storyPreview(record, record.excerpt) + (record.truncated ? '…' : '') : '';
 }
 
@@ -63,7 +52,7 @@ export function snapshotQuestion(records, args, offset = 0) {
   const comparison = args.compare ? { earlier: 0, later: 0 } : null;
   let undated = 0;
   const selected = [];
-  for (const r of inArea(records, { area: args.area, privacy: args.privacy, memoryView: args.memoryView, includeKeepsakes: false })) {
+  for (const r of inArea(records, { area: args.area, privacy: args.privacy, includeKeepsakes: false })) {
     if (!eligible(r) || (args.kind && r.kind !== args.kind) || (args.basis && r.basis !== args.basis)) continue;
     const content = accountText(r) ?? r.content ?? '';
     if (person && !(r.title + '\n' + content).toLowerCase().includes(person)) continue;

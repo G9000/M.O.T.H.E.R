@@ -6,9 +6,9 @@ export { BATCH, eventOn, filtered, recordedOn } from '../sanctuary/plan.js';
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const PLACES = {
   lake: { name: 'East arbor', angle: .64, holds: 'Reflections' },
-  books: { name: 'Sun court', angle: 1.87, holds: 'Work & plans' },
+  books: { name: 'Sun court', angle: 1.87, holds: 'Work memories' },
   glass: { name: 'North grove', angle: Math.PI, holds: 'Other memories' },
-  tree: { name: 'Fern walk', angle: -1.87, holds: 'Artifacts & keepsakes' },
+  tree: { name: 'Fern walk', angle: -1.87, holds: 'Keepsakes' },
   lights: { name: 'Rose walk', angle: -.64, holds: 'Pinned memories' },
 };
 

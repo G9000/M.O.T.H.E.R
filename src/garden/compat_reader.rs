@@ -313,7 +313,7 @@ impl GardenStore {
                     .map(|n| brief(n))
                     .collect::<Vec<_>>();
                 let (history, history_omitted) =
-                    history(snapshots.remove(id), r, MAX_READER_REVISIONS);
+                    history(snapshots.remove(id), r, MAX_READER_REVISIONS, view);
 
                 let mut out = label(r, json!({
                     "recordId": id,

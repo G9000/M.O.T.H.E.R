@@ -124,7 +124,6 @@ export const controls = `
     <div data-ui="scope"></div>
     <details class="sg-filters"><summary>Filters and dates</summary><div class="sg-choices">
       <label>Location<select data-ui="place"></select></label>
-      <label>Kind<select data-ui="kind"></select></label>
       <label>Order by<select data-ui="basis"><option value="recorded">Recorded date</option><option value="event">Event date</option></select></label>
       <label>Month<select data-ui="date"></select></label>
     </div>

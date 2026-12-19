@@ -23,15 +23,8 @@ export function demoSnapshot(count = sampleSize()) {
   const day = 86400000;
   const records = [];
   for (let n = 0; n < count; n++) {
-    const kind = pick(['memory', 'memory', 'memory', 'decision', 'task', 'task', 'checkpoint', 'artifact', 'action']);
-    const status = {
-      memory: n % 23 === 2 ? 'retracted' : 'active',
-      decision: pick(['proposed', 'confirmed', 'confirmed', 'superseded']),
-      task: pick(['todo', 'doing', 'blocked', 'done', 'done', 'cancelled']),
-      checkpoint: 'active',
-      artifact: 'active',
-      action: pick(['pending', 'succeeded', 'succeeded', 'failed', 'unknown']),
-    }[kind];
+    const kind = 'memory';
+    const status = n % 23 === 2 ? 'retracted' : 'active';
     const created = now - Math.pow(rand(), 1.4) * 300 * day;
     const revision = 1 + Math.floor(Math.pow(rand(), 3) * 9);
     const actor = pick(HARNESSES);
@@ -53,16 +46,14 @@ export function demoSnapshot(count = sampleSize()) {
       references: [],
       history,
       historyOmitted: 0,
-      ...(kind === 'checkpoint' ? { nextStep: 'Invented next step.' } : {}),
       ...(n % 41 === 0 ? { pinned: { actor: 'owner', pinnedAt: new Date(created).toISOString() } } : {}),
-      ...(kind === 'task' && status === 'doing' && n % 3 === 0 ? { assignment: { assignee: 'codex', assignedBy: 'claude-code', assignedAt: new Date(created).toISOString() } } : {}),
     });
   }
   for (const r of records) if (rand() < 0.28) for (let i = 0; i < 1 + Math.floor(rand() * 3); i++) r.references.push(pick(records).id);
   for (const [i,r] of records.entries()) {
     r.area = ['personal','work','unclassified','mixed'][i%4];
     if (i%4) r.eventDate = {value:r.createdAt.slice(0,10)};
-    if(r.kind==='memory')r.basis='source';
+    r.basis = 'source';
   }
   const examples=[
     ['The last ferry','We missed the last ferry by three minutes. We sat on the pier sharing oranges until the lights came on. I kept the blue ticket as a bookmark.','2021-03-14','2021-04-29'],
@@ -94,20 +85,6 @@ export function demoSnapshot(count = sampleSize()) {
       row.sources = [{label:'Field guide proofs',uri:'https://example.test/field-guide/proofs'}];
       row.createdAt = row.updatedAt = '2023-09-09T10:15:00Z';
     }
-  });
-  const working = [
-    {kind:'memory', title:'Oranges for the ferry', area:'personal', basis:'owner_statement',
-      content:JSON.stringify({format:'mother.selected-conversation.v1', capturedAt:'2026-11-19T12:00:00Z',
-        memorySpace:'working', originals:[{speaker:'user',text:'Remind me to pack two oranges for the ferry on Sunday.'}]})},
-    {kind:'checkpoint', title:'The field guide proofs', area:'work',
-      content:'We checked the orchard map against the drawings. The old plum trees are all there. I felt proud to see my grandfather’s orchard in print.',
-      nextStep:'Ask the printer for a proof on the waterproof paper.'},
-  ];
-  const start = examples.length + work.length;
-  records.slice(start, start + working.length).forEach((row, i) => {
-    const date = '2026-11-19T12:00:00Z';
-    records[start + i] = {id:row.id, ...working[i], memorySpace:'working', actor:'demo', status:'active',
-      revision:1, createdAt:date, updatedAt:date, references:[], sources:[], history:[], historyOmitted:0, truncated:false};
   });
   const tags = [
     ['mementos'], ['greenhouse'], ['mementos', 'letters'], [], [],

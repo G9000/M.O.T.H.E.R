@@ -14,10 +14,8 @@ test('Ask distinguishes suggested sources from leads on each live page', () => {
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'inferred_account'}, evidence), /interpretation/);
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'unverified_speaker'}, evidence), /whose words/);
   assert.match(ask.evidenceLabel({id:'b',leadOnly:'translated_terms'}, evidence), /translation/i);
-  assert.match(ask.evidenceLabel({id:'b',leadOnly:'working_context'}, evidence), /project/i);
-  assert.match(ask.evidenceLabel({id:'b',leadOnly:'completed_terms'}, evidence), /completed step/i);
-  const read = {id:'a',recallReason:{corroboration:{kind:'extractive_passage',source:'completed'}}};
-  assert.match(ask.evidenceLabel(read, evidence), /^Suggested source.*completed step/i);
+  const read = {id:'a',recallReason:{corroboration:{kind:'extractive_passage',source:'content'}}};
+  assert.match(ask.evidenceLabel(read, evidence), /^Suggested source.*original wording/i);
   assert.match(ask.evidenceLabel(read, {ids:[]}), /^Possible lead/);
   const written = {id:'a',recallReason:{lexical:{nameMatch:'transcription'}}};
   assert.match(ask.evidenceLabel(written, evidence), /^Suggested source.*name.*script/i);
@@ -33,29 +31,25 @@ test('the live Garden exposes an accessible question form', () => {
   assert.ok(html.includes('data-view="ask"'));
   assert.ok(html.includes('id="ask-form"'));
   assert.ok(html.includes('for="ask-question"'));
-  assert.match(html,/id="memory-view"[^>]*form="garden-scope"/);
-  assert.match(html,/value="memories">Memories only/);
-  assert.match(html,/value="all">Include working memory/);
-  assert.match(html,/value="working">Working memory only/);
+  assert.doesNotMatch(html,/memory-view|working memory|name="kind"|id="kind"|Handoffs/i);
 });
 
-test('Ask includes working notes and active handoffs only on request, including recent results', async () => {
+test('Ask rejects working notes and handoffs in recent and live results', async () => {
   const rows = [
     {id:'1',kind:'memory',status:'active',createdAt:'2024-01-01'},
     {id:'2',kind:'memory',status:'active',memorySpace:'working',createdAt:'2024-01-03'},
     {id:'3',kind:'checkpoint',status:'active',createdAt:'2024-01-02'},
     {id:'4',kind:'task',status:'blocked',keepsake:true,createdAt:'2024-01-05'},
   ];
-  assert.deepEqual(ask.recentMemories(rows,'all','','memories').map(r=>r.id),['1']);
-  assert.deepEqual(ask.recentMemories(rows,'all','','working').map(r=>r.id),['2','3']);
-  const request = ask.buildQuery({question:'lantern',kind:'',period:'all'},'all','working');
-  assert.equal(request.memoryView, 'working');
-  assert.equal(request.kind, undefined);
-  const response = {...page('note'),access:{mode:'owner',area:'all',memoryView:'working'},records:[rows[2]]};
-  const pages = ask.questionPages(async()=>response);
-  assert.equal((await pages.run(request,garden)).records[0].id, '3');
-  await assert.rejects(pages.run({...request,memoryView:'memories'},garden));
-  await assert.rejects(ask.questionPages(async()=>({...response,records:[rows[0]]})).run(request,garden));
+
+  assert.deepEqual(ask.recentMemories(rows,'all','').map(r=>r.id),['1']);
+  const request = ask.buildQuery({question:'lantern',period:'all'},'all');
+  assert.equal(request.memoryView, 'memories');
+  assert.equal(request.kind, 'memory');
+  for (const record of rows.slice(1)) {
+    const response = {...page('note'),access:{mode:'owner',area:'all',memoryView:'memories'},records:[record]};
+    await assert.rejects(ask.questionPages(async()=>response).run(request,garden));
+  }
 });
 
 test('recent memories show only current, scoped titles, newest saved first', () => {
@@ -85,9 +79,10 @@ test('turns inclusive dates into exclusive calendar ends and keeps filters separ
   assert.throws(()=>ask.buildQuery({...base,laterFrom:'2024-02-29'},'all'),/overlap/);
   assert.throws(()=>ask.buildQuery({...base,from:''},'all'),/dates/);
   assert.throws(()=>ask.buildQuery({...base,question:'   '},'all'),/question/);
-  const single = ask.buildQuery({...base,period:'range',kind:'decision'},'all');
+  const single = ask.buildQuery({...base,period:'range'},'all');
   assert.equal(single.eventBefore,'2024-03-01');
-  for(const key of ['person','basis','compare']) assert.equal(key in single,false);
+  assert.equal('compare' in single,false);
+  assert.equal(single.person,'Nora');
   assert.equal('eventBefore' in ask.buildQuery({...base,period:'all'},'all'),false);
 });
 

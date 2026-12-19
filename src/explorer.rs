@@ -97,19 +97,19 @@ impl LiveView {
         })
     }
 
-    fn reading(&self, id: &str, view: Option<MemoryView>) -> Result<Vec<u8>> {
+    fn reading(&self, id: &str) -> Result<Vec<u8>> {
         let mut reading = self
             .store()?
-            .v1_garden_readers_for(&[id], view)?
+            .v1_garden_readers_for(&[id], Some(MemoryView::Memories))?
             .pop()
             .ok_or_else(|| Error::domain("NOT_FOUND", "No such record in this view."))?;
         reading["curation"]["editable"] = json!(true);
         Ok(serde_json::to_vec(&reading)?)
     }
 
-    fn snapshot(&self, view: Option<MemoryView>, since: Option<&str>) -> Result<Vec<u8>> {
+    fn snapshot(&self, since: Option<&str>) -> Result<Vec<u8>> {
         let store = self.store()?;
-        let mut view = store.v1_garden_view_for(self.limit, view)?;
+        let mut view = store.v1_garden_view_for(self.limit, Some(MemoryView::Memories))?;
         let generated_at = view["generatedAt"].take();
         let media = store.media_owner_list(None).ok();
         let media_revision = format!("{:x}", Sha256::digest(serde_json::to_vec(&media)?));
@@ -156,18 +156,30 @@ struct OfflineView {
     readings: BTreeMap<String, Vec<u8>>,
 }
 
-fn reading_options(query: &str) -> Option<(Option<MemoryView>, Option<&str>)> {
-    let (mut view, mut since) = (None, None);
+fn reading_options(query: &str) -> Option<Option<&str>> {
+    let mut explicit = false;
+    let mut since = None;
     for pair in query.split('&').filter(|s| !s.is_empty()) {
         match pair.split_once('=')? {
-            ("memoryView", name) if view.is_none() => {
-                view = Some(serde_json::from_value(json!(name)).ok()?)
-            }
+            ("memoryView", "memories") if !explicit => explicit = true,
             ("since", revision) if since.is_none() => since = Some(revision),
             _ => return None,
         }
     }
-    Some((view, since))
+    Some(since)
+}
+
+// The browser has one reading scope. Keep broader v1 recall available to harnesses.
+fn garden_request(body: &str) -> Result<serde_json::Value> {
+    let mut request: serde_json::Value = serde_json::from_str(body)?;
+    let Some(fields) = request.as_object_mut() else {
+        return Err(Error::domain("INVALID_INPUT", "Expected a Garden request."));
+    };
+    if fields.get("memoryView").is_some_and(|v| v != "memories") {
+        return Err(Error::domain("INVALID_INPUT", "Invalid Garden selection."));
+    }
+    fields.insert("memoryView".into(), json!(MemoryView::Memories));
+    Ok(request)
 }
 
 /// Offline links are single-use. Live links are kept alongside the owner-private endpoint.
@@ -176,7 +188,7 @@ struct Site {
     origin: [String; 2],
     launch: Mutex<Option<String>>,
     session: Mutex<Option<String>>,
-    offline: BTreeMap<Option<MemoryView>, OfflineView>,
+    offline: OfflineView,
     gallery: Mutex<Option<Gallery>>,
     live: Option<LiveView>,
     /// True when "/" is the media gallery page rather than the garden.
@@ -190,13 +202,10 @@ impl Site {
             authority,
             launch: Mutex::new(Some(launch)),
             session: Mutex::new(None),
-            offline: BTreeMap::from([(
-                None,
-                OfflineView {
-                    snapshot,
-                    ..OfflineView::default()
-                },
-            )]),
+            offline: OfflineView {
+                snapshot,
+                ..OfflineView::default()
+            },
             gallery: Mutex::new(None),
             live: None,
             gallery_page: false,
@@ -529,16 +538,14 @@ impl Site {
                 {
                     return Reply::refuse(400, "Expected a bounded JSON body.");
                 }
-                let result = serde_json::from_str(body)
-                    .map_err(Error::from)
-                    .and_then(|request| {
-                        let store = live.store()?;
-                        match path {
-                            "/api/garden/query" => live.search.owner_query(&store, request),
-                            "/api/garden/today" => store.v1_garden_today(live.limit, request),
-                            _ => store.v1_garden_search(request),
-                        }
-                    });
+                let result = garden_request(body).and_then(|request| {
+                    let store = live.store()?;
+                    match path {
+                        "/api/garden/query" => live.search.owner_query(&store, request),
+                        "/api/garden/today" => store.v1_garden_today(live.limit, request),
+                        _ => store.v1_garden_search(request),
+                    }
+                });
                 match result {
                     Ok(value) => Reply {
                         status: 200,
@@ -583,15 +590,12 @@ impl Site {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
                 }
-                let Some((view, since)) = reading_options(query) else {
+                let Some(since) = reading_options(query) else {
                     return Reply::refuse(400, "Invalid Garden selection.");
                 };
                 let snapshot = match &self.live {
-                    None => match self.offline.get(&view) {
-                        Some(data) => data.snapshot.clone(),
-                        None => return Reply::refuse(404, "No such snapshot."),
-                    },
-                    Some(live) => match live.snapshot(view, since) {
+                    None => self.offline.snapshot.clone(),
+                    Some(live) => match live.snapshot(since) {
                         Ok(snapshot) => snapshot,
                         Err(_) => return Reply::refuse(503, "The live Garden is unavailable."),
                     },
@@ -607,19 +611,12 @@ impl Site {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
                 }
                 let id = &path[READINGS.len()..];
-                let Some((view, None)) = reading_options(query) else {
+                let Some(None) = reading_options(query) else {
                     return Reply::refuse(400, "Invalid Garden selection.");
                 };
                 let reading = match &self.live {
-                    None => self
-                        .offline
-                        .get(&view)
-                        .and_then(|data| data.readings.get(id))
-                        .cloned()
-                        .ok_or(None),
-                    Some(live) => live
-                        .reading(id, view)
-                        .map_err(|e| Some(e.code() == "NOT_FOUND")),
+                    None => self.offline.readings.get(id).cloned().ok_or(None),
+                    Some(live) => live.reading(id).map_err(|e| Some(e.code() == "NOT_FOUND")),
                 };
                 match reading {
                     Ok(body) => Reply {
@@ -909,25 +906,8 @@ pub(crate) fn run(
         Arc::new(Site::with_gallery(port, launch, gallery))
     } else {
         let store = GardenStore::open_active(db)?;
-        let mut offline = BTreeMap::new();
-        let mut remaining = READING_BYTES;
-        let mut cache_view = |selection| -> Result<_> {
-            let view = store.v1_garden_view_for(limit, selection)?;
-            let readings = offline_readings(&store, &view, selection, &mut remaining)?;
-            offline.insert(
-                selection,
-                OfflineView {
-                    snapshot: serde_json::to_vec(&view)?,
-                    readings,
-                },
-            );
-            Ok((view["shown"].clone(), view["total"].clone()))
-        };
-        // Use the shared full-text budget for the two focused views first.
-        cache_view(Some(MemoryView::Memories))?;
-        cache_view(Some(MemoryView::Working))?;
-        cache_view(Some(MemoryView::All))?;
-        let (shown, total) = cache_view(None)?;
+        let view = store.v1_garden_view_for(limit, Some(MemoryView::Memories))?;
+        let readings = offline_readings(&store, &view)?;
         let media = gallery(&store, originals).unwrap_or_else(|error| {
             eprintln!("Attached media could not be read for this snapshot: {error}");
             Gallery::empty()
@@ -936,12 +916,12 @@ pub(crate) fn run(
         let listing: serde_json::Value = serde_json::from_slice(&media.listing)?;
         println!(
             "{}",
-            json!({"url": url, "shown": shown, "total": total,
+            json!({"url": url, "shown": view["shown"], "total": view["total"],
                 "images": listing["images"].as_array().map_or(0, Vec::len),
                 "withheld": listing["withheld"], "readOnly": true})
         );
-        let mut site = Site::with_media(port, launch, Vec::new(), media);
-        site.offline = offline;
+        let mut site = Site::with_media(port, launch, serde_json::to_vec(&view)?, media);
+        site.offline.readings = readings;
         Arc::new(site)
     };
     std::io::stdout().flush()?;
@@ -959,8 +939,6 @@ pub(crate) fn run(
 fn offline_readings(
     store: &GardenStore,
     view: &serde_json::Value,
-    selection: Option<MemoryView>,
-    remaining: &mut usize,
 ) -> Result<BTreeMap<String, Vec<u8>>> {
     let ids: Vec<&str> = view["records"]
         .as_array()
@@ -969,17 +947,14 @@ fn offline_readings(
         .filter_map(|r| r["id"].as_str())
         .collect();
     let mut kept = BTreeMap::new();
-    if *remaining == 0 {
-        return Ok(kept);
-    }
-    for reading in store.v1_garden_readers_for(&ids, selection)? {
+    let mut remaining = READING_BYTES;
+    for reading in store.v1_garden_readers_for(&ids, Some(MemoryView::Memories))? {
         let bytes = serde_json::to_vec(&reading)?;
-        if bytes.len() > *remaining {
-            *remaining = 0;
+        if bytes.len() > remaining {
             eprintln!("Some long records show only their beginning in this offline snapshot.");
             break;
         }
-        *remaining -= bytes.len();
+        remaining -= bytes.len();
         if let Some(id) = reading["recordId"].as_str() {
             kept.insert(id.to_owned(), bytes);
         }
@@ -1281,6 +1256,12 @@ mod tests {
             limit: 1,
             attachment_root: None,
         });
+
+        for view in ["all", "working"] {
+            let mut args: serde_json::Value = serde_json::from_str(&body).unwrap();
+            args["memoryView"] = json!(view);
+            assert_eq!(site.respond(&post(&headers, &args.to_string())).status, 400);
+        }
         assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
         assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
         assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);
@@ -1333,6 +1314,12 @@ mod tests {
             limit: 1,
             attachment_root: None,
         });
+
+        for view in ["all", "working"] {
+            let mut args: serde_json::Value = serde_json::from_str(&body).unwrap();
+            args["memoryView"] = json!(view);
+            assert_eq!(site.respond(&post(&headers, &args.to_string())).status, 400);
+        }
         assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
         assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
         assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);
@@ -1377,7 +1364,10 @@ mod tests {
         let results: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
         assert_eq!(results["workspace"]["id"], workspace);
         assert_eq!(results["workspace"]["generation"], generation);
-        assert_eq!(results["access"], json!({"mode":"owner","area":"all"}));
+        assert_eq!(
+            results["access"],
+            json!({"mode":"owner","area":"all","memoryView":"memories"})
+        );
         assert_eq!(results["records"][0]["title"], "H.A.R.B.O.R field diary");
         assert_eq!(results["pagination"]["matchingRecords"], 2);
         assert!(!results.to_string().contains("Synthetic soul"));
@@ -1431,6 +1421,12 @@ mod tests {
             limit: 1,
             attachment_root: None,
         });
+
+        for view in ["all", "working"] {
+            let mut args: serde_json::Value = serde_json::from_str(&body).unwrap();
+            args["memoryView"] = json!(view);
+            assert_eq!(site.respond(&post(&headers, &args.to_string())).status, 400);
+        }
         assert_eq!(site.respond(&request("GET", path, &headers)).status, 404);
         assert_eq!(site.respond(&post(&[ORIGIN, kind], &body)).status, 401);
         assert_eq!(site.respond(&post(&[&bearer, kind], &body)).status, 403);

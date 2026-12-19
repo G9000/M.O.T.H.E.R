@@ -12,7 +12,7 @@ import { createWorld } from './world.js';
 import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
 import { illustration } from '../garden/specimen.js';
-import { kindName, readingLabel, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
+import { readingLabel, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
 import { mountJournal } from './journal.js';
 import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
@@ -326,7 +326,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     const oldScroll = list.scrollTop;
     const {clue,tags}=splitClue(ui('search').value.trim().toLowerCase());
     choices = filtered(records, {
-      kind: ui('kind').value, place: ui('place').value, pinned: ui('pinned').checked,
+      place: ui('place').value, pinned: ui('pinned').checked,
       date: ui('date').value, basis: ui('basis').value,
     }).filter(r=>hasTags(r, tags) && (!clue || (r.title || 'Untitled record').toLowerCase().includes(clue)));
     const previous = choices.findIndex(r => r.id === keepId);
@@ -373,8 +373,6 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     allowed.clear();
     for (const row of walkPool(next)) allowed.add(row.id);
     for (const id of seen) if (!allowed.has(id)) seen.delete(id);
-    const kinds = [...new Set(records.map(r => r.kind).filter(Boolean))].sort();
-    setOptions(ui('kind'), [['', 'All kinds'], ...kinds.map(kind => [kind, kindName({kind})])]);
     refreshDates();
     rebuild(active?.record.id, true);
   }
@@ -412,7 +410,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   function focus(id) {
     if (signal.aborted || !records.some(r => r.id === id)) return false;
     if (!choices.some(r => r.id === id)) {
-      ui('kind').value = ui('place').value = ui('date').value = ui('search').value = '';
+      ui('place').value = ui('date').value = ui('search').value = '';
       ui('pinned').checked = false;
       rebuild();
     }

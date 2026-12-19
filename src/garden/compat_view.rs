@@ -459,7 +459,8 @@ impl GardenStore {
                 }
                 if let Some(safety) = &safety {
                     safety.label(id, &mut out);
-                    let (history, omitted) = history(snapshots.remove(id), &r, MAX_VIEW_REVISIONS);
+                    let (history, omitted) =
+                        history(snapshots.remove(id), &r, MAX_VIEW_REVISIONS, view);
                     out["history"] = json!(history);
                     out["historyOmitted"] = json!(omitted);
                 } else {
@@ -561,10 +562,15 @@ pub(super) fn history(
     revisions: Option<Revisions>,
     record: &Value,
     max: usize,
+    view: Option<MemoryView>,
 ) -> (Vec<Value>, usize) {
     let mut revisions = revisions.unwrap_or_default();
     if let Some(revision) = record["revision"].as_u64() {
         revisions.entry(revision).or_insert((true, record.clone()));
+    }
+    let total = revisions.len();
+    if view == Some(MemoryView::Memories) {
+        revisions.retain(|_, (_, entry)| memory_space(entry) != crate::capture::Space::Working);
     }
     let history = revisions
         .iter()
@@ -589,5 +595,5 @@ pub(super) fn history(
         })
         .collect::<Vec<_>>();
     let omitted = history.len().saturating_sub(max);
-    (history[omitted..].to_vec(), omitted)
+    (history[omitted..].to_vec(), total - history.len() + omitted)
 }

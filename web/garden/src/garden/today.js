@@ -4,7 +4,7 @@ import { preview } from './prose.js';
 import { questionPassage } from './questions.js';
 import { esc, icon, study } from './reading-nav.js';
 import { localDay, todaySuggestions } from './today-data.js';
-import { workingMemory } from './browse.js';
+import { inMemoryView } from './browse.js';
 
 const perspectives = { owner_statement: 'My account', model_inference: 'Assistant interpretation', source: 'Saved source' };
 const patterns = { connection: 'Links', change: 'Over time', theme: 'Recurring themes', promise: 'Commitments' };
@@ -13,8 +13,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'n
 function byline(row) {
   const area = areaName(row);
   const basis = Object.hasOwn(perspectives, row.basis) ? perspectives[row.basis] : kindName(row);
-  const status = ['task', 'decision', 'action'].includes(row.kind) ? row.status : '';
-  return esc([recordDate(row) || 'Undated', basis, status, area === 'Unclassified' ? '' : area].filter(Boolean).join(' · '));
+  return esc([recordDate(row) || 'Undated', basis, area === 'Unclassified' ? '' : area].filter(Boolean).join(' · '));
 }
 
 function passage(row, limit) {
@@ -24,10 +23,8 @@ function passage(row, limit) {
 
 function source(item, row, feature = false) {
   const archive = item.kind === 'tend';
-  const resume = item.kind === 'continue';
   const title = esc(readingTitle(row));
-  const quote = resume ? (row.nextStep ? 'Next step · ' + esc(preview(row.nextStep, 128)) : esc(item.reason)) :
-    passage(row, feature ? 250 : 138);
+  const quote = passage(row, feature ? 250 : 138);
   const action = archive ? 'Review in The Archive' : feature ? 'Read the story' : 'Open record';
   return `<button type="button" class="day-source" data-suggestion="${item.index}" data-source="${item.sources.indexOf(row)}">
     ${study(row.id)}
@@ -35,14 +32,13 @@ function source(item, row, feature = false) {
       <small>${byline(row)}</small>
       <strong>${title}</strong>
       ${quote ? `<span class="day-passage">${quote}</span>` : ''}
-      ${resume ? '' : `<span class="day-link">${action} ${icon('forward')}</span>`}
+      <span class="day-link">${action} ${icon('forward')}</span>
     </span>
-    ${resume ? icon('forward') : ''}
   </button>`;
 }
 
 function review(item) {
-  if (item.sources.length > 2 || (item.kind !== 'tend' && item.sources.some(workingMemory))) return '';
+  if (item.sources.length > 2) return '';
   if (!item.sources.every(row => /^[a-zA-Z0-9-]{1,80}$/.test(row.id))) return '';
   const references = item.sources.map(row => row.id + ' (revision ' + row.revision + ')').join(', ');
   const prompt = 'Please read these M.O.T.H.E.R records. ' + references +
@@ -86,29 +82,27 @@ function connections(groups, render) {
   </section>`;
 }
 
-export function todayPages(items, { live, memoryView, topic }) {
+export function todayPages(items, { live, topic }) {
   const groups = Object.create(null);
   const render = item => suggestion(item, live);
-  for (const [index, item] of items.entries()) (groups[item.kind] ??= []).push({ ...item, index });
-  const invite = memoryView === 'memories' ?
-    '<button type="button" class="day-include" data-include-working>Include working memory</button>' : '';
-  if (!items.length)
+  for (const [index, item] of items.entries()) {
+    if (item.kind === 'continue' || !item.sources.every(inMemoryView)) continue;
+    (groups[item.kind] ??= []).push({ ...item, index });
+  }
+  if (!Object.keys(groups).length)
     return `<section class="day-empty"><h2>${topic ? 'No suggestions for this topic' : 'No suggestions in this view'}</h2>
-      <p>${topic ? 'Try fewer words or a different tag.' : 'Choose another area or memory view to see more of your Garden.'}</p>${invite}</section>`;
+      <p>${topic ? 'Try fewer words or a different tag.' : 'Try another area or change the filters to see more of your Garden.'}</p></section>`;
   const feature = item => `<article>${source(item, item.sources[0], true)}
     <p class="day-why">${esc(item.reason)}</p></article>`;
   const rediscover = groups.rediscover ?
     `<section class="day-rediscover"><h2>Rediscover</h2>${stack(groups.rediscover, feature, 'Other memories')}</section>` : '';
-  const resume = groups.continue?.map(item => item.sources.map(row => source(item, row)).join('')).join('') ?? '';
-  const next = resume || invite ? `<section class="day-continue"><h2>Continue</h2>
-    ${resume || '<p>Bring open tasks and handoffs into this view when you want to pick up your work.</p>'}${invite}</section>` : '';
   const reflect = groups.reflection ?
     `<section class="day-reflection"><h2>Reflection</h2>${stack(groups.reflection, render, 'More questions')}</section>` : '';
   const tend = groups.tend ?
     `<section class="day-tend"><h2>Tend</h2>${stack(groups.tend, render, 'More to review')}</section>` : '';
   const explore = connections(groups, render);
   return `<div class="day-grid">
-    <div>${rediscover || next}${explore}</div><div>${rediscover ? next : ''}${reflect}${tend}</div>
+    <div>${rediscover}${explore}</div><div>${reflect}${tend}</div>
   </div>`;
 }
 
@@ -126,7 +120,7 @@ async function copyReview(button) {
   }
 }
 
-export function createToday(root, { snapshot, scope, read, includeWorking }) {
+export function createToday(root, { snapshot, scope, read }) {
   const $ = selector => root.querySelector(selector);
   const date = $('#today-date'), form = $('#today-form'), input = $('#today-topic');
   const status = $('#today-status'), clear = $('#today-clear'), pages = $('#today-pages');
@@ -154,7 +148,7 @@ export function createToday(root, { snapshot, scope, read, includeWorking }) {
       const result = await suggestions.load(current, selection, topic, day);
       if (!result || token !== epoch) return;
       items = result;
-      pages.innerHTML = todayPages(items, { live, memoryView: selection.memoryView, topic });
+      pages.innerHTML = todayPages(items, { live, topic });
       const note = live ? 'Suggestions from this view. Open each source to check the original.' :
         'Based on the words, links and dates in this snapshot.';
       status.textContent = (topic ? 'Looking back on “' + topic + '” · ' : '') + note;
@@ -184,7 +178,6 @@ export function createToday(root, { snapshot, scope, read, includeWorking }) {
     if (!button) return;
     const action = button.dataset;
     if (action.retry !== undefined) return void open();
-    if (action.includeWorking !== undefined) return includeWorking();
     if (action.copyReview !== undefined) return void copyReview(button);
     if (action.pattern) {
       for (const choice of pages.querySelectorAll('[data-pattern]')) {

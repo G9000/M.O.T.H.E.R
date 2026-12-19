@@ -43,13 +43,6 @@
     <noscript>Enable JavaScript to read your local Garden.</noscript>
     <main hidden>
       <form class="filters" id="garden-scope">
-        <label>Show
-          <select id="memory-view" form="garden-scope" aria-label="Memory view" autocomplete="off">
-            <option value="memories">Memories only</option>
-            <option value="all">Include working memory</option>
-            <option value="working">Working memory only</option>
-          </select>
-        </label>
         <label>Area
           <select id="area" form="garden-scope">
             <option value="all">All areas</option><option value="personal">Personal</option><option value="work">Work</option>
@@ -98,7 +91,6 @@
             <span id="count" role="status"></span>
             <details id="filters"><summary>Filters</summary>
               <div class="options">
-                <label>Kind<select id="kind"><option value="">All kinds</option><option value="memory">Memories</option><option value="decision">Decisions</option><option value="checkpoint">Handoffs</option><option value="task">Tasks</option><option value="action">Actions</option><option value="artifact">Artifacts</option></select></label>
                 <label>Writer<input id="actor" placeholder="Exact writer ID" autocomplete="off" list="authors" maxlength="128"></label><datalist id="authors"></datalist>
                 <label><input id="history" type="checkbox"> Show snapshot history</label>
                 <button id="clearFilters">Reset filters</button>
@@ -126,7 +118,6 @@
             </div>
             <h2 id="room-letter" hidden></h2>
             <div id="passage" aria-live="polite"></div>
-            <p id="room-next" hidden><strong>Next step</strong> <span></span></p>
             <p id="source" class="meta"></p>
             <div id="why" hidden></div>
             <div class="actions">
@@ -142,7 +133,7 @@
       <section id="collection" hidden></section>
       <section id="library" hidden>
         <h1>Library</h1>
-        <p class="meta">Gather a chapter, edit a journal or arrange a walk. Save a portable file before leaving. Each combination of memory view, area and keepsake settings has its own drafts in this tab.</p>
+        <p class="meta">Gather a chapter, edit a journal or arrange a walk. Save a portable file before leaving. Each combination of area and keepsake settings has its own drafts in this tab.</p>
         <details class="rpchapters"></details><details class="rpjournal"></details><details class="rpwalks"></details>
       </section>
       <section id="gallery" hidden>
@@ -176,7 +167,6 @@
           <div id="ask-filters" hidden>
             <label>Event dates<select name="period"><option value="all">Any time</option><option value="range">Date range</option><option value="compare">Compare periods</option></select></label>
             <label>Order results<select name="order"><option value="relevance">Best match</option><option value="earliest">Earliest first</option><option value="latest">Latest first</option></select></label>
-            <label>Record type<select name="kind"><option value="">All kinds</option><option value="memory">Memories</option><option value="decision">Decisions</option><option value="checkpoint">Handoffs</option><option value="task">Tasks</option><option value="action">Actions</option><option value="artifact">Artifacts</option></select></label>
             <label>Perspective<select name="basis"><option value="">All perspectives</option><option value="owner_statement">My accounts</option><option value="model_inference">Assistant reflections</option><option value="source">Saved sources</option></select></label>
             <label>Person<input name="person" maxlength="100" placeholder="A name in the story" spellcheck="false"></label>
             <label>Matching<select name="mode"><option value="hybrid">Words and meaning</option><option value="literal">Words only</option></select></label>

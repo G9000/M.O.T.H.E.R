@@ -1,5 +1,5 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, scopeKinds, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
+import { eligible, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
 import { areaName, kindName, markerDetail, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
 import { connections, icon, study } from './reading-nav.js';
@@ -134,9 +134,6 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       const excerpt = storyHtml({...displayed, text:preview(displayed.text)});
       $('#passage').innerHTML = '<div class="rtext raccount">' + excerpt + '</div>';
     } else $('#passage').textContent = text;
-    const nextStep = lens === 'owner' && data.nextStep;
-    $('#room-next').hidden = !nextStep;
-    $('#room-next span').textContent = nextStep ? preview(nextStep, 280) : '';
     $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
     const reason = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
     $('#why').hidden = !reason;
@@ -157,7 +154,6 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
-    $('#room-next span').textContent = '';
     for (const field of ['category', 'name', 'dates', 'room-tags', 'room-study', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
   }
   async function choose(id, move = false) {
@@ -211,17 +207,15 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const ticket = ++queryVersion;
     pages.cancel();
     authorsList();
-    scopeKinds($('#kind'), scope().memoryView);
     const params = {
       ...scope(),
       ...splitClue(search.value),
       actor: $('#actor').value.trim(),
-      kind: $('#kind').value,
       history: $('#history').checked,
       offset: append ? nextOffset : 0,
       limit: 50,
     };
-    const filters = [params.kind, params.actor, params.history ? 'History' : ''].filter(Boolean);
+    const filters = [params.actor, params.history ? 'History' : ''].filter(Boolean);
     $('#filters summary').textContent = filters.length ? 'Filters (' + filters.length + ')' : 'Filters';
     $('#more').disabled = true;
     if (!append) {
@@ -283,13 +277,12 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     timer = setTimeout(() => query(false, null), 220);
   }
   search.oninput = $('#actor').oninput = debounce;
-  $('#kind').onchange = () => query(false, null);
   $('#history').onchange = () => {
     changed();
     void query(false, null);
   };
   $('#clearFilters').onclick = () => {
-    $('#kind').value = $('#actor').value = '';
+    $('#actor').value = '';
     $('#history').checked = false;
     $('#filters').open = false;
     changed();
@@ -340,14 +333,10 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       void choose(rows[i].id);
     }
   });
-  function reset({ keepSearch = false } = {}) {
-    scopeKinds($('#kind'), scope().memoryView);
-    if (!keepSearch) {
-      $('#actor').value = '';
-      $('#kind').value = '';
-      $('#history').checked = false;
-      search.value = '';
-    }
+  function reset() {
+    $('#actor').value = '';
+    $('#history').checked = false;
+    search.value = '';
     $('#tag-suggestions').replaceChildren();
     selected = null;
     pages.cancel();

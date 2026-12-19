@@ -28,11 +28,7 @@ Both modes require an existing native v1 view. Graph-only objects, inbox proposa
 
 ## Choose what to read
 
-Open **Memories** in the walk (press **L**) or use **Show** above the Reading room. The same choice is available in **Ask**. It follows you around the Garden until you reload.
-
-- **Memories only** opens by default. Read saved experiences, preferences, other accounts and reflections. The Garden sets aside working notes and recognizable engineering reports.
-- **Include working memory** shows all eligible kinds together. This also brings back decisions, artifacts, completed tasks and engineering reports. Use **Filters** to narrow the record kind.
-- **Working memory only** shows selected working notes, active handoffs, open tasks and actions with a pending or unknown result. Completing a task takes it out of this view. A saved working note stays until revised or retracted.
+The Garden shows saved memories and reflections. Working notes, handoffs, tasks, actions, standalone decisions and artifacts stay outside the walk, Today, the timeline, the Reading room and Ask. The same rule applies to offline snapshots. Connected assistants can still [recall working memory](memory-spaces.md#recall-by-purpose) with the appropriate grant.
 
 Use **Visibility** and **Sensitivity** separately or together to narrow the Garden, Today, Reading room and questions to matching memories. Today applies the filters before looking for connections or choosing a story. These are owner browsing filters. They do not create a safe export. A linked reflection has its own labels. Open it to change its settings.
 
@@ -40,21 +36,18 @@ In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensi
 
 Saving Private, Sensitive or Unclassified blocks shared readers. Only Shared or Public paired with Non-sensitive permits a separately granted shared reader to read that revision. Public never publishes a link. Owner and companion permissions remain separate. For compatibility, unmarked memories display Private and Unclassified by default and still honor explicit record grants until a privacy choice is saved. Review those grants before sharing.
 
-**Area** is a separate choice. A memory about the day the first printed proofs arrived belongs in **Memories only**, even when its area is **Work**. A personal reminder to pack oranges for the ferry belongs in **Working memory only** when saved as a working note. The Garden uses the saved [memory space](memory-spaces.md) and current status. Changing the view never promotes, expires or rewrites a record.
-
-Changing **Show** keeps your search words. In Ask, press **Enter** again to search with the new selection. The owner applies the choice before counting and paging results, and before choosing pinned and recent records for the snapshot. Each view has its own selection of links and reflections.
+**Area** filters memories by context. A story about the first printed proofs arriving can appear under **Work**. A reminder to pack oranges for the ferry stays outside the Garden even when it belongs to **Personal**. The owner service applies the [memory space](memory-spaces.md) filter before counting, paging or choosing pinned records. It also omits earlier working notes from the revision excerpts. The originals remain in the store.
 
 ## Today
 
 See the sample Garden on [desktop](garden-today-desktop.png) and [mobile](garden-today-mobile.png). The [verification notes](garden-memory-results.md) describe the synthetic walkthrough and the limits of the suggestions.
 
-Select **Today** in the walk toolbar (the calendar on small screens), use the main navigation, or open `?view=today`. Choose **Explore** to look back on a person, project or `#tag` using up to 120 characters. **Clear topic** returns to the daily selection. **Show**, **Area** and **Include keepsakes** apply throughout.
+Select **Today** in the walk toolbar (the calendar on small screens), use the main navigation, or open `?view=today`. Choose **Explore** to look back on a person, project or `#tag` using up to 120 characters. **Clear topic** returns to the daily selection. **Area** and **Include keepsakes** apply throughout.
 
 - **Rediscover** offers a story for the local calendar day, favoring dated accounts, episodes, preferences and possible commitments. The page remembers up to 50 recently opened record IDs in this tab to give other stories a turn. Reloading forgets that list. Reflection uses a different account when one is available.
-- **Continue** shows where you left off. Choose **Include working memory** to bring in tasks and handoffs. This changes the shared view until you change it back or reload.
-- **Connections** brings related accounts together. Try **Over time** to compare accounts or confirmed decisions on different event dates. **Recurring themes** and **Commitments** offer other ways to explore when evidence is available. Select an account and use **Previous** or **Next** in the reader to compare the originals.
+- **Connections** brings related accounts together. Try **Over time** to compare accounts on different event dates. **Recurring themes** and **Commitments** offer other ways to explore when evidence is available. Select an account and use **Previous** or **Next** in the reader to compare the originals.
 - **Reflection** offers a question and its sources. A suggested connection or an open task alone cannot establish how you felt, what changed or whether you made a promise. The labels distinguish your account, saved sources and assistant interpretations. **Saved** marks a recording date.
-- **Tend** offers records to review in **The Archive**. A personal moment in an active handoff can appear here after you include working memory. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
+- **Tend** offers records to review in **The Archive**. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
 
 The live Garden sends the topic, date, filters and visible recent IDs to the running owner in an authenticated `POST /api/garden/today`. Each source must match the revision visible in this snapshot. If it changed, reload before reviewing. Offline and sample Gardens use a smaller set of local rules on the available previews, tags, links and event dates. Some sections may be absent in a short or filtered selection.
 
@@ -64,11 +57,11 @@ Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses whi
 
 For a live hybrid search, **Suggested source** marks a passage worth verifying. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
 
-When a complete supporting sentence fits in the preview, Ask shows those exact words. Open it to read the surrounding story. For some name and location questions, Ask flags conflicting or tentative details and assistant interpretations. If several visible accounts give the detail, compare the originals. Changing **Show** or a privacy filter also changes which accounts take part in the comparison.
+When a complete supporting sentence fits in the preview, Ask shows those exact words. Open it to read the surrounding story. For some name and location questions, Ask flags conflicting or tentative details and assistant interpretations. If several visible accounts give the detail, compare the originals. Changing **Area** or a privacy filter also changes which accounts take part in the comparison.
 
 Enter a question or phrase and press **Enter**. Select a passage to read its account and sources. Close the reader to return to your results, or choose **Visit in the Garden** next to a result to go directly to its flower. **Escape** closes filters first, then the panel. Use `?view=ask` for a direct link to the panel or `?view=read` for the Reading room.
 
-- Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective when searching memories. For **Decisions**, first choose **Include working memory**. **Words only** turns off local similarity matching.
+- Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective when searching memories. **Words only** turns off local similarity matching.
 - Under **Filters**, change **Any time** to **Date range** or **Compare periods**. The displayed start and end dates are inclusive. A record needs an event date to appear in either window. The date it was saved cannot establish when an event happened.
 - Search again after changing filters. **Show more** continues the current ranking. If the Garden changes between pages, run the search again.
 
@@ -76,19 +69,19 @@ The [question engine](memory-query.md) finds relevant accounts. A match alone ca
 
 ## Find a moment
 
-In the Reading room, press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows which words matched. A live search may show an extra passage if the match is further down the page. Use **Filters** to choose an exact writer ID or narrow the record kind when the view supports several kinds.
+In the Reading room, press **/** to focus the clue field. Enter distinctive words, move through the results with the arrow keys, and choose **Open full record**. The active record shows which words matched. A live search may show an extra passage if the match is further down the page. Use **Filters** to choose an exact writer ID.
 
 - **Live Garden** reads eligible current titles and full content from the owner. It applies the selected area, keepsakes and record filters before pagination. Each meaningful clue word must match. Exact phrases, words in titles, pins and recency affect order. A blank clue browses all eligible records. A clue made only of ignored words returns no matches.
 - Search requests use an authenticated, same-origin `POST /api/garden/search` with a JSON body up to 4,096 bytes. Clues are limited to 320 UTF-8 bytes. The UI loads 50 results at a time. Each page reads the current store. Concurrent changes can shift page boundaries. Repeating the search refreshes the results.
 - **Show snapshot history** includes retired and review-needed rows in the selected snapshot. The clue searches the preview text, never old revision bodies. This mode and offline search may miss records and passages found by the live search. Errors are labeled separately from empty results.
-- Each snapshot holds up to 500 pinned and recent records by default, the first 4,000 UTF-16 units of each account and up to 20 revisions. The timeline, library, letters and preservation views describe that selection. The walk can also include loaded search hits. The reader fetches the full saved reading and up to 100 revisions by ID. The offline views share a 64 MiB budget for full readings. Missing readings fall back to an explicitly partial preview.
+- Each snapshot holds up to 500 pinned and recent records by default, the first 4,000 UTF-16 units of each account and up to 20 revisions. The timeline, library, letters and preservation views describe that selection. The walk can also include loaded search hits. The reader fetches the full saved reading and up to 100 revisions by ID. The offline snapshot has a 64 MiB budget for full readings. Missing readings fall back to an explicitly partial preview.
 - The visible reading room and walk check the live snapshot about every five seconds. Open questions, readers, media and editors keep their place. Save your files before reloading to pick up other changes.
 
 Assistant retrieval is evaluated separately. See the [ranking experiment](garden-ranking-check.md) for the measurements behind keeping the existing similarity floor.
 
 ## Browse personal and work records
 
-In **Memories only**, the Garden leaves recognizable engineering logs out of the walk, timeline, reader links, Reading room and Ask. This applies to old and new entries before paging. Compiler fix reports, pull request merges and MCP bridge restarts can stay in project history without crowding out an account of celebrating a first release. Select **Include working memory** to browse those reports. The original records, links, revisions, assignments and grants remain intact.
+The Garden leaves recognizable engineering logs out of the walk, timeline, reader links, Reading room and Ask. This applies to old and new entries before paging. Compiler fix reports, pull request merges and MCP bridge restarts can stay in project history without crowding out an account of celebrating a first release. The original records, links, revisions, assignments and grants remain intact.
 
 The filter looks for English operational wording and project handoff details. It can miss a report or mistake an experience for one. A technical word or an agent name alone does not exclude a memory. An explicit **Personal** or **Mixed** classification on the current revision keeps it visible, subject to the usual access, area and keepsake rules. Use the owner's classification controls to restore a misidentified story. Authorized agents can still find project records by ID, through a targeted project search or by requesting checkpoints explicitly.
 
@@ -108,7 +101,7 @@ In **Reading room**, type `#` for tag suggestions from the visible snapshot. Com
 - **Mother's Eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
 - **The Archive** shows the saved title, original text, provenance, links in this view, revisions, gaps and the original record ID. Source addresses can be copied and are never opened automatically.
 
-Reading titles leave off familiar catalog labels such as `Owner preference |`. The reader keeps your paragraph breaks and adds space between sentences in long blocks of prose. Handoffs show the next step separately. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
+Reading titles leave off familiar catalog labels such as `Owner preference |`. The reader keeps your paragraph breaks and adds space between sentences in long blocks of prose. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
 
 The same flower marks a memory in the list and reader. A date marked **Saved** gives the save date when no event date is known. Links below the text tell you which record mentions the other. Follow a link and choose **Back to** to return to your place, including any open source notes.
 
@@ -154,7 +147,7 @@ Butterflies visit the entrance and circle the statue by day. Fireflies appear am
 
 Up to two cuttings grow at the entrance from the current page, with pinned memories first. Each opens the same record as its original plant. Closing a selection restores your view. Starting to walk from a selection continues from that plant. Away from the statue prompt, **E** visits a nearby memory or opens the book when none is in view. Once selected, use left and right arrows to browse, **Enter** to read, or **Inspect** to rotate a close-up. Choose **Companion** to see its partner.
 
-The book button or **L** opens Memories. Search titles and `#tags` within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds work. Fern walk holds artifacts and visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, kind, pin or month. You can order by recorded or event date and browse up to 96 records per page.
+The book button or **L** opens Memories. Search titles and `#tags` within the current selection. Rose walk holds pinned accounts, East arbor holds saved reflections, and Sun court holds stories about work. Fern walk holds visible keepsakes. Other memories grow in North grove. The same ID keeps its appearance across visits. Filter by area, keepsakes, location, pin or month. You can order by recorded or event date and browse up to 96 records per page.
 
 ### Following connections
 
@@ -167,7 +160,7 @@ Use the left and right arrows to compare other connections. **Visit memory** fol
 
 ## Timeline
 
-The timeline groups active memories and artifacts by explicit event date. An owner-set date takes precedence over a preserved selected conversation's date. Undated records stay in their own group. Filter by year, chapter file, linked media, saved reflections or labels supplied in the source. The page recognizes explicit Person, Place, Subject and Topic lines and named conversation speakers. It does not infer relationships. Open an account to check the exact source.
+The timeline groups active memories by explicit event date. An owner-set date takes precedence over a preserved selected conversation's date. Undated records stay in their own group. Filter by year, chapter file, linked media, saved reflections or labels supplied in the source. The page recognizes explicit Person, Place, Subject and Topic lines and named conversation speakers. It does not infer relationships. Open an account to check the exact source.
 
 ## Letters
 
@@ -175,7 +168,7 @@ Choose one to twelve accounts or stored reflections in the order you want, then 
 
 ## Library
 
-Use **Library** to reopen or create portable files from this Garden generation. Drafts and open sections stay in this tab, separately for each memory view, area and keepsake setting. Save a copy before leaving. Chapter and walk files resolve their references in the current selection. Missing stops keep their position. Stale file loads cannot replace a newer edit.
+Use **Library** to reopen or create portable files from this Garden generation. Drafts and open sections stay in this tab, separately for each area and keepsake setting. Save a copy before leaving. Chapter and walk files resolve their references in the current selection. Missing stops keep their position. Stale file loads cannot replace a newer edit.
 
 ### Life Chapters
 
@@ -203,7 +196,7 @@ Backup status starts unknown. Where the browser supports folder selection and We
 
 ## Curate an account while reading
 
-In a live memory open **•••** and choose **Memory settings**. Other records use **Keepsake & event date**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
+In a live memory open **•••** and choose **Memory settings**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
 
 These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 
@@ -221,7 +214,7 @@ For a read-only preview against a compatible running owner, `node web/garden/pre
 
 Use the Node version in `web/garden/.node-version`. From `web/garden`, run `npm ci --ignore-scripts` and `npm run dev` for invented records. Add `?records=12` for a smaller set. Press **Q**, try **blue ticket**, then choose **Visit in the Garden**.
 
-Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 14 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Choose **Working memory only** to find **Oranges for the ferry** and **The field guide proofs**. Add `?records=420` to try a larger garden. Omit `--walk` to open the larger sample by default. Production builds exclude the demo.
+Run `npm run sample -- <new-file.html> --walk` to create an offline walk with 14 sample records. Select **The last ferry** at the entrance and follow its link to **A little longer on the pier**. Choose the **Work** area to find **The first field notebook**. Add `?records=420` to try a larger garden. Omit `--walk` to open the larger sample by default. Production builds exclude the demo.
 
 For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an owner-private temporary directory and run `cargo test --locked --test garden_explorer demo -- --ignored` at the repository root. Set `MOTHER_EXPLORER_DEMO_RECORDS` to choose the count. The reader fixture uses `MOTHER_READER_DEMO` and `--test garden_reader`. Keep fixtures and backup bundles outside Git.
 

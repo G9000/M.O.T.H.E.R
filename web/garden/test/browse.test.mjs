@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inArea, readingInArea, scopedMedia, scopeKinds, searchPages, snapshotPage, splitClue, tagSuggestions } from '../src/garden/browse.js';
+import { inArea, readingInArea, scopedMedia, searchPages, snapshotPage, splitClue, tagSuggestions } from '../src/garden/browse.js';
 
 const record = (id, fields = {}) => ({
   id,
@@ -18,29 +18,7 @@ const snapshot = { workspaceId: 'example', generation: 'first' };
 const params = { ...personal, offset: 0, limit: 50, clue: 'blue pier' };
 const page = { ...snapshot, offset: 0, total: 1, shown: 1, records: [record('visible')], nextOffset: null };
 
-test('a hidden kind filter cannot silently exclude handoffs after switching views', () => {
-  const label = {};
-  const select = {
-    options:['','memory','decision','checkpoint','task','action','artifact'].map(value => ({value})),
-    value:'memory', closest:() => label,
-    get selectedOptions() { return this.options.filter(o => o.value === this.value); },
-  };
-  scopeKinds(select, 'memories');
-  assert.equal(label.hidden, true);
-  assert.equal(select.value, '');
-  scopeKinds(select, 'working');
-  assert.equal(label.hidden, false);
-  assert.equal(select.options[1].textContent, 'Working notes');
-  assert.deepEqual(select.options.filter(o => o.disabled).map(o => o.value), ['decision','artifact']);
-  select.value = 'checkpoint';
-  scopeKinds(select, 'all');
-  assert.equal(select.value, 'checkpoint');
-  assert.equal(select.options[1].textContent, 'Memories');
-  scopeKinds(select, 'memories');
-  assert.equal(select.value, '');
-});
-
-test('working memory follows the selected space, not the area, tags or writer', () => {
+test('only saved accounts remain visible across legacy view choices and work areas', () => {
   const story = record('story', { area:'work', title:'Proud of my first release', tags:['working'] });
   const reminder = record('note', { memorySpace:'working', truncated:true, pinned:true });
   const rows = [reminder, story, record('handoff',{kind:'checkpoint'}),record('task',{kind:'task',status:'doing'}),
@@ -50,9 +28,7 @@ test('working memory follows the selected space, not the area, tags or writer', 
   const ids = (memoryView, area='all') => inArea(rows, { ...all, area, memoryView }).map(r=>r.id);
   assert.deepEqual(ids('memories'), ['story']);
   assert.deepEqual(ids('memories', 'work'), ['story']);
-  assert.deepEqual(ids('working'), ['note','handoff','task','waiting']);
-  assert.deepEqual(ids('working','work'), []);
-  assert.deepEqual(ids('all'), ['note','story','handoff','task','sent','waiting','done']);
+  for (const choice of [undefined,'working','all']) assert.deepEqual(ids(choice), ['story']);
   const view = {...params, memoryView:'memories', area:'all', clue:'', limit:1};
   assert.deepEqual(snapshotPage(rows, view), {records:[story], total:1, nextOffset:null});
   const reading = {...story, references:[reminder], referencedBy:[rows[2]],witnessAccounts:[]};
@@ -137,10 +113,10 @@ test('record navigation filters references, witnesses and linked media, includin
   assert.equal(images[0].memoryLinks.length, 2);
 });
 
-test('snapshot previews require all clue words, preserve working records, and separate prior history', () => {
+test('snapshot previews require all clue words, exclude working records, and separate prior history', () => {
   const records = [
     record('one'),
-    record('two', { kind: 'decision' }),
+    record('two'), record('decision', { kind:'decision' }),
     record('three', { content: 'Another garden' }),
     record('four', { status: 'retracted' }),
     record('five', { sourceReview: { state: 'needs_review' } }),
@@ -154,7 +130,7 @@ test('snapshot previews require all clue words, preserve working records, and se
   for (const clue of ['blue jazz', 'the', 'blue pier Paris'])
     assert.equal(snapshotPage(records, { ...params, clue }).total, 0);
   assert.equal(snapshotPage(records, { ...params, actor: 'someone' }).total, 0);
-  assert.equal(snapshotPage(records, { ...params, kind: 'memory' }).total, 1);
+  assert.equal(snapshotPage(records, { ...params, kind: 'decision' }).total, 0);
 });
 
 test('a slow search cannot restore results after a different clue or area is selected', async () => {
@@ -227,16 +203,16 @@ test('live clue goes only in the JSON body, with blank optional filters omitted'
   assert.equal(init.headers.Authorization, 'Bearer example-session');
   assert.equal(init.headers['Content-Type'], 'application/json');
   assert.equal(init.signal, signal);
-  assert.deepEqual(JSON.parse(init.body), params);
-  await session.fetchSnapshot('rev','working');
-  assert.equal(calls.at(-1)[0], './api/garden?memoryView=working&since=rev');
-  await session.fetchReading('id', {}, 'working');
-  assert.equal(calls.at(-1)[0], './api/garden/records/id?memoryView=working');
+  assert.deepEqual(JSON.parse(init.body), {...params,memoryView:'memories'});
+  await session.fetchSnapshot('rev');
+  assert.equal(calls.at(-1)[0], './api/garden?memoryView=memories&since=rev');
+  await session.fetchReading('id', {});
+  assert.equal(calls.at(-1)[0], './api/garden/records/id?memoryView=memories');
   await session.searchGarden({...params, memoryView:'working'}, signal);
-  assert.equal(JSON.parse(calls.at(-1)[1].body).memoryView,'working');
+  assert.equal(JSON.parse(calls.at(-1)[1].body).memoryView,'memories');
   Object.defineProperty(globalThis, 'fetch', {value:async () => ({ok:false,status:404}), configurable:true});
-  assert.deepEqual(await session.fetchReading('id', {}, 'working', true), {filtered:true});
-  assert.equal(await session.fetchReading('id', {}, 'working', false), null);
+  assert.deepEqual(await session.fetchReading('id', {}, true), {filtered:true});
+  assert.equal(await session.fetchReading('id', {}, false), null);
 });
 
 test('tag filters intersect aliases and ordinary clues without treating C# as a tag', () => {

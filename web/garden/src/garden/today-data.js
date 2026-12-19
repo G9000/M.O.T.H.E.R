@@ -1,8 +1,8 @@
-import { eligible, inArea, snapshotPage, splitClue, workingMemory } from './browse.js';
+import { eligible, inArea, snapshotPage, splitClue } from './browse.js';
 import { chapterEventDate } from './chapters.js';
 import { readToday } from './session.js';
 
-const kinds = new Set(['continue', 'rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend']);
+const kinds = new Set(['rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend']);
 
 function skipReflection(row) {
   if (row.truncated) return true;
@@ -11,19 +11,8 @@ function skipReflection(row) {
   return /do not remember|don't remember this|do not save|don't save|off[ -]the[ -]record|forget this|do not store|don't store|jangan simpan|jangan ingat|不要保存|不要记住|不要記住|保存しないで/.test(text);
 }
 
-function storyCandidate(row) {
-  if (row.kind !== 'checkpoint' || row.status !== 'active' || skipReflection(row)) return false;
-  const text = row.content?.trim().toLowerCase().replaceAll('’', "'");
-  if (!text || text.startsWith('{') || text.startsWith('[')) return false;
-  const cue = /\b(i felt|i was proud|i promised myself|a personal milestone|a turning point|saya rasa bangga|kali pertama saya)\b|我第一次|我终于|我終於|初めて自分で/u;
-  return [text, ...(row.completed ?? [])].join('\n').toLowerCase().split('\n')
-    .some(line => !/^\s*[>"“\x60{[]/.test(line) && cue.test(line));
-}
-
 function comparisonDate(row) {
-  if (workingMemory(row)) return;
-  if ((row.kind === 'memory' && row.basis === 'owner_statement') ||
-      (row.kind === 'decision' && row.status === 'confirmed')) return chapterEventDate(row)?.value;
+  if (row.basis === 'owner_statement') return chapterEventDate(row)?.value;
 }
 
 export function localDay(now = new Date()) {
@@ -41,15 +30,7 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
   function add(kind, title, reason, ...sources) {
     items.push({ kind, title, reason, sources });
   }
-  const working = rows.filter(workingMemory).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  for (const row of working.slice(0, 3)) add('continue', '',
-    row.kind === 'action' ? 'The outcome is unsettled. Verify it before trying again.' : 'Recently updated', row);
-  const handoff = working.find(storyCandidate);
-  if (handoff) add('tend', 'Is there a story in this handoff?',
-    'Read the original before deciding what you want to keep.', handoff);
-
-  const accounts = rows.filter(r => !workingMemory(r) && !skipReflection(r) &&
-    (r.kind === 'memory' || (r.kind === 'decision' && r.status === 'confirmed')));
+  const accounts = rows.filter(r => !skipReflection(r));
   const memories = accounts.filter(r => r.basis !== 'model_inference');
   const promise = memories.find(r => r.basis === 'owner_statement' &&
     /^(i promised myself |i promise to |i committed to |saya berjanji |我答应自己|我承諾|我承诺)/i.test(r.content?.trim()) &&
@@ -88,7 +69,7 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
   if (dated.length > 1 && dated[0].date !== dated.at(-1).date)
     add('change', 'What changed between these moments?',
       'Compare the earliest and latest event dates for this topic.', dated[0].record, dated.at(-1).record);
-  const focus = daily(memories.filter(r => r !== pick)) ?? pick ?? handoff;
+  const focus = daily(memories.filter(r => r !== pick)) ?? pick;
   if (focus) add('reflection', shared && shared[1].includes(focus) ? 'What comes to mind when you revisit #' + shared[0] + '?' :
     'Which part of this would you want to remember a year from now?',
     'A question to consider, based on this account.', focus);
@@ -145,7 +126,7 @@ export function todaySuggestions(request = readToday) {
     const records = inArea(snapshot.records, scope).filter(eligible);
     const allowed = new Map(records.map(row => [row.id, row]));
     const recentlyRead = [...recent].filter(id => allowed.has(id));
-    const args = { ...scope, day, topic: topic || undefined, recentlyRead };
+    const args = { ...scope, memoryView: 'memories', day, topic: topic || undefined, recentlyRead };
     if (!snapshot.liveRevision) return snapshotSuggestions(records, args);
     const current = pending = new AbortController();
     try {

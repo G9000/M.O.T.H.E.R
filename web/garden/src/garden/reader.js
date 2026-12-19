@@ -1,6 +1,7 @@
 import { errorMessage, hasStatus } from '../../public/errors.js';
 import { companionAppearance, gardenAppearance } from './seed.js';
 import { attachmentBlob, saveCuration } from './session.js';
+import { inMemoryView } from './browse.js';
 import { createCuration } from './curation.js';
 import { areaName, kindName, letterTitle, readingDate, readingTitle, recordDate, reflection, titlePeriod } from './identity.js';
 import { storyHtml } from './prose.js';
@@ -17,7 +18,6 @@ const LENSES = [
   ['mother', "Mother's Eyes"],
   ['archive', 'The Archive'],
 ];
-const KIND = { memory: 'Memory', decision: 'Decision', task: 'Task', checkpoint: 'Checkpoint', artifact: 'Artifact', action: 'Action' };
 const RETIRED = { retracted: 'Retracted', superseded: 'Superseded', cancelled: 'Cancelled' };
 const BASIS = {
   owner_statement: 'something the owner said, written down by the writer',
@@ -81,7 +81,6 @@ function sourceInfo(record, note) {
 }
 
 function formOf(r) {
-  if (r.kind !== 'memory') return 'working_record';
   return { owner_statement: 'captured_paraphrase', source: 'source_summary', model_inference: 'interpretation' }[r.basis] ?? 'unlabelled';
 }
 
@@ -145,7 +144,6 @@ export function fromSnapshot(src, all) {
     history: src.history ?? [],
     historyOmitted: src.historyOmitted ?? 0,
     defaultLens: witnesses.length ? 'mother' : 'owner',
-    ...(src.nextStep ? { nextStep: src.nextStep } : {}),
     partial: true,
   };
 }
@@ -193,7 +191,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const day = shown === 'archive' ? recordDate(r, true) : readingDate(r, note);
     const area = areaName({ area: r.area ?? snapshot?.area });
     const showArea = area !== 'Unclassified' || shown === 'archive';
-    const kind = shown === 'archive' || reflection(r) ? KIND[r.kind] ?? r.kind : kindName(r);
+    const kind = shown === 'archive' || reflection(r) ? 'Memory' : kindName(r);
     const pinned = r.pinned ?? snapshot?.pinned;
     return `
         <p class="rkind">${study(r.recordId)}<span>${showArea ? esc(area) + ' · ' : ''}${esc(kind)}${r.keepsake ? ' · Keepsake' : ''}${pinned ? ' · Pinned' : ''}${day ? ` · ${esc(day)}` : ''}${retired ? ` · <span class="rretired">${retired}, kept as history</span>` : ''}</span></p>
@@ -339,7 +337,6 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       captured_paraphrase: 'Paraphrased from your conversation',
       source_summary: 'Summary recorded from a source',
       unlabelled: 'Capture method unknown',
-      working_record: kindName(r),
     };
     if (a.form === 'interpretation')
       return `
@@ -349,16 +346,10 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         </div>`;
     const capture = conversation(r);
     const label = capture ? 'Selected conversation' : lines[a.form];
-    const facts = [];
-    if (r.nextStep) facts.push(['Next step', esc(r.nextStep)]);
-    if (r.completed?.length) facts.push(['Done', r.completed.map(esc).join('<br>')]);
-    if (r.openQuestions?.length) facts.push(['Open questions', r.openQuestions.map(esc).join('<br>')]);
-    if (r.kind !== 'memory') facts.push(['Status', esc(r.status)]);
     return `
       ${capture ? conversationHtml(capture) : `<div class="rtext raccount">${storyHtml(note)}</div>`}
       ${completeness(r)}
-      <p class="rmeta">${label} · Recorded by ${writer(a.writer)}${approved}</p>
-      ${facts.length ? `<dl class="rfacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}`;
+      <p class="rmeta">${label} · Recorded by ${writer(a.writer)}${approved}</p>`;
   }
 
   function archive(r) {
@@ -531,16 +522,17 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   async function load(id, notice = '', restore) {
     curationNotice = notice;
     const ask = ++asked;
-    const src = snapshotOf(id);
+    const preview = snapshotOf(id);
+    const src = preview && inMemoryView(preview) ? preview : null;
     if (src) show({ ...fromSnapshot(src, all()), loading: true }, restore);
     const full = await fetchReading(id).catch(() => null);
     if (ask !== asked || root.hidden) return;
-    if (full?.filtered || (!full && !src)) {
+    if (full?.filtered || (full && !inMemoryView(full)) || (!full && !src)) {
       onDisplay?.(null);
       clearMedia();
       current = null;
       const back = navigation([], -1, snapshotOf, trail).previous;
-      const message = full?.filtered ? 'This account is outside the current selection. Check the memory view, area, privacy and keepsake filters.' : 'This record could not be read.';
+      const message = full?.filtered ? 'This account is outside the current selection. Check the area, privacy and keepsake filters.' : 'This record could not be read.';
       root.innerHTML = `<div class="sheet"><div class="rbar">${back || '<span></span>'}<button data-close aria-label="Close the reader">${icon('close')}</button></div>
         <div class="rscroll"><div class="rpage"><h2 id="reader-title">Memory unavailable</h2><p role="status">${message}</p></div></div></div>`;
       root.querySelector('[data-close]').focus();

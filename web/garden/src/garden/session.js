@@ -1,6 +1,6 @@
 /** @type {string | null} */
 let session = null;
-export async function loadSnapshot(memoryView = '') {
+export async function loadSnapshot() {
   try {
     const launch = location.hash.slice(1);
     try {
@@ -18,17 +18,16 @@ export async function loadSnapshot(memoryView = '') {
         } catch {}
       }
     }
-    return await fetchSnapshot(undefined, memoryView);
+    return await fetchSnapshot();
   } catch {
     return null;
   }
 }
 
 /** A live record can leave the selection. A missing offline reading still has a snapshot preview. */
-export async function fetchReading(id, media, memoryView = '', live = false) {
+export async function fetchReading(id, media, live = false) {
   if (!session) return null;
-  const mode = memoryView ? '?memoryView=' + encodeURIComponent(memoryView) : '';
-  const res = await fetch(`./api/garden/records/${encodeURIComponent(id)}${mode}`, { headers: { Authorization: `Bearer ${session}` } });
+  const res = await fetch(`./api/garden/records/${encodeURIComponent(id)}?memoryView=memories`, { headers: { Authorization: `Bearer ${session}` } });
   if (live && res.status === 404) return {filtered:true};
   if (!res.ok) return null;
   const reading = await res.json();
@@ -56,25 +55,24 @@ export async function attachmentBlob(sha) {
   return res.ok ? res.blob() : null;
 }
 
-export async function fetchSnapshot(since, memoryView = '') {
+export async function fetchSnapshot(since) {
   if (!session) return null;
-  const query = new URLSearchParams();
-  if (memoryView) query.set('memoryView',memoryView);
+  const query = new URLSearchParams({ memoryView: 'memories' });
   if (since) query.set('since',since);
-  const path = query.size ? './api/garden?' + query : './api/garden';
+  const path = './api/garden?' + query;
   const res = await fetch(path, { headers: { Authorization: `Bearer ${session}` } });
   if (!res.ok) return null;
   const next = await res.json();
-  return !memoryView || next.unchanged || next.memoryView === memoryView ? next : null;
+  return next.unchanged || next.memoryView === 'memories' ? next : null;
 }
 
 // Keep private search text out of URLs, history and referrers.
-export async function searchGarden({clue, tags, area, memoryView, privacy, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
+export async function searchGarden({clue, tags, area, privacy, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
   if (!session) throw Error('Reopen the live Garden to search.');
   const res = await fetch('./api/garden/search', {
     method: 'POST', signal,
     headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
-    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,memoryView,privacy,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
+    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,memoryView:"memories",privacy,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
   });
   if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
     'Full search is unavailable. Check the connection to the running owner.');

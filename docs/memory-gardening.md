@@ -26,7 +26,7 @@ The pass returns up to 12 unhandled findings. **hasMoreFindings** indicates anot
 | Stale follow-up | An open task has gone at least 30 UTC calendar days without an update. | Check whether the task is still relevant. Use **--stale-days** to choose a different threshold or **--as-of YYYY-MM-DD** to reproduce a pass. |
 | Story in a handoff | An active checkpoint mentions a personal experience or milestone in its text or completed steps. | Check whose words they are and whether the owner wants to preserve a story. A linked annotation leaves the operational handoff intact. |
 
-For story suggestions the pass checks full handoffs, including titles, next steps and open questions, for wording such as “do not save” or “off the record”. This local wording check is limited. Read the source before making a proposal. The same review is available from [Today](garden-explorer.md#today) with working memory included or through [read-only reflection](context-retrieval.md#reflecting-on-memories).
+For story suggestions the pass checks full handoffs, including titles, next steps and open questions, for wording such as “do not save” or “off the record”. This local wording check is limited. Read the source before making a proposal. Review handoffs through [read-only reflection](context-retrieval.md#reflecting-on-memories). [Today](garden-explorer.md#today) uses saved memories and reflections only.
 
 These local rules surface possibilities and can miss subtler cases. A gap means the reviewed material lacked separately identified support. It does not establish that an event happened, failed to happen, or lacks support elsewhere. Hidden sources, their IDs, titles, and raw content are not part of the report. The rule never follows an inaccessible milestone link.
 

@@ -25,7 +25,7 @@
 }
 #today-date { font-size: 16px; color: var(--brass); }
 #today-form { width: min(100%, 335px); }
-#today-form label, .day-notice, #today .day-why, .day-review, .day-continue > p {
+#today-form label, .day-notice, #today .day-why, .day-review {
   font-size: 14px;
   color: var(--soft);
 }
@@ -34,7 +34,7 @@
 #today-form > div:focus-within { border-color: var(--ink); }
 #today-topic { flex: 1; width: 0; background: transparent; padding: 9px 0; border: 0; outline: 0; }
 #today-topic::placeholder { color: var(--soft); opacity: 1; }
-#today-explore, #today-clear, .day-retry, .day-include, .day-review button {
+#today-explore, #today-clear, .day-retry, .day-review button {
   color: var(--brass);
   padding: 8px 0;
   font-size: 14px;
@@ -43,7 +43,7 @@
 #today-explore { padding-left: 12px; }
 .day-notice { gap: 0 18px; flex-wrap: wrap; margin: 14px 0 26px; }
 .day-notice p { margin: 0; }
-#today :is(#today-explore, #today-clear, .day-include, .day-review button, summary, .day-retry):hover {
+#today :is(#today-explore, #today-clear, .day-review button, summary, .day-retry):hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -134,11 +134,6 @@
 .day-rediscover .day-passage { font-size: 17px; margin-top: 14px; }
 .day-rediscover .day-link { margin-top: 20px; }
 #today .day-why { font-size: 13px; }
-.day-continue > p { margin-bottom: 6px; }
-.day-continue .day-source { align-items: center; }
-.day-continue .day-source:first-of-type { border: 0; padding-top: 0; }
-.day-continue .day-source > svg { margin-left: auto; flex: none; }
-.day-continue .day-passage { margin-top: 5px; font-size: 14px; color: var(--soft); }
 .day-patterns {
   flex-wrap: wrap;
   gap: 4px 20px;
@@ -181,7 +176,6 @@
   .day-grid { grid-template-columns: 1fr; }
   .day-grid > div { display: contents; }
   .day-grid .day-rediscover { order: -2; }
-  .day-grid .day-continue { order: -1; }
   .day-head { gap: 18px; }
   #today-form { width: 100%; }
   #today-topic { font-size: 16px; }

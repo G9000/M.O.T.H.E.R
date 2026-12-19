@@ -600,7 +600,7 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_mother"))
         .args(["garden", "explore", "--db"])
         .arg(&db)
-        .args(["--limit", "9"])
+        .args(["--limit", "8"])
         .env("MOTHER_HOME", dir.path())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -654,11 +654,15 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
         assert_eq!(status, 200);
         serde_json::from_str::<Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
     };
-    let work = scoped("/api/garden?memoryView=working");
-    assert_eq!(work["records"][0]["id"], f.checkpoint);
-    assert_eq!(work["total"], 1);
+    assert_eq!(get("/api/garden?memoryView=working", session).0, 400);
+    assert_eq!(get("/api/garden?memoryView=all", session).0, 400);
+    assert_eq!(scoped("/api/garden")["total"], 9);
+    assert_eq!(
+        get(&format!("/api/garden/records/{}", f.checkpoint), session).0,
+        404
+    );
     let memories = scoped("/api/garden?memoryView=memories");
-    assert_eq!(memories["shown"], 9);
+    assert_eq!(memories["shown"], 8);
     assert!(
         memories["records"]
             .as_array()
@@ -668,19 +672,13 @@ fn offline_explorer_serves_full_readings_after_releasing_the_database() {
     );
     let record = format!("/api/garden/records/{}?memoryView=", f.checkpoint);
     assert_eq!(get(&format!("{record}memories"), session).0, 404);
-    assert_eq!(
-        scoped(&format!("{record}working"))["nextStep"],
-        "Check the captions."
-    );
+    assert_eq!(get(&format!("{record}working"), session).0, 400);
     let walk = format!("/api/garden/records/{}?memoryView=", f.walk);
     assert_eq!(
         scoped(&format!("{walk}memories"))["referencedBy"],
         json!([])
     );
-    assert_eq!(
-        scoped(&format!("{walk}all"))["referencedBy"][0]["id"],
-        f.checkpoint
-    );
+    assert_eq!(get(&format!("{walk}all"), session).0, 400);
     assert_eq!(
         get(&format!("/api/garden/records/{}", f.workshop), session).0,
         404

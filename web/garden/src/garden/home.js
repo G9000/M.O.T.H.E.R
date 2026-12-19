@@ -31,10 +31,7 @@ $('#light').onclick = $('#theme').onclick = () => {
 
 async function launch() {
   const sample = import.meta.env.MODE === 'sample';
-  const viewChoice = $('#memory-view');
-  let memoryView = viewChoice.value = 'memories';
-  let switching = false;
-  let snapshot = sample ? null : await loadSnapshot(memoryView);
+  let snapshot = sample ? null : await loadSnapshot();
   let listing = {};
   if ((import.meta.env.DEV || sample) && !snapshot) {
     const { demoSnapshot, demoMedia } = await import('./demo.js');
@@ -53,9 +50,9 @@ async function launch() {
     scope = () => {
       const visibility = $('#visibility').value || undefined, sensitivity = $('#sensitivity').value || undefined;
       const privacy = visibility || sensitivity ? {visibility, sensitivity} : undefined;
-      return { area: $('#area').value, memoryView, includeKeepsakes: $('#keepsakes').checked, privacy };
+      return { area: $('#area').value, memoryView: 'memories', includeKeepsakes: $('#keepsakes').checked, privacy };
     };
-  const questions = $('#ask'), choices = [viewChoice, $('#area'), $('#visibility'), $('#sensitivity')].map(el => el.closest('label'));
+  const questions = $('#ask'), choices = [$('#area'), $('#visibility'), $('#sensitivity')].map(el => el.closest('label'));
   const questionScope = () => ({ ...scope(), includeKeepsakes: false });
   let returnTo, extra, askRows = new Map();
   const viewer = createViewer($('#viewer'));
@@ -105,7 +102,7 @@ async function launch() {
         }));
       return { ...fromSnapshot(row, all()), partial: false, attachments, length: row.content.length };
     }
-    const info = await fetchReading(id, listing, memoryView, !!snapshot.liveRevision);
+    const info = await fetchReading(id, listing, !!snapshot.liveRevision);
     if (!info || info.filtered) return info;
     if (document.documentElement.hasAttribute('data-readonly')) delete info.curation;
     const current = readingInArea(info, questions.hidden ? scope() : questionScope(), new Set(all().map(r => r.id)));
@@ -159,11 +156,6 @@ async function launch() {
   });
   const today = createToday($('#today'), {
     snapshot: () => snapshot, scope, read,
-    includeWorking() {
-      if (switching || memoryView !== 'memories') return;
-      viewChoice.value = 'all';
-      viewChoice.dispatchEvent(new Event('change'));
-    },
   });
   let unavailable = false;
   function openAsk() {
@@ -410,8 +402,8 @@ async function launch() {
       ...scope(),
     });
   }
-  function changeScope(keepSearch = false) {
-    room.reset({keepSearch});
+  function changeScope() {
+    room.reset();
     $('#media-clue').value = '';
     rescope();
     ask.clear();
@@ -425,33 +417,6 @@ async function launch() {
     } else void show(view, undefined, true);
   }
   $('#visibility').onchange = $('#sensitivity').onchange = $('#area').onchange = $('#keepsakes').onchange = () => changeScope();
-  viewChoice.onchange = async () => {
-    const requested = viewChoice.value;
-    if (requested === memoryView || switching) return;
-    const focused = document.activeElement === viewChoice;
-    switching = viewChoice.disabled = true;
-    viewChoice.value = memoryView;
-    try {
-      const next = snapshot.demo ? snapshot : await fetchSnapshot(undefined, requested);
-      if (!next || next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation ||
-          reader.isOpen || viewer.isOpen) throw Error();
-      const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
-      if (reader.isOpen || viewer.isOpen) throw Error();
-      snapshot = next;
-      listing = mediaNext;
-      memoryView = viewChoice.value = requested;
-    } catch {
-      const message = 'Could not switch memory views. Your previous selection is still open.';
-      if (questions.hidden) notice(message);
-      else $('#ask-status').textContent = message;
-      return;
-    } finally {
-      switching = viewChoice.disabled = false;
-      if (focused && document.activeElement === document.body) viewChoice.focus({preventScroll:true});
-    }
-    notice();
-    changeScope(true);
-  };
   for (const button of document.querySelectorAll('button[data-view]')) {
     const next = button.getAttribute('data-view');
     button.addEventListener('click', () => {
@@ -481,21 +446,21 @@ async function launch() {
   });
   // Never replace an open draft, selected files, the active reader or a pending search on a poll.
   async function refresh() {
-    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || switching || !questions.hidden) return;
+    if (!snapshot.liveRevision || document.hidden || reader.isOpen || viewer.isOpen || refreshing || !questions.hidden) return;
     if (!mustRefresh && !['read', 'walk', 'today'].includes(view)) return;
     const epoch = page;
     refreshing = true;
     try {
       const previous = snapshot;
-      const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision, memoryView);
-      if (switching || previous !== snapshot) return;
+      const next = await fetchSnapshot(mustRefresh ? undefined : snapshot.liveRevision);
+      if (previous !== snapshot) return;
       if (!next) throw Error();
       if (next.unchanged) {
         if ($('#notice').textContent.startsWith('Could not refresh.')) notice();
         return;
       }
       const mediaNext = next.liveMediaRevision !== snapshot.liveMediaRevision ? await attachmentListing() : listing;
-      if (switching || previous !== snapshot || page !== epoch || reader.isOpen || viewer.isOpen || !questions.hidden) return;
+      if (previous !== snapshot || page !== epoch || reader.isOpen || viewer.isOpen || !questions.hidden) return;
       if (next.workspaceId !== snapshot.workspaceId || next.generation !== snapshot.generation) {
         notice('The Garden identity changed. Open a fresh owner link before continuing.');
         return;

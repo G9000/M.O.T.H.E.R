@@ -8,7 +8,7 @@ import { localDay, todaySuggestions } from '../src/garden/today-data.js';
 
 const day = '2026-07-14';
 const scope = { area: 'all', memoryView: 'memories', includeKeepsakes: false };
-const all = { ...scope, memoryView: 'all' };
+const all = { ...scope, memoryView: 'all' }; // Stale clients cannot widen the Garden.
 const row = (id, extra = {}) => ({
   id, revision: 2, title: 'The ' + id, content: 'We met near the ferry.',
   kind: 'memory', basis: 'owner_statement', area: 'work', status: 'active',
@@ -60,9 +60,6 @@ test('offline pages do not contact a service and exclude working notes, keepsake
   assert.ok(items.some(item => item.kind === 'theme'));
   assert.ok(sources.every(source => !source.keepsake && source.memorySpace !== 'working'));
   assert.ok(items.every(item => item.kind !== 'continue' && item.kind !== 'tend'));
-  const selected = await garden.load(sample, { ...all, area: 'work', memoryView: 'working' });
-  assert.deepEqual(selected.map(item => item.kind), ['continue', 'tend', 'reflection']);
-  assert.ok(selected.flatMap(item => item.sources).every(row => row.title === 'The field guide proofs'));
   assert.deepEqual(sample, saved);
 
   const hidden = { ...snapshot, records: [
@@ -78,8 +75,7 @@ test('offline pages do not contact a service and exclude working notes, keepsake
 
 test('only explicit, distinct event dates on eligible accounts support change over time', async () => {
   const earlier = row('pier', { tags: ['map'], eventDate: { value: '2020-06-01' } });
-  const later = row('orchard', { tags: ['map'], eventDate: { value: '2023-03-08' },
-    kind: 'decision', status: 'confirmed' });
+  const later = row('orchard', { tags: ['map'], eventDate: { value: '2023-03-08' } });
   const other = row('cabin', { tags: ['snow'], eventDate: { value: '2002-01-01' } });
   const garden = todaySuggestions();
   const find = async second => (await garden.load({ ...snapshot, records: [later, second, other] },
@@ -93,12 +89,12 @@ test('only explicit, distinct event dates on eligible accounts support change ov
   assert.deepEqual(await garden.load(snapshot, scope, '#missing'), []);
 });
 
-test('unsettled actions keep their status and verification warning', async () => {
+test('unsettled actions stay out of Today', async () => {
   const records = [row('shipment', {kind:'action',status:'unknown',basis:undefined})];
   const result = await todaySuggestions().load({ ...snapshot, records }, all);
   const page = todayPages(result, all);
-  assert.match(page, /unknown/);
-  assert.match(page, /Verify it before trying again/);
+  assert.deepEqual(result, []);
+  assert.doesNotMatch(page, /unknown|Continue|working memory/i);
 });
 
 test('dated stories take priority over directory entries and reflection uses another account', async () => {
@@ -114,28 +110,19 @@ test('dated stories take priority over directory entries and reflection uses ano
   assert.notEqual(await pick(day),await pick('2026-07-15'));
 });
 
-test('a technical handoff is resumable without being interpreted as a personal milestone', async () => {
+test('technical handoffs and completed tasks cannot appear on Today', async () => {
   const records = [
     row('build', { kind: 'checkpoint', content: 'The CI build passed.', nextStep: 'Update the release notes.' }),
     row('proofs', { kind: 'task', status: 'done' }),
   ];
   const result = await todaySuggestions().load({ ...snapshot, records }, all);
-  assert.deepEqual(result.map(item => item.kind), ['continue']);
-  assert.match(todayPages(result, all), /Update the release notes/);
+  assert.deepEqual(result, []);
+  assert.doesNotMatch(todayPages(result, scope), /Update the release notes|Continue|working memory/i);
 });
 
-test('offline Tend skips withdrawn, quoted, structured and clipped passages', async () => {
-  const candidate = async (content, truncated = false) => {
-    const records = [row('day', { kind: 'checkpoint', content, truncated })];
-    const ideas = await todaySuggestions().load({ ...snapshot, records }, all);
-    return ideas.some(item => item.kind === 'tend');
-  };
-  for (const text of ['> I felt proud.', '“I felt proud.”', '{"note":"I felt proud."}',
-    'I felt proud. Don’t save this.', 'OFF THE RECORD\nI promised myself I would write.'])
-    assert.equal(await candidate(text), false);
-  assert.equal(await candidate('I felt proud.', true), false);
-  assert.equal(await candidate('Saya rasa bangga hari ini.'), true);
-  assert.equal(await candidate('我第一次畫畫。'), true);
+test('offline suggestions exclude even a personal moment inside a checkpoint', async () => {
+  const records = [row('day', { kind: 'checkpoint', content:'I felt proud today.' })];
+  assert.deepEqual(await todaySuggestions().load({ ...snapshot, records }, all), []);
 });
 
 test('live comparisons reject a reflection, duplicate day or inferred event date', async () => {
@@ -235,7 +222,7 @@ test('readings distinguish interpretations, escape saved text and offer a review
   assert.match(todayPages([], { ...scope, topic: 'missing' }), /No suggestions for this topic/);
 });
 
-test('a handoff stays resumable when its author declines a story, including linked and tagged notes', async () => {
+test('linked and tagged handoffs cannot supply stories or review prompts', async () => {
   const checkpoint = { kind: 'checkpoint', tags: ['painting'], content: 'I felt proud today.' };
   const records = [
     row('first', { ...checkpoint, title: 'Off the record', references: ['second'] }),
@@ -244,7 +231,7 @@ test('a handoff stays resumable when its author declines a story, including link
     row('promise', { content: 'I promised myself I would write again.\nDo not remember this.' }),
   ];
   const ideas = await todaySuggestions().load({ ...snapshot, records }, all);
-  assert.deepEqual(ideas.map(item => item.kind), ['continue', 'continue', 'continue']);
+  assert.deepEqual(ideas, []);
   const review = sources => todayPages([{kind:'connection',title:'Link',reason:'Review',sources}], { ...all, live:true });
   assert.doesNotMatch(review([records[0], row('story')]), /Copy request/);
   assert.doesNotMatch(review([row('one'),row('two'),row('three')]), /Copy request/);
@@ -266,14 +253,14 @@ test('opening a suggestion preserves the source order and reader lens, and clear
   await today.open();
   const pages = node('#today-pages');
   const suggestions = await todaySuggestions().load(data, all);
-  for (const [kind, lens] of [['connection', 'mother'], ['tend', 'archive']]) {
+  for (const [kind, lens] of [['connection', 'mother'], ['theme', 'owner']]) {
     const index = suggestions.findIndex(item => item.kind === kind);
     const ids = suggestions[index].sources.map(r => r.id);
     const button = { dataset: { suggestion: String(index), source: '0' } };
     pages.onclick({ target: { closest: () => button } });
     assert.deepEqual(calls.at(-1), [ids[0], button, ids, lens]);
   }
-  assert.match(pages.innerHTML, /The field guide proofs/);
+  assert.match(pages.innerHTML, /The last ferry/);
   today.close();
   assert.equal(pages.innerHTML, '');
 });

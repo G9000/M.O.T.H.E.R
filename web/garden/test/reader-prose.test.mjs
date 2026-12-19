@@ -93,15 +93,13 @@ test('a dense saved account has reading breaks, a quiet title, attribution and a
   assert.ok(view.html().includes(content));
 });
 
-test('a handoff separates the next step from completed work without implying it is a personal account', async t => {
-  const view = await open(t, { ...base, kind:'checkpoint',basis:null,content:'The frame is ready.',
-    title:'Lanterns',nextStep:'Add <paper> & ribbon.' },[],{completed:['Cut the strips.'],openQuestions:['Which color?']});
-  const html = view.html();
-  assert.match(html,/Next step/);
-  assert.match(html,/Add &lt;paper&gt; &amp; ribbon\./);
-  assert.match(html,/Handoff · Recorded by Finch/);
-  assert.ok(html.indexOf('Next step') < html.indexOf('Cut the strips.'));
-  assert.doesNotMatch(html,/Working record|Paraphrased|<paper>/);
+
+test('the reader refuses handoffs and working notes even from a stale snapshot', async t => {
+  for (const change of [{kind:'checkpoint'}, {memorySpace:'working'}]) {
+    const view = await open(t, {...base,...change,content:'The frame is ready.', nextStep:'Add paper.'});
+    assert.match(view.html(), /Memory unavailable/);
+    assert.doesNotMatch(view.html(), /The frame is ready|Add paper|Next step/);
+  }
 });
 
 test('long selected passages keep the speaker and corrections while breaking into paragraphs', async t => {
@@ -179,17 +177,14 @@ test('markup stays inert and a linked reflection has its own provenance', async 
   assert.doesNotMatch(view.html(), /Asia\/Tokyo|Highly private|<blockquote>/);
 });
 
-test('captured turns and operational records keep literal Markdown and source lines', async t => {
+test('captured turns keep literal Markdown and source lines', async t => {
   const text = 'Source: Handwritten\n\n## Room\n\n> A line\n\n' + details;
   const content = JSON.stringify({format:'mother.selected-conversation.v1', originals:[{speaker:'user', text}]});
-  for (const row of [{...story, content}, {...story, kind:'checkpoint', basis:null, content:text},
-    {...story, memorySpace:'working', content:text}]) {
-    const view = await open(t, row);
-    assert.match(view.html(), /Source: Handwritten/);
-    assert.match(view.html(), /## Room/);
-    assert.match(view.html(), /## Details/);
-    assert.doesNotMatch(view.html(), /<blockquote>|Time zone<\/dt>/);
-  }
+  const view = await open(t, {...story, content});
+  assert.match(view.html(), /Source: Handwritten/);
+  assert.match(view.html(), /## Room/);
+  assert.match(view.html(), /## Details/);
+  assert.doesNotMatch(view.html(), /<blockquote>|Time zone<\/dt>/);
 });
 
 test('the dateline displays the reported period while curation and the archive keep their own dates', async t => {

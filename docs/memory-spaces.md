@@ -59,10 +59,7 @@ Spaces organize the existing store. They change neither storage quotas nor
 access rights. Completing a task removes it from working memory. A saved working
 note persists until revised or retracted. No existing records are rewritten.
 
-In the [Garden](garden-explorer.md#choose-what-to-read), choose **Working memory only**
-to see current work or **Include working memory** to browse it alongside saved
-accounts and other record kinds. The **Work** area is an independent filter.
-This reading choice leaves MCP recall and grants unchanged.
+The [Garden](garden-explorer.md#choose-what-to-read) shows saved memories and reflections. The **Work** area includes stories about work. Working notes and handoffs remain available through authorized MCP recall. Garden browsing leaves records and grants unchanged.
 
 Omit `space` to include every category. Combine filters to narrow results.
 
