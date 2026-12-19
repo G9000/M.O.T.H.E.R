@@ -40,7 +40,7 @@ It rained. You both stayed until closing.
 
 In this example the conversation preserves Ari's exact words. If the evidence only gives the gist, paraphrase it in the story. Use the structured privacy field on each memory and reflection. Only the owner can mark a revision shared, public or non-sensitive. If the connected writer cannot send privacy metadata, report that limitation before saving sensitive material.
 
-Each heading, quote or list is a separate block. Use `## ` for a heading, `> ` on each quoted line and `- ` for each list item. The reader treats HTML, inline links and images as text. Selected conversation turns stay literal, including any Markdown in the original words.
+Put each `## ` heading on its own line. The reader accepts headings with or without blank lines around them. Use `> ` on each quoted line and `- ` for each list item. Separate quotes and lists from ordinary paragraphs with a blank line. The reader treats HTML, inline links and images as text. Selected conversation turns stay literal, including any Markdown in the original words.
 
 The final `## Details` block is optional. Keep the labels as shown, in any order. Use each label once, with one value per line. You can write the story and values in any language. Omit empty fields and leave off the whole block when nothing is known.
 

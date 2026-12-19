@@ -42,16 +42,33 @@ export function story(record) {
   return { ...literal, ...(parsed || { text }), markdown:true };
 }
 
-// Only whole blocks can become headings, quotations or flat lists. No inline HTML, links or images.
+// Headings occupy one line. Quotes and lists still require a whole block.
 export function storyBlocks(note) {
   if (!note.markdown) return [{ tag:'p', text:note.text }];
-  return note.text.split(/\n(?:[ \t]*\n)+/).map(text => {
-    if (/^## \S[^\n]*$/.test(text)) return { tag:'h3', text:text.slice(3) };
-    const lines = text.split('\n');
-    if (lines.every(line => /^> \S/.test(line))) return { tag:'blockquote', text:lines.map(line => line.slice(2)).join('\n') };
-    if (lines.every(line => /^- \S/.test(line))) return { tag:'ul', text:lines.map(line => line.slice(2)).join('\n') };
-    return { tag:'p', text };
-  });
+  const blocks = [];
+  let fence = '';
+  function appendBody(lines, keepEmpty = false) {
+    if (!lines.length) return;
+    const tag = lines.every(line => /^> \S/.test(line)) ? 'blockquote'
+      : lines.every(line => /^- \S/.test(line)) ? 'ul' : 'p';
+    const text = (tag === 'p' ? lines : lines.map(line => line.slice(2))).join('\n');
+    if (text || keepEmpty) blocks.push({ tag, text });
+  }
+  for (const text of note.text.split(/\n(?:[ \t]*\n)+/)) {
+    let lines = [];
+    for (const line of text.split('\n')) {
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (marker && !fence) fence = marker[1];
+      else if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
+      if (!fence && /^## \S/.test(line)) {
+        appendBody(lines);
+        lines = [];
+        blocks.push({ tag:'h3', text:line.slice(3) });
+      } else lines.push(line);
+    }
+    appendBody(lines, !text);
+  }
+  return blocks;
 }
 
 export function storyText(note) {

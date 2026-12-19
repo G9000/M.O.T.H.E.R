@@ -168,6 +168,15 @@ test('Markdown stories show an attributed quotation, a section and a list with s
   assert.ok(view.html().includes(content.replace('>', '&gt;')));
 });
 
+test('a heading directly above prose renders in the reader and stays literal in the archive', async t => {
+  const content = 'We walked.\n\n## At the pier\nThe tide was low.\nThe boats were still.\n\n' + details;
+  const view = await open(t, { ...story, content });
+  assert.ok(view.html().includes('<p>We walked.</p><h3>At the pier</h3><p>The tide was low.\nThe boats were still.</p>'));
+  assert.doesNotMatch(view.html(), /## At the pier|## Details/);
+  view.pick('archive');
+  assert.ok(view.html().includes(content));
+});
+
 test('markup stays inert and a linked reflection has its own provenance', async t => {
   const content = heading + ' I wonder.\n\n## <img src=x>\n\n> Alex: <script>\n\n' +
     details.replace('Finch', '<a href="x">');
@@ -185,7 +194,7 @@ test('markup stays inert and a linked reflection has its own provenance', async 
 });
 
 test('captured turns keep literal Markdown and source lines', async t => {
-  const text = 'Source: Handwritten\n\n## Room\n\n> A line\n\n' + details;
+  const text = 'Source: Handwritten\n\n## Room\n> A line\n\n' + details;
   const content = JSON.stringify({format:'mother.selected-conversation.v1', originals:[{speaker:'user', text}]});
   const view = await open(t, {...story, content});
   assert.match(view.html(), /Source: Handwritten/);

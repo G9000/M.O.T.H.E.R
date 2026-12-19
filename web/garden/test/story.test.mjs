@@ -48,6 +48,37 @@ test('short previews keep the story while original passages and calendar dates s
   assert.equal(story(record).source,'A handwritten note');
 });
 
+test('headings separate adjacent blocks in the reader and plain text previews', () => {
+  const content = 'We packed.\r\n## Supplies\r\n- Pears\r\n- Tea\r\n## Notes\r\n> Ari: Bring cups.';
+  const record = memory(content);
+  const preview = 'We packed.\n\nSupplies\n\n• Pears\n• Tea\n\nNotes\n\nAri: Bring cups.';
+  assert.equal(storyHtml(story(record)), '<p>We packed.</p><h3>Supplies</h3><ul><li>Pears</li><li>Tea</li></ul>' +
+    '<h3>Notes</h3><blockquote>Ari: Bring cups.</blockquote>');
+  assert.equal(accountPreview(record),preview);
+  assert.equal(questionPassage({...record,excerpt:content}),preview);
+  assert.equal(preservedText(record),content);
+});
+
+test('only supported heading lines split prose and their text is escaped', () => {
+  const text = 'An inline ## label\n##no space\n### Later\n  ## Indented';
+  const note = story(memory('## <sun>\n## Rain & wind\n' + text));
+  assert.equal(storyHtml(note),'<h3>&lt;sun&gt;</h3><h3>Rain &amp; wind</h3><p>' + text + '</p>');
+});
+
+test('a heading leaves authored line breaks in surrounding prose intact', () => {
+  const content = '\nFirst verse.\nSecond line.\n\n## Ending\nLast verse.\nFinal line.\n';
+  assert.equal(storyHtml(story(memory(content))),
+    '<p>\nFirst verse.\nSecond line.</p><h3>Ending</h3><p>Last verse.\nFinal line.\n</p>');
+  assert.equal(storyHtml(story(memory('## Ending\n'))),'<h3>Ending</h3>');
+  assert.equal(storyHtml(story(memory('\n## Start\nFirst line.'))),'<h3>Start</h3><p>First line.</p>');
+});
+
+test('heading examples inside a code fence stay literal', () => {
+  const example = '```md\n## Example\nText.\n```';
+  const note = story(memory(example + '\n## Back outside\nMore text.'));
+  assert.equal(storyHtml(note),'<p>' + example + '</p><h3>Back outside</h3><p>More text.</p>');
+});
+
 test('the details block is optional, order independent and conservative about incomplete text', () => {
   assert.equal(story(memory('Apples.\r\n\r\n## Details\r\n\r\n- When: Last summer')).when,'Last summer');
   for (const tail of ['- Extra: a note','- Source: a different note','- When:','This belongs in the account.']) {
