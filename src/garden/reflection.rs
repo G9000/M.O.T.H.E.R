@@ -3,7 +3,6 @@ use super::{
     ClientAccess, GardenStore, PINS, Result, View, contracts, invalid, memory_controls, metadata,
     recallable, recent, settings, summary_review, unavailable,
     view::{self, MemoryView},
-    visible_records,
 };
 use crate::{access::AccessMode, capture, memory_controls::Area};
 use chrono::NaiveDate;
@@ -125,11 +124,12 @@ impl GardenStore {
                     && area.is_none_or(|wanted| owner_area(r) == wanted)
                     && r["id"]
                         .as_str()
-                        .is_some_and(|id| request.include_keepsakes || !settings.hidden(id))
+                        .is_some_and(|id| request.include_keepsakes || !settings.keepsake(id))
             })
             .filter_map(|r| r["id"].as_str().map(str::to_owned))
             .collect::<BTreeSet<_>>();
         memory_controls::exclude_unsafe_derivations(&records, &mut allowed);
+        records.retain(|r| !settings.archived(r));
         view::walk_selection(
             &mut records,
             &owner_area,
@@ -184,7 +184,8 @@ pub(super) fn reflect(
     }
     let settings = settings::Settings::load(tx)?;
     let area = memory_controls::owner_areas(tx)?;
-    let mut records = visible_records(tx, access, &settings)?;
+    let mut records =
+        summary_review::records(tx, |id| access.allows(id) && !settings.keepsake(id))?;
     let mut allowed = records
         .iter()
         .filter(|r| recallable(r))
@@ -192,7 +193,8 @@ pub(super) fn reflect(
         .collect::<BTreeSet<_>>();
     memory_controls::exclude_hidden_sources(tx, &records, &mut allowed)?;
     records.retain(|r| {
-        r["id"].as_str().is_some_and(|id| allowed.contains(id))
+        !settings.archived(r)
+            && r["id"].as_str().is_some_and(|id| allowed.contains(id))
             && (request.include_working
                 || r["kind"] == "decision"
                 || view::selected(r, area(r), Some(MemoryView::Memories)))

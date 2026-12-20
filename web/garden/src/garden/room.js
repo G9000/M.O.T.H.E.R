@@ -1,5 +1,5 @@
 import { errorMessage } from '../../public/errors.js';
-import { eligible, filterCount, resultCount, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
+import { archived, eligible, filterCount, resultCount, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
 import { areaName, kindName, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
 import { connections, icon, memoryLabel, revealCurrent } from './reading-nav.js';
@@ -12,6 +12,7 @@ import { story, storyText } from './story.js';
 export function readingRoom({ snapshot, records, scope, read, walk, getFull, changed, resetScope, typography }) {
   const $ = (selector) => document.querySelector(selector);
   const results = $('#matches'),
+    collection = $('#memory-collection'),
     search = $('#clue'),
     article = $('#room article');
   const shelf = $('#room aside'), browse = $('#browse');
@@ -53,6 +54,8 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   const byId = (id) => rows.find((r) => r.id === id);
   const ids = () => rows.map((r) => r.id);
   const live = () => Boolean(snapshot().liveRevision && !$('#history').checked);
+  collection.hidden = !snapshot().liveRevision;
+  collection.value = 'living';
   const authors = new Set();
   function suggest() {
     $('#tag-suggestions').replaceChildren(...tagSuggestions(records(), search.value).map(tag => {
@@ -96,7 +99,8 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       lens === 'archive' ? areaName(row) + ' · ' + kindName(row) : readingLabel(row),
       row.keepsake ? 'Keepsake' : null,
       row.pinned ? 'Pinned' : null,
-      !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
+      archived(data) ? 'Archived' : !eligible(row) ? (row.sourceReview ? 'Source review needed' : row.status) : null,
+      data.lifecycle?.consolidatedInto ? 'Consolidated' : null,
     ].filter(Boolean).join(' · ');
     $('#room-privacy').innerHTML = row.kind === 'memory' ? privacyPills(lens === 'mother' && witness ? witness : data) : '';
     $('#name').textContent = lens === 'archive' ? row.title : readingTitle(row);
@@ -163,13 +167,13 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     const reason = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
     $('#why').hidden = !reason;
     $('#why').textContent = reason;
-    $('#visit').hidden = !eligible(row);
+    $('#visit').hidden = !eligible(data);
     $('#next').hidden = rows.length < 2;
     const next = rows[(rows.indexOf(row) + 1) % rows.length];
     $('#next-name').textContent = readingTitle(next);
     $('#next').title = 'Next · ' + readingTitle(next);
     $('#open').innerHTML = icon('book') + (lens === 'archive' ? 'Sources &amp; revisions' : 'Open full record');
-    const links = connections(data, id => byId(id) || records().some(r => r.id === id), 3);
+    const links = connections(data, id => !data.partial || byId(id) || records().some(r => r.id === id), 3);
     $('#room-links').hidden = !links;
     $('#room-links').innerHTML = links;
   }
@@ -230,6 +234,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     authorsList();
     const params = {
       ...scope(),
+      collection: collection.value,
       ...splitClue(search.value),
       actor: $('#actor').value.trim(),
       history: $('#history').checked,
@@ -264,11 +269,13 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       $('#more').textContent = 'Show more records';
       if (!rows.length) {
         selected = null;
-        clear(
-          live()
-            ? 'No matches in this view. Try another word or change what you’re showing.'
-            : 'No matches in these snapshot previews. The live Garden can search complete records.'
-        );
+        if (!filtered && params.collection === 'archived')
+          clear('No archived memories in this view. Archiving a memory preserves its story and removes it from ordinary recall.');
+        else if (!filtered && params.collection === 'consolidated')
+          clear('No consolidated records in this view. Only explicit links to a primary memory appear here.');
+        else clear(live()
+          ? 'No matches in this view. Try another word or change what you’re showing.'
+          : 'No matches in these snapshot previews. The live Garden can search complete records.');
         return;
       }
       if (!append) void choose(byId(keepId) ? keepId : rows[0].id);
@@ -282,7 +289,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       if (!append)
         clear(
           errorMessage(error, 'Search unavailable.') +
-            (live() ? ' Use Filters to browse snapshot history instead.' : '')
+            (live() && collection.value === 'living' ? ' Use Filters to browse snapshot history instead.' : '')
         );
       $('#more').hidden = false;
       $('#more').textContent = 'Retry search';
@@ -304,6 +311,13 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     timer = setTimeout(() => query(false, null), 220);
   }
   search.oninput = $('#actor').oninput = debounce;
+  collection.onchange = () => {
+    $('#history').checked = false;
+    $('#history').disabled = collection.value !== 'living';
+    changed();
+    if (narrow.matches) browseList(true);
+    void query(false, null);
+  };
   $('#history').onchange = () => {
     changed();
     void query();
@@ -321,7 +335,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     if (!button) return;
     const id = button.dataset.read;
     const record = byId(id) || records().find(r => r.id === id);
-    if (record) read(id, button, ids(), isReflection(record) ? 'mother' : 'owner');
+    if (record || !reading?.partial) read(id, button, ids(), record && isReflection(record) ? 'mother' : 'owner', true);
   };
   $('#visit').innerHTML = icon('walk') + 'Walk there';
   $('#next').innerHTML = '<span>Next</span><b id="next-name"></b>' + icon('forward');
@@ -377,6 +391,8 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     }
   });
   function reset() {
+    collection.value = 'living';
+    $('#history').disabled = false;
     $('#actor').value = '';
     $('#history').checked = false;
     search.value = '';

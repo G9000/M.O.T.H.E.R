@@ -33,6 +33,15 @@ pub enum MemoryView {
     Working,
 }
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Collection {
+    #[default]
+    Living,
+    Archived,
+    Consolidated,
+}
+
 pub(super) fn memory_space(record: &Value) -> crate::capture::Space {
     let selected = record["content"].as_str().and_then(crate::capture::saved);
     super::spaces::space(record, selected.and_then(|s| s.memory_space))
@@ -100,15 +109,28 @@ pub(super) fn retain_browsable(
     memory_view: Option<MemoryView>,
     settings: &super::settings::Settings,
     include_keepsakes: bool,
+    collection: Collection,
 ) {
-    let hidden = |id: &str| !include_keepsakes && settings.hidden(id);
+    let hidden = |id: &str| !include_keepsakes && settings.keepsake(id);
     if wanted.is_some() || records.iter().any(|r| r["id"].as_str().is_some_and(hidden)) {
         let allowed = safe_ids(records, |id, r| {
             !hidden(id) && wanted.is_none_or(|wanted| super::recallable(r) && area(r) == wanted)
         });
         records.retain(|r| r["id"].as_str().is_some_and(|id| allowed.contains(id)));
     }
-    records.retain(|r| super::recallable(r) && selected(r, area(r), memory_view));
+    records.retain(|r| {
+        let archived = settings.archived(r);
+        let selected_collection = match collection {
+            Collection::Living => !archived,
+            Collection::Archived => archived,
+            Collection::Consolidated => r["id"]
+                .as_str()
+                .is_some_and(|id| settings.consolidated_into.contains_key(id)),
+        };
+        selected_collection
+            && (archived || super::recallable(r))
+            && selected(r, area(r), memory_view)
+    });
 }
 
 pub(super) struct BrowseSafety {
@@ -123,7 +145,7 @@ impl BrowseSafety {
         settings: &super::settings::Settings,
         area: &impl Fn(&Value) -> Area,
     ) -> Self {
-        let keepsake_safe = safe_ids(records, |id, _| !settings.hidden(id));
+        let keepsake_safe = safe_ids(records, |id, _| !settings.keepsake(id));
         let mut area_safe = BTreeSet::new();
         for wanted in [Area::Personal, Area::Work, Area::Mixed, Area::Unclassified] {
             area_safe.extend(safe_ids(records, |_, r| {
@@ -143,6 +165,7 @@ impl BrowseSafety {
 }
 
 struct Search<'a> {
+    collection: Collection,
     clue: &'a str,
     by_save_date: bool,
     area: Option<Area>,
@@ -203,6 +226,7 @@ impl<'a> Search<'a> {
             request,
             &[
                 "clue",
+                "collection",
                 "area",
                 "memoryView",
                 "includeKeepsakes",
@@ -243,6 +267,12 @@ impl<'a> Search<'a> {
             .transpose()?
             .unwrap_or(50) as usize;
         Ok(Self {
+            collection: request
+                .get("collection")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()?
+                .unwrap_or_default(),
             clue,
             by_save_date,
             area,
@@ -279,6 +309,7 @@ impl<'a> Search<'a> {
             self.memory_view,
             settings,
             self.include_keepsakes,
+            self.collection,
         );
 
         records.retain(|r| self.privacy.matches(settings, r));
@@ -415,6 +446,7 @@ impl GardenStore {
         let (total, records) = if let Some(search) = search {
             search.select(records, &area, &settings, &pins)?
         } else {
+            records.retain(|r| !settings.archived(r));
             let total = walk_selection(&mut records, &area, view, &pins, limit);
             (total, records)
         };
@@ -441,13 +473,14 @@ impl GardenStore {
                     "truncated": content.encode_utf16().count() > MAX_VIEW_CONTENT,
                     "revision": r["revision"],
                     "actor": r["actor"],
-                    "eventDate":settings.date(id), "keepsake":settings.hidden(id),
+                    "eventDate":settings.date(id), "keepsake":settings.keepsake(id),
                     "createdAt": r["createdAt"],
                     "updatedAt": r["updatedAt"],
                     "references": r.get("references").cloned().unwrap_or_else(|| json!([])),
                     "sources": r.get("sources").cloned().unwrap_or_else(|| json!([])),
                 });
                 if r["kind"] == "memory" {
+                    settings.label_lifecycle(&super::ClientAccess::default(), id, &mut out);
                     out["privacy"] = json!(settings.privacy(&r));
                     if settings.privacy_default(&r) {
                         out["privacyDefault"] = json!(true);

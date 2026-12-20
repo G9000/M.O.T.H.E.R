@@ -67,12 +67,12 @@ export async function fetchSnapshot(since) {
 }
 
 // Keep private search text out of URLs, history and referrers.
-export async function searchGarden({clue, tags, area, privacy, includeKeepsakes, offset, limit, actor, kind, basis, order}, signal) {
+export async function searchGarden({clue, tags, area, privacy, includeKeepsakes, offset, limit, actor, kind, basis, order, collection}, signal) {
   if (!session) throw Error('Reopen the live Garden to search.');
   const res = await fetch('./api/garden/search', {
     method: 'POST', signal,
     headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
-    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,memoryView:"memories",privacy,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order}),
+    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,memoryView:"memories",privacy,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order,collection}),
   });
   if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
     'Full search is unavailable. Check the connection to the running owner.');
@@ -114,10 +114,7 @@ export async function readToday(args, signal) {
 /** Explicit owner curation; no automatic retry after an uncertain outcome. */
 export async function saveCuration(request) {
   if (!session) throw Error('Open the live owner Garden first.');
-  const res = await fetch('./api/garden/curation', {
-    method: 'POST', headers: { Authorization: `Bearer ${session}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
-  });
+  const res = await postQuery('./api/garden/curation', request);
   const value = await res.json();
   if (!res.ok) throw Object.assign(Error(value.message || 'Curation was refused.'), { status: res.status, code: value.code });
   return value;

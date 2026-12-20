@@ -160,8 +160,9 @@ struct Authority {
 
 impl Authority {
     fn read(tx: &ReadTransaction, auth: &Auth, q: &Question<'_>) -> Result<Self, Stop> {
-        let principal = principal_read(tx, auth, GardenAction::Read)?;
+        let mut principal = principal_read(tx, auth, GardenAction::Read)?;
         require_principal_scope(&principal, "read")?;
+        super::narrow_privacy(tx, &mut principal)?;
         if memory_controls::restricted(tx, auth)?
             || (q.known_at.is_some() && principal.access.mode == AccessMode::Shared)
         {

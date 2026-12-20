@@ -21,6 +21,29 @@ const GENERATION: &str = "22222222-2222-4222-8222-222222222222";
 const JAN: &str = "2026-01-20T00:00:00Z";
 const FEB: &str = "2026-02-02T00:00:00Z";
 
+#[test]
+fn archived_sources_require_deliberate_temporal_recall_and_return_after_restore() {
+    let f = Fixture::new();
+    let source = &f.originals["b"];
+    let change = |action: &str, revision: u64| {
+        let mut request = json!({"workspaceId":WORKSPACE,"generation":GENERATION,
+            "operationId":uuid::Uuid::new_v4().to_string(),"action":action,"recordId":source["id"],
+            "expectedRecordRevision":source["revision"],"expectedCurationRevision":revision});
+        if action == "archive" {
+            request["reason"] = json!("Historical employment evidence");
+        }
+        f.store.v1_curate(request).unwrap();
+    };
+    let before = ask(&f, &f.reader, FEB, None);
+    assert_eq!(before.employers.len(), 1);
+    change("archive", 0);
+    assert!(ask(&f, &f.reader, FEB, None).employers.is_empty());
+    let historical = ask(&f, &f.reader, FEB, Some(FEB));
+    assert_eq!(historical.employers, before.employers);
+    change("restore", 1);
+    assert_eq!(ask(&f, &f.reader, FEB, None).employers, before.employers);
+}
+
 fn ask(f: &Fixture, auth: &Auth, at: &str, known: Option<&str>) -> Answer {
     resolve(
         &f.store,

@@ -992,6 +992,7 @@ impl LocalService {
                     value["v1"]["memorySpaces"] = json!(1);
                     value["v1"]["memoryReflection"] = json!(1);
                     value["v1"]["memoryQuery"] = json!(1);value["v1"]["memoryTags"]=json!(1);
+                    value["v1"]["memoryArchive"] = json!(1);
                     value["v1"]["relationshipPreview"] = json!(self.store.can_prepare_relationship(auth));
                 }
                 if let Err(error) = self.store.require_unscoped_memory_path(auth) {

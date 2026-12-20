@@ -2,10 +2,18 @@
 import { matchesPrivacy } from './privacy.js';
 import { rankMoments, clueWords } from './moments.js';
 
+export const archived = record => record.lifecycle?.state === 'archived';
+
 export function eligible(record) {
   return (
-    !['superseded', 'retracted', 'cancelled'].includes(record.status) && record.sourceReview?.state !== 'needs_review'
+    !archived(record) && !['superseded', 'retracted', 'cancelled'].includes(record.status) && record.sourceReview?.state !== 'needs_review'
   );
+}
+
+function inCollection(record, collection) {
+  if (collection === 'archived') return archived(record);
+  if (collection === 'consolidated') return Boolean(record.lifecycle?.consolidatedInto) && (archived(record) || eligible(record));
+  return eligible(record);
 }
 // The owner determines the space from the complete account before clipping its text.
 // Older sample entries can have only a kind and status.
@@ -51,7 +59,7 @@ export function readingSource(snapshot, history) {
 // Hold dependent records back until the live search confirms them.
 export function inArea(records, scope) {
   const { area, includeKeepsakes } = scope;
-  const rows = records.filter((record) => visible(record, {area, includeKeepsakes}));
+  const rows = records.filter((record) => !archived(record) && visible(record, {area, includeKeepsakes}));
   if (
     rows.every(
       (r) => (scope.area === 'all' || r.areaSafe === true) && (scope.includeKeepsakes || r.keepsakeSafe === true)
@@ -82,9 +90,10 @@ export function readingInArea(reading, scope, allowedIds) {
     (allowedIds.has(row.recordId ?? row.id) ||
       ((scope.area === 'all' || row.areaSafe === true) && (scope.includeKeepsakes || row.keepsakeSafe === true)));
   const links = (rows) => rows.filter(allowed);
-  const witnesses = reading.witnessAccounts.filter(allowed);
+  const witnesses = reading.witnessAccounts.filter(row => allowed(row) && (!archived(row) || row.relation === 'self'));
   return {
     ...reading,
+    primaryMemory: reading.primaryMemory && allowed(reading.primaryMemory) ? reading.primaryMemory : undefined,
     references: links(reading.references),
     referencedBy: links(reading.referencedBy),
     witnessAccounts: witnesses,
@@ -140,7 +149,7 @@ export function tagSuggestions(records, input) {
 export function snapshotPage(records, params) {
   const { kind, actor, clue, history, offset, limit } = params;
   const matches = records.filter(
-    (r) => matchesPrivacy(r, params.privacy) && inMemoryView(r) && hasTags(r, params.tags) &&
+    (r) => !archived(r) && matchesPrivacy(r, params.privacy) && inMemoryView(r) && hasTags(r, params.tags) &&
       (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
   );
   const terms = clueWords(clue);
@@ -184,7 +193,7 @@ export function searchPages(request) {
         page.shown !== page.records.length ||
         (page.records.length > 0 && page.offset + page.shown > page.total) ||
         (page.nextOffset === null) !== page.offset + page.shown >= page.total ||
-        !page.records.every((r) => visible(r, params) && eligible(r) && hasTags(r, params.tags)) ||
+        !page.records.every((r) => visible(r, params) && inCollection(r, params.collection) && hasTags(r, params.tags)) ||
         !(
           page.nextOffset === null ||
           (page.nextOffset === params.offset + page.records.length && page.nextOffset > params.offset)

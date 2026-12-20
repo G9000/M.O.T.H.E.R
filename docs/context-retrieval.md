@@ -8,6 +8,12 @@ The [Garden reading filter](garden-explorer.md#browse-personal-and-work-records)
 
 For an intentional engineering handoff use `mother_project_resume`, a targeted `mother_search_context` without a memory-only filter, or `mother_get_context` with `{"kind":"checkpoint"}`. Direct record access and explicit working and decision spaces remain available under the existing rules.
 
+## Historical recall
+
+Ordinary recall omits archived memories before ranking, counting or filling the available slots. To search both living and archived memories use `mother_search_context` with `includeArchived: true`. To browse only the archive use `mother_list_archived_memories`. Check `v1.memoryArchive` in `mother_get_capabilities` before using these options.
+
+Read an ID with `mother_get_record` and `includeLifecycle: true` to inspect its discovery state, curation revision and any authorized consolidation link. The original record status remains separate. See [Memory archival](memory-archive.md) for grants, review, retries and restoration.
+
 ## Reflecting on memories
 
 Ask “How has my approach to ceramics changed?” or “What commitments did I make to myself?” When `mother_get_capabilities` advertises `v1.memoryReflection: 1`, a reader can call `mother_reflect`. These examples use synthetic topics.

@@ -117,7 +117,10 @@ impl Sources {
         let Some((id, revision)) = binding(uri, q) else {
             return Ok(None);
         };
-        if !authority.principal.access.allows(id) || authority.settings.hidden(id) {
+        if !authority.principal.access.allows(id)
+            || authority.settings.keepsake(id)
+            || (q.known_at.is_none() && authority.settings.archives.contains_key(id))
+        {
             return Ok(None);
         }
         let current = tx.get(RECORDS, id)?;

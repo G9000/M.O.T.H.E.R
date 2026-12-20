@@ -1,7 +1,7 @@
 //! Owner-only reader settings. Receipts and counters are local to this generation.
 use super::{
-    GardenStore, Result, V1_META, Value, View, contracts, identity, invalid, metadata, put, record,
-    reused, settings::Settings, unavailable,
+    GardenStore, Result, Value, View, contracts, identity, invalid, metadata, put, record, reused,
+    settings::Settings, unavailable,
 };
 use crate::error::Error;
 use serde_json::json;
@@ -28,12 +28,26 @@ pub(super) fn state(tx: &impl View, id: &str) -> Result<Value> {
         json!({"workspaceId":workspace["id"],"generation":workspace["generation"],"revision":revision(tx,id)?}),
     )
 }
+pub(super) fn ensure_unused(tx: &impl View, request: &Value) -> Result<()> {
+    let key = format!(
+        "curationReceipt:{}:{}",
+        super::string(request, "generation")?,
+        super::string(request, "operationId")?
+    );
+    if tx.optional_get(LOCAL, &key)?.is_some() {
+        return Err(reused());
+    }
+    Ok(())
+}
 impl GardenStore {
     /// Atomically curate owner recall settings; retry an uncertain request unchanged.
     ///
     /// # Errors
     /// Refuses invalid identities, stale record/settings revisions and reused operations.
     pub fn v1_curate(&self, request: Value) -> Result<Value> {
+        if request.get("action").is_some() {
+            return super::archive::curate(self, request);
+        }
         let fields = [
             "workspaceId",
             "generation",
@@ -79,6 +93,7 @@ impl GardenStore {
         }
         let tx = self.db.begin_write().map_err(unavailable)?;
         identity(&tx, &request)?;
+        super::check_family(&tx, super::inbox::OWNER, &request, "v1_curation")?;
         let key = format!("curationReceipt:{generation}:{operation}");
         if let Some(prior) = tx.get(LOCAL, &key)? {
             if prior["request"] != request {
@@ -109,11 +124,7 @@ impl GardenStore {
             );
         }
         settings.curate(id, keepsake, date);
-        let value = serde_json::to_value(&settings)?;
-        if serde_json::to_vec(&value)?.len() > 1_048_576 {
-            return Err(invalid("Recall settings exceed the workspace limit."));
-        }
-        put(&tx, V1_META, "recallSettings", &value)?;
+        settings.persist(&tx)?;
         let rev = advance(&tx, id)?;
         let mut receipt = json!({"operationId":request["operationId"],"recordId":id,"workspaceId":request["workspaceId"],"generation":request["generation"],"saved":true,
             "curation":{"revision":rev,"keepsake":keepsake,"eventDate":date}});

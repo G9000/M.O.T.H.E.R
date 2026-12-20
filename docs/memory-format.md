@@ -67,4 +67,4 @@ The v1 MCP server includes the same writing guidance at startup and on `mother_w
 
 Keep [selected-conversation data](memory-spaces.md), corrections and speaker labels in their existing structure. Keep next steps and pending work in their usual [working memory](memory-spaces.md#recall-by-purpose) fields. Formatting never changes those classifications.
 
-**The Archive** retains the original title and text. On older records the reader recognizes a narrow set of dated titles and introductory source lines. Unclear boundaries stay in the prose. Use the [review prompt](regarden.md) for any intentional rewrite of a reflection.
+The **Sources** view retains the original title and text. On older records the reader recognizes a narrow set of dated titles and introductory source lines. Unclear boundaries stay in the prose. Use the [review prompt](regarden.md) for any intentional rewrite of a reflection.

@@ -1,7 +1,8 @@
 import { errorMessage, hasStatus } from '../../public/errors.js';
 import { companionAppearance, gardenAppearance } from './seed.js';
 import { attachmentBlob, saveCuration } from './session.js';
-import { inMemoryView } from './browse.js';
+import { archived, inMemoryView } from './browse.js';
+import { archiveChange, archiveControls, archiveNotice } from './archival.js';
 import { createCuration } from './curation.js';
 import { areaName, kindName, letterTitle, readingDate, readingTitle, recordDate, reflection, titlePeriod } from './identity.js';
 import { storyHtml } from './prose.js';
@@ -17,7 +18,7 @@ const OWNER_REVIEW = '@owner-review';
 const LENSES = [
   ['owner', 'My Memories'],
   ['mother', "Mother's Eyes"],
-  ['archive', 'The Archive'],
+  ['archive', 'Sources'],
 ];
 const RETIRED = { retracted: 'Retracted', superseded: 'Superseded', cancelled: 'Cancelled' };
 const BASIS = {
@@ -97,9 +98,10 @@ export function fromSnapshot(src, all) {
     sources: r.sources ?? [],
   });
   const naming = all.filter((r) => r.id !== src.id && (r.references ?? []).includes(src.id)).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  const witnesses = [...(reflection(src) ? [witnessOf(src, 'self')] : []), ...naming.filter((r) => reflection(r) && r.status === 'active' && !r.sourceReview).map((r) => witnessOf(r, 'references'))];
+  const witnesses = [...(reflection(src) ? [witnessOf(src, 'self')] : []), ...naming.filter((r) => reflection(r) && r.status === 'active' && !archived(r) && !r.sourceReview).map((r) => witnessOf(r, 'references'))];
   return {
     recordId: src.id,
+    lifecycle: src.lifecycle,
     privacy: src.privacy, privacyDefault:src.privacyDefault,
     kind: src.kind,
     memorySpace: src.memorySpace,
@@ -191,6 +193,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     return `<header class="rhead">
       <div class="rcaption"><span class="rplace">${esc(kindName(r))}</span>${view}<span>${esc(day || '')}</span></div>
       <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
+      ${archiveNotice(r, stamp)}
       ${RETIRED[r.status] ? `<p class="rnote">${RETIRED[r.status]}, kept as history</p>` : ''}
       ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
     </header>`;
@@ -212,12 +215,13 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     return `<details class="rcuration" ${message ? 'open' : ''}>
       <summary>${icon('pen')} ${r.kind === 'memory' ? 'Memory settings' : 'Keepsake &amp; event date'}</summary>
       <div class="rcuration-fields">
+      ${archiveControls(r, all(), disabled)}
       ${r.kind === 'memory' ? `<div class="rreview">
         ${privacyFields(r, disabled)}
         <p>${r.privacyDefault ? 'No privacy choice saved yet. Explicit grants still apply. ' : ''}Saving Private, Sensitive or Unclassified blocks shared readers. Other choices still require a grant. Nothing is published. Your own assistants keep their permissions.</p>
         <button data-curate="privacy" ${disabled}>Save privacy</button>
       </div>` : ''}
-      <p class="rmeta">${r.keepsake ? 'Keepsake: set aside from ordinary recall, still available here.' : 'This account is available for ordinary recall.'}</p>
+      <p class="rmeta">${archived(r) ? 'Archived · Excluded from ordinary recall' : r.keepsake ? 'Keepsake · Set aside from ordinary recall' : 'No keepsake restriction'}</p>
       <button data-curate="keepsake" ${disabled}>${r.keepsake ? 'Release keepsake' : 'Mark as keepsake'}</button>
       <label>Event date <input type="date" data-curation-date value="${esc(r.eventDate?.value || '')}" ${disabled}></label>
       <button data-curate="date" ${disabled}>Save event date</button>
@@ -235,17 +239,26 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (action === 'date' && (!input?.value || !input.checkValidity())) {
       curationNotice = 'Choose a valid event date.'; render(); return;
     }
-    const changes = action === 'privacy' ? {privacy:{
+    let changes;
+    if (action === 'archive') changes = archiveChange(root);
+    else if (action === 'restore') changes = {action};
+    else if (action === 'privacy') changes = {privacy:{
       visibility:root.querySelector('[data-visibility]').value,
       sensitivity:root.querySelector('[data-sensitivity]').value,
-    }} : action === 'keepsake' ? { keepsake: !r.keepsake } : { eventDate: action === 'clear' ? null : input?.value };
+    }};
+    else if (action === 'keepsake') changes = { keepsake: !r.keepsake };
+    else changes = { eventDate: action === 'clear' ? null : input?.value };
+    if (!changes) return;
     const operation = action === 'check' ? curation.check() : curation.save(r, changes);
     curationNotice = 'Saving owner curation…';
     render();
     try {
-      await operation;
+      const receipt = await operation;
       onCurate?.();
-      if (ask === asked && !root.hidden) await load(r.recordId, 'Owner curation saved. Original account and recorded time are unchanged.');
+      const message = receipt.lifecycle?.action === 'archive' ? 'Archived. Find this memory in the Historical Archive.'
+        : receipt.lifecycle?.action === 'restore' ? 'Restored. Existing privacy and recall settings still apply.'
+        : 'Owner curation saved. Original account and recorded time are unchanged.';
+      if (ask === asked && !root.hidden) await load(receipt.recordId, message);
     } catch (error) {
       if (ask !== asked || root.hidden) return;
       if (hasStatus(error, 409)) await load(r.recordId, 'Curation changed elsewhere. Review the current settings and choose again.');
@@ -309,7 +322,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
           </details>
         </article>`;
         })
-        .join('') + (r.witnessOmitted ? `<p class="rnote">${r.witnessOmitted} more ${r.witnessOmitted === 1 ? 'reflection names' : 'reflections name'} this memory. They are listed in the Archive.</p>` : '')
+        .join('') + (r.witnessOmitted ? `<p class="rnote">${r.witnessOmitted} more ${r.witnessOmitted === 1 ? 'reflection names' : 'reflections name'} this memory. They are listed in Sources.</p>` : '')
     );
   }
 
@@ -325,7 +338,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       return `
         <div class="rempty">
           <p><b>No account in your own words is recorded for this.</b></p>
-          <p>This record is an interpretation written by ${writer(a.writer)}. Read it under Mother's Eyes, or see what it cites in the Archive.</p>
+          <p>This record is an interpretation written by ${writer(a.writer)}. Read it under Mother's Eyes, or see what it cites in Sources.</p>
         </div>`;
     const capture = conversation(r);
     const label = capture ? 'Selected conversation' : lines[a.form];
@@ -342,7 +355,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const link = (b) =>
       b.available === false
         ? `<li><code>${esc(b.id)}</code> ${copy(b.id, 'record ID')}<br><span class="rgap">Not available here. This is a gap in what can be shown, not proof that it never existed.</span></li>`
-        : `<li><button class="rrecord" data-read="${esc(b.id)}"><span>${esc(readingTitle(b))}<small>${esc(perspective(b.basis) || kindName(b))}${b.status !== 'active' ? ' · ' + esc(b.status) : ''}${b.sourceReview ? ' · Source review needed' : ''}</small></span>${icon('forward')}</button></li>`;
+        : `<li><button class="rrecord" data-read="${esc(b.id)}"><span>${esc(readingTitle(b))}<small>${esc(perspective(b.basis) || kindName(b))}${archived(b) ? ' · Archived' : b.status !== 'active' ? ' · ' + esc(b.status) : ''}${b.sourceReview ? ' · Source review needed' : ''}</small></span>${icon('forward')}</button></li>`;
     const length = r.length == null ? (r.truncated ? 'Only the first 4,000 characters are in this snapshot' : 'As in the snapshot') : `${r.length.toLocaleString('en-GB')} characters${r.truncated ? ', cut short for reading' : ', complete'}`;
     return `
       <h3 id="provenance" tabindex="-1">This record</h3>
@@ -351,7 +364,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         ${row('Kind', esc(r.kind))}
         ${r.tagAliases?.length ? row('Tag aliases', r.tagAliases.map(({alias, tag}) => `#${esc(alias)} → #${esc(tag)}`).join('<br>')) : ''}
         ${row('Garden appearance', `${esc(appearance.form)} with ${esc(companionAppearance(appearance.seed).form)} · Seed <code>${appearance.seed}</code> ${copy(appearance.seed, 'garden seed')}`)}
-        ${row('Status', esc(r.status))}
+        ${row('Status', esc(r.lifecycle?.state ?? r.status))}
+        ${archived(r) && r.lifecycle.archivedBy ? row('Archived by', esc(r.lifecycle.archivedBy)) : ''}
         ${row('Revision', esc(r.revision))}
         ${row('Last written by', writer(r.actor))}
         ${row('Perspective', r.basis ? `${esc(perspective(r.basis) || r.basis)} <span class="rmeta">(${esc(BASIS[r.basis] ?? 'meaning not known')})</span>` : 'Not recorded for this kind of record')}
@@ -456,7 +470,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
           <details class="rmore" ${curationNotice || curation.pending ? 'open' : ''}>
           <summary aria-label="Reading options and memory settings" title="Reading options">•••</summary>
           <div class="rtools">
-            ${walk && !root.hasAttribute?.('data-flower') ? `<button data-walk ${snapshotOf(r.recordId) ? '' : 'disabled'}>${icon('walk')} Walk there</button>` : ''}
+            ${walk && !archived(r) && !root.hasAttribute?.('data-flower') ? `<button data-walk ${snapshotOf(r.recordId) ? '' : 'disabled'}>${icon('walk')} Walk there</button>` : ''}
             ${metadata(r,note)}
           </div></details>
         </div>
@@ -609,6 +623,13 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (t.dataset.tag && onTag) {
       close();
       onTag(t.dataset.tag);
+    } else if (t.dataset.openRestore !== undefined) {
+      for (const panel of root.querySelectorAll('.rmore, .rcuration, .rarchive-controls')) panel.open = true;
+      root.querySelector('.rarchive-controls summary')?.focus();
+    } else if (t.dataset.cancelArchive !== undefined) {
+      const controls = t.closest('details');
+      controls.open = false;
+      controls.querySelector('summary').focus();
     } else if (t.dataset.curate) void curate(t.dataset.curate);
     else if (t.dataset.attachment !== undefined) void openAttachment(t);
     else if (t.dataset.close !== undefined) close();

@@ -404,6 +404,74 @@ fn already_resolved_canonical_proposals_are_read_only() {
 }
 
 #[test]
+fn archive_review_shows_every_target_and_requires_explicit_whole_batch_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("native.redb");
+    let uuid = || uuid::Uuid::new_v4().to_string();
+    let workspace = uuid();
+    let generation = uuid();
+    let store =
+        mother::garden::store::GardenStore::initialize(&path, &workspace, &generation).unwrap();
+    store.v1_initialize("Synthetic review").unwrap();
+    let auth = store
+        .v1_grant(
+            "synthetic",
+            &["read".into(), "memory:write".into()],
+            &mother::access::ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let write = |title: &str| {
+        store.v1_call(&auth,"mother_write_record",json!({"workspaceId":workspace,"generation":generation,
+        "operationId":uuid(),"expectedRevision":0,"record":{"kind":"memory","title":title,"content":"A note","basis":"source","status":"active"}})).unwrap()["record"]["id"].clone()
+    };
+    let one = write("Letter");
+    let two = write("Envelope");
+    let main = write("Correspondence");
+    store.v1_call(&auth,"mother_propose_memory_archive",json!({"workspaceId":workspace,"generation":generation,"operationId":uuid(),
+        "action":"archive","items":[{"id":one,"expectedRevision":1,"expectedCurationRevision":0,"reason":"Duplicate","consolidatedInto":{"id":main,"expectedRevision":1}},
+        {"id":two,"expectedRevision":1,"expectedCurationRevision":0,"reason":"Only for history"}]})).unwrap();
+    drop(store);
+    let mut inbox = Inbox::open_native(path.clone()).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    let screen = render(&mut inbox, 110, 36);
+    for text in [
+        "Archive 2 memories",
+        "Letter",
+        "Envelope",
+        "Correspondence",
+        "Duplicate",
+        "Only for history",
+    ] {
+        assert!(screen.contains(text), "{text} missing");
+    }
+    inbox.input(press(KeyCode::Char('e'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::Review);
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::ConfirmSave);
+    assert!(render(&mut inbox, 110, 36).contains("Enter confirms the whole list"));
+    inbox.input(press(KeyCode::Esc)).unwrap();
+    let count = || {
+        mother::garden::store::GardenStore::open_active(&path)
+            .unwrap()
+            .v1_call(&auth, "mother_list_archived_memories", json!({}))
+            .unwrap()["total"]
+            .clone()
+    };
+    assert_eq!(count(), 0);
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
+    let saved = render(&mut inbox, 110, 36);
+    assert!(
+        saved.contains("archived")
+            && saved.contains(one.as_str().unwrap())
+            && saved.contains(two.as_str().unwrap())
+    );
+    assert_eq!(count(), 2);
+}
+
+#[test]
 fn explicit_native_inbox_reuses_review_flow_without_opening_sqlite() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("native.redb");

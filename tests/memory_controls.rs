@@ -94,6 +94,97 @@ fn work() -> Value {
 }
 
 #[test]
+fn archiving_requires_current_read_and_save_consent_for_every_memory_and_primary() {
+    let f = Fixture::new();
+    let personal = f.write("Birthday", "Personal letter")["record"].clone();
+    let project = f.write("Schedule", "Project memo")["record"].clone();
+    f.classify(&personal, json!({"area":"personal"}));
+    f.classify(&project, work());
+    let request = |mut value: Value| {
+        value["workspaceId"] = json!(f.workspace);
+        value["generation"] = json!(f.generation);
+        value["operationId"] = json!(Uuid::new_v4().to_string());
+        value
+    };
+    let item = json!({"id":personal["id"],"expectedRevision":1,"expectedCurationRevision":0,"reason":"Private filing note"});
+    let archive = request(item.clone());
+    f.choose("personal", "off");
+    assert_eq!(
+        f.read("mother_archive_memory", archive.clone())
+            .unwrap_err()
+            .code(),
+        "MEMORY_SAVING_OFF"
+    );
+    f.choose("both", "automatic");
+    let mut cross = item.clone();
+    cross["consolidatedInto"] = json!({"id":project["id"],"expectedRevision":1});
+    assert_eq!(
+        f.read("mother_archive_memory", request(cross))
+            .unwrap_err()
+            .code(),
+        "DESTINATION_REQUIRED"
+    );
+    f.choose("personal", "ask");
+    assert_eq!(
+        f.read("mother_archive_memory", archive.clone())
+            .unwrap_err()
+            .code(),
+        "MEMORY_APPROVAL_REQUIRED"
+    );
+    let proposal = request(json!({"action":"archive","items":[item]}));
+    let admission = f
+        .read("mother_propose_memory_archive", proposal.clone())
+        .unwrap();
+    assert_eq!(admission["privacyScoped"], true);
+    assert!(!admission.to_string().contains("Private filing note"));
+    let save = request(
+        json!({"proposalId":admission["proposal"]["id"],"action":"save","expectedRevision":1}),
+    );
+    f.choose("personal", "off");
+    assert_eq!(
+        f.store.v1_review_proposal(save.clone()).unwrap_err().code(),
+        "MEMORY_SAVING_OFF"
+    );
+    f.choose("work", "ask");
+    assert!(f.store.v1_review_proposal(save.clone()).is_err());
+    assert!(
+        f.read(
+            "mother_get_receipt",
+            json!({"operationId":proposal["operationId"]})
+        )
+        .is_err()
+    );
+    f.choose("personal", "ask");
+    assert_eq!(
+        f.read("mother_list_archived_memories", json!({})).unwrap()["total"],
+        0
+    );
+    assert_eq!(f.store.v1_review_proposal(save).unwrap()["status"], "saved");
+    let archived = f
+        .read("mother_get_record", json!({"id":personal["id"]}))
+        .unwrap();
+    assert_eq!(archived["lifecycle"]["state"], "archived");
+    assert!(archived["lifecycle"].get("reason").is_none());
+    assert!(archived["lifecycle"].get("archivedBy").is_none());
+    f.choose("work", "automatic");
+    assert_eq!(
+        f.read("mother_list_archived_memories", json!({})).unwrap()["total"],
+        0
+    );
+    let page = f
+        .read(
+            "mother_search_context",
+            json!({"query":"letter","mode":"literal","includeArchived":true}),
+        )
+        .unwrap();
+    assert_eq!(page["records"], json!([]));
+    assert!(
+        f.read("mother_get_record", json!({"id":personal["id"]}))
+            .is_err()
+    );
+}
+
+#[test]
 fn work_only_excludes_private_originals_and_derived_links_across_read_paths() {
     let f = Fixture::new();
     let personal = f.write("Atlas personal experience", "PRIVATE_ORIGINAL_MARKER");

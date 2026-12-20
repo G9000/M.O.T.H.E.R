@@ -25,7 +25,7 @@ function source(item, row, feature = false) {
   const archive = item.kind === 'tend';
   const title = esc(readingTitle(row));
   const quote = passage(row, feature ? 250 : 138);
-  const action = archive ? 'Review in The Archive' : feature ? 'Read the story' : 'Open record';
+  const action = archive ? 'Review sources' : feature ? 'Read the story' : 'Open record';
   return `<button type="button" class="day-source" data-suggestion="${item.index}" data-source="${item.sources.indexOf(row)}">
     <span class="day-account">
       <small>${byline(row)}</small>

@@ -427,7 +427,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
         assert!(tool["description"].as_str().unwrap().contains("- When:"));
     }
-    assert_eq!(tools.len(), 33);
+    assert_eq!(tools.len(), 37);
     assert!(
         !tools
             .iter()
@@ -561,7 +561,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 32);
+    assert_eq!(catalog.len(), 36);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());
@@ -611,6 +611,65 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         "/api/media/{}",
         approved["verification"]["sha256"].as_str().unwrap()
     );
+    let reading = first.call(
+        "mother_get_record",
+        json!({"id":target["id"],"includeLifecycle":true}),
+    );
+    let archive = json!({"workspaceId":ws,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),
+        "id":target["id"],"expectedRevision":target["revision"],
+        "expectedCurationRevision":reading["lifecycle"]["curationRevision"],"reason":"Keep the original video"});
+    assert_eq!(
+        transfer.rpc(
+            "tools/call",
+            json!({"name":"mother_archive_memory","arguments":archive})
+        )["result"]["isError"],
+        true
+    );
+    let archived = first.call("mother_archive_memory", archive.clone());
+    assert_eq!(second.call("mother_archive_memory", archive), archived);
+    assert_eq!(
+        second.call("mother_list_archived_memories", json!({}))["records"][0]["id"],
+        target["id"]
+    );
+    assert_eq!(
+        second.call("mother_list_tags", json!({}))["tags"],
+        json!([])
+    );
+    assert_eq!(transfer.call(STATUS, query.clone()), approved);
+    assert_eq!(
+        browser_request(port, "GET", &media_path, bearer, ""),
+        (200, bytes.clone())
+    );
+    let (status, body) = browser_request(port, "GET", &record_path, bearer, "");
+    assert_eq!(status, 200);
+    let info: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(info["lifecycle"]["state"], "archived");
+    let (status, media) = browser_request(port, "GET", "/api/media", bearer, "");
+    assert_eq!(status, 200);
+    let listing: Value = serde_json::from_slice(&media).unwrap();
+    assert_eq!(
+        listing["images"][0]["sha256"],
+        approved["verification"]["sha256"]
+    );
+    assert_eq!(
+        listing["images"][0]["memoryLinks"][0]["memoryId"],
+        target["id"]
+    );
+    let restore = json!({"workspaceId":ws,"generation":generation,"operationId":uuid::Uuid::new_v4().to_string(),
+        "recordId":target["id"],"expectedRecordRevision":target["revision"],
+        "expectedCurationRevision":info["curation"]["revision"],"action":"restore"}).to_string();
+    let owner_restore = || browser_request(port, "POST", "/api/garden/curation", bearer, &restore);
+    let result = owner_restore();
+    assert_eq!(result.0, 200);
+    assert_eq!(owner_restore(), result);
+    let restored: Value = serde_json::from_slice(&result.1).unwrap();
+    assert_eq!(restored["saved"], true);
+    assert_eq!(restored["lifecycle"]["items"][0]["state"], "active");
+    assert_eq!(
+        second.call("mother_get_record", json!({"id":target["id"]})),
+        target
+    );
+    assert_eq!(transfer.call(STATUS, query.clone()), approved);
     assert_eq!(
         browser_request(port, "GET", &media_path, bearer, ""),
         (200, bytes)

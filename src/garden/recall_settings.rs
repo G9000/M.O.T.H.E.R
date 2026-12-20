@@ -14,6 +14,10 @@ pub(super) struct Settings {
     event_dates: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     privacy: BTreeMap<String, Review>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) archives: BTreeMap<String, super::archive::Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) consolidated_into: BTreeMap<String, super::archive::Primary>,
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -158,6 +162,7 @@ impl Settings {
             .unwrap_or_default())
     }
     pub(super) fn validate(&self, tx: &impl View) -> Result<()> {
+        super::archive::validate_settings(tx, self)?;
         for (id, review) in &self.privacy {
             contracts::id(id)?;
             let r = record(tx, id)?;
@@ -218,7 +223,22 @@ impl Settings {
         if names.len() <= 32 { names } else { Vec::new() }
     }
     pub(super) fn hidden(&self, id: &str) -> bool {
+        self.keepsake(id) || self.archives.contains_key(id)
+    }
+    pub(super) fn keepsake(&self, id: &str) -> bool {
         self.keepsakes.contains(id)
+    }
+    pub(super) fn archived(&self, r: &Value) -> bool {
+        r["id"]
+            .as_str()
+            .is_some_and(|id| self.archives.contains_key(id))
+    }
+    pub(super) fn persist(&self, tx: &redb::WriteTransaction) -> Result<()> {
+        let value = serde_json::to_value(self)?;
+        if serde_json::to_vec(&value)?.len() > 1_048_576 {
+            return Err(invalid("Recall settings exceed the workspace limit."));
+        }
+        put(tx, V1_META, "recallSettings", &value)
     }
     pub(super) fn date(&self, id: &str) -> Option<Value> {
         self.event_dates
@@ -249,11 +269,7 @@ impl GardenStore {
         metadata(&tx, "workspace")?;
         let mut settings = Settings::load(&tx)?;
         edit(&mut settings, &tx)?;
-        let value = serde_json::to_value(&settings)?;
-        if serde_json::to_vec(&value)?.len() > 1_048_576 {
-            return Err(invalid("Recall settings exceed the workspace limit."));
-        }
-        put(&tx, V1_META, "recallSettings", &value)?;
+        settings.persist(&tx)?;
         tx.commit().map_err(unavailable)?;
         Ok(json!({"saved":true}))
     }

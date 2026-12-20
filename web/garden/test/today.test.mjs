@@ -211,7 +211,7 @@ test('readings distinguish interpretations, escape saved text and offer a review
   assert.match(html, /My account/);
   assert.match(html, /Saved 4 Jan 2021/);
   assert.match(html, /18 Mar 2020/);
-  assert.match(html, /Review in The Archive/);
+  assert.match(html, /Review sources/);
   assert.match(html, /&lt;svg/);
   assert.ok(!html.includes(unsafe));
   const prompt = html.match(/<textarea[^>]*>(.*?)<\/textarea>/s)[1];

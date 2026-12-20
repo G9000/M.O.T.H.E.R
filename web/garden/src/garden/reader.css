@@ -336,6 +336,15 @@
 .rreview button:enabled:hover {background:var(--brass);}
 .rcuration-fields input {max-width:100%;margin:4px 0;}
 .reader .rcuration-fields button:disabled {opacity:.6;}
+.rarchive {margin:18px 0;padding:4px 14px;border-left:2px solid var(--iris);font:14px/1.55 var(--face);color:var(--soft);overflow-wrap:anywhere;}
+.rarchive p {margin:4px 0;}
+.rarchive button {color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-align:left;}
+.rarchive-controls {width:100%;padding-bottom:14px;border-bottom:1px solid var(--line);}
+.rarchive-controls label {display:grid;gap:6px;margin-bottom:12px;min-width:0;}
+.rarchive-controls select {min-width:0;padding:9px;font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);}
+.rarchive-controls p {line-height:1.55;margin:12px 0;}
+.rarchive-controls [data-curate] {background:var(--ink);color:var(--paper);}
+.rarchive-controls [data-curate]:enabled:hover {background:var(--brass);}
 .rcites {display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 
 .rmedia figure {

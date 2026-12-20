@@ -1,4 +1,6 @@
 //! Native v1 compatibility records, credentials and receipts in the Garden transaction.
+#[path = "archive.rs"]
+mod archive;
 #[path = "curation.rs"]
 mod curation;
 #[path = "engineering.rs"]
@@ -597,6 +599,12 @@ impl GardenStore {
     pub fn v1_call(&self, auth: &Auth, tool: &str, mut args: Value) -> Result<Value> {
         let bound = auth.with_conversation(&mut args)?;
         let auth = &bound;
+        if matches!(
+            tool,
+            "mother_archive_memory" | "mother_restore_memory" | "mother_propose_memory_archive"
+        ) {
+            return archive::change(self, Some(auth), tool, args);
+        }
         if tool == "mother_get_memory_controls" {
             contracts::strict(&args, &[])?;
             let tx = self.db.begin_read().map_err(unavailable)?;
@@ -718,16 +726,14 @@ impl GardenStore {
             "mother_prepare_relationship" => {
                 relationship_preview::prepare(&tx, auth, &p.access, &args)?
             }
-            "mother_read_original" => original::read(&tx, auth, &p.access, &args)?,
+            "mother_read_original" => original::read(&tx, auth, &p.access, args)?,
             "mother_find_moment" => moments::find(&tx, auth, &p.access, &args)?,
             "mother_project_resume" => project::resume(&tx, auth, &p.access, &args)?,
+            "mother_list_archived_memories" => archive::list(&tx, auth, &p.access, &args)?,
             "mother_get_record" => {
+                let include_lifecycle = original::take_lifecycle(&mut args)?;
                 let id = required_id(&args, "id")?;
-                let mut r = summary_review::inspect(&tx, &p.access, id)?;
-                if memory_controls::restricted(&tx, auth)? {
-                    memory_controls::annotate(&tx, &mut r)?;
-                }
-                r
+                original::current(&tx, auth, &p.access, id, include_lifecycle)?
             }
             "mother_get_record_history" => {
                 if p.access.mode == AccessMode::Shared {
@@ -747,6 +753,7 @@ impl GardenStore {
                     .or(tx.get(INBOX_OPERATIONS, &k)?)
                     .ok_or_else(not_found)?;
                 let mut r = op["receipt"].clone();
+                archive::check_receipt_access(&p.access, &op)?;
                 if r.get("proposal").is_some_and(Value::is_object)
                     && evidence_read_blocked(&tx, &r["proposal"], true)?
                 {
@@ -768,7 +775,11 @@ impl GardenStore {
                 p.access.proposal(&auth.client_id, &mut proposal)?;
                 proposal = full_proposal(&tx, proposal, &p.access)?;
                 p.access.proposal(&auth.client_id, &mut proposal)?;
-                proposal
+                if proposal.get("lifecycle").is_some() {
+                    archive::proposal_summary(&proposal)
+                } else {
+                    proposal
+                }
             }
             _ => return Err(invalid("Unknown v1 tool")),
         };
@@ -1009,6 +1020,16 @@ fn write_transaction(
         if p["kind"] != v["record"]["kind"] {
             return Err(Error::domain("KIND_MISMATCH", "Record kind cannot change."));
         }
+        if p["kind"] == "memory"
+            && settings::Settings::load(tx)?
+                .archives
+                .contains_key(string(p, "id")?)
+        {
+            return Err(Error::domain(
+                "CONFLICT",
+                "Restore this archived memory before editing it.",
+            ));
+        }
     }
     references(tx, &v["record"])?;
     let mut time = clock.now();
@@ -1178,6 +1199,10 @@ fn preflight_small_export(tx: &redb::ReadTransaction) -> Result<()> {
         {
             let (_, bytes) = entry.map_err(unavailable)?;
             let row: Value = serde_json::from_slice(bytes.value())?;
+            if table.name() == INBOX_OPERATIONS.name() && row["request"].get("lifecycle").is_some()
+            {
+                return Err(full());
+            }
             let size = if table.name() == OPERATIONS.name() {
                 row["receipt"].to_string().len()
             } else if table.name() == INBOX_OPERATIONS.name() {
@@ -1465,6 +1490,12 @@ fn audit_operation(tx: &redb::ReadTransaction, k: &str, op: &Value) -> Result<()
     Ok(())
 }
 fn audit_inbox_operation(tx: &redb::ReadTransaction, w: &Value, op: &Value) -> Result<()> {
+    if op["family"] == "archive" {
+        return archive::audit_direct(tx, w, op);
+    }
+    if !matches!(op["family"].as_str(), Some("propose" | "review")) {
+        return Err(invalid("Unknown native inbox operation."));
+    }
     let id = if op["family"] == "propose" {
         string(&op["receipt"]["proposal"], "id")?
     } else {
@@ -1500,6 +1531,9 @@ fn audit_inbox_operation(tx: &redb::ReadTransaction, w: &Value, op: &Value) -> R
     };
     if op["family"] == "review" && review.as_ref() != Some(op) {
         return Err(invalid("Native review attribution disagrees"));
+    }
+    if p.get("lifecycle").is_some() {
+        return archive::audit_proposal(tx, w, &p, &admission, review.as_ref());
     }
     let mut canonical = Vec::new();
     if let Some(review) = &review
@@ -1707,7 +1741,9 @@ fn visible_records(
     access: &ClientAccess,
     settings: &settings::Settings,
 ) -> Result<Vec<Value>> {
-    summary_review::records(tx, |id| access.allows(id) && !settings.hidden(id))
+    summary_review::living(tx, settings, |id| {
+        access.allows(id) && !settings.keepsake(id)
+    })
 }
 #[allow(clippy::too_many_arguments)]
 fn context_for_principal(
@@ -1796,7 +1832,8 @@ fn context(
             false
         });
     }
-    let visible = |id: &str| ordinary(id) && !excluded_pins.contains(id);
+    let visible =
+        |id: &str| access.allows(id) && !settings.keepsake(id) && !excluded_pins.contains(id);
     let (since, before) = contracts::time_window(&query)?;
     let q = query
         .get("query")
@@ -1834,7 +1871,7 @@ fn context(
             "The balanced overview is a single page. Use order \"recent\" or \"created\" to paginate.",
         ));
     }
-    let all = summary_review::records(tx, visible)?;
+    let all = summary_review::living(tx, &settings, visible)?;
     let mut by_kind = counts();
     let mut recallable_kind = counts();
     let mut recallable_total = 0;
@@ -2188,9 +2225,9 @@ fn pin(
         let p = if let Some(p) = current {
             p
         } else {
-            if !recallable(&r) {
+            if !recallable(&r) || settings::Settings::load(tx)?.archives.contains_key(id) {
                 return Err(invalid(
-                    "Retracted, superseded or cancelled records cannot be pinned",
+                    "Archived, retracted, superseded or cancelled records cannot be pinned",
                 ));
             }
             if tx
@@ -2286,6 +2323,9 @@ fn duplicate(records: &[Value], draft: &Value) -> Result<Option<String>> {
 }
 fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<Value> {
     let w = metadata(tx, "workspace")?;
+    if p.get("lifecycle").is_some() {
+        return archive::proposal_details(tx, p, access, &w);
+    }
     if evidence_read_blocked(tx, &p, false)? {
         redact_gardening_proposal(&mut p);
         return Ok(p);
@@ -2571,7 +2611,10 @@ impl GardenStore {
             .into_iter()
             .filter(|p| p["status"] == "pending")
             .collect::<Vec<_>>();
-        let listed=proposals.iter().take(100).map(|p|json!({"id":p["id"],"title":p["record"]["title"],"actor":p["actor"],"status":p["status"],"revision":p["revision"]})).collect::<Vec<_>>();
+        let listed = proposals.iter().take(100).map(|p| {
+            let title = p.get("title").unwrap_or(&p["record"]["title"]);
+            json!({"id":p["id"],"title":title,"actor":p["actor"],"status":p["status"],"revision":p["revision"]})
+        }).collect::<Vec<_>>();
         Ok(
             json!({"workspace":metadata(&tx,"workspace")?,"omitted":proposals.len()-listed.len(),"proposals":listed}),
         )
@@ -2593,6 +2636,7 @@ impl GardenStore {
         tx.set_durability(Durability::Immediate)
             .map_err(unavailable)?;
         identity(&tx, &v)?;
+        curation::ensure_unused(&tx, &v)?;
         if let Some(r) = prior(&tx, inbox::OWNER, &v, "v1_review")? {
             return Ok(r);
         }
@@ -2606,7 +2650,9 @@ impl GardenStore {
             ));
         }
         let save = v["action"] == "save";
-        let receipt = if save {
+        let receipt = if p.get("lifecycle").is_some() {
+            archive::review(&tx, &p, &v, self.clock.as_ref())?
+        } else if save {
             identity(&tx, &p)?;
             let destination = memory_controls::review_destination(&tx, &p)?;
             let draft = v.get("record").unwrap_or(&p["record"]).clone();

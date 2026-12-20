@@ -142,6 +142,23 @@ pub(super) fn owner_areas(tx: &impl View) -> Result<impl Fn(&Value) -> Area> {
     Ok(move |record: &Value| classified(&policy, record).map_or(Area::Unclassified, |d| d.area))
 }
 
+pub(super) fn require_destination(
+    tx: &impl View,
+    target: &Destination,
+    ids: impl Iterator<Item = String>,
+) -> Result<()> {
+    let policy = load(tx)?;
+    for id in ids {
+        if classified(&policy, &record(tx, &id)?) != Some(target) {
+            return Err(Error::domain(
+                "DESTINATION_REQUIRED",
+                "Review memories within the selected saving destination.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A derived record is safe only while everything it names stays inside the selection:
 /// each `references` ID, and each record ID that appears anywhere in its `sources`
 /// (such as a URI naming a hidden original). Exclusion is transitive. Dependencies are
@@ -379,6 +396,9 @@ pub(super) fn scoped_receipt(tx: &impl View, auth: &Auth, receipt: Value) -> Res
     let mut out = json!({"operationId":op,"generation":generation,"requestHash":operation["requestHash"],"privacyScoped":true,"conversationId":auth.conversation_id});
     if receipt["record"].is_object() {
         out["record"] = json!({"id":receipt["record"]["id"],"revision":receipt["record"]["revision"],"kind":receipt["record"]["kind"],"status":receipt["record"]["status"]});
+    }
+    if receipt["lifecycle"].is_object() {
+        out["lifecycle"] = receipt["lifecycle"].clone();
     }
     if receipt["proposal"].is_object() {
         let p = &receipt["proposal"];

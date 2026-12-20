@@ -177,6 +177,161 @@ fn configured_for(
     (config, workspace, generation)
 }
 #[test]
+fn large_originals_supply_the_archival_revision_without_changing_default_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::connect(&config);
+    let request = |mut v: Value| {
+        v["workspaceId"] = json!(workspace);
+        v["generation"] = json!(generation);
+        v["operationId"] = json!(uuid::Uuid::new_v4().to_string());
+        v
+    };
+    let record = client.call(
+        "mother_write_record",
+        request(json!({
+            "expectedRevision":0, "record":{
+                "kind":"memory", "status":"active", "basis":"source",
+                "title":"Postcards", "content":"港の灯り".repeat(2500)
+            }
+        })),
+    )["record"]
+        .clone();
+    let id = &record["id"];
+    let large = client.result(
+        "mother_get_record",
+        json!({"id":id,"includeLifecycle":true}),
+    );
+    assert_eq!(
+        large["structuredContent"]["error"]["code"],
+        "READ_RESULT_TOO_LARGE"
+    );
+    let mut args = json!({"id":id,"source":"record","maxResponseBytes":4096});
+    let unmodified = client.call("mother_read_original", args.clone());
+    args["includeLifecycle"] = json!(true);
+    let read = |client: &mut Client| {
+        let mut query = args.clone();
+        let mut assembled = String::new();
+        let mut first = None;
+        loop {
+            let page = client.call("mother_read_original", query.clone());
+            assert_eq!(page["startByte"], assembled.len());
+            assembled.push_str(page["fragment"].as_str().unwrap());
+            if page["nextCursor"].is_null() {
+                break;
+            }
+            query["cursor"] = page["nextCursor"].clone();
+            first.get_or_insert(query.clone());
+        }
+        (
+            serde_json::from_str::<Value>(&assembled).unwrap(),
+            first.unwrap(),
+        )
+    };
+    let (current, next) = read(&mut client);
+    assert_eq!(current["lifecycle"]["curationRevision"], 0);
+    client.call(
+        "mother_archive_memory",
+        request(json!({
+            "id":id,"expectedRevision":current["revision"],
+            "expectedCurationRevision":current["lifecycle"]["curationRevision"],
+            "reason":"Earlier account."
+        })),
+    );
+    let stale = client.result("mother_read_original", next);
+    assert_eq!(stale["structuredContent"]["error"]["code"], "CURSOR_STALE");
+    let (mut archived, _) = read(&mut client);
+    assert_eq!(archived["lifecycle"]["state"], "archived");
+    assert_eq!(archived["lifecycle"]["reason"], "Earlier account.");
+    assert_eq!(archived["lifecycle"]["curationRevision"], 1);
+    archived.as_object_mut().unwrap().remove("lifecycle");
+    assert_eq!(archived, record);
+    args.as_object_mut().unwrap().remove("includeLifecycle");
+    assert_eq!(client.call("mother_read_original", args), unmodified);
+}
+
+#[test]
+fn archive_pages_resume_after_budget_trimming_and_review_receipts_remain_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::connect(&config);
+    assert_eq!(
+        client.call("mother_get_capabilities", json!({}))["v1"]["memoryArchive"],
+        1
+    );
+    let request = |mut v: Value| {
+        v["workspaceId"] = json!(workspace);
+        v["generation"] = json!(generation);
+        v["operationId"] = json!(uuid::Uuid::new_v4().to_string());
+        v
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    let mut changes = vec![];
+    for i in 0..14 {
+        let saved=client.call("mother_write_record",request(json!({"expectedRevision":0,"record":{
+            "kind":"memory","title":format!("Letter {i}"),"basis":"source","content":"sapphire","status":"active"}})));
+        let id = &saved["record"]["id"];
+        ids.insert(id.as_str().unwrap().to_owned());
+        changes.push(json!({"id":id,"expectedRevision":1,"expectedCurationRevision":0,"reason":"桜".repeat(500)}));
+    }
+    let proposal = request(json!({"action":"archive","items":changes}));
+    let admitted = client.call("mother_propose_memory_archive", proposal.clone());
+    assert_eq!(admitted["proposal"]["itemCount"], 14);
+    assert_eq!(
+        client.call(
+            "mother_get_receipt",
+            json!({"operationId":proposal["operationId"]})
+        ),
+        admitted
+    );
+    assert_eq!(
+        client.call(
+            "mother_get_proposal",
+            json!({"id":admitted["proposal"]["id"]})
+        )["status"],
+        "pending"
+    );
+    assert_eq!(
+        client.call("mother_list_archived_memories", json!({}))["total"],
+        0
+    );
+    for item in changes {
+        client.call("mother_archive_memory", request(item));
+    }
+    let mut args = json!({"limit":20});
+    let mut pages = 0;
+    loop {
+        let reply = client.call("mother_list_archived_memories", args.clone());
+        let rows = reply["records"].as_array().unwrap();
+        assert_eq!(reply["total"], 14);
+        assert_eq!(reply["pagination"]["returnedRecords"], rows.len());
+        assert!(!rows.is_empty());
+        for row in rows {
+            assert_eq!(row["lifecycle"]["state"], "archived");
+            assert!(ids.remove(row["id"].as_str().unwrap()));
+        }
+        pages += 1;
+        if reply["pagination"]["hasMore"] == false {
+            break;
+        }
+        args["cursor"] = reply["pagination"]["nextCursor"].clone();
+    }
+    assert!(pages > 1 && ids.is_empty());
+    let id = &proposal["items"][0]["id"];
+    let restored = client.call(
+        "mother_restore_memory",
+        request(json!({"id":id,"expectedRevision":1,"expectedCurationRevision":1})),
+    );
+    assert_eq!(restored["lifecycle"]["items"][0]["state"], "active");
+    let visible = client.call(
+        "mother_search_context",
+        json!({"query":"sapphire","mode":"literal"}),
+    );
+    assert_eq!(visible["records"].as_array().unwrap().len(), 1);
+    assert_eq!(visible["records"][0]["id"], *id);
+}
+
+#[test]
 fn tag_tools_propose_without_replacing_the_memory_over_stdio() {
     let dir = tempfile::tempdir().unwrap();
     let (config, workspace, generation) = configured(dir.path(), true, false);
@@ -226,7 +381,7 @@ fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 34);
+    assert_eq!(tools.len(), 38);
     assert!(
         tools
             .iter()
@@ -249,7 +404,7 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let (config, _, _) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 26);
+    assert_eq!(tools.len(), 30);
     assert!(
         !tools
             .iter()
@@ -365,7 +520,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let mut client = Client::connect(&config);
     assert!(client.instructions.contains("## Details"));
     let tools = client.tools();
-    assert_eq!(tools.len(), 26);
+    assert_eq!(tools.len(), 30);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {

@@ -618,10 +618,21 @@ fn capture_in(
             ] {
                 fingerprint.update(part.as_bytes());
             }
-            let mut values = visible_records(tx, &access, &settings)?
-                .into_iter()
-                .filter(recallable)
-                .collect::<Vec<_>>();
+            let mut values = if query.args["includeArchived"] == true {
+                let mut values = super::summary_review::records(tx, |id| {
+                    access.allows(id) && !settings.keepsake(id)
+                })?;
+                for r in &mut values {
+                    if settings.archived(r) {
+                        let id = contracts::string(r, "id")?.to_owned();
+                        settings.label_lifecycle(&access, &id, r);
+                    }
+                }
+                values
+            } else {
+                visible_records(tx, &access, &settings)?
+            };
+            values.retain(recallable);
             if query.kind.as_deref() == Some("memory") {
                 let area = super::memory_controls::owner_areas(tx)?;
                 values.retain(|r| super::engineering::show(r, area(r)));
@@ -636,7 +647,15 @@ fn capture_in(
         Audience::Explorer(wanted, view, privacy) => {
             let area = super::memory_controls::owner_areas(tx)?;
             let mut values = super::summary_review::records(tx, |_| true)?;
-            super::view::retain_browsable(&mut values, &area, wanted, view, &settings, false);
+            super::view::retain_browsable(
+                &mut values,
+                &area,
+                wanted,
+                view,
+                &settings,
+                false,
+                super::view::Collection::Living,
+            );
             let mut access = json!({"mode":"owner","area":wanted.map_or(json!("all"),|a|json!(a))});
             if let Some(view) = view {
                 access["memoryView"] = json!(view);
@@ -989,7 +1008,7 @@ fn run(
         progress.new_records += 1;
         progress.new_passages += entry.vectors.len();
         let entry = Arc::new(entry);
-        if query.plan.is_some() {
+        if query.plan.is_some() || r.value["lifecycle"]["state"] == "archived" {
             cached.insert(r.id.clone(), entry);
             continue;
         }
@@ -1163,7 +1182,7 @@ fn eligible_record(value: &Value) -> Result<Eligible> {
 
 fn eligible(tx: &impl View, allowed: impl Fn(&str) -> bool) -> Result<Vec<Eligible>> {
     let settings = super::settings::Settings::load(tx)?;
-    super::summary_review::records(tx, |id| allowed(id) && !settings.hidden(id))?
+    super::summary_review::living(tx, &settings, |id| allowed(id) && !settings.keepsake(id))?
         .iter()
         .filter(|r| recallable(r))
         .map(eligible_record)
@@ -1395,7 +1414,7 @@ pub fn index_with(
         let mut current = tx.get(super::RECORDS, &record.id)?;
         if let Some(r) = &mut current {
             super::summary_review::Review::default()
-                .annotate(&tx, r, &|id| !settings.hidden(id))?;
+                .annotate(&tx, r, &|id| !settings.keepsake(id))?;
         }
         let current = current
             .filter(|v| recallable(v) && !settings.hidden(&record.id))

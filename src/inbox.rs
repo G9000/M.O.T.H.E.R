@@ -80,6 +80,14 @@ pub(crate) fn candidate(record: &Value) -> Result<Value> {
     contracts::normalize_draft(v)
 }
 pub(crate) fn dedup(p: &Value) -> String {
+    if let Some(changes) = p.get("lifecycle") {
+        return contracts::hash(&contracts::canonical(&json!([
+            p["actor"],
+            p["workspaceId"],
+            p["generation"],
+            changes
+        ])));
+    }
     contracts::hash(&json!({"actor":p["actor"],"workspaceId":p["workspaceId"],"generation":p["generation"],"source":p["source"],"basis":p["basis"],"record":p["record"],"targetId":p["targetId"],"expectedRevision":p["expectedRevision"]}).to_string())
 }
 fn list<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {

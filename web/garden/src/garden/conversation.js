@@ -8,7 +8,7 @@ const text = value => typeof value === 'string' && Boolean(value.trim());
 const note = item => text(item?.author) && text(item.text);
 
 // Never infer roles from prose or from a partially fetched JSON object.
-// An incomplete selection can still be inspected verbatim in the Archive.
+// An incomplete selection can still be inspected verbatim under Sources.
 export function conversation(record) {
   const raw = record.content;
   if (typeof raw !== 'string' || !raw.trimStart().startsWith('{')) return null;
@@ -38,7 +38,7 @@ export function conversation(record) {
 export function conversationHtml(capture, preview = false) {
   if (capture.incomplete) return `<p class="rnote">${preview ?
     'Open the full record to check the saved conversation.' :
-    'The speaker labels could not be verified. The Archive shows the available text.'}</p>`;
+    'The speaker labels could not be verified. Open Sources to see the available text.'}</p>`;
   let remaining = preview ? 660 : Infinity;
   const parts = [];
   for (const n of capture.notes) {

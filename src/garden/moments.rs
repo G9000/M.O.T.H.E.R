@@ -43,8 +43,8 @@ pub(super) fn find(
     let settings = settings::Settings::load(tx)?;
     let area = super::memory_controls::owner_areas(tx)?;
     let workspace = metadata(tx, "workspace")?;
-    let records: Vec<_> = super::summary_review::records(tx, |id| {
-        access.allows(id) && (include || !settings.hidden(id))
+    let records: Vec<_> = super::summary_review::living(tx, &settings, |id| {
+        access.allows(id) && (include || !settings.keepsake(id))
     })?
     .into_iter()
     .filter(recallable)

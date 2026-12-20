@@ -36,6 +36,7 @@ struct Owner {
     observes_context_refresh: bool,
     accepts_read_budget: bool,
     accepts_memory_controls: bool,
+    accepts_archive: bool,
 }
 
 impl AttachmentClient for Owner {
@@ -109,6 +110,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
                 || value["changes"].as_array().is_some_and(|v| !v.is_empty())
         }
         "mother_find_moment"
+        | "mother_list_archived_memories"
         | "mother_recall_memories"
         | "mother_query"
         | "mother_get_context"
@@ -130,7 +132,7 @@ fn read_event(name: &str, reply: &CallToolResult) -> Option<&'static str> {
 }
 impl ServerHandler for Bridge {
     fn get_info(&self) -> ServerConfig {
-        const INSTRUCTIONS: &str = "M.O.T.H.E.R shared garden through its local owner service. When memoryTags is advertised, search existing tags before saving a memory, reuse suitable names and keep dates and categories out of narrative titles. Your harness retains its memory, intelligence, permissions and instruction hierarchy. Read authorized shared context, resolve complete records, and publish only selected attributed content. Pending proposals remain outside canonical recall until local owner approval. MCP cannot grant, approve, migrate, activate or launch. Preserve operation UUIDs after uncertain results and reconcile receipts; this bridge never retries a mutation automatically. Attachment proposals require a dedicated owner grant. Use advertised attachment tools, retain the operation UUID, and require a verified receipt before reporting success. If the host cannot supply original bytes, use the owner file handoff.";
+        const INSTRUCTIONS: &str = "M.O.T.H.E.R shared garden through its local owner service. When memoryTags is advertised, search existing tags before saving a memory, reuse suitable names and keep dates and categories out of narrative titles. Your harness retains its memory, intelligence, permissions and instruction hierarchy. Read authorized shared context, resolve complete records, and publish only selected attributed content. Pending proposals remain outside canonical recall until local owner approval. When memoryArchive is advertised, use archive operations for explicitly selected memories. Treat archived results as historical and preserve operation IDs for retries. MCP cannot grant, approve, migrate, activate or launch. Preserve operation UUIDs after uncertain results and reconcile receipts; this bridge never retries a mutation automatically. Attachment proposals require a dedicated owner grant. Use advertised attachment tools, retain the operation UUID, and require a verified receipt before reporting success. If the host cannot supply original bytes, use the owner file handoff.";
         let context = self.owner.lock().is_ok_and(|owner| {
             owner
                 .tools
@@ -195,6 +197,11 @@ impl ServerHandler for Bridge {
         let name = request.name.clone();
         let result = tokio::task::spawn_blocking(move || {
             let args = Value::Object(request.arguments.unwrap_or_default());
+            if !session.accepts_archive &&
+                (args.get("includeArchived").is_some() || args.get("includeLifecycle").is_some())
+            {
+                return Err(Error::domain("UNSUPPORTED_VERSION", "Upgrade the owner and reconnect before requesting memory archival information."));
+            }
             if !session.accepts_memory_controls
                 && (args.get("conversationId").is_some() || args.get("destination").is_some())
             {
@@ -261,6 +268,35 @@ fn remove_read_budget_from_catalog(tools: &mut [Tool]) {
         let schema = std::sync::Arc::make_mut(&mut tool.input_schema);
         if let Some(fields) = schema.get_mut("properties").and_then(Value::as_object_mut) {
             fields.remove("maxResponseBytes");
+        }
+    }
+}
+
+fn remove_archive_from_catalog(tools: &mut Vec<Tool>) {
+    tools.retain(|tool| {
+        !matches!(
+            tool.name.as_ref(),
+            "mother_archive_memory"
+                | "mother_restore_memory"
+                | "mother_list_archived_memories"
+                | "mother_propose_memory_archive"
+        )
+    });
+    for tool in tools {
+        let field = match tool.name.as_ref() {
+            "mother_get_record" => {
+                tool.description = Some("Read one complete current record by public ID, including its status and revision.".into());
+                "includeLifecycle"
+            }
+            "mother_search_context" => "includeArchived",
+            "mother_read_original" => "includeLifecycle",
+            _ => continue,
+        };
+        if let Some(props) = std::sync::Arc::make_mut(&mut tool.input_schema)
+            .get_mut("properties")
+            .and_then(Value::as_object_mut)
+        {
+            props.remove(field);
         }
     }
 }
@@ -356,6 +392,10 @@ impl Owner {
         if available["v1"]["momentLookup"] != 1 {
             tools.retain(|t| t.name.as_ref() != "mother_find_moment");
         }
+        let accepts_archive = available["v1"]["memoryArchive"] == 1;
+        if !accepts_archive {
+            remove_archive_from_catalog(&mut tools);
+        }
         if available["v1"]["memoryTags"] != 1 {
             tools.retain(|t| {
                 !matches!(
@@ -429,6 +469,7 @@ impl Owner {
             observes_context_refresh: available["contextRefreshObservations"] == 1,
             accepts_read_budget,
             accepts_memory_controls,
+            accepts_archive,
         })
     }
 }
@@ -507,6 +548,27 @@ mod tests {
         )));
         for code in ["STORE_UNAVAILABLE", "OWNER_BUSY", "RESTART_REQUIRED"] {
             assert!(transient_startup_error(&Error::domain(code, "")), "{code}");
+        }
+    }
+
+    #[test]
+    fn older_owner_cannot_advertise_archive_tools_or_flags() {
+        let mut tools = garden::advertised_context_tools().unwrap();
+        let total = tools.len();
+        remove_archive_from_catalog(&mut tools);
+        assert_eq!(tools.len(), total - 4);
+        for tool in tools {
+            let schema = serde_json::to_value(&tool.input_schema).unwrap();
+            for key in ["includeArchived", "includeLifecycle"] {
+                assert!(schema["properties"].get(key).is_none());
+                assert!(
+                    !tool
+                        .description
+                        .as_deref()
+                        .unwrap_or_default()
+                        .contains(key)
+                );
+            }
         }
     }
 

@@ -134,15 +134,18 @@ async function launch() {
       scene?.reading(null);
       $('#reader').removeAttribute('data-flower');
       home.inert = false;
-      if (mustRefresh) void refresh();
+      if (mustRefresh) {
+        dismissAsk();
+        void refresh();
+      }
     },
     onCurate() {
       mustRefresh = true;
       if (!reader.isOpen) void refresh();
     },
   });
-  function read(id, from = document.activeElement, order = null, lens) {
-    if (!get(id)) return;
+  function read(id, from = document.activeElement, order = null, lens, linked = false) {
+    if (!get(id) && !(linked && snapshot.liveRevision)) return;
     home.inert = true;
     reader.open(id, from, order, lens);
   }

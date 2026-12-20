@@ -465,7 +465,7 @@ function showPreservation(root, data, options) {
   else if (data.listing.truncated)
     checks.append(el('p', 'The media inventory reached the size limit. Some files are outside this view.', 'gc-meta'));
   const groups = [
-    ['review', 'Source review needed', 'Open the archive and compare the referenced revisions before using these accounts.'],
+    ['review', 'Source review needed', 'Open Sources and compare the referenced revisions before using these accounts.'],
     ['duplicates', 'Possible duplicate groups', 'These complete records have matching text. Compare who saved them and when before deciding whether they describe the same moment.'],
     ['incomplete', 'Incomplete account text', 'The text is empty or a structured conversation cannot be read from the preview. Inspect the full account before drawing a conclusion.'],
     ['unavailable', 'References unavailable here', 'A link points outside this selection or to an account that is no longer current. Check its archive and the selected space.'],

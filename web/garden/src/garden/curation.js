@@ -3,7 +3,7 @@ import { hasStatus } from '../../public/errors.js';
 const KEY = 'garden-curation-pending-v1';
 /** @param {{send: typeof import('./session.js').saveCuration, storage?: Storage, uuid?: () => string}} options */
 export function createCuration({ send, storage, uuid = () => crypto.randomUUID() }) {
-  /** @type {{workspaceId: string, generation: string, operationId: string, recordId: string} | null} */
+  /** @type {{workspaceId: string, generation: string, operationId: string, recordId: string, action?:string, expectedRecordRevision:number, expectedCurationRevision:number} | null} */
   let pending = null;
   let busy = false, storageError = false;
   try {
@@ -23,6 +23,14 @@ export function createCuration({ send, storage, uuid = () => crypto.randomUUID()
     try {
       const receipt = await send(structuredClone(request));
       if (!receipt?.saved || ['operationId', 'recordId', 'workspaceId', 'generation'].some(k => receipt[k] !== request[k])) throw Error('Unrecognized save receipt');
+      if (request.action) {
+        const result = receipt.lifecycle?.items?.[0];
+        if (receipt.lifecycle?.action !== request.action || receipt.lifecycle.items?.length !== 1 ||
+            result?.id !== request.recordId || result.revision !== request.expectedRecordRevision ||
+            result.curationRevision !== request.expectedCurationRevision + 1 ||
+            result.state !== (request.action === 'archive' ? 'archived' : 'active'))
+          throw Error('Unrecognized archive receipt');
+      }
       clear();
       return receipt;
     } catch (error) {
@@ -39,8 +47,9 @@ export function createCuration({ send, storage, uuid = () => crypto.randomUUID()
       const request = {
         workspaceId: reading.curation.workspaceId, generation: reading.curation.generation,
         operationId: uuid(), recordId: reading.recordId, expectedRecordRevision: reading.revision,
-        expectedCurationRevision: reading.curation.revision, keepsake: reading.keepsake === true,
-        eventDate: reading.eventDate?.value ?? null, ...changes,
+        expectedCurationRevision: reading.curation.revision,
+        ...(changes.action ? {} : { keepsake: reading.keepsake === true, eventDate: reading.eventDate?.value ?? null }),
+        ...changes,
       };
       try {
         if (storageError || !storage) throw Error();

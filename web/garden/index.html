@@ -97,7 +97,14 @@
             </div>
           </details>
           <div class="memory-tags" id="tag-suggestions" role="group" aria-label="Matching tags in this snapshot"></div>
-          <div class="list-info"><span id="count" role="status"></span></div>
+          <div class="list-info">
+            <select id="memory-collection" aria-label="Memory collection" hidden>
+              <option value="living">Living Memory Garden</option>
+              <option value="archived">Historical Archive</option>
+              <option value="consolidated">Consolidated records</option>
+            </select>
+            <span id="count" role="status"></span>
+          </div>
           <div id="results">
             <div id="matches" class="memory-list" role="group" aria-label="Memory results"></div>
             <button id="more" hidden>Show more</button>
@@ -118,7 +125,7 @@
               <div class="lenses" role="group" aria-label="Perspective">
                 <button data-lens="owner" aria-pressed="true">My Memories</button>
                 <button data-lens="mother" aria-pressed="false">Mother’s Eyes<span id="room-letters" class="rnumber" hidden></span></button>
-                <button data-lens="archive" aria-pressed="false">The Archive</button>
+                <button data-lens="archive" aria-pressed="false">Sources</button>
               </div>
               <div id="room-type"></div>
             </div>

@@ -156,20 +156,40 @@ pub(super) fn inspect(tx: &impl View, access: &ClientAccess, id: &str) -> Result
     if derived(&r) {
         let settings = settings::Settings::load(tx)?;
         Review::default().annotate(tx, &mut r, &|source| {
-            access.allows(source) && !settings.hidden(source)
+            access.allows(source) && !settings.keepsake(source)
         })?;
     }
     Ok(r)
 }
 
 pub(super) fn records(tx: &impl View, visible: impl Fn(&str) -> bool) -> Result<Vec<Value>> {
+    select(tx, &visible, &visible)
+}
+
+/// Archived sources still substantiate a current account. Exclude them as
+/// candidates without treating their references as withdrawals.
+pub(super) fn living(
+    tx: &impl View,
+    settings: &settings::Settings,
+    visible: impl Fn(&str) -> bool,
+) -> Result<Vec<Value>> {
+    select(tx, &visible, &|id| {
+        visible(id) && !settings.archives.contains_key(id)
+    })
+}
+
+fn select(
+    tx: &impl View,
+    visible: &impl Fn(&str) -> bool,
+    candidate: &impl Fn(&str) -> bool,
+) -> Result<Vec<Value>> {
     let mut review = Review::default();
     // Skip inaccessible payloads before decoding. Release the table before
     // following references, since a write transaction may reopen it below.
     let mut records = Vec::new();
     for entry in tx.table(RECORDS)?.iter().map_err(unavailable)? {
         let (key, bytes) = entry.map_err(unavailable)?;
-        if visible(key.value()) {
+        if candidate(key.value()) {
             let record: Value = serde_json::from_slice(bytes.value())?;
             if record["id"] != key.value() {
                 return Err(unavailable("Record ID does not match its table key"));
@@ -178,7 +198,7 @@ pub(super) fn records(tx: &impl View, visible: impl Fn(&str) -> bool) -> Result<
         }
     }
     for r in &mut records {
-        review.annotate(tx, r, &visible)?;
+        review.annotate(tx, r, visible)?;
     }
     Ok(records)
 }

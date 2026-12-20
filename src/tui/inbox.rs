@@ -90,6 +90,8 @@ impl Inbox {
             "Already resolved. Return to the inbox."
         } else if self.stale() {
             "Conflict. Request a fresh proposal or dismiss this one."
+        } else if self.proposal["lifecycle"].is_object() {
+            "Check every item. This decision applies to the whole list."
         } else {
             "Check the source and changes before sharing."
         }
@@ -105,7 +107,7 @@ impl Inbox {
             let mut request = json!({"workspaceId":self.workspace["id"],"generation":self.workspace["generation"],
                 "operationId":uuid::Uuid::new_v4().to_string(),"proposalId":self.proposal["id"],
                 "expectedRevision":self.proposal["revision"],"action":action});
-            if action == "save" {
+            if action == "save" && !self.proposal["lifecycle"].is_object() {
                 request["record"] = self.candidate.clone();
             }
             request
@@ -117,7 +119,12 @@ impl Inbox {
                 self.page = InboxPage::List;
                 self.proposal = Value::Null;
                 self.editor = None;
-                let outcome = if receipt["status"] == "saved" {
+                let outcome = if receipt["receipt"]["lifecycle"].is_object() {
+                    self.last_save = Some(receipt);
+                    self.page = InboxPage::SaveReceipt;
+                    self.view.top = 0;
+                    "Discovery updated for all selected memories."
+                } else if receipt["status"] == "saved" {
                     self.last_save = Some(receipt);
                     self.page = InboxPage::SaveReceipt;
                     self.view.top = 0;
@@ -203,7 +210,7 @@ impl Inbox {
                 KeyCode::Char('s' | 'd' | 'e') if self.proposal["status"] != "pending" => {
                     self.message = "Already resolved. Return to the inbox.".into();
                 }
-                KeyCode::Char('e') => {
+                KeyCode::Char('e') if !self.proposal["lifecycle"].is_object() => {
                     self.editor = Some(Editor::new(&self.candidate));
                     self.page = InboxPage::Edit;
                 }
@@ -255,7 +262,12 @@ impl Inbox {
                 _ => {}
             },
             InboxPage::SaveReceipt => match key.code {
-                KeyCode::Enter => {
+                KeyCode::Enter
+                    if !self
+                        .last_save
+                        .as_ref()
+                        .is_some_and(|r| r["receipt"]["lifecycle"].is_object()) =>
+                {
                     self.page = InboxPage::SavedRevision;
                     self.view.top = 0;
                 }
@@ -333,6 +345,11 @@ impl Inbox {
                 "d dismiss   r refresh   Esc inbox",
                 self.message.as_str(),
             ),
+            InboxPage::Review if self.proposal["lifecycle"].is_object() => (
+                "Review memory discovery",
+                "s approve all  d dismiss  r refresh  Esc inbox  ↑↓ scroll",
+                self.message.as_str(),
+            ),
             InboxPage::Review => (
                 "Review memory",
                 "s save  e edit  d dismiss  r refresh  Esc inbox  ↑↓ scroll  Home/End",
@@ -343,6 +360,18 @@ impl Inbox {
                 "Tab field  Ctrl+S review  Esc cancel  ←→ change  Ctrl+U clear",
                 "",
             ),
+            InboxPage::SaveReceipt
+                if self
+                    .last_save
+                    .as_ref()
+                    .is_some_and(|r| r["receipt"]["lifecycle"].is_object()) =>
+            {
+                (
+                    "Memory discovery receipt",
+                    "Esc inbox   ↑↓ scroll",
+                    self.message.as_str(),
+                )
+            }
             InboxPage::SaveReceipt => (
                 "Save receipt",
                 "Enter saved revision   Esc inbox   ↑↓ scroll",
@@ -362,6 +391,11 @@ impl Inbox {
         let content = panel(frame, area, title, keys, status);
         let body = match self.page {
             InboxPage::List => unreachable!(),
+            InboxPage::Review | InboxPage::ConfirmSave | InboxPage::ConfirmDismiss
+                if self.proposal["lifecycle"].is_object() =>
+            {
+                archive_review(&self.proposal, self.page, self.stale())
+            }
             InboxPage::Review => {
                 let mut lines = vec![
                     format!("From: {}", value(&self.proposal, "actor")),
@@ -429,7 +463,18 @@ impl Inbox {
                 let receipt = &result["receipt"];
                 let record = &receipt["record"];
                 let mut lines = Vec::new();
-                if self.page == InboxPage::SavedRevision {
+                if let Some(items) = receipt["lifecycle"]["items"].as_array() {
+                    lines.push(format!("Operation  {}", value(receipt, "operationId")));
+                    lines.push(format!("Committed  {}", value(receipt, "committedAt")));
+                    for item in items {
+                        lines.push(format!(
+                            "{}  {}  ·  curation {}",
+                            value(item, "id"),
+                            value(item, "state"),
+                            item["curationRevision"]
+                        ));
+                    }
+                } else if self.page == InboxPage::SavedRevision {
                     append_record(&mut lines, record);
                 } else {
                     lines.extend([
@@ -464,6 +509,57 @@ impl Inbox {
         self.view.text(frame, content, &body);
     }
 }
+fn archive_review(p: &Value, page: InboxPage, stale: bool) -> String {
+    let mut lines = vec![format!(
+        "{}  ·  requested by {}",
+        value(p, "title"),
+        value(p, "actor")
+    )];
+    if stale {
+        lines.push("Conflict. Refresh or dismiss this proposal.".into());
+    }
+    lines.push(match page {
+        InboxPage::ConfirmDismiss => "Dismiss this entire request? No memory will change.",
+        _ if p["lifecycle"]["action"] == "restore" => "Return these memories to ordinary recall where privacy and keepsake settings allow.",
+        _ => "Move these memories out of ordinary recall and the living Garden. Originals and revisions stay available.",
+    }.into());
+    if page == InboxPage::ConfirmSave {
+        lines.push("Enter confirms the whole list. Esc returns to review.".into());
+    }
+    for (index, item) in p["lifecycle"]["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        let row = &p["reviewItems"][index];
+        lines.push(format!(
+            "\n{}. {} · {}",
+            index + 1,
+            value(row, "title"),
+            value(row, "actor")
+        ));
+        lines.push(format!(
+            "{} · revision {} · curation {}",
+            value(item, "id"),
+            item["expectedRevision"],
+            item["expectedCurationRevision"]
+        ));
+        if let Some(reason) = item["reason"].as_str() {
+            lines.push(format!("Reason · {reason}"));
+        }
+        if let Some(primary) = item.get("consolidatedInto") {
+            lines.push(format!(
+                "Primary · {} · {} · revision {}",
+                value(row, "primaryTitle"),
+                value(primary, "id"),
+                primary["expectedRevision"]
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
 fn value<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }

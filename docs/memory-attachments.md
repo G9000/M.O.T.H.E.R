@@ -33,7 +33,7 @@ To withdraw the association, run `mother garden media backfill revoke --db "$db"
 
 ## Read it
 
-Open the memory in any of the three Garden Reader lenses and choose the file under **Moments captured**. The Archive includes the original digest, approval time, source and evidence ID. The Reading Path's **Has media** filter includes records with displayable approved assets. The owner gallery's total byte and listing limits also apply to the reader.
+Open the memory in any of the three Garden Reader lenses and choose the file under **Moments captured**. The **Sources** view includes the original digest, approval time, source and evidence ID. The Reading Path's **Has media** filter includes records with displayable approved assets. The owner gallery's total byte and listing limits also apply to the reader.
 
 ## Storage and authority
 

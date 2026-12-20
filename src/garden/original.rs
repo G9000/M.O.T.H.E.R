@@ -6,12 +6,42 @@ use super::{
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 
+pub(super) fn take_lifecycle(args: &mut Value) -> Result<bool> {
+    match args
+        .as_object_mut()
+        .and_then(|o| o.remove("includeLifecycle"))
+    {
+        None => Ok(false),
+        Some(Value::Bool(flag)) => Ok(flag),
+        _ => Err(invalid("includeLifecycle must be a boolean.")),
+    }
+}
+
+pub(super) fn current(
+    tx: &impl View,
+    auth: &Auth,
+    access: &ClientAccess,
+    id: &str,
+    include_lifecycle: bool,
+) -> Result<Value> {
+    let mut r = super::summary_review::inspect(tx, access, id)?;
+    if r["kind"] == "memory" {
+        super::archive::inspect(tx, access, id, &mut r, include_lifecycle)?;
+    }
+    if super::memory_controls::restricted(tx, auth)? {
+        super::memory_controls::annotate(tx, &mut r)?;
+    }
+    Ok(r)
+}
+
 pub(super) fn read(
     tx: &impl View,
     auth: &Auth,
     access: &ClientAccess,
-    args: &Value,
+    mut args: Value,
 ) -> Result<Value> {
+    let include_lifecycle = take_lifecycle(&mut args)?;
+    let args = &args;
     contracts::strict(args, &["source", "id", "cursor", "maxResponseBytes"])?;
     let budget = crate::pagination::response_budget(args)?.unwrap_or(12_288);
     let source = string(args, "source")?;
@@ -19,8 +49,12 @@ pub(super) fn read(
     let mut original = match (source, id) {
         ("record", Some(id)) => {
             contracts::id(id)?;
-            access.require(id)?;
-            record(tx, id)?
+            if include_lifecycle {
+                current(tx, auth, access, id, true)?
+            } else {
+                access.require(id)?;
+                record(tx, id)?
+            }
         }
         ("persona", None) if access.mode == AccessMode::Shared => {
             return Err(Error::domain(
@@ -28,7 +62,8 @@ pub(super) fn read(
                 "This credential cannot read the stored persona.",
             ));
         }
-        ("persona", None) => metadata(tx, "persona")?,
+        ("persona", None) if !include_lifecycle => metadata(tx, "persona")?,
+        ("persona", None) => return Err(invalid("Lifecycle is available only for records.")),
         _ => {
             return Err(invalid(
                 "Choose a record with its ID, or the persona without an ID.",
@@ -203,6 +238,36 @@ mod tests {
                 .unwrap();
             assert_eq!(assemble(&store, auth, args.clone()), expected);
         }
+        let change = |name: &str, revision: u64| {
+            let mut request = json!({
+                "workspaceId":workspace,"generation":generation,"operationId":Uuid::new_v4().to_string(),
+                "id":id,"expectedRevision":1,"expectedCurationRevision":revision
+            });
+            if name == "mother_archive_memory" {
+                request["reason"] = json!("Filing decision visible only to the owner.");
+                request["consolidatedInto"] = json!({"id":hidden["id"],"expectedRevision":1});
+            }
+            store.v1_call(&owner, name, request).unwrap();
+        };
+        change("mother_archive_memory", 0);
+        let detailed =
+            json!({"source":"record","id":id,"maxResponseBytes":4096,"includeLifecycle":true});
+        let guest = assemble(&store, &shared, detailed);
+        let lifecycle = &guest["lifecycle"];
+        assert_eq!(lifecycle["state"], "archived");
+        assert_eq!(lifecycle["curationRevision"], 1);
+        assert!(lifecycle["archivedAt"].is_string());
+        for private in ["reason", "archivedBy", "consolidatedInto"] {
+            assert!(lifecycle.get(private).is_none());
+        }
+        assert_eq!(guest["references"], json!([]));
+        assert_eq!(
+            guest,
+            store
+                .v1_call(&shared, "mother_get_record", json!({"id":id}))
+                .unwrap()
+        );
+        change("mother_restore_memory", 1);
         let persona_args = json!({"source":"persona","maxResponseBytes":4096});
         let expected = store
             .v1_call(&owner, "mother_get_context", json!({"limit":1}))

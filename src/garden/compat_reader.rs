@@ -2,7 +2,7 @@
 //!
 //! The reader offers three lenses over the same stored evidence: Mother's Eyes (existing
 //! assistant reflections, attributed), My Memories (the record's own account, labelled by how it
-//! was captured) and The Archive (exact identifiers, provenance and revisions). It is a pure,
+//! was captured) and Sources & revisions (exact identifiers, provenance and revisions). It is a pure,
 //! deterministic projection made in one read transaction. It never writes, never generates text,
 //! and never treats a title or guessed ID as a relationship: a reflection is shown only because
 //! its stored `references` name the record.
@@ -226,8 +226,9 @@ impl GardenStore {
         let label = |r: &Value, mut preview: Value| {
             let id = r["id"].as_str().unwrap_or_default();
             preview["area"] = json!(area(r));
-            preview["keepsake"] = json!(settings.hidden(id));
+            preview["keepsake"] = json!(settings.keepsake(id));
             if r["kind"] == "memory" {
+                settings.label_lifecycle(&super::ClientAccess::default(), id, &mut preview);
                 preview["privacy"] = json!(settings.privacy(r));
                 if settings.privacy_default(r) {
                     preview["privacyDefault"] = json!(true);
@@ -287,7 +288,7 @@ impl GardenStore {
                 }
                 let candidates: Vec<&&Value> = naming
                     .iter()
-                    .filter(|n| is_reflection(n) && n["status"] == "active" && super::recallable(n))
+                    .filter(|n| !settings.archived(n) && is_reflection(n) && n["status"] == "active" && super::recallable(n))
                     .collect();
                 let witness_omitted = candidates.len().saturating_sub(MAX_REFLECTIONS);
                 witnesses.extend(
@@ -343,6 +344,10 @@ impl GardenStore {
                     "readOnly": true,
                 }));
                 crate::tags::copy(r,&mut out);
+                if let Some(link) = settings.consolidated_into.get(id)
+                    && let Some(primary) = by_id.get(link.id.as_str()) {
+                    out["primaryMemory"] = brief(primary);
+                }
                 if let Some(review)=r.get("sourceReview"){out["sourceReview"]=review.clone();}
                 for key in [
                     "nextStep",

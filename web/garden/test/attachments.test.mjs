@@ -82,7 +82,7 @@ test('curation settlement refreshes recovery controls after navigating to anothe
         querySelector(selector) {
           if (selector !== '.rcuration') return {focus() {}};
           return {set outerHTML(html) {
-            root.innerHTML = root.innerHTML.replace(/<details class="rcuration"[\s\S]*?<\/details>/, html);
+            root.innerHTML = root.innerHTML.replace(/<details class="rcuration"[\s\S]*?<\/div>\s*<\/details>/, html);
           }};
         },
         addEventListener(name, handler) { handlers[name] = handler; },

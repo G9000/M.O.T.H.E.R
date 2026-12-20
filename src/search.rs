@@ -90,10 +90,16 @@ impl Query {
                 "cursor",
                 "includePersona",
                 "includePinned",
+                "includeArchived",
                 "previewMaxChars",
                 "maxResponseBytes",
             ],
         )?;
+        if v.get("includeArchived")
+            .is_some_and(|flag| !flag.is_boolean())
+        {
+            return Err(invalid("includeArchived must be a boolean."));
+        }
         let filters = crate::pagination::Filters::parse(&v)?;
         let view = crate::pagination::View::parse(&v)?;
         crate::pagination::response_budget(&v)?;
@@ -465,7 +471,8 @@ impl Snapshot {
             query.filters.describe(),
             query.updated_since,
             query.updated_before,
-            query.mode.name()
+            query.mode.name(),
+            query.args["includeArchived"] == true
         ]));
         if let Some(plan) = &query.plan {
             binding = crate::pagination::binding(&json!(["mother_query-v1", binding, plan]));
@@ -938,6 +945,9 @@ impl Hit {
             card["recallReason"]["possibleNameOnly"] = json!(true);
         }
         crate::tags::copy(v, &mut card);
+        if let Some(lifecycle) = v.get("lifecycle") {
+            card["lifecycle"] = lifecycle.clone();
+        }
         if let Some(basis) = v.get("basis") {
             card["basis"] = basis.clone();
         }

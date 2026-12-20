@@ -32,11 +32,19 @@ The Garden shows saved memories and reflections. Working notes, handoffs, tasks,
 
 Use **Visibility** and **Sensitivity** separately or together to narrow the Garden, Today, Reading room and questions to matching memories. Today applies the filters before looking for connections or choosing a story. These are owner browsing filters. They do not create a safe export. A linked reflection has its own labels. Open it to change its settings.
 
-In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensitive**, **Non-sensitive** or **Unclassified**. **Save privacy** records the owner's decision for the current revision without editing the original. A new revision returns to Private and needs a fresh review. A sensitive flag carries forward. The reader recognizes older standalone `Privacy: PRIVATE, SENSITIVE.` headings and retains the original in the Archive.
+In **Memory settings**, select **Private**, **Shared** or **Public** and **Sensitive**, **Non-sensitive** or **Unclassified**. **Save privacy** records the owner's decision for the current revision without editing the original. A new revision returns to Private and needs a fresh review. A sensitive flag carries forward. The reader recognizes older standalone `Privacy: PRIVATE, SENSITIVE.` headings and retains the original in **Sources**.
 
 Saving Private, Sensitive or Unclassified blocks shared readers. Only Shared or Public paired with Non-sensitive permits a separately granted shared reader to read that revision. Public never publishes a link. Owner and companion permissions remain separate. For compatibility, unmarked memories display Private and Unclassified by default and still honor explicit record grants until a privacy choice is saved. Review those grants before sharing.
 
 **Area** filters memories by context. In the Reading room and on small screens, open **Filters** to see these choices. A story about the first printed proofs arriving can appear under **Work**. A reminder to pack oranges for the ferry stays outside the Garden even when it belongs to **Personal**. The owner service applies the [memory space](memory-spaces.md) filter before counting, paging or choosing pinned records. It also omits earlier working notes from the revision excerpts. The originals remain in the store.
+
+### Living memories, archives and consolidation
+
+The live **Reading room** starts in **Living Memory Garden**. Use the collection picker below the search box to open **Historical Archive** or **Consolidated records**. Existing area, privacy and keepsake filters still apply. The consolidated view includes restored records that retain a primary link. The snapshot history checkbox only applies to the living view.
+
+Open the full record and choose **••• → Memory settings → Archive memory**. Give a reason and optionally select a primary memory from the current view. Review the consequences and choose **Confirm archive**. The record leaves the walk, Today and ordinary recall. Open it in **Historical Archive** to see the reason, follow **Consolidated into**, or choose **Restore memory** in the same settings and confirm. Restoring keeps any primary link. Neither action edits the story, original dates, revisions or approved attachments.
+
+**Sources** shows the original wording and revisions of the record you opened. **Historical Archive** finds records deliberately set aside. Read [Memory archival](memory-archive.md) for the MCP operations, owner review and backup rules.
 
 ## Today
 
@@ -47,7 +55,7 @@ Select **Today** in the walk toolbar (the calendar on small screens), use the ma
 - **Rediscover** offers a story for the local calendar day, favoring dated accounts, episodes, preferences and possible commitments. The page remembers up to 50 recently opened record IDs in this tab to give other stories a turn. Reloading forgets that list. Reflection uses a different account when one is available.
 - **Connections** brings related accounts together. Try **Over time** to compare accounts on different event dates. **Recurring themes** and **Commitments** offer other ways to explore when evidence is available. Select an account and use **Previous** or **Next** in the reader to compare the originals.
 - **Reflection** offers a question and its sources. A suggested connection or an open task alone cannot establish how you felt, what changed or whether you made a promise. The labels distinguish your account, saved sources and assistant interpretations. **Saved** marks a recording date.
-- **Tend** offers records to review in **The Archive**. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
+- **Tend** offers records to review in **Sources**. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
 
 The live Garden sends the topic, date, filters and visible recent IDs to the running owner in an authenticated `POST /api/garden/today`. Each source must match the revision visible in this snapshot. If it changed, reload before reviewing. Offline and sample Gardens use a smaller set of local rules on the available previews, tags, links and event dates. Some sections may be absent in a short or filtered selection.
 
@@ -99,13 +107,13 @@ These are browsing controls within an owner-authorized page. They do not change 
 
 ## Reading a memory
 
-The [Garden memory format](memory-format.md) keeps the story first. In the full reader, open **••• → Source & timing** for the reported period, time zone, source, copyable addresses and save time when available. A **Dated** label comes from the writing or an older title. Only explicit event dates affect the calendar. **The Archive** keeps the original wording.
+The [Garden memory format](memory-format.md) keeps the story first. In the full reader, open **••• → Source & timing** for the reported period, time zone, source, copyable addresses and save time when available. A **Dated** label comes from the writing or an older title. Only explicit event dates affect the calendar. The **Sources** view keeps the original wording.
 
-In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. **The Archive** shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
+In **Reading room**, type `#` for tag suggestions from the visible snapshot. Combine tags and words, such as `#workshop #community lantern`. Each result must match both tags and the word. Click a tag below a title to search for it. The **Sources** view shows alternate names. See [Memory tags](memory-tags.md) for saving and reviewing them through an agent.
 
 - **My Memories** shows the stored account with its capture basis and writer. An owner statement may be paraphrased. Saved conversation excerpts show the recorded speakers, with any corrections first.
 - **Mother's Eyes** shows saved interpretations that reference the account, or the reflection itself. It names the writer when recorded. Review status refers to the particular revision. An empty lens means the view has no such reflection.
-- **The Archive** shows the saved title, original text, provenance, links in this view, revisions, gaps and the original record ID. Source addresses can be copied and are never opened automatically.
+- **Sources** shows the saved title, original text, provenance, links in this view, revisions, gaps and the original record ID. Source addresses can be copied and are never opened automatically.
 
 Reading titles leave off familiar catalog labels such as `Owner preference |`. The reader keeps your paragraph breaks and adds space between sentences in long blocks of prose. **Original reflection & sources** shows the stored wording, including the full title and any older dateline. Partial readings label the excerpt. Opening a memory never rewrites it. To revise a reflection with your agent, use the [re-gardening prompt](regarden.md).
 
@@ -113,7 +121,7 @@ A shaded row with a checkmark shows the current memory in both the sidebar and t
 
 The Reading room starts with light text on black. Use the half-circle button to switch between light and dark. Choose **Aa** in the Reading room or the full reader to change text size, serif or sans serif type, and line spacing. Both views share those settings. The browser remembers your choices when local storage is available.
 
-In the full reader, choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **The Archive**. With a perspective focused, use the arrow keys, Home or End. Use the expand button for full-screen reading. It hides the date, location and any open 3D view. Press it again to restore them without losing your place. **•••** opens memory settings, tags and available source details.
+In the full reader, choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **Sources**. With a perspective focused, use the arrow keys, Home or End. Use the expand button for full-screen reading. It hides the date, location and any open 3D view. Press it again to restore them without losing your place. **•••** opens memory settings, tags and available source details.
 
 The end of the story names the previous and next memories. Choose the page count to browse nearby titles. Escape dismisses an open menu first. Choose the back arrow or press Escape again to leave the reader. The Garden session stays in tab storage when available.
 

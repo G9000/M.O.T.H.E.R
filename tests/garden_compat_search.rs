@@ -218,6 +218,44 @@ impl Encoder for Synthetic {
     }
 }
 #[test]
+fn cached_vectors_cannot_surface_an_archived_record_without_explicit_inclusion() {
+    let (dir, store, auth, request) = fixture();
+    let saved = store
+        .v1_call(&auth, "mother_write_record", request.clone())
+        .unwrap();
+    let id = &saved["record"]["id"];
+    let search = NativeSearch::new(dir.path().join("missing-model"));
+    let encoder = Synthetic::default();
+    let find = |mode: &str, historical: bool| {
+        let mut args = json!({"query":"transport","mode":mode});
+        if historical {
+            args["includeArchived"] = json!(true);
+        }
+        search.search_with(&store, &auth, args, &encoder).unwrap()
+    };
+    let change = |tool: &str, revision: u64| {
+        let mut args = json!({"workspaceId":request["workspaceId"], "generation":request["generation"],
+            "operationId":Uuid::new_v4().to_string(),"id":id,"expectedRevision":1,"expectedCurationRevision":revision});
+        if revision == 0 {
+            args["reason"] = json!("For historical use");
+        }
+        store.v1_call(&auth, tool, args).unwrap()
+    };
+    assert_eq!(find("semantic", false)["records"][0]["id"], *id);
+    assert_eq!(encoder.passages.load(Ordering::SeqCst), 1);
+    change("mother_archive_memory", 0);
+    for mode in ["semantic", "hybrid"] {
+        assert_eq!(find(mode, false)["records"], json!([]));
+        let page = find(mode, true);
+        assert_eq!(page["records"][0]["id"], *id);
+        assert_eq!(page["records"][0]["lifecycle"]["state"], "archived");
+        assert_eq!(find(mode, false)["records"], json!([]));
+    }
+    change("mother_restore_memory", 1);
+    assert_eq!(find("semantic", false)["records"][0]["id"], *id);
+}
+
+#[test]
 fn learned_native_candidates_cache_and_literal_mode_use_current_canonical_text() {
     let (dir, store, auth, req) = fixture();
     let saved = store.v1_call(&auth, "mother_write_record", req).unwrap();

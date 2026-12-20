@@ -16,6 +16,8 @@ If the owner selected a [contextual recall profile](../docs/contextual-recall-pr
 
 Capabilities: read; memory:write; decision:write; task:write; checkpoint:write; artifact:write; action:write. Tools enforce the granted subset. No credentials transfer through a handoff.
 
+When `v1.memoryArchive` is advertised, use [memory archival](../docs/memory-archive.md) only for explicitly selected memories. Read each ID with `includeLifecycle: true` and check both revisions. Use `mother_propose_memory_archive` for reviewed batches. Keep archived accounts out of ordinary recall and use `includeArchived: true` only for a deliberate historical search. Retraction withdraws a record as invalid. Never infer a primary memory from its title.
+
 When available, use [memory spaces](../docs/memory-spaces.md) to browse working context, attributed names and linked media with `mother_recall_memories`. Check coverage and resolve full records. `mother_extract_memories` previews only selected passages. `mother_prepare_relationship` previews graph links after you verify identities, source revision and audience. Neither preview saves anything.
 
 When advertised, [mother_query](../docs/memory-query.md) accepts questions and explicit event-date windows. It defaults to memories. Check date coverage and resolve the cited records before explaining a change over time.

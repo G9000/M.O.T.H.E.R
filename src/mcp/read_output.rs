@@ -449,6 +449,7 @@ pub(super) fn is_read(name: &str) -> bool {
     matches!(
         name,
         "mother_list_tags"
+            | "mother_list_archived_memories"
             | "mother_search_tags"
             | "mother_find_moment"
             | "mother_recall_memories"
@@ -593,7 +594,10 @@ pub(super) fn result(name: &str, mut value: Value) -> CallToolResult {
         return reply;
     }
     let collection = match name {
-        "mother_get_context" | "mother_search_context" | "mother_query" => Some("records"),
+        "mother_get_context"
+        | "mother_search_context"
+        | "mother_query"
+        | "mother_list_archived_memories" => Some("records"),
         "mother_get_record_history" if value["revisions"].is_array() => Some("revisions"),
         _ => None,
     };

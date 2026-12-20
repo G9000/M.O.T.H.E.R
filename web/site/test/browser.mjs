@@ -120,10 +120,17 @@ test('the landing page and the offline Garden work together', { timeout: 120_000
   const reader = dialog.locator('#reader');
   await dialog.locator('#reader:visible, button[data-action="read"]:visible').first().waitFor();
   if (!await reader.isVisible()) await dialog.locator('button[data-action="read"]').click();
+  await reader.locator('.rlens summary').click();
   await reader.locator('[data-lens="owner"]').click();
   await reader.getByText(/We missed the last ferry by three minutes/).filter({ visible: true }).first().waitFor();
+  await reader.locator('.rlens summary').click();
   await reader.locator('[data-lens="mother"]').click();
   await reader.getByText(/You kept the ticket/).filter({ visible: true }).first().waitFor();
+  await reader.locator('.rlens summary').click();
+  await reader.getByRole('tab', { name: 'Sources' }).click();
+  await reader.getByRole('heading', { name: 'This record' }).waitFor();
+  assert.equal(await reader.locator('[data-curate="archive"], [data-curate="restore"]').count(), 0);
+  assert.equal(await dialog.locator('#memory-collection').isHidden(), true);
   await page.getByRole('button', { name: 'Close demo' }).click();
   await page.locator('iframe').waitFor({ state: 'detached' });
 

@@ -20,6 +20,10 @@
         "type": "string",
         "format": "uuid"
       },
+      "includeLifecycle": {
+        "type": "boolean",
+        "description": "For records, page the current authorized view with lifecycle state and curation revision. Repeat this option on every page. Omit to read the unchanged original."
+      },
       "maxResponseBytes": {
         "type": "integer",
         "minimum": 4096,

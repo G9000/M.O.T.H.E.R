@@ -126,7 +126,7 @@ test('speaker, correction and summary labels come from the saved selection and r
   for (const r of [{ ...record, truncated:true }, capture({originals:[{speaker:'constructor',text:'Unknown'}]})]) {
     const result = conversation(r);
     assert.equal(result.incomplete, true);
-    assert.match(conversationHtml(result), /Archive/);
+    assert.match(conversationHtml(result), /Sources/);
   }
 });
 

@@ -183,9 +183,26 @@ pub(super) fn recall(
         })
         .map(|r| Ok((string(r, "id")?, r)))
         .collect::<Result<HashMap<_, _>>>()?;
+    let archived_anchor;
     let outgoing = if let Some(id) = related {
         contracts::id(id)?;
-        references(by_id.get(id).ok_or_else(not_found)?).collect::<BTreeSet<_>>()
+        let source = if let Some(&r) = by_id.get(id) {
+            r
+        } else if access.allows(id) && settings.archives.contains_key(id) && !settings.keepsake(id)
+        {
+            archived_anchor = super::summary_review::inspect(tx, access, id)?;
+            if !recallable(&archived_anchor)
+                || !super::engineering::show(&archived_anchor, area(&archived_anchor))
+            {
+                return Err(not_found());
+            }
+            &archived_anchor
+        } else {
+            return Err(not_found());
+        };
+        references(source)
+            .chain(settings.consolidated_into.get(id).map(|p| p.id.as_str()))
+            .collect::<BTreeSet<_>>()
     } else {
         BTreeSet::new()
     };
@@ -194,7 +211,12 @@ pub(super) fn recall(
     for (&id, &record) in &by_id {
         if let Some(anchor) = related
             && (id == anchor
-                || (!outgoing.contains(id) && !references(record).any(|r| r == anchor)))
+                || (!outgoing.contains(id)
+                    && !references(record).any(|r| r == anchor)
+                    && settings
+                        .consolidated_into
+                        .get(id)
+                        .is_none_or(|p| p.id != anchor)))
         {
             continue;
         }

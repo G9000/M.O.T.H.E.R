@@ -19,7 +19,9 @@ const paths = {
 export const icon = name => `<svg class="ricon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
 
 export function memoryLabel(record, detail = markerDetail(record)) {
-  const meta = (record.pinned ? '★ ' : '') + (record.keepsake ? 'Keepsake · ' : '') + detail;
+  const meta = (record.lifecycle?.state === 'archived' ? 'Archived · ' : '') +
+    (record.lifecycle?.consolidatedInto ? 'Consolidated · ' : '') +
+    (record.pinned ? '★ ' : '') + (record.keepsake ? 'Keepsake · ' : '') + detail;
   return `<span><b>${esc(readingTitle(record))}</b><small>${esc(meta)}</small></span>${icon('check')}`;
 }
 
@@ -53,15 +55,16 @@ export function connections(r, available = (_id) => true, limit = Infinity) {
     item[direction] = true;
     links.set(record.id, item);
   }
+  if (r.primaryMemory) add(r.primaryMemory, 'primary');
   for (const record of r.references) add(record, 'outgoing');
   for (const record of r.referencedBy) add(record, 'incoming');
   if (!links.size) return '';
   const letters = new Set(r.witnessAccounts.filter(w => w.relation !== 'self').map(w => w.recordId));
-  const link = ({ record: b, incoming, outgoing }) => {
-    const relation = incoming && outgoing ? 'Linked both ways' : outgoing ? 'References' :
+  const link = ({ record: b, incoming, outgoing, primary }) => {
+    const relation = primary ? 'Consolidated into' : incoming && outgoing ? 'Linked both ways' : outgoing ? 'References' :
       letters.has(b.id) ? 'Reflection on this memory' : 'Mentioned by';
     const retired = ['retracted', 'superseded', 'cancelled'].includes(b.status);
-    const flag = b.sourceReview ? ' · Source review needed' : retired ? ` · ${b.status}` : '';
+    const flag = b.lifecycle?.state === 'archived' ? ' · Archived' : b.sourceReview ? ' · Source review needed' : retired ? ` · ${b.status}` : '';
     return `<button data-read="${esc(b.id)}">
       <span><small>${esc(relation + flag)}</small><b>${esc(readingTitle(b))}</b></span>${icon('forward')}</button>`;
   };

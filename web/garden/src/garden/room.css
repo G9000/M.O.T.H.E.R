@@ -103,6 +103,19 @@
   color: var(--soft);
 }
 #count { font-variant-numeric: tabular-nums; }
+#memory-collection {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 6px;
+  margin-bottom: 3px;
+  background: var(--shelf);
+  color: var(--ink);
+  font: 500 15px/1.4 var(--face);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+#memory-collection:hover { border-color: var(--soft); }
 #room #coverage { width: auto; margin-left: auto; }
 #matches, .letter {
   overflow-y: auto;

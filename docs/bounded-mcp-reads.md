@@ -35,6 +35,8 @@ Use `mother_get_record` when the full record fits. If a client needs a hard byte
 
 Append each returned `fragment` in order and pass `nextCursor` as `cursor` with the same source until the cursor is null. Parse the concatenated string as JSON once, after the final fragment. The digest identifies the serialized source across pages. If the source changes, discard the partial result and read it again from the beginning.
 
+For [archival](memory-archive.md), use `"includeLifecycle":true` on every record page when advertised. The assembled JSON includes the same authorized lifecycle details as a full record read. Its digest covers that view, so a change to the memory's curation invalidates the cursor. Omit the flag to keep the original serialization and digest.
+
 ## Pinned-context regression qualification, 17 November 2026
 
 Synthetic presentation tests cover three and twelve pins with escaped multilingual text, stable metadata and attribution, deterministic UTF-8 prefixes, unchanged small responses, filtered reads with no previews, and explicit failure when required non-content fields cannot fit. A real stdio subprocess test creates and pins twelve synthetic memories, checks the context and wire budgets after three and twelve pins, and reads every complete canonical record back. Twelve is a pin-count limit, not a guarantee that an arbitrary persona plus all required metadata fits the response budget.
