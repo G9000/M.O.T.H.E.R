@@ -10,7 +10,7 @@ const glass = icon('M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5 5M7 1
 const search = icon('M20 20l-5.2-5.2M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0');
 const link = icon('m9 15 6-6M7 11l-2 2a4.25 4.25 0 1 0 6 6l2-2M11 7l2-2a4.25 4.25 0 1 1 6 6l-2 2');
 const tag = icon('M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z');
-const butterfly=icon('M12 11C10 7 3 2 2 5c-1 4 1 8 5 8-4 1-3 7 0 7 2 0 4-3 5-6 1 3 3 6 5 6 3 0 4-6 0-7 4 0 6-4 5-8-1-3-8 2-10 6Zm0 0v5m0-6L10 6m2 4 2-4');
+const butterfly=icon('M12 11C9 6 4 3 2 4c-1 2 1 7 4 9-3 2-1 5 1 6l-.5 2.5C9 20 11 17 12 14c1 3 3 6 5.5 7.5L17 19c2-1 4-4 1-6 3-2 5-7 4-9-2-1-7 2-10 7Zm0 0v5m-2-12 2 5 2-5');
 const keyboard=icon('M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15.5h8');
 export const controls = `
   <canvas class="sg-view" tabindex="0" aria-label="Garden walk. Walk with W A S D, look with the arrow keys or drag. P explores the endless paths. G follows the butterfly. Q asks about memories. L opens memories. C explores connections. E visits a nearby memory. Hold E near the statue to greet M.O.T.H.E.R. H toggles titles. F toggles scenery only. Home returns to the entrance. Escape opens the garden menu."></canvas>
@@ -93,6 +93,19 @@ export const controls = `
   <section class="sg-panel sg-menu" id="eden-menu" aria-label="Garden menu" hidden>
     <div class="sg-row"><h2>Garden</h2><button data-action="resume" aria-label="Close menu">${close}</button></div>
     <p data-ui="warning" role="alert" hidden></p>
+    <section class="sg-sound" aria-label="Garden sound">
+      <audio preload="none" loop data-ui="score" hidden></audio>
+      <button type="button" data-ui="piano">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6 4v16l13-8Z"/><path d="M6 4h4v16H6zM14 4h4v16h-4z"/>
+        </svg>
+        <span><span data-ui="pianoLabel">Play piano</span><small>The Long Way Home</small></span>
+      </button>
+      <input type="range" min="0" max="100" value="65" data-ui="pianoLevel" aria-label="Piano volume">
+      <label><input type="checkbox" data-ui="nature" autocomplete="off">Garden sounds</label>
+      <input type="range" min="0" max="100" value="25" data-ui="natureLevel" aria-label="Garden sounds volume">
+      <p data-ui="soundError" role="status" hidden></p>
+    </section>
     <h3>Garden locations · this page</h3>
     <div class="sg-places" data-ui="places"></div>
     <button type="button" class="sg-court" data-action="court">Statue court <small>M.O.T.H.E.R</small>${right}</button>

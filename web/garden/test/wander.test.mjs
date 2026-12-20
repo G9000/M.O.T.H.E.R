@@ -95,6 +95,38 @@ test('a walk names the earlier memory in both directions and never mistakes text
   assert.equal(pick([memory('a',{title:'this memory'}),memory('b',{content:'this memory'})])[1].source,undefined);
 });
 
+test('the full wing outline is clickable and a zero clock restores the still pose', t => {
+  const scene=new Scene(), camera=new PerspectiveCamera(57,1.6,.05,100);
+  const guide=butterflyGuide(scene,camera);
+  t.after(()=>guide.dispose());
+  const [body,dust]=scene.children;
+  const pose={x:0,z:10,yaw:0};
+  camera.position.set(0,1.64,10);
+  camera.lookAt(0,1.74,9);
+  camera.updateMatrixWorld();
+  const frame=time=>{
+    guide.update(time,0,900,pose,null,null);
+    body.updateMatrixWorld();
+    const {fold,flex}=body.material.uniforms;
+    return [fold.value,flex.value,...body.matrixWorld.elements];
+  };
+  const start=frame(0);
+  const {position,color,uv}=body.geometry.attributes;
+  const wings=new Set();
+  for(let i=0;i<position.count;i++){
+    if(!color.getW(i) || uv.getX(i)!==1)continue;
+    const tip=new Vector3().fromBufferAttribute(position,i);
+    wings.add([Math.sign(tip.x),Math.sign(color.getW(i))].join());
+    tip.applyMatrix4(body.matrixWorld).project(camera);
+    assert.ok(guide.hit((1+tip.x)*720,(1-tip.y)*450,1440,900));
+  }
+  assert.equal(wings.size,4);
+  assert.notDeepEqual(frame(.42),start);
+  assert.ok(dust.visible);
+  assert.deepEqual(frame(0),start);
+  assert.ok(!dust.visible);
+});
+
 test('the blue guide can be picked only at the entrance and releases its wing and trail resources', () => {
   const scene=new Scene(), camera=new PerspectiveCamera(55,1.5,.05,100);
   const guide=butterflyGuide(scene,camera);

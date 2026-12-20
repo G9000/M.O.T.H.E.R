@@ -50,6 +50,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/errors.js" => (JS, asset!("errors.js")),
         "/assets/index.js" => (JS, asset!("assets/index.js")),
         "/assets/main.js" => (JS, asset!("assets/main.js")),
+        "/assets/the-long-way-home.mp3" => ("audio/mpeg", asset!("assets/the-long-way-home.mp3")),
         "/assets/style.css" => ("text/css; charset=utf-8", asset!("assets/style.css")),
         "/THIRD-PARTY-NOTICES.md" => (TEXT, asset!("THIRD-PARTY-NOTICES.md")),
         "/CREDITS.md" => (TEXT, asset!("CREDITS.md")),
@@ -728,31 +729,82 @@ fn serve(site: &Site, mut stream: TcpStream) {
     {
         return;
     }
-    let reply = match read_head(&mut stream) {
-        Some(head) => site.respond(&head),
-        None => Reply::refuse(400, "Bad request."),
-    };
-    let reason = match reply.status {
+    let request = read_head(&mut stream);
+    let _ = write_reply(site, request.as_deref().unwrap_or_default(), &mut stream);
+}
+
+// Honor one byte range. Ignore unsupported requests and return an empty range for a miss.
+fn score_range(request: &str, size: usize) -> Option<std::ops::Range<usize>> {
+    let mut range = None;
+    for line in request.lines().skip(1).take_while(|s| !s.is_empty()) {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("if-range") {
+            return None;
+        }
+        if name.eq_ignore_ascii_case("range") && range.replace(value.trim()).is_some() {
+            return None;
+        }
+    }
+    let (unit, span) = range?.split_once('=')?;
+    if !unit.eq_ignore_ascii_case("bytes") || span.contains('+') {
+        return None;
+    }
+    let (first, last) = span.split_once('-')?;
+    if first.is_empty() {
+        return Some(size.saturating_sub(last.parse().ok()?)..size);
+    }
+    let start = first.parse::<usize>().ok()?;
+    if last.is_empty() {
+        return Some(start.min(size)..size);
+    }
+    let end = last.parse::<usize>().ok()?;
+    (start <= end).then_some(start.min(size)..end.saturating_add(1).min(size))
+}
+
+fn write_reply(site: &Site, request: &str, stream: &mut impl Write) -> std::io::Result<()> {
+    let reply = site.respond(request);
+    let mut status = reply.status;
+    let mut body = reply.body.as_ref();
+    let mut extra = String::new();
+    // The score is a static asset. Session-protected attachments have owned bodies.
+    if status == 200 && reply.kind == "audio/mpeg" && matches!(reply.body, Cow::Borrowed(_)) {
+        let total = body.len();
+        if let Some(range) = score_range(request, total) {
+            let span = if range.is_empty() {
+                status = 416;
+                "*".into()
+            } else {
+                status = 206;
+                format!("{}-{}", range.start, range.end - 1)
+            };
+            extra = format!("Content-Range: bytes {span}/{total}\r\n");
+            body = &body[range];
+        }
+        extra.push_str("Accept-Ranges: bytes\r\n");
+    }
+    let reason = match status {
         200 => "OK",
+        206 => "Partial Content",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        416 => "Range Not Satisfiable",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
         _ => "Method Not Allowed",
     };
     let head = format!(
-        "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\r\n",
-        reply.status,
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{extra}Connection: close\r\nCache-Control: no-store\r\nContent-Security-Policy: {POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Resource-Policy: same-origin\r\n\r\n",
         reply.kind,
-        reply.body.len()
+        body.len()
     );
-    let _ = stream
-        .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(&reply.body))
-        .and_then(|()| stream.flush());
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
 }
 
 fn open_browser(url: &str) {
@@ -1181,6 +1233,87 @@ mod tests {
     }
     const ORIGIN: &str = "Origin: http://127.0.0.1:4100";
 
+    #[test]
+    fn the_piano_serves_the_exact_bytes_requested_for_playback() {
+        let garden = site();
+        let path = "/assets/the-long-way-home.mp3";
+        let bytes = asset(path).unwrap().1;
+        let size = bytes.len();
+        let check = |headers: &[&str], status: u16, span: &str, expected: &[u8]| {
+            let mut response = Vec::new();
+            write_reply(&garden, &request("GET", path, headers), &mut response).unwrap();
+            let end = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            let head = std::str::from_utf8(&response[..end]).unwrap();
+            assert!(head.starts_with(&format!("HTTP/1.1 {status} ")));
+            assert!(head.contains("Content-Type: audio/mpeg"));
+            assert!(head.contains("Accept-Ranges: bytes"));
+            assert!(head.contains(&format!("Content-Length: {}\r\n", expected.len())));
+            assert_eq!(
+                head.lines().find_map(|h| h.strip_prefix("Content-Range: ")),
+                (!span.is_empty()).then_some(span)
+            );
+            assert_eq!(response.len() - end - 4, expected.len());
+            assert!(&response[end + 4..] == expected);
+        };
+        check(&[], 200, "", bytes);
+        check(
+            &["range: bytes=0-1"],
+            206,
+            &format!("bytes 0-1/{size}"),
+            &bytes[..2],
+        );
+        check(
+            &["Range: bytes=0-"],
+            206,
+            &format!("bytes 0-{}/{size}", size - 1),
+            bytes,
+        );
+        let last = format!("bytes {}-{}/{size}", size - 3, size - 1);
+        check(&["Range: bytes=-3"], 206, &last, &bytes[size - 3..]);
+        check(
+            &[&format!("Range: bytes={}-{}", size - 3, size + 9)],
+            206,
+            &last,
+            &bytes[size - 3..],
+        );
+        check(
+            &[&format!("Range: bytes={size}-")],
+            416,
+            &format!("bytes */{size}"),
+            &[],
+        );
+        check(&["Range: bytes=0-1,7-9"], 200, "", bytes);
+        check(&["Range: bytes=4-3"], 200, "", bytes);
+        check(&["Range: bytes=+1-2"], 200, "", bytes);
+        check(&["Range: bytes=0-1", "Range: bytes=7-9"], 200, "", bytes);
+        check(&["Range: bytes=0-1", "If-Range: stale"], 200, "", bytes);
+    }
+
+    #[test]
+    fn score_ranges_leave_other_routes_and_access_checks_alone() {
+        for (path, origin, status) in [
+            (
+                "/assets/the-long-way-home.mp3",
+                "Origin: https://other.test",
+                403,
+            ),
+            ("/assets/index.js", ORIGIN, 200),
+            ("/api/media/test", ORIGIN, 401),
+            ("/api/garden", ORIGIN, 401),
+        ] {
+            let mut response = Vec::new();
+            let head = request("GET", path, &[origin, "Range: bytes=0-1"]);
+            write_reply(&site(), &head, &mut response).unwrap();
+            let headers = std::str::from_utf8(&response)
+                .unwrap()
+                .split("\r\n\r\n")
+                .next()
+                .unwrap();
+            assert!(headers.starts_with(&format!("HTTP/1.1 {status} ")));
+            assert!(!headers.contains("Content-Range:") && !headers.contains("Accept-Ranges:"));
+        }
+    }
+
     fn session(site: &Site) -> String {
         let reply = site.respond(&request(
             "POST",
@@ -1559,6 +1692,7 @@ mod tests {
         for (path, mime) in [
             ("/assets/index.js", JS),
             ("/assets/main.js", JS),
+            ("/assets/the-long-way-home.mp3", "audio/mpeg"),
             ("/assets/style.css", "text/css; charset=utf-8"),
         ] {
             let reply = site.respond(&request("GET", path, &[]));

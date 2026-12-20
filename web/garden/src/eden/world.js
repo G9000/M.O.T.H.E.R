@@ -27,7 +27,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let watch,plot,selected,lens,drag,animation,previousTime,pair;
   let visibility,inView=true,contextLost=false;
-  let guide,flight,rest,stroll;
+  let guide,flight,rest,lastPerch,stroll;
   let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
   const budget=frameBudget(engine.compact);
   let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,lastFrame=0;
@@ -511,7 +511,10 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     const focus=arriving ? camera.position.distanceTo(V(arriving.x,landingHeight(arriving),arriving.z)) :
       selected ? camera.position.distanceTo(targetPoint) : 0;
     engine.draw(t,hour,focus,dirty,pair?.mesh||lens?.mesh||spread?.mesh||(plot?.mesh?.visible?plot.mesh:null),amount);
-    dirty=redraw=false;
+    // A still WebKit canvas can present the previous stop until the next frame.
+    redraw=reduced.matches && rest!==lastPerch;
+    lastPerch=rest;
+    dirty=false;
     lastFrame=now;
   }
   function frame(now) {

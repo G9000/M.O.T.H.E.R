@@ -18,4 +18,32 @@ The draped body of the M.O.T.H.E.R statue is adapted from [Greek Goddess Marble 
 
 Geometry, processed WebP textures and lighting are bundled for offline use. The entrance photograph that inspired the composition is not included.
 
-The earlier Garden used Painted Valley by @blendi on Patch. Its rendering code, textures, models and sound recordings are outside this runtime build. The original attribution and licence notes accompany the historical sources.
+## Sound
+
+*The Long Way Home* is an original score for the Garden. The piano uses [Salamander Grand Piano v3](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm, with the FLAC mapping by kinwie, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Selected notes, key releases and pedal samples were retuned, sequenced and mixed with room reverberation.
+
+The five grass footsteps come from *Impact Sounds* by Kenney, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The wind, leaves, birds, water, crickets and bell use the local synthesizer from Painted Valley by @blendi on Patch. The historical renderer and its optional field recordings stay outside the runtime.
+
+### Painted Valley synthesizer licence
+
+MIT License
+
+Copyright (c) 2026 Patch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

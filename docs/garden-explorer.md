@@ -141,6 +141,14 @@ Open **Controls** or press **?** to change walking speed and look sensitivity, i
 
 Choose **Scenery only** in the menu or press **F** for an unobstructed view. The memory plants and controls disappear while you look around. You can still walk with **WASD**, turn and zoom. Tap the view or press **F** or **Escape** to bring the memories back.
 
+### Sound
+
+The walk starts in silence. Open **Garden menu** and choose **Play piano** to hear *The Long Way Home*, a two-minute piano piece that repeats. **Pause piano** holds your place. You can turn on **Garden sounds** independently. Each has its own volume slider. In browsers without Web Audio, only the piano controls appear.
+
+Walk to hear soft footsteps, visit the lily pool for water or greet the statue for a chime. Birds give way to crickets as the light changes. Opening a memory or hiding the tab pauses the sound. The walk resumes it when you return. Leaving the walk ends playback.
+
+The recordings and synthesized sounds stay on your device. The Garden loads the piano from its own bundle when you press play. The standalone sample includes the same music.
+
 ### Follow the butterfly
 
 At the entrance, select the blue butterfly or press **G** for a walk through up to three memories. You can also start from the garden menu, or select an eligible memory and press **G** to begin there. The guide follows the current filters across pages. It skips keepsakes, including when you have enabled them for manual browsing.
@@ -240,7 +248,7 @@ For synthetic native fixtures, set `MOTHER_EXPLORER_DEMO` to a new file in an ow
 
 The walk builds its connections in `src/eden/paths.js` and draws their trails in `src/eden/pollen-path.js`. The first-person walk in `src/eden/` loads Three.js and the Blender scene on demand. Cycles supplies baked indirect light. The browser renders the scene, shadows, mist and individual memory plants locally. See [Making the rose garden](garden-art.md) for the editable source and [Garden credits](../web/garden/GARDEN-CREDITS.md) for the CC0 figure, foliage and textures. No model or texture requests leave the device.
 
-The historical Sanctuary and Painted Valley implementations remain in source with attribution. Their renderers, assets and recordings stay out of the runtime. The new walk reuses stable appearance seeds, date rules and record filters.
+The historical Sanctuary and Painted Valley renderers remain in source with attribution. The walk reuses stable appearance seeds, date rules, record filters, the ambience synthesizer and five grass footsteps. The optional Painted Valley field recordings stay outside the bundle.
 
 ## Rebuilding the page
 

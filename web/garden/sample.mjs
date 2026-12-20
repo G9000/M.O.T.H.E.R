@@ -7,6 +7,7 @@ const result = await build({
   mode: 'sample',
   build: {
     write: false,
+    assetsInlineLimit: file => file.endsWith('.mp3'),
     modulePreload: false,
     rolldownOptions: { output: { codeSplitting: false } },
   },

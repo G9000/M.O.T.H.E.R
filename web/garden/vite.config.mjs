@@ -8,7 +8,7 @@ const names = {
   codeSplitting: { groups: [{
     name: 'main',
     includeDependenciesRecursively: false,
-    test: /[\\/]three[\\/]|[\\/]src[\\/](?:eden|sanctuary)[\\/]/,
+    test: /[\\/]three[\\/]|[\\/]src[\\/](?:eden|sanctuary|valley)[\\/]|[\\/]public[\\/]audio[\\/]/,
   }] },
 };
 

@@ -29,7 +29,7 @@ async function bundle(out) {
 
   const expected = [
     ...pages, 'CREDITS.md', 'THIRD-PARTY-NOTICES.md', 'index.html',
-    'assets/index.js', 'assets/main.js', 'assets/style.css',
+    'assets/index.js', 'assets/main.js', 'assets/style.css', 'assets/the-long-way-home.mp3',
   ].sort();
   const files = fs.readdirSync(out, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())

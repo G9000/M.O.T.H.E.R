@@ -17,9 +17,47 @@ const binaries = ['garden-build/release', 'release'].map(dir =>
   fileURLToPath(new URL('../../target/' + dir + '/' + executable, import.meta.url)));
 if (home) binaries.push(join(home, 'bin', executable));
 const binary = process.argv[3] || binaries.find(path => existsSync(path)) || executable;
-const mime = new Map([['html', 'text/html'], ['js', 'text/javascript'], ['css', 'text/css'], ['md', 'text/plain']]);
-const asset = /^\/(?:assets\/(?:(?:index|main)\.js|style\.css)|(?:CREDITS|THIRD-PARTY-NOTICES)\.md)$/;
-const readRoute = /^\/api\/(?:garden(?:\?since=[a-f0-9]{64}|\/records\/[a-zA-Z0-9_%.-]+)?|media(?:\/[a-f0-9]{64})?)$/;
+const assets = new Map([
+  ['/', 'text/html'], ['/assets/index.js', 'text/javascript'], ['/assets/main.js', 'text/javascript'],
+  ['/assets/style.css', 'text/css'], ['/assets/the-long-way-home.mp3', 'audio/mpeg'],
+  ['/CREDITS.md', 'text/plain'], ['/THIRD-PARTY-NOTICES.md', 'text/plain'],
+]);
+
+/** @param {string} url */
+export function previewRead(url) {
+  return /^\/api\/media(?:\/[a-f0-9]{64})?$/.test(url) ||
+    /^\/api\/garden\/records\/[a-zA-Z0-9_%.-]+(?:\?memoryView=memories)?$/.test(url) ||
+    /^\/api\/garden(?:\?memoryView=memories(?:&since=[a-f0-9]{64})?|\?since=[a-f0-9]{64})?$/.test(url);
+}
+
+/** @param {string} path @param {string} [range] */
+export async function previewAsset(path, range) {
+  const type = assets.get(path);
+  if (!type) return null;
+  const bytes = await readFile(new URL(path === '/' ? 'index.html' : path.slice(1), assetRoot));
+  /** @type {Record<string, string>} */
+  const headers = { 'Content-Type': type };
+  if (path === '/') return { status: 200, headers, body: bytes.toString('utf8').replace('<html ', '<html data-readonly ') };
+  if (type === 'audio/mpeg') {
+    headers['Accept-Ranges'] = 'bytes';
+    const match = range?.match(/^bytes=(\d*)-(\d*)$/i);
+    if (match && (match[1] || match[2])) {
+      const size = bytes.length;
+      const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+      const end = match[1] && match[2] ? Number(match[2]) : size - 1;
+      if (start >= size) {
+        headers['Content-Range'] = 'bytes */' + size;
+        return { status: 416, headers, body: '' };
+      }
+      if (start <= end) {
+        const last = Math.min(end, size - 1);
+        headers['Content-Range'] = 'bytes ' + start + '-' + last + '/' + size;
+        return { status: 206, headers, body: bytes.subarray(start, last + 1) };
+      }
+    }
+  }
+  return { status: 200, headers, body: bytes };
+}
 
 async function launch() {
   if (!endpoint) throw Error('Supply the owner endpoint path and mother executable as arguments.');
@@ -45,19 +83,16 @@ async function launch() {
       if (req.headers.host !== local.host || (req.headers.origin && req.headers.origin !== local.origin)) return refuse(403);
       if (!req.url) return refuse();
       const path = req.url.split('?')[0];
-      if (req.method === 'GET' && (path === '/' || asset.test(path))) {
-        const name = path === '/' ? 'index.html' : path.slice(1);
-        const bytes = await readFile(new URL(name, assetRoot));
-        const type = mime.get(name.slice(name.lastIndexOf('.') + 1));
-        if (!type) return refuse(404);
-        res.writeHead(200, { 'Content-Type': type });
-        return res.end(name === 'index.html'
-          ? bytes.toString('utf8').replace('<html ', '<html data-readonly ')
-          : bytes);
+      if (req.method === 'GET') {
+        const asset = await previewAsset(path, req.headers['if-range'] ? undefined : req.headers.range);
+        if (asset) {
+          res.writeHead(asset.status, { ...asset.headers, 'Content-Length': Buffer.byteLength(asset.body) });
+          return res.end(asset.body);
+        }
       }
       const exchange = req.method === 'POST' && req.url === '/api/session' && req.headers.origin === local.origin;
       const search = req.method === 'POST' && req.url === '/api/garden/search' && req.headers.origin === local.origin;
-      if (!exchange && !search && !(req.method === 'GET' && readRoute.test(req.url))) return refuse(404);
+      if (!exchange && !search && !(req.method === 'GET' && previewRead(req.url))) return refuse(404);
       const authorization = req.headers.authorization;
       if (!authorization || !/^Bearer [a-f0-9]{64}$/.test(authorization)) return refuse(401);
       const headers = new Headers({ Authorization: authorization, Origin: owner.origin });
@@ -102,7 +137,7 @@ async function launch() {
   });
 }
 
-launch().catch((error) => {
+if (import.meta.main) launch().catch((error) => {
   console.error('Could not start the live Garden preview:', error.cause?.message || error.message);
   process.exitCode = 1;
 });

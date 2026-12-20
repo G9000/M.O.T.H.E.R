@@ -80,8 +80,26 @@ function scales() {
   return material;
 }
 
+function arc(t,a,b,c,d) {
+  const s=1-t;
+  return a*s*s*s+3*b*s*s*t+3*c*s*t*t+d*t*t*t;
+}
+
+// Wing outlines in millimetres, running from the trailing edge towards the head.
+function outline(front,t) {
+  if(front){
+    const u=t/.6,v=(t-.6)/.4;
+    return t<.6 ? [arc(u,45,67,85,78),arc(u,-10,-1,46,61)]
+      : [arc(v,78,71,24,9),arc(v,61,76,54,24)];
+  }
+  const u=t/.75,v=(t-.75)/.25;
+  return t<.75 ? [arc(u,4,12,55,58),arc(u,-32,-63,-50,-18)]
+    : [arc(v,58,59,38,20),arc(v,-18,1,15,13)];
+}
+
 export function butterfly(scene,material,id,pigment) {
   const positions=[],colors=[],uvs=[],indices=[];
+  const swallowtail=id===4;
   function surface(w,h,sample,tag=0) {
     const start=positions.length/3;
     for(let j=0;j<=h;j++)for(let i=0;i<=w;i++){
@@ -101,29 +119,30 @@ export function butterfly(scene,material,id,pigment) {
       return [x+rx*sin(a)*cos(b),y+ry*sin(b),z+rz*cos(a)*cos(b),c];
     });
   }
-  oval(0,0,-.009,.0035,.0036,.018,0x503630);
-  oval(0,0,.006,.0051,.0057,.0094,0x332332);
+  oval(0,0,-.011,.0031,.0033,.021,0x503630);
+  oval(0,0,.006,.0048,.0057,.0094,0x332332);
   oval(0,.001,.015,.0046,.0048,.005,0x3e3134);
   for(const side of [-1,1]){
     oval(side*.0033,.0024,.016,.0022,.0024,.0029,0x1b141a);
-    surface(4,7,(u,v)=>[
-      side*(.0023+.011*v*v)+.00048*sin(turn*u),
-      .003+.011*v+.004*sin(PI*v)+.00048*cos(turn*u),.017+.021*v,0x231f25]);
-    oval(side*.0133,.014,.038,.0012,.0011,.0016,0x432532);
+    surface(5,10,(u,v)=>[
+      side*(.0023+.006*v+.011*v*v)+.00065*sin(turn*u),
+      .003+.011*v+.004*sin(PI*v)+.00065*cos(turn*u),.017+.025*v,0x231f25]);
+    oval(side*.0193,.014,.042,.00135,.0013,.0022,0x432532);
     for(let j=0;j<3;j++){
       surface(3,4,(u,v)=>[
         side*(.002+.006*v)+.00043*cos(turn*u),
         -.002+.002*sin(PI*v)-.009*v,(j-1)*(.004+.008*v)+.00043*sin(turn*u),0x271b23]);
     }
     for(const front of [false,true]){
-      surface(8,32,(r,t)=>{
-        const a=front ? -.22+1.38*t : -1.46+1.58*t;
-        const tail=id===4 ? .032*Math.exp(-((t-.205)**2)/.002) : 0;
-        const length=front ? .047+.035*Math.exp(-((t-.61)**2)/.107) :
-          .039+.017*sin(t*PI)+.002*cos(7*t*turn)+tail;
-        const x=.002+r*length*cos(a);
-        const y=(front ? .0011 : -.0011)+.0035*sin(r*PI)-.004*r*r*(1-t);
-        return [side*x,y,(front ? .008 : .001)+r*length*sin(a),pigment];
+      surface(8,swallowtail ? 80 : 32,(r,t)=>{
+        const [x,z]=outline(front,t);
+        const scallop=front ? .006*(1-t) : .024;
+        const edge=r+scallop*r**4*cos(turn*t*8);
+        const offset=(t-.25)/.037;
+        const tail=swallowtail && !front ? r**6*Math.exp(-offset*offset) : 0;
+        const y=(front ? 1.4 : -1.4)+4*sin(r*PI)-3*r*r*(1-t)+4*tail;
+        const span=2+(x-2)*edge+tail*(6+7*tail);
+        return [side*span/1000,y/1000,(4+(z-4)*edge-24*tail)/1000,pigment];
       },front?id:-id);
     }
   }

@@ -15,6 +15,12 @@ import { memoryLabel, revealCurrent } from '../garden/reading-nav.js';
 import { mountJournal } from './journal.js';
 import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
+import { walkSound } from './sound.js';
+import pianoTrack from './the-long-way-home.mp3';
+
+const footsteps = Object.values(import.meta.glob('../../public/audio/footstepOnGrass*Medium.ogg', {
+  query: '?inline', eager: true, import: 'default',
+}));
 
 function setOptions(select, items) {
   const prior = select.value;
@@ -75,6 +81,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
   const greeting = createGreeting(ui('greet'), canvas, signal);
+  const sound = walkSound(ui, signal, pianoTrack, footsteps);
   const trail = journey();
   let links = pathIndex([]), related = [], linkAt = 0;
   const pins = highlights(ui('markers'), {
@@ -398,6 +405,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   }
   let motionPaused = false;
   function reading(id) {
+    sound.reading(id != null);
     const match = id != null && (active?.record.id === id ||
       selectIndex(choices.findIndex(r => r.id === id), true));
     stage.toggleAttribute('data-reading', match);
@@ -458,6 +466,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       onGuide:startWalk, onLand:arrive, onInterrupt:endWalk,
       garden, signal, greeting, onPick: choose, onSight:pins.update, onHover:pins.hover,
       onLocation(point,entrance,strolling,still) {
+        sound.location(point, stage.dataset.wander !== 'flying');
         const invite=entrance && !!pool.length;
         if(wander.hidden===invite)wander.hidden=!invite;
         const away=outside(point.x,point.z) || strolling || nearGate(point);
@@ -584,6 +593,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     ui('light').value = light;
     stage.toggleAttribute('data-moon', light === 'Moonrise');
     world.showLight(light);
+    sound.light();
   }
   listeners(ui('light'), 'change', () => showLight(ui('light').value));
   function journal(dialog) {
