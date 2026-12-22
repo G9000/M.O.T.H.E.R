@@ -1,4 +1,7 @@
 //! Launch the real CLI against owner-private synthetic stores, with no browser invocation.
+#[path = "garden_open/database_viewer.rs"]
+mod database_viewer;
+
 use mother::{config::read_json, garden::store::GardenStore};
 use serde_json::Value;
 use std::{
@@ -193,6 +196,10 @@ impl Fixture {
     }
 
     fn start_owner(&self, explore: bool) -> Process {
+        self.start_interfaces(explore, false)
+    }
+
+    fn start_interfaces(&self, explore: bool, viewer: bool) -> Process {
         let runtime = self.endpoint.parent().unwrap();
         std::fs::create_dir(runtime).unwrap();
         private_directory(runtime);
@@ -207,17 +214,23 @@ impl Fixture {
         if explore {
             command.arg("--explore");
         }
+        if viewer {
+            command.arg("--viewer");
+        }
         let mut owner = Process(command.spawn().unwrap());
         let deadline = Instant::now() + WAIT;
         while !self.endpoint.is_file() {
             wait_for_owner(&mut owner, deadline);
         }
-        if explore {
+        for suffix in [explore.then_some("explorer"), viewer.then_some("viewer")]
+            .into_iter()
+            .flatten()
+        {
             let descriptor = self.descriptor();
             let service_id = descriptor["serviceId"].as_str().unwrap();
             let sidecar = self
                 .endpoint
-                .with_added_extension(format!("{service_id}.explorer"));
+                .with_added_extension(format!("{service_id}.{suffix}"));
             while !sidecar.is_file() {
                 wait_for_owner(&mut owner, deadline);
             }

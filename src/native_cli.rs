@@ -15,6 +15,9 @@ struct Cli {
 }
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Open the owner's separate, read-only database viewer.
+    #[command(visible_alias = "database")]
+    Db(crate::database::Open),
     /// Suggest or capture selected conversation items for owner review.
     Capture {
         #[arg(long)]
@@ -45,6 +48,7 @@ pub async fn run() -> Result<()> {
             Ok(())
         }
         Some(Command::Capture { policy, command }) => crate::capture_cli::run(policy, command),
+        Some(Command::Db(options)) => crate::database::open(options),
         Some(Command::Mcp {
             config,
             recall_profiles,

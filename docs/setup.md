@@ -14,6 +14,8 @@ This opens your existing Garden in the default browser. Run it again to reopen i
 
 The shortcut looks for `garden.redb` and `native-runtime/service.json` under your M.O.T.H.E.R data directory. On Windows this defaults to `%LOCALAPPDATA%\MOTHER`. For another layout, pass both paths with `cargo garden --db <database> --endpoint <endpoint>`. If your owner uses a custom recall policy, supply its existing `--recall-profiles <file>` when starting it. For a first-time setup, follow the initialization instructions below.
 
+For records, revisions and physical tables, use the separate [database viewer](database-viewer.md). Start your existing owner with `--viewer` and run `mother db` or `cargo db`.
+
 ## Build
 
 ```powershell

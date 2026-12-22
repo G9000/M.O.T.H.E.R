@@ -33,6 +33,12 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Lint, typecheck, test and verify embedded assets
         run: npm run check
+      - name: Check the separate database viewer
+        working-directory: .
+        run: |
+          web/garden/node_modules/.bin/oxlint --config web/garden/.oxlintrc.json --deny-warnings web/database
+          web/garden/node_modules/.bin/tsc -p web/database/tsconfig.json
+          node --test web/database/test/*.test.mjs
 
   check:
     name: ${{ matrix.os }}

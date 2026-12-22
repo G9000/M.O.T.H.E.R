@@ -25,6 +25,17 @@ The Garden check runs Oxlint, Knip, TypeScript, Node tests and the [embedded ass
 
 TypeScript checks the active browser JavaScript and build scripts without emitting files. Both check nulls and caught errors. Browser code still allows implicit `any`. The retained artwork sources listed in the Garden configs are outside these checks.
 
+The [database viewer](database-viewer.md) embeds its own HTML, JavaScript and CSS directly in the native executable. After installing the locked frontend tools above, run these checks from the repository root.
+
+```sh
+web/garden/node_modules/.bin/oxlint --config web/garden/.oxlintrc.json --deny-warnings web/database
+web/garden/node_modules/.bin/tsc -p web/database/tsconfig.json
+node --test web/database/test/*.test.mjs
+cargo test --locked --test database_viewer --test garden_open
+```
+
+The native tests use private synthetic stores. They verify table access, preserved record history, one-use launch links, isolation from the Garden and visibility of new writes made through a connected service client.
+
 The Rust source test and Garden lint limit ordinary comments to three consecutive lines and 200 characters per block. API documentation, type annotations and license headers in documentation blocks are exempt. Keep the reason near the code and put longer procedures in `docs/`.
 
 ## Qualification evidence

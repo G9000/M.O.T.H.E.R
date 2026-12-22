@@ -1,5 +1,6 @@
 [alias]
 garden = "run --locked --bin mother -- garden open"
+db = "run --locked --bin mother -- db"
 release = "build --release --locked"
 typecheck = "check --locked --workspace --all-targets --all-features"
 lint = "clippy --locked --workspace --all-targets --all-features -- -D warnings"

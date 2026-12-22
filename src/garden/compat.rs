@@ -3,6 +3,8 @@
 mod archive;
 #[path = "curation.rs"]
 mod curation;
+#[path = "database_viewer.rs"]
+mod database_viewer;
 #[path = "engineering.rs"]
 mod engineering;
 #[path = "compat_search.rs"]

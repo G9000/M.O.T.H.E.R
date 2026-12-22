@@ -45,6 +45,7 @@ pub fn service(
     endpoint: PathBuf,
     recall_profiles: Option<PathBuf>,
     explore: bool,
+    viewer: bool,
     open: bool,
 ) -> Result<()> {
     let profiles = recall_profiles
@@ -56,6 +57,9 @@ pub fn service(
     let service = LocalService::bind_with_recall_profiles(&absolute(&db)?, &endpoint, profiles)?;
     let explorer = explore
         .then(|| crate::explorer::start_live(&service, &endpoint))
+        .transpose()?;
+    let _viewer = viewer
+        .then(|| crate::database::start(&service, &endpoint))
         .transpose()?;
     println!("{}", serde_json::to_string(service.info())?);
     std::io::stdout().flush()?;

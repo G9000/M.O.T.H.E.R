@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Database viewer · M.O.T.H.E.R</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/viewer.css">
+  <script type="module" src="/viewer.js"></script>
+</head>
+<body>
+  <header class="top">
+    <button class="icon mobile" id="menu" title="Browse collections" aria-label="Browse collections" aria-controls="sidebar" aria-expanded="false" data-icon="menu" hidden></button>
+    <div class="brand"><img src="/mark.svg" alt="" width="30" height="30"><strong>M.O.T.H.E.R</strong></div>
+    <span class="separator" aria-hidden="true">/</span><span class="product">Database viewer</span>
+    <div class="tools" id="tools" hidden>
+      <span class="connection" id="connection" role="status">Connecting</span>
+      <span class="readonly" data-icon="shield">Read only</span>
+      <div class="divider"></div>
+      <button class="icon" id="refresh" data-icon="refresh" title="Refresh data (R)" aria-label="Refresh data"></button>
+      <button class="icon" id="keys" data-icon="keyboard" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"></button>
+      <button class="icon" id="lock" data-icon="lock" title="Lock viewer" aria-label="Lock viewer"></button>
+    </div>
+  </header>
+  <section id="gate" class="gate" role="status">
+    <img src="/mark.svg" alt="" width="54" height="54">
+    <h1>Opening the database</h1>
+    <p>Connecting to the local owner…</p>
+    <noscript>This viewer requires JavaScript.</noscript>
+  </section>
+  <div id="app" hidden>
+    <button id="scrim" class="scrim" aria-label="Dismiss panel" hidden></button>
+    <aside id="sidebar" aria-label="Database navigation">
+      <div class="identity">
+        <span class="db-icon" data-icon="database"></span>
+        <div><strong id="filename"></strong><small>Local · redb</small></div>
+      </div>
+      <nav id="navigation" aria-label="Collections"></nav>
+      <div id="storage"></div>
+      <div id="workspace"></div>
+    </aside>
+    <main id="main">
+      <div class="heading">
+        <div class="headline">
+          <button class="icon" id="back" data-icon="back" title="Back to previous results" aria-label="Back to previous results" hidden></button>
+          <h1 id="title" tabindex="-1">Records</h1>
+          <span class="total" id="count"></span>
+          <button class="icon panel-button" id="panel" data-icon="panel" title="Toggle row details" aria-label="Toggle row details" aria-controls="inspector"></button>
+        </div>
+        <div class="table-name" id="table-name"></div>
+        <div class="actions">
+          <label class="search">
+            <span data-icon="search"></span>
+            <input id="search" type="search" placeholder="Search titles, text or IDs" aria-label="Search rows" maxlength="320" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <kbd>/</kbd>
+          </label>
+          <button class="button" id="filters" data-icon="filters" aria-expanded="false" aria-controls="filter-box">Filters</button>
+          <div class="popover" id="filter-box" hidden>
+            <div class="popover-head"><strong>Filter rows</strong><button class="link" id="reset-filters">Reset</button></div>
+            <label>Writer<select id="actor"></select></label>
+            <label>Status<select id="status"></select></label>
+          </div>
+        </div>
+        <div id="chips" class="chips"></div>
+        <div id="warning" class="warning" role="alert" hidden></div>
+      </div>
+      <div class="results" id="scroll" tabindex="0" role="region" aria-label="Query results">
+        <table id="results" aria-label="Database rows"><thead id="columns"></thead><tbody id="rows"></tbody></table>
+        <div id="empty" class="empty" hidden></div>
+      </div>
+      <footer id="paging">
+        <span id="range" aria-live="polite"></span>
+        <label for="size">Rows</label>
+        <select id="size" aria-label="Rows per page"><option>25</option><option selected>50</option><option>100</option></select>
+        <button class="icon" id="prev" data-icon="left" aria-label="Previous page" title="Previous page"></button>
+        <button class="icon" id="next" data-icon="right" aria-label="Next page" title="Next page"></button>
+      </footer>
+    </main>
+    <aside id="inspector" aria-label="Row details" hidden>
+      <div class="inspector-top">
+        <span data-icon="row">Row details</span>
+        <button class="icon" id="up" data-icon="up" title="Previous row" aria-label="Previous row"></button>
+        <button class="icon" id="down" data-icon="down" title="Next row" aria-label="Next row"></button>
+        <button class="icon" id="close" data-icon="close" title="Close details (Esc)" aria-label="Close details"></button>
+      </div>
+      <div id="record-heading"></div>
+      <div id="tabs" role="group" aria-label="Row view"></div>
+      <div id="body" tabindex="0"></div>
+    </aside>
+  </div>
+  <dialog id="shortcuts" aria-labelledby="shortcut-title">
+    <form method="dialog"><button class="icon" data-icon="close" title="Close" aria-label="Close"></button></form>
+    <h2 id="shortcut-title">Keyboard shortcuts</h2>
+    <dl>
+      <dt>Search rows</dt><dd><kbd>/</kbd></dd>
+      <dt>Move between rows</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd>
+      <dt>Open row</dt><dd><kbd>Enter</kbd></dd>
+      <dt>Refresh data</dt><dd><kbd>R</kbd></dd>
+      <dt>Close panel</dt><dd><kbd>Esc</kbd></dd>
+      <dt>Show shortcuts</dt><dd><kbd>?</kbd></dd>
+    </dl>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

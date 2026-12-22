@@ -114,6 +114,9 @@ pub(crate) enum GardenCommand {
         /// Also serve the live, read-only Garden on loopback.
         #[arg(long)]
         explore: bool,
+        /// Allow the owner to open the separate database viewer with mother db.
+        #[arg(long)]
+        viewer: bool,
         /// Open the live Garden in the default browser.
         #[arg(long, requires = "explore")]
         open: bool,
@@ -459,8 +462,9 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
             endpoint,
             recall_profiles,
             explore,
+            viewer,
             open,
-        } => crate::cutover_cli::service(db, endpoint, recall_profiles, explore, open),
+        } => crate::cutover_cli::service(db, endpoint, recall_profiles, explore, viewer, open),
         GardenCommand::ServiceConfig {
             config,
             endpoint,

@@ -1,6 +1,10 @@
 # Native terminal tools
 
-The native executable exposes `mother garden ...` and `mother mcp --config ...`. Bare `mother` prints help. The former setup dashboard, tending screens, app discovery, connection repair and tunnel manager were removed with the SQLite runtime. Native owner inbox review remains available.
+The native executable exposes `mother db`, `mother garden ...` and `mother mcp --config ...`. Bare `mother` prints help. The former setup dashboard, tending screens, app discovery, connection repair and tunnel manager were removed with the SQLite runtime. Native owner inbox review remains available.
+
+## Database viewer
+
+Run `mother db` to open the separate [read-only database viewer](database-viewer.md) on an owner started with `--viewer`. It shows working records, the graph, revisions and physical tables. Run `mother db --help` for custom endpoints and private links.
 
 ## Agent connections
 
