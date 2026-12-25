@@ -116,6 +116,7 @@
   text-wrap: balance;
   margin-top: 9px;
 }
+.day-returning > h3 { color: var(--soft); font: 500 15px/1.4 var(--face); letter-spacing: 0; }
 .day-rediscover .day-passage {
   font-size: var(--rsize);
   line-height: var(--leading);

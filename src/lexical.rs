@@ -215,7 +215,7 @@ impl Query {
                 }
                 Kind::Cjk => {
                     let segments = chars
-                        .split(|c| is_hiragana(*c) || WEAK_HAN.contains(*c))
+                        .split(|c| particle(*c))
                         .filter(|segment| !segment.is_empty());
                     for segment in segments {
                         add_new(&mut pieces, Piece::segment(segment, 2));
@@ -503,7 +503,17 @@ pub(crate) fn spaceless(c: char) -> bool {
     matches!(kind(c), Some(Kind::Cjk | Kind::Spaceless))
 }
 
-fn is_han(c: char) -> bool {
+/// Hiragana and common Han function characters separate the words of a clue.
+fn particle(c: char) -> bool {
+    is_hiragana(c) || WEAK_HAN.contains(c)
+}
+
+/// The parts of unspaced text between particles, for matching whole parts.
+pub(crate) fn segments(text: &str) -> impl Iterator<Item = &str> {
+    text.split(particle).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn is_han(c: char) -> bool {
     matches!(c, '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{20000}'..='\u{3134F}' | '々')
 }
 

@@ -9,6 +9,7 @@ use crate::{
     garden::store::GardenStore,
     memory_controls::Area,
     pagination::Filters,
+    word_forms::{Term, locate, position},
 };
 use chrono::SecondsFormat;
 use redb::{ReadableDatabase, ReadableTable};
@@ -178,20 +179,6 @@ struct Search<'a> {
     filters: Filters,
 }
 
-/// Byte position in the lowercased text. Avoid accidental matches such as "red" in
-/// "prepared", while allowing a phrase within Chinese, Japanese or Thai prose.
-pub(super) fn position(lower: &str, word: &str) -> Option<usize> {
-    if word.chars().any(crate::lexical::spaceless) {
-        return lower.find(word);
-    }
-    lower.match_indices(word).find_map(|(at, _)| {
-        let before = lower[..at].chars().next_back();
-        let after = lower[at + word.len()..].chars().next();
-        (!before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric))
-            .then_some(at)
-    })
-}
-
 /// Lowercasing can change byte lengths. Recover the original boundary before slicing.
 fn match_excerpt(text: &str, at: usize) -> String {
     let mut lower_offset = 0;
@@ -318,6 +305,7 @@ impl<'a> Search<'a> {
         let mut seen = HashSet::new();
         let terms: Vec<_> = super::moments::clue_terms(&normalized)
             .filter(|t| seen.insert(*t))
+            .map(Term::new)
             .collect();
         if !phrase.is_empty() && terms.is_empty() {
             return Ok((0, Vec::new()));
@@ -329,31 +317,37 @@ impl<'a> Search<'a> {
             }
             let id = string(&r, "id")?;
             if terms.is_empty() {
-                ranked.push(((false, 0, pins.contains_key(id)), None, r));
+                ranked.push(((false, 0, 0, pins.contains_key(id)), None, r));
                 continue;
             }
             let title = string(&r, "title")?.to_lowercase();
             let content = crate::capture::search_content(string(&r, "content")?).to_lowercase();
             let mut in_title = 0;
+            let mut spelled = 0;
             let mut first = None;
-            let qualifies = terms.iter().all(|word| {
-                if position(&title, word).is_some() {
+            let mut matched = Vec::with_capacity(terms.len());
+            for term in &terms {
+                let Some((found, heading)) = locate(term, &title, &content) else {
+                    break;
+                };
+                if heading {
                     in_title += 1;
-                    true
-                } else if let Some(at) = position(&content, word) {
-                    first.get_or_insert(at);
-                    true
                 } else {
-                    false
+                    first.get_or_insert(found.at);
                 }
-            });
-            if qualifies {
+                spelled += usize::from(found.exact);
+                matched.push(json!(found.text));
+            }
+            if matched.len() == terms.len() {
                 let exact = position(&content, &phrase);
                 let score = (
                     exact.is_some() || position(&title, &phrase).is_some(),
+                    spelled,
                     in_title,
                     pins.contains_key(id),
                 );
+                let mut r = r;
+                r["matchedWords"] = Value::Array(matched);
                 ranked.push((score, exact.or(first), r));
             }
         }
@@ -370,7 +364,9 @@ impl<'a> Search<'a> {
         let total = ranked.len();
         let mut page = Vec::new();
         for (_, at, mut record) in ranked.into_iter().skip(self.offset).take(self.limit) {
-            record["matchedWords"] = json!(terms);
+            if terms.is_empty() {
+                record["matchedWords"] = json!([]);
+            }
             let text = crate::capture::search_content(string(&record, "content")?);
             record["matchExcerpt"] = json!(match_excerpt(&text, at.unwrap_or(0)));
             page.push(record);

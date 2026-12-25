@@ -177,7 +177,9 @@ pub(super) fn reflect(
     validate_topic(request.topic.as_deref())?;
     if !matches!(
         request.focus.as_deref(),
-        None | Some("theme" | "change" | "connection" | "promise" | "reflection" | "tend")
+        None | Some(
+            "theme" | "change" | "connection" | "promise" | "reflection" | "tend" | "anniversary"
+        )
     ) || !(1..=6).contains(&request.limit.unwrap_or(5))
     {
         return Err(invalid("Unknown focus or limit outside 1–6."));

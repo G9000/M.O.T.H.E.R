@@ -2,7 +2,7 @@ import { eligible, inArea, snapshotPage, splitClue } from './browse.js';
 import { chapterEventDate } from './chapters.js';
 import { readToday } from './session.js';
 
-const kinds = new Set(['rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend']);
+const kinds = new Set(['rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend', 'anniversary']);
 
 function skipReflection(row) {
   if (row.truncated) return true;
@@ -13,6 +13,14 @@ function skipReflection(row) {
 
 function comparisonDate(row) {
   if (row.basis === 'owner_statement') return chapterEventDate(row)?.value;
+}
+
+// A leap day comes round on 28 February in the years without one.
+function yearsSince(row, day) {
+  const date = row.basis === 'model_inference' ? '' : chapterEventDate(row)?.value ?? '';
+  const leapYear = new Date(Date.UTC(Number(day.slice(0, 4)), 1, 29)).getUTCMonth() === 1;
+  const same = date.slice(5) === day.slice(5) || (date.slice(5) === '02-29' && day.slice(5) === '02-28' && !leapYear);
+  return same ? Math.max(0, Number(day.slice(0, 4)) - Number(date.slice(0, 4))) : 0;
 }
 
 export function localDay(now = new Date()) {
@@ -41,7 +49,13 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
     const pool = stories.length ? stories : list;
     return pool.length ? pool[Math.abs(Math.floor(Date.parse(day) / 86400000)) % pool.length] : undefined;
   }
-  const choices = memories.filter(r => !recentlyRead.includes(r.id));
+  const returning = memories.map(row => ({ row, years: yearsSince(row, day) }))
+    .filter(entry => entry.years).sort((a, b) => a.years - b.years).slice(0, 3);
+  for (const { row, years } of returning) add('anniversary', years === 1 ? 'One year ago' : years + ' years ago',
+    'The event date on this account falls on this day of the year.', row);
+  const others = memories.filter(r => !returning.some(entry => entry.row === r));
+  const daybook = others.length ? others : memories;
+  const choices = daybook.filter(r => !recentlyRead.includes(r.id));
   const pick = daily(choices);
   if (pick) add('rediscover', '', 'Selected for today from memories you haven’t opened recently in this tab.', pick);
 
@@ -69,7 +83,7 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
   if (dated.length > 1 && dated[0].date !== dated.at(-1).date)
     add('change', 'What changed between these moments?',
       'Compare the earliest and latest event dates for this topic.', dated[0].record, dated.at(-1).record);
-  const focus = daily(memories.filter(r => r !== pick)) ?? pick;
+  const focus = daily(daybook.filter(r => r !== pick)) ?? pick;
   if (focus) add('reflection', shared && shared[1].includes(focus) ? 'What comes to mind when you revisit #' + shared[0] + '?' :
     'Which part of this would you want to remember a year from now?',
     'A question to consider, based on this account.', focus);
@@ -99,6 +113,7 @@ function resolveSources(value, snapshot, args, allowed) {
       const dates = sources.map(comparisonDate);
       if (!dates.every(Boolean) || new Set(dates).size < 2) throw Error(stale);
     }
+    if (item.kind === 'anniversary' && !sources.every(row => yearsSince(row, args.day))) throw Error(stale);
     return { kind: item.kind, title: item.title, reason: item.reason, sources };
   });
 }

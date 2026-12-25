@@ -1,0 +1,29 @@
+{
+  "same": [
+    ["ticket", "tickets"], ["ferry", "ferries"], ["movie", "movies"], ["box", "boxes"],
+    ["house", "houses"], ["shoe", "shoes"], ["potato", "potatoes"], ["photo", "photos"],
+    ["glass", "glasses"], ["bus", "buses"], ["branch", "branches"], ["birthday", "birthdays"],
+    ["move", "moved"], ["move", "moving"], ["moved", "moving"], ["moves", "moving"],
+    ["plan", "planned"], ["plan", "planning"], ["hope", "hoping"], ["hop", "hopping"],
+    ["plant", "planted"], ["planting", "planted"], ["study", "studied"], ["study", "studying"],
+    ["play", "played"], ["visit", "visiting"], ["travel", "travelled"], ["travel", "traveled"],
+    ["begin", "beginning"], ["call", "called"], ["miss", "missed"], ["add", "added"],
+    ["see", "seeing"], ["continue", "continued"], ["create", "created"], ["rate", "rated"],
+    ["care", "caring"], ["string", "strings"], ["evening", "evenings"], ["wedding", "weddings"],
+    ["building", "buildings"], ["meeting", "meetings"], ["walk", "walking"], ["cook", "cooked"]
+  ],
+  "separate": [
+    ["new", "news"], ["even", "evening"], ["out", "outing"], ["her", "herring"],
+    ["ear", "earring"], ["stock", "stocking"], ["unit", "united"], ["rat", "rated"],
+    ["hop", "hoping"], ["car", "caring"], ["plan", "planed"], ["red", "prepared"],
+    ["see", "seed"], ["str", "string"], ["thing", "th"], ["bus", "bu"],
+    ["glass", "glas"], ["a7", "a7s"], ["lens", "len"], ["ticket", "ticketless"]
+  ],
+  "variants": [
+    ["ferry", ["ferried", "ferries", "ferrying"]],
+    ["moving", ["move", "moved", "moves", "movings"]],
+    ["news", []],
+    ["柠檬树", []],
+    ["a7", []]
+  ]
+}

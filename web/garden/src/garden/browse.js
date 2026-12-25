@@ -159,7 +159,7 @@ export function snapshotPage(records, params) {
     else if (history)
       found = matches.filter((r) => terms.every((t) => (r.title + ' ' + r.content).toLowerCase().includes(t)));
     else
-      found = rankMoments(matches, clue, params.includeKeepsakes)
+      found = rankMoments(matches, clue, params.includeKeepsakes, terms)
         .filter((h) => h.matched.length === terms.length)
         .map((h) => ({ ...h.record, matchedWords: h.matched }));
   }

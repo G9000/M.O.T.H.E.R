@@ -95,13 +95,17 @@ export function todayPages(items, { live, topic }) {
     <p class="day-why">${esc(item.reason)}</p></article>`;
   const rediscover = groups.rediscover ?
     `<section class="day-rediscover"><h2>Rediscover</h2>${stack(groups.rediscover, feature, 'Other memories')}</section>` : '';
+  const milestone = item => `<article class="day-returning"><h3>${esc(item.title)}</h3>
+    ${source(item, item.sources[0], true)}</article>`;
+  const returning = groups.anniversary ?
+    `<section class="day-rediscover"><h2>On this day</h2>${stack(groups.anniversary, milestone, 'More from this day')}</section>` : '';
   const reflect = groups.reflection ?
     `<section class="day-reflection"><h2>Reflection</h2>${stack(groups.reflection, render, 'More questions')}</section>` : '';
   const tend = groups.tend ?
     `<section class="day-tend"><h2>Tend</h2>${stack(groups.tend, render, 'More to review')}</section>` : '';
   const explore = connections(groups, render);
   return `<div class="day-grid">
-    <div>${rediscover}${explore}</div><div>${reflect}${tend}</div>
+    <div>${returning}${rediscover}${explore}</div><div>${reflect}${tend}</div>
   </div>`;
 }
 

@@ -28,3 +28,4 @@ pub mod recall_status;
 pub mod search;
 pub mod service;
 mod tags;
+mod word_forms;

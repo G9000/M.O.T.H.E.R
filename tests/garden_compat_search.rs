@@ -1137,3 +1137,75 @@ fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
     );
     assert!(ids(&found(&search, &store, &auth, "harbor teal", "literal")).is_empty());
 }
+
+#[test]
+fn clues_find_other_word_forms_and_unspaced_text_after_exact_spellings() {
+    let (_dir, store, auth, template) = fixture();
+    let ticket = write(
+        &store,
+        &auth,
+        &template,
+        "The pier",
+        "We kept one blue ticket from the ferry.",
+    );
+    let tickets = write(
+        &store,
+        &auth,
+        &template,
+        "A drawer",
+        "It holds tickets for two ferries.",
+    );
+    let news = write(
+        &store,
+        &auth,
+        &template,
+        "Radio",
+        "We heard the news about a new bridge.",
+    );
+    let tree = write(
+        &store,
+        &auth,
+        &template,
+        "外婆的花园",
+        "我们在外婆的花园里种了一棵柠檬树。",
+    );
+    let garden = |clue: &str| {
+        store
+            .v1_garden_search(json!({"clue":clue,"area":"all","includeKeepsakes":false,"offset":0}))
+            .unwrap()
+    };
+    let moment = |clue: &str| {
+        store
+            .v1_call(&auth, "mother_find_moment", json!({"clue":clue}))
+            .unwrap()
+    };
+    for (clue, first, second) in [
+        ("tickets", &tickets, &ticket),
+        ("ticket", &ticket, &tickets),
+        ("ferries", &tickets, &ticket),
+    ] {
+        assert_eq!(
+            ids(&garden(clue)),
+            [first.clone(), second.clone()],
+            "{clue}"
+        );
+        assert_eq!(
+            ids(&moment(clue)),
+            [first.clone(), second.clone()],
+            "{clue}"
+        );
+    }
+    assert_eq!(
+        garden("ferries")["records"][1]["matchedWords"],
+        json!(["ferry"])
+    );
+    assert_eq!(
+        moment("ferries")["records"][1]["recallReason"]["matchedWords"],
+        json!(["ferry"])
+    );
+    assert!(ids(&garden("newest")).is_empty() && ids(&garden("ticketless")).is_empty());
+    assert_eq!(ids(&garden("news")), [news]);
+    for clue in ["柠檬树", "外婆的花园里种了什么？"] {
+        assert_eq!(ids(&moment(clue)), [tree.clone()], "{clue}");
+    }
+}

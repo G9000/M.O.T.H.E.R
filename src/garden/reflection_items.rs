@@ -1,6 +1,10 @@
 //! Bound the number of prompts and tie each suggestion to visible source revisions.
-use super::{Reflection, capture, settings, view};
-use crate::{error::Result, gardening};
+use super::{Reflection, capture, settings};
+use crate::{
+    error::Result,
+    gardening,
+    word_forms::{Term, position},
+};
 use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -60,7 +64,9 @@ pub(super) fn retain_topic(
     let names = settings
         .map(|s| s.names(&normalized))
         .filter(|n| (2..=32).contains(&n.len()));
-    let terms = super::super::moments::clue_terms(&normalized).collect::<Vec<_>>();
+    let terms = super::super::moments::clue_terms(&normalized)
+        .map(Term::new)
+        .collect::<Vec<_>>();
     let literal = topic.to_lowercase();
     records.retain(|r| {
         let mut tags = r["tags"]
@@ -88,12 +94,10 @@ pub(super) fn retain_topic(
                 .iter()
                 .any(|name| words.contains(&format!(" {name} ")));
         }
-        if terms.is_empty() || terms.iter().all(|word| word.chars().count() == 1) {
-            return view::position(&combined, &literal).is_some();
+        if terms.is_empty() || terms.iter().all(|t| t.word.chars().count() == 1) {
+            return position(&combined, &literal).is_some();
         }
-        terms
-            .iter()
-            .all(|term| view::position(&combined, term).is_some())
+        terms.iter().all(|term| term.find(&combined).is_some())
     });
     Ok(())
 }
@@ -353,6 +357,52 @@ fn daily<'a>(choices: &[&'a Account<'a>], index: usize) -> Option<&'a Account<'a
     (!pool.is_empty()).then(|| pool[index % pool.len()])
 }
 
+/// Whole years since an event on this calendar day. A leap day comes round on
+/// 28 February in the years without one.
+fn years_since(date: Option<&str>, day: NaiveDate) -> Option<i32> {
+    let date = date?.parse::<NaiveDate>().ok()?;
+    let same = (date.month(), date.day()) == (day.month(), day.day())
+        || (date.month(), date.day()) == (2, 29)
+            && (day.month(), day.day()) == (2, 28)
+            && !day.leap_year();
+    (same && date.year() < day.year()).then(|| day.year() - date.year())
+}
+
+/// Clients ask for these by name. They stay out of the default mix.
+fn anniversaries<'a>(
+    cards: &mut Cards<'_>,
+    rows: &'a [Account<'a>],
+    day: NaiveDate,
+) -> Vec<&'a str> {
+    if cards
+        .client
+        .is_some_and(|r| r.focus.as_deref() != Some("anniversary"))
+    {
+        return Vec::new();
+    }
+    let mut found = rows
+        .iter()
+        .filter(|a| a.narrative)
+        .filter_map(|a| Some((years_since(a.date.as_deref(), day)?, a)))
+        .collect::<Vec<_>>();
+    found.sort_by_key(|(years, _)| *years);
+    found.truncate(3);
+    for (years, account) in &found {
+        let title = if *years == 1 {
+            "One year ago".to_owned()
+        } else {
+            format!("{years} years ago")
+        };
+        cards.add(
+            "anniversary",
+            &title,
+            "The event date on this account falls on this day of the year.",
+            &[account],
+        );
+    }
+    found.into_iter().map(|(_, a)| a.id).collect()
+}
+
 pub(super) fn suggest(
     records: &[Value],
     topic: Option<&str>,
@@ -403,7 +453,11 @@ pub(super) fn suggest(
             );
         }
     }
+    let returning = anniversaries(&mut cards, &rows, day);
     let mut memories = rows.iter().filter(|r| r.narrative).collect::<Vec<_>>();
+    if memories.iter().any(|a| !returning.contains(&a.id)) {
+        memories.retain(|a| !returning.contains(&a.id));
+    }
     let index = day.num_days_from_ce().unsigned_abs() as usize;
     if client.is_none() {
         let unseen = memories

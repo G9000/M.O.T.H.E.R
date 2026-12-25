@@ -303,3 +303,21 @@ test('Today and Ask preserve the owner origin and send private filters only in t
     assert.deepEqual(JSON.parse(init.body), request);
   }
 });
+
+test('On this day shows past years only, and a live date must match', async () => {
+  const dated = (id, value, extra) => row(id, { eventDate: { value }, ...extra });
+  const records = [dated('ferry','2021-07-14'), dated('canoe','2025-07-14'), dated('next','2027-07-14'),
+    dated('guess','2020-07-14',{basis:'model_inference'}), dated('other','2020-07-15'), dated('leap','2024-02-29')];
+  const load = async on => (await todaySuggestions().load({ ...snapshot, records }, scope, '', on));
+  const returning = async on => (await load(on)).filter(i => i.kind === 'anniversary').map(i => [i.title, i.sources[0].id]);
+  assert.deepEqual(await returning(day), [['One year ago','canoe'], ['5 years ago','ferry']]);
+  assert.ok(!['canoe','ferry'].includes((await load(day)).find(i => i.kind === 'rediscover').sources[0].id));
+  assert.deepEqual(await returning('2027-02-28'), [['3 years ago','leap']]);
+  assert.deepEqual(await returning('2028-02-28'), []);
+  assert.match(todayPages(await load(day), all), /On this day[\s\S]*One year ago[\s\S]*Rediscover/);
+  const item = id => ({ kind:'anniversary', title:'One year ago', reason:'Dated today.', sources:[{ id, revision:2 }] });
+  const live = id => todaySuggestions(async args => response(args, { items:[item(id)] }))
+    .load({ ...snapshot, liveRevision:'current', records }, scope, '', day);
+  assert.equal((await live('canoe'))[0].kind, 'anniversary');
+  for (const id of ['other','next','guess']) await assert.rejects(live(id), /no longer match/);
+});

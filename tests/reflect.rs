@@ -453,3 +453,67 @@ fn invalid_or_ambiguous_filters_are_rejected_and_recent_reads_are_tab_local() {
         );
     }
 }
+
+#[test]
+fn on_this_day_uses_past_event_dates_and_leaves_the_default_mix_alone() {
+    use chrono::Datelike;
+    let f = Fixture::new();
+    let ferry = f.save(story("The last ferry", "We shared oranges on the pier."));
+    let canoe = f.save(story("The red canoe", "We drifted among the lilies."));
+    let leap = f.save(story("Leap day", "We baked bread for the neighbours."));
+    let future = f.save(story("A planned trip", "We booked the cabin."));
+    let mut guess = story("A guess", "Perhaps it rained.");
+    guess["basis"] = json!("model_inference");
+    let guess = f.save(guess);
+    let undated = f.save(story("An envelope", "There was no date on it."));
+    for (id, date) in [
+        (&ferry, "2021-03-14"),
+        (&canoe, "2025-03-14"),
+        (&leap, "2024-02-29"),
+        (&future, "2030-03-14"),
+        (&guess, "2020-03-14"),
+    ] {
+        f.store.set_event_date(id, Some(date)).unwrap();
+    }
+    let on = |day: &str| {
+        f.store
+            .v1_garden_today(
+                200,
+                json!({"area":"all","includeKeepsakes":false,"day":day,"memoryView":"memories"}),
+            )
+            .unwrap()
+    };
+    let page = on("2026-03-14");
+    let found = items(&page, "anniversary")
+        .iter()
+        .map(|i| (i["title"].clone(), i["sources"][0]["id"].clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        [
+            (json!("One year ago"), json!(canoe)),
+            (json!("5 years ago"), json!(ferry))
+        ]
+    );
+    let revisit = &items(&page, "rediscover")[0]["sources"][0]["id"];
+    assert!(revisit != &json!(canoe) && revisit != &json!(ferry));
+    assert!(items(&on("2026-03-15"), "anniversary").is_empty());
+    for (day, count) in [
+        ("2027-02-28", 1),
+        ("2028-02-28", 0),
+        ("2028-02-29", 1),
+        ("2024-02-29", 0),
+    ] {
+        assert_eq!(items(&on(day), "anniversary").len(), count, "{day}");
+    }
+    f.store.set_keepsake(&canoe, true).unwrap();
+    assert_eq!(items(&on("2026-03-14"), "anniversary").len(), 1);
+
+    let now = chrono::Utc::now();
+    let earlier = format!("{}-{:02}-{:02}", now.year() - 4, now.month(), now.day());
+    f.store.set_event_date(&undated, Some(&earlier)).unwrap();
+    assert!(items(&f.recall(json!({})), "anniversary").is_empty());
+    let named = f.recall(json!({"focus":"anniversary"}));
+    assert_eq!(named["items"][0]["sources"][0]["id"], undated);
+    assert_eq!(named["items"][0]["title"], "4 years ago");
+}
