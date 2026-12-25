@@ -40,7 +40,7 @@ fn syllables(word: &str) -> usize {
 /// "hop" and "plan" double the last letter before an ending. "visit" and "play" do not.
 fn short_close(word: &str) -> bool {
     matches!(word.as_bytes(), [.., a, b, c]
-        if !vowel(*a) && vowel(*b) && !vowel(*c) && !matches!(c, b'w' | b'x' | b'y'))
+        if !vowel(*a) && vowel(*b) && !vowel(*c) && !matches!(c, b'w'..=b'y'))
 }
 
 fn hisses(word: &str) -> bool {
