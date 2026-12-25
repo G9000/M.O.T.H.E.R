@@ -957,7 +957,7 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
         words["records"][0]["recallReason"],
         json!({"lexical":{"queryWords":["kai","lisbon"]},"semantic":false})
     );
-    assert_eq!(words["search"]["lexicalRanking"], "bm25-v4");
+    assert_eq!(words["search"]["lexicalRanking"], "bm25-v5");
     assert_eq!(words["search"]["minimumMatchedUnits"], 2);
     assert_eq!(
         literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],
@@ -1140,7 +1140,7 @@ fn a_revised_record_is_found_by_its_new_words_and_not_its_old_ones() {
 
 #[test]
 fn clues_find_other_word_forms_and_unspaced_text_after_exact_spellings() {
-    let (_dir, store, auth, template) = fixture();
+    let (dir, store, auth, template) = fixture();
     let ticket = write(
         &store,
         &auth,
@@ -1203,9 +1203,28 @@ fn clues_find_other_word_forms_and_unspaced_text_after_exact_spellings() {
         moment("ferries")["records"][1]["recallReason"]["matchedWords"],
         json!(["ferry"])
     );
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    for mode in ["literal", "hybrid"] {
+        for (clue, first, second) in [
+            ("tickets", &tickets, &ticket),
+            ("ticket", &ticket, &tickets),
+        ] {
+            let page = found(&search, &store, &auth, clue, mode);
+            assert_eq!(ids(&page), [first.clone(), second.clone()], "{mode} {clue}");
+            // "ticket" is already a phrase inside "tickets". The reverse needs a word form.
+            if mode == "hybrid" && clue == "tickets" {
+                assert_eq!(page["search"]["answerEvidence"]["ids"], json!([first]));
+            }
+        }
+        assert!(ids(&found(&search, &store, &auth, "newest", mode)).is_empty());
+    }
+    let context = store
+        .v1_context(&auth, json!({"query":"tickets"}), &Default::default())
+        .unwrap();
+    assert_eq!(ids(&context).len(), 2);
     assert!(ids(&garden("newest")).is_empty() && ids(&garden("ticketless")).is_empty());
     assert_eq!(ids(&garden("news")), [news]);
     for clue in ["柠檬树", "外婆的花园里种了什么？"] {
-        assert_eq!(ids(&moment(clue)), [tree.clone()], "{clue}");
+        assert_eq!(ids(&moment(clue)), std::slice::from_ref(&tree), "{clue}");
     }
 }

@@ -187,6 +187,8 @@ pub(crate) struct Record {
     pub(crate) phrase: bool,
     pub(crate) focused: bool,
     pub(crate) lexical: Option<crate::lexical::Match>,
+    /// Found only through another form of a word. A lead, ranked last and never evidence.
+    pub(crate) other_form: Option<crate::lexical::Match>,
     pub(crate) alias: Option<String>,
     pub(crate) support: Option<dialogue::Support>,
 }
@@ -270,6 +272,7 @@ impl Snapshot {
             let lexical = |r: &Record| {
                 r.lexical
                     .as_ref()
+                    .or(r.other_form.as_ref())
                     .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
             };
             let (la, lb) = (lexical(ra), lexical(rb));
@@ -277,6 +280,7 @@ impl Snapshot {
                 .cmp(&ra.phrase)
                 .then_with(|| rb.focused.cmp(&ra.focused))
                 .then_with(|| rb.literal.cmp(&ra.literal))
+                .then_with(|| ra.other_form.is_some().cmp(&rb.other_form.is_some()))
                 .then_with(|| lb.0.cmp(&la.0))
                 .then_with(|| lb.1.total_cmp(&la.1))
                 .then_with(|| recent(a, b))
@@ -291,7 +295,11 @@ impl Snapshot {
         };
         for (rank, hit) in hits
             .iter()
-            .filter(|h| self.records[h.ordinal].literal)
+            .filter(|h| {
+                let r = &self.records[h.ordinal];
+                // Another form of a word can add a lead, never outrank a match on meaning.
+                r.literal && r.other_form.is_none()
+            })
             .enumerate()
         {
             accumulate(hit, rank, WORD_WEIGHT);
@@ -930,7 +938,7 @@ impl Hit {
             json!({"projectName":name})
         } else if let Some(reason) = r.support.as_ref().and_then(dialogue::Support::reason) {
             reason
-        } else if let Some(m) = &r.lexical {
+        } else if let Some(m) = r.lexical.as_ref().or(r.other_form.as_ref()) {
             json!({"queryWords":m.words})
         } else {
             json!("focused phrase")

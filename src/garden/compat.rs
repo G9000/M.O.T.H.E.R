@@ -1958,7 +1958,7 @@ fn context(
                 &built
             }
         };
-        match crate::lexical::qualifies(document, words_query) {
+        match crate::lexical::qualifies_any_form(document, words_query) {
             Some(words) => Some(json!({"queryWords":words})),
             None => alias.map(|_| json!("query phrase")),
         }

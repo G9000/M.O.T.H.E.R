@@ -742,6 +742,10 @@ fn capture_in(
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
+        let other_form =
+            (!phrase && !focused && lexical.is_none() && support.is_none() && alias.is_none())
+                .then(|| statistics.score_forms(&prepared.document, &words))
+                .flatten();
         let mut record = Record {
             id,
             revision,
@@ -750,6 +754,7 @@ fn capture_in(
             literal: phrase
                 || focused
                 || lexical.is_some()
+                || other_form.is_some()
                 || alias.is_some()
                 || matches!(support, Some(search::dialogue::Support::Related { .. })),
             support,
@@ -757,6 +762,7 @@ fn capture_in(
             value,
             phrase,
             lexical,
+            other_form,
             alias,
         };
         if record.value["kind"] == "checkpoint" && query.mode != Mode::Literal {

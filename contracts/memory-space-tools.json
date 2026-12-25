@@ -49,7 +49,7 @@
   },
   {
     "name": "mother_reflect",
-    "description": "Look for recurring themes, dated changes, connections or possible commitments across visible memories and confirmed decisions. Narrow by topic or #tag. For stories in handoffs use focus tend and includeWorking true. For accounts dated on this calendar day in earlier years use focus anniversary. Returns suggestions with source IDs and revisions. Verify full originals with mother_get_record, cite them, and distinguish interpretations from owner statements. Saves nothing.",
+    "description": "Look for recurring themes, dated changes, connections, possible commitments or anniversaries across visible memories and confirmed decisions. Narrow by topic or #tag. For stories in handoffs use focus tend and includeWorking true. Returns suggestions with source IDs and revisions. Verify full originals with mother_get_record, cite them, and distinguish interpretations from owner statements. Saves nothing.",
     "annotations": {"readOnlyHint": true, "openWorldHint": false},
     "inputSchema": {
       "type": "object",

@@ -253,6 +253,8 @@ the result as a lead. Clipped sentences and indirect phrasing may still be
 missed. This check cannot find a record missing from the candidate list
 or resolve contradictions elsewhere in a long source.
 
+Regular English endings also match, so “tickets” can find “ticket” and “moving” can find “moved”. This applies only to records the exact words would miss. They rank after every other word match, add nothing to hybrid rank fusion and never supply answer evidence, because “named” can resemble a question about a name while describing someone else. `queryWords` gives the spelling found in the record. Capitalized words after the first keep their spelling, irregular forms such as “went” are not covered, and other languages match exactly as before. `mother_get_context` and `mother_recall_memories` queries accept the same endings.
+
 A record found only through a former project name (`{"projectName": ...}`) counts as matching no pieces, so in search it ranks after records that share words with the question. `mother_get_context` labels reasons in a different precedence, so the two tools can give one record different reasons: search reports phrase, then shared words, then project name; context reports phrase, then a different registered project name, then shared words.
 
 ### Limits of ordinary literal word matching

@@ -7,7 +7,7 @@ use std::{
 };
 
 /// Name of the ranking that produced a search score.
-pub(crate) const RANKING: &str = "bm25-v4";
+pub(crate) const RANKING: &str = "bm25-v5";
 /// Units a query of two or more units must match for a record to qualify.
 pub(crate) const MINIMUM_UNITS: usize = 2;
 /// Neighbouring grams of one spaceless segment that run on in the record join one span.
@@ -160,9 +160,17 @@ pub(crate) struct Query {
     terms: Vec<String>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Spelling {
+    Exact,
+    AnyForm,
+}
+
 /// A distinct word, or a segment of spaceless text with its overlapping grams.
 struct Piece {
     grams: Vec<String>,
+    /// Other regular spellings of an ordinary word. Names keep their own.
+    forms: Vec<String>,
     /// Preserve the user's wording when matching on a derived key.
     surface: Option<String>,
     size: usize,
@@ -175,6 +183,11 @@ struct Piece {
 impl Piece {
     fn word(word: String, run: usize, capital: bool) -> Self {
         Self {
+            forms: if capital && run > 0 {
+                Vec::new()
+            } else {
+                crate::word_forms::variants(&word)
+            },
             grams: vec![word],
             surface: None,
             size: 1,
@@ -186,6 +199,7 @@ impl Piece {
     fn segment(chars: &[char], size: usize) -> Self {
         Self {
             grams: grams(chars, size),
+            forms: Vec::new(),
             surface: None,
             size,
             possible: (chars.len() / size).max(1),
@@ -241,6 +255,28 @@ impl Query {
             }
         }
         Self { pieces, terms }
+    }
+
+    /// How a document spells a term. The query's own spelling comes first.
+    fn spelled<'a>(
+        &'a self,
+        document: &Document,
+        term: &'a str,
+        spelling: Spelling,
+    ) -> Option<&'a str> {
+        if document.contains(term) {
+            return Some(term);
+        }
+        if spelling == Spelling::Exact {
+            return None;
+        }
+        self.pieces
+            .iter()
+            .find(|p| !p.forms.is_empty() && p.grams[0] == term)?
+            .forms
+            .iter()
+            .find(|form| document.contains(form))
+            .map(String::as_str)
     }
 
     /// The most units any document could match.
@@ -341,7 +377,21 @@ impl Statistics {
 
     /// `None` when the document does not reach the floor.
     pub(crate) fn score(&self, document: &Document, query: &Query) -> Option<Match> {
-        let (words, possible_name_only) = matched_terms(document, query)?;
+        self.score_as(document, query, Spelling::Exact)
+    }
+
+    /// For a record that `score` rejects. Counts other regular forms of a word.
+    /// Such a match is a lead. "Named" can resemble a question about a name
+    /// while describing somebody else, so it never counts as evidence.
+    pub(crate) fn score_forms(&self, document: &Document, query: &Query) -> Option<Match> {
+        if query.pieces.iter().all(|p| p.forms.is_empty()) {
+            return None;
+        }
+        self.score_as(document, query, Spelling::AnyForm)
+    }
+
+    fn score_as(&self, document: &Document, query: &Query, spelling: Spelling) -> Option<Match> {
+        let (words, possible_name_only) = matched_terms(document, query, spelling)?;
         let relative_length = if self.average_length > 0.0 {
             document.length as f32 / self.average_length
         } else {
@@ -352,7 +402,9 @@ impl Statistics {
             .terms
             .iter()
             .filter_map(|term| {
-                let tf = *document.counts.get(term)? as f32;
+                let tf = *document
+                    .counts
+                    .get(query.spelled(document, term, spelling)?)? as f32;
                 if query.redundant_ending(document, term) {
                     return None;
                 }
@@ -389,10 +441,20 @@ impl Statistics {
 /// record qualifies when one span covers every unit of the query, or when it has
 /// at least two spans (one, for a one-unit query).
 pub(crate) fn qualifies(document: &Document, query: &Query) -> Option<Vec<String>> {
-    matched_terms(document, query).map(|(words, _)| words)
+    matched_terms(document, query, Spelling::Exact).map(|(words, _)| words)
 }
 
-fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, bool)> {
+/// `qualifies`, then the same floor with other regular forms of a word.
+pub(crate) fn qualifies_any_form(document: &Document, query: &Query) -> Option<Vec<String>> {
+    qualifies(document, query)
+        .or_else(|| matched_terms(document, query, Spelling::AnyForm).map(|(words, _)| words))
+}
+
+fn matched_terms(
+    document: &Document,
+    query: &Query,
+    spelling: Spelling,
+) -> Option<(Vec<String>, bool)> {
     let possible = query.units();
     let mut words: Vec<String> = Vec::new();
     let mut units: Vec<(usize, usize)> = Vec::new();
@@ -400,12 +462,12 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
         let mut next_free = 0;
         for (index, gram) in piece.grams.iter().enumerate() {
             if index >= next_free
-                && document.contains(gram)
-                && !words.contains(gram)
+                && let Some(spelled) = query.spelled(document, gram, spelling)
+                && !words.iter().any(|w| w == spelled)
                 && !query.redundant_ending(document, gram)
             {
                 next_free = index + piece.size;
-                words.push(gram.clone());
+                words.push(spelled.to_owned());
                 units.push((piece_index, index));
             }
         }
@@ -424,7 +486,7 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
     for a in 0..units.len() {
         for b in a + 1..units.len() {
             if query.pieces[units[a].0].word.is_none()
-                && joined(document, query, units[a], units[b])
+                && joined(document, query, units[a], units[b], spelling)
             {
                 let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
                 parent[ra] = rb;
@@ -443,7 +505,7 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
         && query.pieces[units[0].0].word.is_some()
         && units
             .windows(2)
-            .all(|pair| joined(document, query, pair[0], pair[1]));
+            .all(|pair| joined(document, query, pair[0], pair[1], spelling));
     for (word, (index, _)) in words.iter_mut().zip(units) {
         if let Some(surface) = &query.pieces[index].surface {
             word.clone_from(surface);
@@ -453,7 +515,13 @@ fn matched_terms(document: &Document, query: &Query) -> Option<(Vec<String>, boo
 }
 
 /// True when two matched units sit next to each other in the query and in the record.
-fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usize)) -> bool {
+fn joined(
+    document: &Document,
+    query: &Query,
+    a: (usize, usize),
+    b: (usize, usize),
+    spelling: Spelling,
+) -> bool {
     let (first, second) = (&query.pieces[a.0], &query.pieces[b.0]);
     match (first.word, second.word) {
         (Some((run_a, capital_a)), Some((run_b, capital_b))) => {
@@ -464,11 +532,15 @@ fn joined(document: &Document, query: &Query, a: (usize, usize), b: (usize, usiz
             } else {
                 return false;
             };
-            document.pairs.contains(&pair(
-                &left.grams[0],
-                &right.grams[0],
-                !(capital_a && capital_b),
-            ))
+            let word = |p: &Piece| {
+                query
+                    .spelled(document, &p.grams[0], spelling)
+                    .unwrap_or(&p.grams[0])
+                    .to_owned()
+            };
+            document
+                .pairs
+                .contains(&pair(&word(left), &word(right), !(capital_a && capital_b)))
         }
         (None, None) if SPAN_GRAMS && a.0 == b.0 => {
             let (low, high) = (a.1.min(b.1), a.1.max(b.1));
@@ -630,6 +702,22 @@ mod tests {
             matched("Note", "The codeword is glass-orchid.", "glass-orchid").unwrap(),
             ["glass", "orchid"]
         );
+    }
+
+    #[test]
+    fn other_word_forms_qualify_separately_and_names_keep_their_spelling() {
+        let exact = Document::new("Drawer", "Two tickets for the pier.");
+        let other = Document::new("Pier", "One ticket from the pier.");
+        let query = Query::new("pier tickets");
+        let statistics = Statistics::new([&exact, &other], &query);
+        assert!(statistics.score(&exact, &query).is_some());
+        assert!(statistics.score(&other, &query).is_none());
+        let found = statistics.score_forms(&other, &query).unwrap();
+        assert_eq!(found.words, ["pier", "ticket"]);
+        let note = Document::new("Exam", "The teacher marked the pier drawing.");
+        let named = Query::new("pier Mark");
+        let statistics = Statistics::new([&note], &named);
+        assert!(statistics.score_forms(&note, &named).is_none());
     }
 
     #[test]

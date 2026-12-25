@@ -237,7 +237,8 @@ pub(super) fn recall(
                 let title = string(record, "title")?;
                 let content = capture::projection(raw, saved);
                 if !lexical::contains_phrase(title, &content, q)
-                    && lexical::qualifies(&lexical::Document::new(title, &content), terms).is_none()
+                    && lexical::qualifies_any_form(&lexical::Document::new(title, &content), terms)
+                        .is_none()
                 {
                     continue;
                 }
