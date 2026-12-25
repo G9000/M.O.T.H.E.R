@@ -102,7 +102,7 @@ fn score(input: &str, suite: &str) -> Result<Value, Box<dyn std::error::Error>> 
     Ok(json!({
         "status":"completed","suite":suite,"scope":"Synthetic local preview only",
         "cases":cases.len(),"failedCases":failed,"correct":correct,"required":required,"proposed":proposed,
-        "precision":(proposed>0).then(||correct as f64/proposed as f64),"recall":correct as f64/required as f64,
+        "precision":(proposed>0).then_some(correct as f64/proposed as f64),"recall":correct as f64/required as f64,
         "exclusionFailures":exclusions,"ungroundedDrafts":ungrounded,"results":rows
     }))
 }

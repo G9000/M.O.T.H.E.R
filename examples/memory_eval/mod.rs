@@ -258,7 +258,7 @@ fn source_counts<'a>(pages: impl Iterator<Item = (&'a Value, &'a Value)>) -> Val
     json!({
         "selected":selected, "relevant":relevant, "extra":selected - relevant,
         "mixedPages":mixed,
-        "precision":(selected > 0).then(|| relevant as f64 / selected as f64)
+        "precision":(selected > 0).then_some(relevant as f64 / selected as f64)
     })
 }
 
@@ -341,7 +341,7 @@ fn summarize(results: &[ResultRow]) -> Vec<Value> {
             "rankingScored":ranks.len(), "recallAt5":avg(|r| r.recall), "precisionAt5":avg(|r| r.precision),
             "mrrAt5":avg(|r| r.reciprocal_rank), "ndcgAt5":avg(|r| r.ndcg), "allEvidenceRate":avg(|r| f64::from(r.all_evidence)),
             "noEvidenceAttempted":attempted, "noEvidenceScored":count, "noEvidenceEmpty":empty,
-            "noEvidenceEmptyRate":(count > 0).then(|| empty as f64 / count as f64),
+            "noEvidenceEmptyRate":(count > 0).then_some(empty as f64 / count as f64),
             "answerEvidence":evidence,
             "p50Ms":percentile(&times, 50), "p95Ms":percentile(&times, 95),
             "responseBytesMax":rows.iter().map(|r| r.response_bytes).max()
