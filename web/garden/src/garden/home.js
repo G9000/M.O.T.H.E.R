@@ -337,6 +337,7 @@ async function launch() {
       unavailable = false;
       if (!questions.hidden) scene.askVisible(true);
       if (id && !scene.focus(id)) notice('The selected record is outside this walk.');
+      await scene.opened;
     } catch (error) {
       if (import.meta.env.DEV) console.error(error);
       if (token !== page) return;

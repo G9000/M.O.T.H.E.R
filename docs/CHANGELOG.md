@@ -2,6 +2,7 @@
 
 ## 26 December 2026
 
+- Described the new leaves, turf and path detail in the desktop walk, the finer level for graphics cards with time to spare, and the parallel shader build at the start in [Making the rose garden](garden-art.md#how-the-walk-stays-responsive).
 - Search now finds other regular forms of an English word when the exact words miss a record. Described the order and the limits in [semantic search](semantic-search.md#results-and-freshness). On the open v3 splits, with no model and with MiniLM, 897 paired checks had no regression and the evidence lists were unchanged. One question gained its source in literal search. Three literal pages gained an unrelated lead. At 10,000 synthetic records the median search took about 10 to 30 ms longer on a noisy Windows machine. The ranking is now `bm25-v5`, so older search cursors return `CURSOR_STALE`.
 - Described **On this day** in [Today](garden-explorer.md#today) and the matching `anniversary` focus for [connected assistants](context-retrieval.md#reflecting-on-memories). Noted that Garden search, Today topics and `mother_find_moment` accept regular English word endings, and that offline Gardens and `mother_find_moment` match Chinese and Japanese clues by their parts.
 

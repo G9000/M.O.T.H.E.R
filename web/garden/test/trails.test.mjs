@@ -161,6 +161,13 @@ test('the live scene reuses its ground tiles, joins edges and keeps distant coor
   const camera=new PerspectiveCamera(60,1,.035,82);
   const move=(x,z)=>{
     assert.equal(land.move(x,z),true);
+    // Everything short of the misty outer ring is there at once. The rest follows a tile per call.
+    const i=Math.round(x/TILE),j=Math.round(z/TILE);
+    for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++)assert.ok(land.raised(u,v),u+','+v);
+    let steps=0;
+    while(land.pending){assert.equal(land.move(x,z),true);steps++;}
+    assert.ok(steps<=24);
+    for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++)assert.ok(land.raised(u,v),u+','+v);
     camera.position.set(x,1.64,z).sub(land.origin);
     camera.updateMatrixWorld();
     if(light.update(0,0,camera.position))light.bakeShadow(view,null,land);

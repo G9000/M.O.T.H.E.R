@@ -51,7 +51,15 @@ Before compression, the exporter rounds coordinates on the marble and wood meshe
 
 At load time the walk opens four passages in the exported railing and fits the paths to the court. The Blender file and the exported model keep the original closed composition. The browser uses the same oak, limestone, leaf and rose meshes in the surrounding landscape.
 
-Each 16-metre patch gets its layout from its grid coordinates. The renderer reuses a seven-by-seven grid around the camera. A nearby rendering origin keeps the graphics coordinates small on long walks. Path curves, ground heights, pools, trees and stone posts are shared by the scenery, collision checks and route planner. Click-to-walk plans a local journey of up to 30 metres per click. Manual walking and the **P** stroll continue across patches.
+Each 16-metre patch gets its layout from its grid coordinates. The renderer reuses a seven-by-seven grid around the camera. The outermost ring stands in mist, so the walk prepares its patches one per frame. A nearby rendering origin keeps the graphics coordinates small on long walks. Path curves, ground heights, pools, trees and stone posts are shared by the scenery, collision checks and route planner. Click-to-walk plans a local journey of up to 30 metres per click. Manual walking and the **P** stroll continue across patches.
+
+### Leaves, grass and paths
+
+On desktop, `canopy.js` replaces each modelled crown leaf with a cut-out sprig. It draws the sprig once at load time from the bundled shrub leaf. The new card uses two triangles instead of four and gives the crown a rounded surface for the light. Multisampling smooths the cut edges.
+
+Wildflowers near the camera have rounded petals. Farther away, a lighter outline takes their place. Short turf grows between them and thins out beside the trails. The path shader adds small stones and fine grit that repeat every 128 metres, so they stay steady when the rendering origin moves.
+
+Touch devices and smaller graphics configurations keep the modelled leaves, without turf or path stones.
 
 ## How the light works
 
@@ -67,10 +75,14 @@ The walk softens scattered light at quarter resolution. Close-ups use a separate
 
 Repeated plants and stones keep their slots in the near and distant draw lists until they change visibility or detail. Only the affected span of matrices in each list needs an upload. Touch devices and smaller graphics configurations use thinner distant foliage and static scenery shadows.
 
+The walk compiles its shaders side by side before it draws the first frame, and the page stays responsive meanwhile. If a shader fails, the reading room opens instead.
+
+Where the browser can time the GPU, the walk measures the cost of each frame. If a desktop has plenty of time to spare, it moves up to a finer level: up to 8.3 million pixels, four samples per pixel, fuller turf, closer bark grain and sharper textures at low angles. It also redraws a still view more often. If the cost climbs, it returns to the ordinary level. After a second return it stays there for the rest of the visit. Browsers without GPU timing start and stay at the ordinary level.
+
 If frames consistently take too long to draw while you move, the renderer lowers resolution and sample counts in two steps. It restores detail as frame times improve or after a short stop. Buffer changes leave the camera in place. The reader animates zoom at the display cadence, then slows ambient updates. Pause and reduced motion still allow direct control. If WebGL resets, the walk rebuilds its graphics resources from the loaded scene. The reading room remains available without WebGL.
 
 ## Recheck a change
 
 Run `npm run check` and verify that the bundled files match. In the standalone sample, click the statue from the gate. Release a hold early, then hold for 0.8 seconds to see the pearl light up once. Check the same gesture on a touchscreen and with reduced motion. Walk through the arch, visit each location, select a cutting and inspect its companion. Open the book, cross the 96-record boundary, return to page one and press **Escape**. Click the path, interrupt the route and return home.
 
-Start a stroll with **P**, follow it past several crossings and take over by dragging. Visit each view under **Beyond the gates**, change the light at the lily pool and return with **Home**. Test portrait and landscape layouts and the `?view=walk&nowebgl` fallback. For a native release, run the repository's locked Rust checks after rebuilding the embedded page.
+Start a stroll with **P**, follow it past several crossings and take over by dragging. Visit each view under **Beyond the gates**, look down at the path and up into a crown, change the light at the lily pool and return with **Home**. Test portrait and landscape layouts and the `?view=walk&nowebgl` fallback. For a native release, run the repository's locked Rust checks after rebuilding the embedded page.

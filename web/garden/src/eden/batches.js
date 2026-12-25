@@ -67,7 +67,7 @@ export function batches(root) {
     const nearList=drawList(mesh,source,slots), farList=far && drawList(far,source,slots);
     const meadow=mesh.name==='Grove_Meadow';
     const range = meadow ? 18 : ({ Grass:16, Fern:20, Leaf:26, Rose:26 }[surface] ?? Infinity);
-    const stride=meadow||mesh.name.startsWith('Grove_Crown') ? 12 : 0;
+    const stride=surface==='Canopy' ? 6 : meadow||mesh.name.startsWith('Grove_Crown') ? 12 : 0;
     const groundcover=meadow || surface==='Grass' || surface==='Fern';
     return { mesh, far, nearList, farList, current, bounds, range, stride, groundcover };
   });

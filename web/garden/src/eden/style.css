@@ -11,6 +11,15 @@ body:has(.sg-walk) { overflow: hidden; }
   border:1px solid #ffffff40;
   padding: .7rem 1rem;
 }
+.sg-walk[data-opening]::after {
+  content: 'Opening your garden…';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--prose);
+  pointer-events: none;
+}
 .sg-walk {
   --edge: clamp(16px, 2.3vw, 32px);
   --right: max(var(--edge), env(safe-area-inset-right));

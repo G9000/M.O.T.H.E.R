@@ -4,11 +4,13 @@ import {
   Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { batches } from './batches.js';
+import { dressCanopy } from './canopy.js';
 import { openGates } from './gates.js';
 import { landscape } from './landscape.js';
 import { horizon, skyline } from './horizon.js';
 import { poolMirror } from './terrain.js';
 import { lighting } from './lighting.js';
+import { gpuTimer } from './quality.js';
 
 const quad = `
   varying vec2 coord;
@@ -116,7 +118,7 @@ const finish = buffers+`
     float ao=0.;
     vec4 fog=texture2D(haze,coord);
     float radius=clamp(.084/max(d,.1),.0025,.046)/pixel.y;
-    float disc=min(17.,.016/pixel.y)*blur;
+    float disc=min(max(17.,1.42*float(taps)),.016/pixel.y)*blur;
     vec2 slope=vec2(dFdx(d),dFdy(d));
     vec4 defocus=vec4(0.);
     vec2 spoke=vec2(cos(rnd*1.6),sin(rnd*1.6));
@@ -190,12 +192,15 @@ export function pipeline(canvas,garden) {
   const local=new PerspectiveCamera();
   const scene=new Scene();
   openGates(garden.root);
+  // Touch screens keep the modelled leaves. Cut-out sprigs need multisampling to look clean.
+  const canopy=compact ? null : dressCanopy(garden);
+  const timer=gpuTimer(compact ? null : renderer.getContext());
   const view=batches(garden.root);
   const light=lighting(renderer,garden,compact);
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
   const type=hdr ? HalfFloatType : UnsignedByteType;
   const mirror=poolMirror(type);
-  const land=landscape(garden,{...light.uniforms,...mirror.uniforms});
+  const land=landscape(garden,{...light.uniforms,...mirror.uniforms},!compact);
   const dome=sky(garden.textures.Sky,light.uniforms);
   scene.add(dome,garden.root,land.ground,land.woods);
   const color=new WebGLRenderTarget(1,1,{
@@ -223,11 +228,43 @@ export function pipeline(canvas,garden) {
   }
   const scattering=pass(scatter), diffusion=pass(soften), defocus=pass(lens), grade=pass(finish);
   const passes=[rectangle,scattering.material,diffusion.material,defocus.material,grade.material,
-                color,rays,haze,background,light,mirror,uniforms.skyline.value];
+                color,rays,haze,background,light,mirror,uniforms.skyline.value,...(canopy ? [canopy] : [])];
   let needsShadow=true, caster=null, fidelity=1;
+  const filters=[];
   return {
     scene,camera,compact,uniforms:light.uniforms,
+    get pending(){ return land.pending; },
+    cost:timer.read,
+    // Compile every shader side by side while the page stays awake. The first frame then only draws.
+    async prepare() {
+      land.move(camera.position.x,camera.position.z);
+      local.copy(camera,false);
+      local.position.sub(land.origin);
+      land.update(local,1);
+      const jobs=[];
+      // Three.js picks a program by its render target, so match the real passes.
+      const submit=(target,view,object)=>{
+        renderer.setRenderTarget(target);
+        jobs.push(renderer.compileAsync(object,view,scene));
+      };
+      try {
+        submit(color,local,scene);
+        light.compile(submit,land);
+        submit(rays,postCamera,scattering);
+        submit(haze,postCamera,diffusion);
+        submit(background,postCamera,defocus);
+        submit(null,postCamera,grade);
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+      await Promise.all(jobs);
+    },
     resize(width,height,quality) {
+      const samples=compact ? 0 : quality>1 ? 4 : 2;
+      if(color.samples!==samples) {
+        color.dispose();
+        color.samples=samples;
+      }
       if(canvas.width!==width || canvas.height!==height)renderer.setSize(width,height,false);
       color.setSize(width,height);
       rays.setSize(Math.ceil(width/4),Math.ceil(height/4));
@@ -235,7 +272,13 @@ export function pipeline(canvas,garden) {
       background.setSize(Math.ceil(width/2),Math.ceil(height/2));
       uniforms.pixel.value.set(1/width,1/height);
       fidelity=quality;
-      uniforms.taps.value=Math.round(12*quality);
+      // Bark grain and sharper glancing textures wait for a GPU with time to spare.
+      const rich=quality>1 ? 1 : 0;
+      if(light.uniforms.detail.value!==rich) {
+        light.uniforms.detail.value=rich;
+        filters.splice(0,Infinity,...new Set(Object.values(garden.textures)));
+      }
+      uniforms.taps.value=compact ? Math.round(12*quality) : quality>1 ? 16 : Math.max(7,Math.round(10*quality));
     },
     loseContext() {
       // Detach disposal listeners for the old GL handles. Three can upload the same CPU data again.
@@ -245,9 +288,16 @@ export function pipeline(canvas,garden) {
         if(item instanceof InstancedMesh)resources.add(item);
       });
       for(const resource of resources)resource.dispose();
+      timer.reset();
       needsShadow=true;
     },
     draw(t,hour,focus,moved,plants,aperture=1) {
+      // A new filter uploads its picture again, so change one per frame.
+      const map=filters.pop();
+      if(map) {
+        map.anisotropy=light.uniforms.detail.value ? Math.min(12,renderer.capabilities.getMaxAnisotropy()) : 4;
+        map.needsUpdate=true;
+      }
       const shifted=land.move(camera.position.x,camera.position.z);
       local.copy(camera,false);
       local.position.sub(land.origin);
@@ -272,6 +322,7 @@ export function pipeline(canvas,garden) {
       uniforms.aperture.value=aperture;
       uniforms.lightEye.value.copy(local.position).applyMatrix4(sunClip).multiplyScalar(.5).addScalar(.5);
       uniforms.screenToWorld.value.multiplyMatrices(local.matrixWorld,local.projectionMatrixInverse);
+      timer.begin();
       renderer.setRenderTarget(color);
       renderer.render(scene,local);
       renderer.setRenderTarget(rays);
@@ -284,6 +335,7 @@ export function pipeline(canvas,garden) {
       }
       renderer.setRenderTarget(null);
       renderer.render(grade,postCamera);
+      timer.end();
     },
     dispose(){
       for (const item of [...passes,dome.geometry,dome.material,view,land,renderer])item.dispose();

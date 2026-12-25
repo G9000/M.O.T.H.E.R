@@ -49,21 +49,27 @@ export const shadows = `
     if (any(greaterThan(abs(q.xy-.5),vec2(.499)))) return 1.;
     float z=q.z-.00012-.00017*slope;
     float gap=0., sum=0.;
+    // Turn the samples at each pixel, so texel edges dissolve into a soft edge.
+    float angle=6.2831853*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec2 spoke=vec2(cos(angle),sin(angle));
+    mat2 turn=mat2(spoke,-spoke.y,spoke.x);
     for(int i=0;i<4;i++){
-      vec2 uv=q.xy+(vec2(i%2,i/2)-.5)*shadowStep*1.6;
+      vec2 uv=q.xy+turn*(vec2(i%2,i/2)-.5)*shadowStep*1.6;
       float blocker=textureLod(sunDepth,uv,0.).r;
       gap+=max(0.,z-blocker);
       sum+=step(z,blocker);
     }
-    float size=shadowStep*1.12+min(.0012,.0045*gap);
-    vec2 spoke=vec2(size,0.);
+    float edge=max(abs(q.x-.5),abs(q.y-.5));
+    float fade=smoothstep(.37,.5,edge);
+    // Nothing overhead: open sun needs no more samples.
+    if(sum>3.5)return 1.;
+    spoke*=shadowStep*1.42+min(.0012,.0045*gap);
     for (int i=4; i<taps; i++) {
       vec2 st=q.xy+spoke*sqrt((float(i)-3.5)/float(taps-4));
       spoke=mat2(-.737369,.67549,-.67549,-.737369)*spoke;
       sum+=step(z,textureLod(sunDepth,st,0.).r);
     }
-    float edge=max(abs(q.x-.5),abs(q.y-.5));
-    return mix(sum/float(taps),1.,smoothstep(.37,.5,edge));
+    return mix(sum/float(taps),1.,fade);
   }
 `;
 
@@ -94,7 +100,7 @@ const vertex = `
     #ifdef MARBLE
       dye*=.73;
     #endif
-    #if defined(LEAF) || defined(GROVE) || defined(GRASS) || defined(FERN) || defined(ROSE)
+    #if defined(LEAF) || defined(GROVE) || defined(CANOPY) || defined(GRASS) || defined(FERN) || defined(ROSE)
       vec3 root=m[3].xyz;
       float variation=fract(dot(root,vec3(19.3125,7.13,41.2734375)));
       dye*=mix(vec3(.84,.91,.92),vec3(1.16,1.08,.93),variation);
@@ -114,7 +120,7 @@ const fragment = `
   varying vec2 leafUV;
   varying vec3 point, surfaceNormal, dye;
   uniform sampler2D pigment;
-  uniform float hour, focus;
+  uniform float hour, focus, detail;
   uniform vec2 greeting;
   uniform vec3 pearl;
   ${irradiance}
@@ -127,7 +133,7 @@ const fragment = `
            w.z*texture2D(pigment,p.xy).rgb;
   }
   void main() {
-    #if defined(LEAF) || defined(GROVE) || defined(FERN) || defined(GRASS) || defined(ROSE) || defined(WOOD)
+    #if defined(LEAF) || defined(GROVE) || defined(CANOPY) || defined(FERN) || defined(GRASS) || defined(ROSE) || defined(WOOD)
       if(focus>0. && distance(point,cameraPosition)<focus+.29)discard;
     #endif
     vec3 n=normalize(surfaceNormal);
@@ -136,7 +142,7 @@ const fragment = `
     vec3 albedo=dye;
     float spec=.045;
     float coverage=1.;
-    #if defined(LEAF) || defined(FERN) || defined(GRASS)
+    #if defined(LEAF) || defined(FERN) || defined(GRASS) || defined(CANOPY)
       vec4 texel=texture2D(pigment,leafUV);
       #ifdef ALPHA_TO_COVERAGE
         float edge=clamp(.5*fwidth(texel.a),.01,.45);
@@ -145,7 +151,13 @@ const fragment = `
       #else
         if(texel.a<.46)discard;
       #endif
-      albedo*=texel.rgb;
+      #ifdef CANOPY
+        // The crown keeps its own colour. The photograph supplies light, veins and stem.
+        float tone=dot(texel.rgb,vec3(.3,.6,.1))/.135;
+        albedo*=.35+.65*min(2.2,tone);
+      #else
+        albedo*=texel.rgb;
+      #endif
       spec=.082;
       #ifdef LEAF
         albedo*=vec3(.71,.74,.68);
@@ -166,6 +178,10 @@ const fragment = `
       spec=.12;
     #elif defined(WOOD)
       albedo*=stone(point*vec3(.703125,.39,.703125),n)*1.44;
+      #ifdef FINE
+        float close=detail*(1.-smoothstep(3.,9.,distance(point,cameraPosition)));
+        if(close>0.)albedo*=mix(1.,min(2.1,.25+.75*dot(stone(point*vec3(2.8125,1.17,2.8125),n),vec3(.3,.6,.1))/.055),close);
+      #endif
     #endif
     #if defined(LIME) || defined(PAVING) || defined(WOOD)
       vec3 px=dFdx(point), py=dFdy(point);
@@ -183,7 +199,7 @@ const fragment = `
     #ifdef LIME
       indirectLight+=indirect*vec3(.05,.053,.053);
     #endif
-    #if defined(LEAF) || defined(GROVE) || defined(FERN) || defined(GRASS) || defined(ROSE)
+    #if defined(LEAF) || defined(GROVE) || defined(CANOPY) || defined(FERN) || defined(GRASS) || defined(ROSE)
       float through=max(0.,-facing);
       float backlight=pow(max(0.,dot(-v,sun)),4.);
       diffuse+=through*(.44+.48*backlight);
@@ -262,19 +278,19 @@ export function lighting(renderer, garden, compact) {
     greeting:{value:new Vector2(0,-1)},
     sun:{value:sun}, sunClip:{value:new Matrix4()},
     sunDepth:{value:atlas.depthTexture}, shadowStep:{value:1/size}, taps:{value:12},
-    ambientCube:{value:volume}, grid:{value:grid},patchRange:{value:23},
+    ambientCube:{value:volume}, grid:{value:grid},patchRange:{value:23},detail:{value:0},
     radiance:{value:new Color()}, indirect:{value:new Color()}, seconds:{value:0}, hour:{value:-1}, focus:{value:0},
   };
   const materials=new Map(), casters=new Map();
   root.traverse(mesh=>{
     if(!mesh.isMesh)return;
     const kind=mesh.userData.surface;
-    const cutout=['Leaf','Grass','Fern'].includes(kind);
+    const cutout=['Leaf','Grass','Fern','Canopy'].includes(kind);
     const key=cutout ? kind : 'opaque';
     const pigment={value:textures[kind] || textures.Lime};
     if(!materials.has(kind)){
       const surface=new ShaderMaterial({
-        name:kind, uniforms:{...uniforms,pigment}, defines:{[kind.toUpperCase()]:1},
+        name:kind, uniforms:{...uniforms,pigment}, defines:{[kind.toUpperCase()]:1,...(compact ? {} : {FINE:1})},
         vertexShader:vertex,fragmentShader:fragment,side:DoubleSide,alphaToCoverage:cutout && !compact,
       });
       Object.assign(surface.defaultAttributeValues,{groundCover:[0]});
@@ -311,6 +327,16 @@ export function lighting(renderer, garden, compact) {
   }
   return {
     uniforms, bakeShadow,
+    /** Hand every shadow shader to the compiler without drawing. */
+    compile(submit,land) {
+      const objects=[root,land.woods];
+      for(const group of objects)group.traverse(m=>{ if(m.isMesh) m.material=m.userData.caster; });
+      try {
+        for(const group of objects)submit(atlas,camera,group);
+      } finally {
+        for(const group of objects)group.traverse(m=>{ if(m.isMesh) m.material=materials.get(m.userData.surface); });
+      }
+    },
     update(t,hour,eye=anchor) {
       uniforms.seconds.value=t;
       const outer=eye.x**2+eye.z**2>14.5**2;

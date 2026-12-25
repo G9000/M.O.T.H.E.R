@@ -1,11 +1,127 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, InstancedMesh, Matrix4, Mesh, OrthographicCamera, Scene, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Mesh, OrthographicCamera, Scene, Vector3 } from 'three';
 import { batches } from '../src/eden/batches.js';
 import { perch } from '../src/eden/butterfly.js';
 import { lighting, LIGHTS } from '../src/eden/lighting.js';
 import { plant, portrait } from '../src/eden/memories.js';
-import { frameBudget, renderSize } from '../src/eden/quality.js';
+import { frameBudget, gpuTimer, renderSize } from '../src/eden/quality.js';
+import { sprigs } from '../src/eden/canopy.js';
+import { groundTile, shapeTile, turfOn } from '../src/eden/terrain.js';
+import { pathDistance, TILE } from '../src/eden/trails.js';
+import { turf, wildflowers } from '../src/eden/wildflowers.js';
+
+test('the richest level is earned by measured GPU time and given up under pressure',()=>{
+  const budget=frameBudget(false);
+  const run=(n,cost,dt=.016,moving=false)=>{for(let i=0;i<n;i++)budget.update(dt,moving,cost);return budget.quality;};
+  assert.equal(run(500),1,'no reading, no promotion');
+  assert.equal(run(500,6),1,'a busy GPU stays put');
+  for(let i=0;i<20;i++){run(15,2);run(1,6);}
+  assert.equal(budget.quality,1,'a few quick frames are not enough');
+  assert.ok(run(40,2)>1);
+  assert.equal(budget.rich,true);
+  assert.ok(run(200,8)>1,'work under the limit is fine');
+  assert.equal(run(60,15),1);
+  assert.equal(budget.rich,false);
+  assert.ok(run(60,2)>1,'one more chance');
+  assert.equal(run(30,2,.04,true)<=1,true,'long frames count too');
+  run(200,undefined);
+  assert.equal(run(500,1),1,'then settle for the visit');
+  const touch=frameBudget(true),full=touch.quality;
+  for(let i=0;i<500;i++)touch.update(.016,false,.5);
+  assert.equal(touch.quality,full);
+});
+
+test('a rich view draws at least one pixel per screen pixel within its memory budget',()=>{
+  for(const [w,h,dpr] of [[1366,850,1],[2560,1440,1],[3840,2160,1],[1512,945,2]]){
+    const {width,height}=renderSize(w,h,dpr,false,1.4),plain=renderSize(w,h,dpr,false,1);
+    assert.ok(width>=w*.999 && height>=h*.998,w+'x'+h);
+    assert.ok(width*height<=8_300_000);
+    assert.ok(width>plain.width);
+  }
+});
+
+test('GPU timings use one query at a time and a fresh extension after a reset',()=>{
+  let ready=false,open=0,made=0,context=1;
+  const gl={QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,getExtension:()=>({TIME_ELAPSED_EXT:context,GPU_DISJOINT_EXT:9}),
+    createQuery:()=>({id:++made}),beginQuery(target){assert.equal(target,context);open++;},endQuery(target){assert.equal(target,context);open--;},
+    getQueryParameter:(_q,name)=>name===1 ? ready : 2.5e6,getParameter:()=>false,deleteQuery(){}};
+  const timer=gpuTimer(gl);
+  timer.begin();
+  assert.equal(timer.read(),undefined,'still open');
+  timer.end();
+  timer.begin();
+  assert.equal(made,1);
+  assert.equal(timer.read(),undefined);
+  ready=true;
+  assert.equal(timer.read(),2.5);
+  timer.reset();
+  context=2;
+  timer.begin();
+  timer.end();
+  assert.deepEqual([made,open],[2,0]);
+  const silent=gpuTimer({getExtension:()=>null});
+  silent.begin();
+  silent.end();
+  silent.reset();
+  silent.begin();
+  assert.equal(silent.read(),undefined);
+});
+
+test('a crown leaf becomes one sprig on half the triangles, in its own place and colour',()=>{
+  const source=new BufferGeometry();
+  // Stem, right, right shoulder, tip, left shoulder, left.
+  const leaf=[-.043,0,0, 0,0,-.05, .062,0,-.034, .1,0,0, .055,0,.036, 0,0,.05];
+  source.setAttribute('position',new BufferAttribute(new Float32Array([...leaf,...leaf.map((v,i)=>i%3===1 ? v+1 : v)]),3));
+  source.setAttribute('color',new BufferAttribute(new Float32Array(36).map((_,i)=>i<18 ? .2 : .7),3));
+  const made=sprigs(source),{position,normal,uv,color}=made.attributes;
+  assert.deepEqual([position.count,made.index.count],[8,12]);
+  for(let i=0;i<8;i++){
+    assert.ok(Math.abs(position.getY(i)-(i<4 ? 0 : 1))<1e-6);
+    assert.ok(Math.abs(Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))-1)<1e-5 && normal.getY(i)>0);
+    assert.ok(Math.abs(color.getX(i)-(i<4 ? .2 : .7))<1e-6);
+  }
+  assert.ok(position.getX(0)<-.043 && position.getX(2)>.1);
+  assert.deepEqual(Array.from(uv.array).slice(0,8),[0,0,0,1,1,0,1,1]);
+  source.dispose();
+  made.dispose();
+});
+
+test('turf keeps to the drawn ground, clear of paths and water',()=>{
+  const tile=groundTile(null);
+  let total=0;
+  for(const [i,j] of [[1,3],[2,2],[0,2],[5,-4]]){
+    shapeTile(tile,i,j);
+    const items=turfOn(tile,i,j);
+    assert.deepEqual(items,turfOn(tile,i,j));
+    total+=items.length;
+    for(const {x,z,size} of items){
+      assert.ok(Math.abs(x-i*TILE)<=TILE/2 && Math.abs(z-j*TILE)<=TILE/2);
+      assert.ok(pathDistance(x,z)>1.1,'a blade in the middle of the path');
+      assert.ok(size>=.3 && size<1.4);
+      assert.ok(Math.hypot(x,z)>=17.6);
+    }
+  }
+  assert.ok(total>400);
+  tile.geometry.dispose();
+});
+
+test('close flowers and turf keep the outline of their distant versions',()=>{
+  const pairs=[0,1,2,3].map(kind=>[wildflowers(kind),wildflowers(kind,true)]);
+  pairs.push([turf(),turf(true)]);
+  for(const [far,near] of pairs){
+    for(const geometry of [far,near]){
+      geometry.computeBoundingBox();
+      assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+      assert.ok(geometry.attributes.normal.array.every(Number.isFinite));
+      assert.ok(geometry.index.array.every(k=>k<geometry.attributes.position.count));
+    }
+    assert.ok(near.index.count>far.index.count);
+    assert.ok(far.boundingBox.min.distanceTo(near.boundingBox.min)<.08);
+    assert.ok(far.boundingBox.max.distanceTo(near.boundingBox.max)<.08);
+  }
+  for(const geometry of pairs.flat())geometry.dispose();
+});
 
 test('a guided visit adds petal detail without moving the landing point in the bed',t=>{
   const scene=new Scene();

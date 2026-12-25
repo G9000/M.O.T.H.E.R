@@ -31,7 +31,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
   const budget=frameBudget(engine.compact);
   let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,lastFrame=0;
-  let stalled=0, responsive=0, onDemand=false;
+  let stalled=0, responsive=0, onDemand=false, open=false, gone=false;
   const still=()=>reduced.matches || onDemand;
   /** @type {'start'|'court'|null} */
   let landmark='start';
@@ -46,6 +46,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     item?.mesh?.geometry.dispose();
   }
   function dispose(){
+    gone=true;
     watch?.disconnect();
     visibility?.disconnect();
     cancelAnimationFrame(animation);
@@ -460,7 +461,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     const elapsed=(now-(previousTime??now))*.001;
     const dt=Math.min(.12,Math.max(.001,elapsed));
     previousTime=now;
-    if(contextLost || (reading && !inView)){previousTime=null;return;}
+    if(!open || contextLost || (reading && !inView)){previousTime=null;return;}
     if(document.hidden || canvas.closest('[hidden], [aria-hidden="true"]') || (!reading && canvas.closest('[inert]')) || !canvas.clientWidth || !canvas.clientHeight){
       previousTime=null;
       release(true);return;
@@ -481,7 +482,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       if(responsive>.6){onDemand=false;responsive=0;dirty=true;}
     }
     const quality=budget.quality;
-    budget.update(dt,moving);
+    budget.update(dt,moving,engine.cost());
     if(quality!==budget.quality)resizeBuffers(canvas.clientWidth,canvas.clientHeight);
     if(portraitView && portraitView.scale!==portraitView.goal){
       const v=portraitView;
@@ -491,7 +492,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       frameSize(canvas.clientWidth,canvas.clientHeight);
       dirty=true;
     }
-    if(!dirty&&!redraw&&((paused&&!pair)||still()||now-lastFrame<(reading?52:32)))return;
+    if(!dirty&&!redraw&&((paused&&!pair)||still()||now-lastFrame<(budget.rich ? (reading?31:15) : (reading?52:32))))return;
     const t=reduced.matches?0:clock;
     if(dirty){
       if(!pair)frameVisit(canvas.clientWidth,canvas.clientHeight);
@@ -512,7 +513,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       selected ? camera.position.distanceTo(targetPoint) : 0;
     engine.draw(t,hour,focus,dirty,pair?.mesh||lens?.mesh||spread?.mesh||(plot?.mesh?.visible?plot.mesh:null),amount);
     // A still WebKit canvas can present the previous stop until the next frame.
-    redraw=reduced.matches && rest!==lastPerch;
+    redraw=engine.pending || (reduced.matches && rest!==lastPerch);
     lastPerch=rest;
     dirty=false;
     lastFrame=now;
@@ -607,7 +608,12 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   } catch(error){dispose();throw error;}
   return {keys,go,walkTrail,visit,clear,choose,compare,orbit,dispose,highlight,stick,stopWalking,release,
     fly,skipFlight,endGuide,gather,highlightCutting,cuttingAt,
-    firstFrame(){render(performance.now());},
+    async firstFrame(){
+      await engine.prepare();
+      if(gone)return;
+      open=dirty=true;
+      render(performance.now());
+    },
     configure(settings){
       Object.assign(options,settings);
       if('scenery' in settings){

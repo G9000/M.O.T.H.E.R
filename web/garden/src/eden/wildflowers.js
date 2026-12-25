@@ -11,7 +11,8 @@ const palettes=[
 const {sin,cos,PI}=Math;
 
 // Each clump shares one mesh. The stems, leaves and cups respond to the same wind as the roses.
-export function wildflowers(kind) {
+// The fine version rounds the petals and blades of the same clump for a close look.
+export function wildflowers(kind,fine=false) {
   const rand=randomFor(23,kind);
   const positions=[],colors=[],indices=[];
   function vertex(x,y,z,color) {
@@ -22,12 +23,26 @@ export function wildflowers(kind) {
   }
   function blade(x,z,w,h,lean,angle) {
     const dx=cos(angle),dz=sin(angle);
-    const c=[.024,.067,.008],d=[.073,.147,.021];
+    const c=[.024,.067,.008],d=[.073,.147,.021],tip=[.174,.236,.052];
+    if(fine){
+      const rows=5,first=positions.length/3;
+      for(let j=0;j<=rows;j++){
+        const t=j/rows,half=.62*w*(1-t**2.4)*(.72+.6*Math.sqrt(t));
+        const reach=lean*t*t,y=-.09+(h+.09)*(1.22*t-.22*t*t);
+        const color=c.map((v,k)=>t<.63 ? v+(d[k]-v)*t/.63 : d[k]+(tip[k]-d[k])*(t-.63)/.37);
+        vertex(x+dx*reach+half*dz,y,z+dz*reach-half*dx,color);
+        if(j<rows)vertex(x+dx*reach-half*dz,y,z+dz*reach+half*dx,color);
+        const k=first+2*j;
+        if(j<rows-1)indices.push(k,k+1,k+2,k+2,k+1,k+3);
+        else if(j<rows)indices.push(k,k+1,k+2);
+      }
+      return;
+    }
     const a=vertex(x+w*dz,-.09,z-w*dx,c);
     vertex(x-w*dz,-.09,z+w*dx,c);
     vertex(x+.26*dx*lean+w*dz,.63*h,z+.26*dz*lean-w*dx,d);
     vertex(x+.26*dx*lean-w*dz,.63*h,z+.26*dz*lean+w*dx,d);
-    vertex(x+dx*lean,h,z+dz*lean,[.174,.236,.052]);
+    vertex(x+dx*lean,h,z+dz*lean,tip);
     indices.push(a,a+1,a+2,a+2,a+1,a+3,a+2,a+3,a+4);
   }
   for(let i=0;i<45;i++){
@@ -38,6 +53,36 @@ export function wildflowers(kind) {
     const r=size*.24,bias=.44*sin(angle);
     const a=vertex(x,y+r,z,[1.,.61,.036]);
     const base=color.map(v=>v*.58),edge=color.map(v=>v*1.07+.025);
+    if(fine){
+      const eye=[.78,.36,.02];
+      for(let k=0;k<7;k++){
+        const u=angle+k*.8976;
+        vertex(x+.72*r*cos(u),y+.55*r,z+.72*r*sin(u),eye);
+        indices.push(a,a+1+(k+1)%7,a+1+k);
+      }
+      const rows=6;
+      for(let k=0;k<petals;k++){
+        const v=angle+(2*k+1)*PI/petals,cv=cos(v),sv=sin(v);
+        const rise=bias*cv+.15*sin(7*v),spread=size*Math.tan(PI/petals);
+        const first=positions.length/3;
+        for(let j=0;j<=rows;j++){
+          const s=j/rows,out=size*(.16+.95*s);
+          const round=s<.62 ? 1 : Math.sqrt(Math.max(0,1-((s-.62)/.38)**2));
+          const half=spread*(.2+.74*sin(PI*Math.min(.5,.12+.62*s)))*round*(petals>4 ? .94 : .82);
+          const lift=y+size*(.58*sin(1.9*s)+rise*s);
+          const shade=s<.5 ? base.map((c,i)=>c+(color[i]-c)*s*2) : color.map((c,i)=>c+(edge[i]-c)*(s-.5)*2);
+          const fold=.09*size*sin(PI*s);
+          vertex(x+out*cv,lift-fold,z+out*sv,shade.map(c=>c*.86));
+          if(j===rows)continue;
+          vertex(x+out*cv+half*sv,lift+fold,z+out*sv-half*cv,shade);
+          vertex(x+out*cv-half*sv,lift+fold,z+out*sv+half*cv,shade);
+          const q=first+3*j;
+          if(j<rows-1)indices.push(q,q+3,q+1,q+1,q+3,q+4,q,q+2,q+3,q+3,q+2,q+5);
+          else indices.push(q,q+3,q+1,q,q+2,q+3);
+        }
+      }
+      return;
+    }
     for(let k=0;k<petals;k++){
       const u=angle+k*2*PI/petals,v=u+PI/petals;
       const w=PI/petals;
@@ -106,5 +151,37 @@ export function lilyPads() {
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Short turf between the flower clumps. The ground shader carries the same greens to the horizon.
+export function turf(fine=false) {
+  const positions=[],colors=[],indices=[],rand=randomFor(87,12);
+  for(let i=0;i<(fine ? 300 : 90);i++){
+    const angle=rand()*2*PI,r=.86*Math.sqrt(rand());
+    const x=r*cos(angle),z=r*sin(angle),turn=rand()*2*PI;
+    const dx=cos(turn),dz=sin(turn);
+    const h=.045+.085*rand()*rand()+.02*rand(),lean=.02+.07*rand(),w=(.0032+.0035*rand())*(fine ? 1 : 1.9);
+    const warm=rand(),root=[.016,.043,.007],tip=[.075+.085*warm,.165+.05*warm,.028];
+    const middle=root.map((v,k)=>v+(tip[k]-v)*.55);
+    const k=positions.length/3;
+    positions.push(
+      x+w*dz,-.03,z-w*dx, x-w*dz,-.03,z+w*dx,
+      x+.34*lean*dx+.8*w*dz,.6*h,z+.34*lean*dz-.8*w*dx, x+.34*lean*dx-.8*w*dz,.6*h,z+.34*lean*dz+.8*w*dx,
+      x+lean*dx,h,z+lean*dz);
+    colors.push(...root,...root,...middle,...middle,...tip);
+    indices.push(k,k+1,k+2,k+2,k+1,k+3,k+2,k+3,k+4);
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Lean the shading towards the sky, like the soft top of a lawn.
+  const normal=geometry.attributes.normal;
+  for(let i=0;i<normal.count;i++){
+    const nx=normal.getX(i)*.35,nz=normal.getZ(i)*.35,l=Math.hypot(nx,1,nz);
+    normal.setXYZ(i,nx/l,1/l,nz/l);
+  }
   return geometry;
 }

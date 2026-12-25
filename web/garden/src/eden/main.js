@@ -78,7 +78,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     ui('vistas').append(button);
   }
   action('today').hidden = !onToday;
-  let world, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
+  let world, opened, active, page = 0, choices = [], stops = [], inspecting = false, partner = false;
   const toCanvas = () => canvas.focus({ preventScroll: true });
   const greeting = createGreeting(ui('greet'), canvas, signal);
   const sound = walkSound(ui, signal, pianoTrack, footsteps);
@@ -489,7 +489,8 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       },
     });
     update(records);
-    world.firstFrame();
+    stage.dataset.opening = '';
+    opened = world.firstFrame().then(() => { delete stage.dataset.opening; });
   } catch (error) {
     if (!world) garden.dispose();
     destroy();
@@ -705,5 +706,5 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
   });
   listeners(canvas, 'webglcontextrestored', () => { ui('warning').hidden = true; });
   toCanvas();
-  return { destroy, update, focus, reading, journal, askVisible };
+  return { destroy, update, focus, reading, journal, askVisible, opened };
 }

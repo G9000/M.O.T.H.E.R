@@ -3,7 +3,7 @@ import {
   Sphere, Vector3, WebGLRenderTarget,
 } from 'three';
 import { shadows } from './lighting.js';
-import { TILE, elevation, features, pathDistance } from './trails.js';
+import { TILE, elevation, features, pathDistance, randomFor } from './trails.js';
 
 const vertex=`
   varying vec3 point;
@@ -30,6 +30,31 @@ const fragment=`
   uniform vec3 indirect;
   uniform float seconds;
   ${shadows}
+  #ifdef FINE
+  // Cells repeat with the 128 metre rendering origin, so a stone stays put on a long walk.
+  vec2 scatter(vec2 cell,float period) {
+    cell=mod(cell,period);
+    return fract(sin(vec2(dot(cell,vec2(12.71,31.17)),dot(cell,vec2(26.95,18.33))))*4375.8545);
+  }
+  // Tilt in xy, height above the soil in z and tone in w.
+  vec4 pebbles(vec2 p,float period,float amount) {
+    vec2 cell=floor(p),f=p-cell;
+    vec4 stone=vec4(0.,0.,-1.,.5);
+    for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
+      vec2 o=vec2(i,j),r=scatter(cell+o,period);
+      float pick=fract(r.x*17.31+r.y*5.71);
+      if(pick>amount)continue;
+      vec2 d=f-o-.5-(r-.5)*.72;
+      float a=6.2832*fract(r.y*9.13);
+      vec2 axis=vec2(cos(a),sin(a));
+      vec2 q=vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x))*(1.2+.6*r.x));
+      float radius=.15+.27*fract(pick*43.7);
+      float height=1.-dot(q,q)/(radius*radius);
+      if(height>stone.z)stone=vec4(d/radius,height,r.x);
+    }
+    return stone;
+  }
+  #endif
   void main(){
     vec3 n=normalize(cross(dFdx(point),dFdy(point)));
     float shade=sunlightAt(point,n);
@@ -40,15 +65,50 @@ const fragment=`
     vec3 soil=texture2D(earth,p*.0625).rgb;
     vec3 gritTex=texture2D(earth,p*1.5).rgb;
     float wear=.35*(grain.g-.4)+1.16*(soil.g-.3)+.72*(moss.g-.26)+.38*(gritTex.r-.18);
+    #ifdef FINE
+      float far=distance(cameraPosition,point);
+      float near=1.-smoothstep(5.,15.,far);
+      // Brightness only: the moss picture has its own colours.
+      const vec3 light=vec3(.3,.6,.1);
+      float fine=near>0. ? dot(textureGrad(earth,p*4.,4.*dFdx(p),4.*dFdy(p)).rgb,light)/max(.01,dot(textureLod(earth,p*4.,8.).rgb,light)) : 1.;
+      wear+=near*.2*(fine-1.);
+    #endif
     float road=1.-smoothstep(.78,1.29,edges.x+wear);
     vec3 grass=mix(vec3(.037,.079,.019),vec3(.18,.24,.057),smoothstep(.095,.43,soil.g));
     grass*=.21+2.78*moss.g;
     vec3 grit=vec3(.39,.315,.23)*(.4+grain.g)*(.58+1.45*moss.r)*(.65+1.58*gritTex.r);
     grit*=.83+.17*smoothstep(.0,.4,abs(edges.x-.6));
     grit*=1.-.34*smoothstep(.19,.32,abs(gritTex.r-grain.g));
+    #ifdef FINE
+      grass*=mix(1.,.3+.55*fine,near);
+      grit*=mix(1.,.5+.5*fine,near);
+      vec4 stone=vec4(0.,0.,-1.,.5);
+      if(near>0. && road>.02 && edges.y>.1) {
+        // Rough outlines, gathered at the edges where feet leave them.
+        vec2 rough=p+.021*(gritTex.rg-.2)+.006*(fine-1.);
+        float gathered=smoothstep(.3,1.05,edges.x)*smoothstep(.12,.4,moss.r+.4*grain.g);
+        stone=pebbles(rough*11.,1408.,.03+.2*gathered);
+        vec4 gravel=pebbles(rough*31.,3968.,.1+.42*gathered);
+        if(stone.z<0.)stone=gravel;
+        float cover=near*road*smoothstep(0.,.22,stone.z);
+        // A dark seat around each stone sets it into the path.
+        grit*=1.-.2*near*smoothstep(-.8,0.,stone.z)*(1.-smoothstep(0.,.25,stone.z));
+        vec3 mineral=mix(grit,vec3(dot(grit,light)),.45)*(.86+.62*stone.w)*(.88+.2*stone.z);
+        grit=mix(grit,mineral,cover);
+        n=normalize(n+vec3(stone.x,0.,stone.y)*cover*.8);
+      }
+      vec3 px=dFdx(point),py=dFdy(point);
+      vec3 r1=cross(py,n),r2=cross(n,px);
+      float det=dot(px,r1),relief=near*(.0014*fine+.011*gritTex.g);
+      n=normalize(max(abs(det),.0000001)*n-(dFdx(relief)*r1+dFdy(relief)*r2)*sign(det));
+    #endif
     vec3 color=mix(grass,grit,road);
     color=mix(color,vec3(.13,.12,.062)*(.5+grain.g),1.-smoothstep(.0,.46,edges.y+wear));
-    vec3 lit=color*(indirect*.33+direct*max(0.,dot(n,sun)))*canopy;
+    float skylight=.33;
+    #ifdef FINE
+      skylight+=.17*(1.-road);
+    #endif
+    vec3 lit=color*(indirect*skylight+direct*max(0.,dot(n,sun)))*canopy;
     if(edges.y<0.){
       vec3 v=normalize(cameraPosition-point);
       vec2 wave=sin(p*4.025+seconds*1.4)+.57*cos(p.yx*7.02-seconds*1.18)+.42*(grain.rg-.5);
@@ -74,8 +134,9 @@ const fragment=`
   }
 `;
 
-export function groundMaterial(textures,uniforms) {
+export function groundMaterial(textures,uniforms,fine=false) {
   return new ShaderMaterial({
+    defines:fine ? {FINE:1} : {},
     uniforms:{...uniforms,earth:{value:textures.Earth},stone:{value:textures.Lime},sky:{value:textures.Sky}},
     vertexShader:vertex,fragmentShader:fragment,
   });
@@ -160,4 +221,24 @@ export function shapeTile(tile,i,j) {
   uv.needsUpdate=true;
   shade.needsUpdate=true;
   tile.geometry.computeBoundingSphere();
+}
+
+/** Turf sits on the drawn surface of a tile, away from its paths and water. */
+export function turfOn(tile,i,j) {
+  const {position,uv}=tile.geometry.attributes;
+  const rand=randomFor(i-912,j+377),items=[];
+  for(let row=0;row<steps;row+=2)for(let col=0;col<steps;col+=2){
+    const a=2*rand(),b=2*rand(),yaw=rand()*2*Math.PI;
+    let size=.95+.4*rand();
+    const k=(row+(b>1 ? 1 : 0))*width+col+(a>1 ? 1 : 0),u=a%1,v=b%1;
+    const at=(item,part)=>(item['get'+part](k)*(1-u)+item['get'+part](k+1)*u)*(1-v)+
+      (item['get'+part](k+width)*(1-u)+item['get'+part](k+width+1)*u)*v;
+    const x=i*TILE+at(position,'X'),z=j*TILE+at(position,'Z');
+    const edge=at(uv,'X');
+    // Clumps shrink towards a path and stop short of it.
+    size=Math.min(size,1.05*(edge-.93),1.05*at(uv,'Y'));
+    if(size<.3 || x*x+z*z<17.6**2)continue;
+    items.push({name:'Turf',x,y:at(position,'Y'),z,yaw,size,depth:size});
+  }
+  return items;
 }
