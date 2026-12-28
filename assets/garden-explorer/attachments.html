@@ -4,29 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Attachment review · Memory Garden</title>
+  <link rel="icon" href="/mother-logo.webp" type="image/webp">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/owner.css">
+  <script src="/light.js"></script>
   <script src="/attachment-review.js" type="module"></script>
-  <style>
-    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #15171f; color: #f5f0e9; }
-    main { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
-    nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-    a { color: #e1d1ff; }
-    h1 { margin-bottom: .25rem; }
-    section { border: 1px solid #494755; border-radius: 1rem; background: #211f2b; padding: 1rem 1.25rem; margin: 1rem 0; }
-    h2 { font-size: 1.15rem; margin: 0; }
-    dl { display: grid; grid-template-columns: minmax(8rem, auto) minmax(0, 1fr); gap: .25rem .75rem; }
-    dt { color: #c1bacb; }
-    dd { margin: 0; overflow-wrap: anywhere; }
-    button, input { font: inherit; }
-    button { border: 1px solid #8c829d; background: #333041; color: inherit; padding: .35rem .75rem; border-radius: .6rem; cursor: pointer; }
-    button.approve { background: #ddd0ff; color: #1c132b; }
-    button:disabled { opacity: .55; }
-    #notice { color: #ffd9a5; }
-    @media (max-width: 420px) { dl { grid-template-columns: 1fr; } dd { margin-bottom: .35rem; } }
-  </style>
 </head>
 <body>
-  <main>
-    <nav><a href="/">Memory Garden</a><a href="/trust">Agent trust</a><button id="refresh" type="button">Refresh</button></nav>
+  <header class="mast">
+    <a class="wordmark" href="/" aria-label="M.O.T.H.E.R, open the Memory Garden"><img src="/mother-logo.webp" alt="" width="38" height="38"><span>M.O.T.H.E.R</span></a>
+    <nav class="views" aria-label="Owner pages">
+      <a href="/">Memory Garden</a>
+      <a href="/attachments" aria-current="page">Attachment review</a>
+      <a href="/trust">Agent trust</a>
+    </nav>
+    <button id="refresh" type="button" title="Refresh" aria-label="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5m-4 5a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+    </button>
+    <button id="light" type="button" aria-label="Switch theme">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+    </button>
+  </header>
+  <main class="page">
     <h1>Attachment review</h1>
     <p>Approve the exact file and memory shown below. Approved media appears under <strong>Moments captured</strong>.</p>
     <p id="notice" role="status"></p>

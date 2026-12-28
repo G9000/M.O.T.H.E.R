@@ -1,6 +1,6 @@
 {
   "entry": [
-    "src/garden/home.js", "public/{attachment-review,trust}.js", "test/*.test.mjs",
+    "src/garden/home.js", "public/{attachment-review,light,trust}.js", "test/*.test.mjs",
     "preview-live.mjs", "src/{valley,sanctuary}/main.js"
   ],
   "project": ["*.mjs", "public/*.js", "src/**/*.js", "test/**/*.mjs"],

@@ -8,11 +8,23 @@ use mother::error::{Error, Result};
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Style},
+    style::{Color, Style, Stylize},
     text::Line,
-    widgets::{Block, Borders, Paragraph},
+    widgets::{Block, BorderType, Paragraph},
 };
 use std::{io::IsTerminal, path::PathBuf};
+
+/// The Garden's quiet frame: the terminal's own ink, thin rounded rules and no accent color,
+/// so it reads equally well on light and dark terminals.
+pub(crate) fn frame_block(active: bool) -> Block<'static> {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(if active {
+            Style::default()
+        } else {
+            Style::default().fg(Color::DarkGray)
+        })
+}
 
 /// The native inboxes only change in response to input or a terminal resize.
 /// Never turn a held Enter into a second confirmation or an uncertain retry.
@@ -35,20 +47,15 @@ fn next_event() -> Result<Event> {
 
 /// Keep shortcuts and owner feedback outside the scrollable proposal text.
 fn panel(frame: &mut Frame, area: Rect, title: &str, keys: &str, status: &str) -> Rect {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Rgb(188, 160, 215)))
-        .title(format!(" {title} "))
-        .title_bottom(Line::styled(
-            format!(" {keys} "),
-            Style::default().fg(Color::Cyan),
-        ));
+    let block = frame_block(false)
+        .title(Line::from(format!(" {title} ")).reset().bold())
+        .title_bottom(Line::from(format!(" {keys} ")).reset());
     let mut content = block.inner(area);
     frame.render_widget(block, area);
     if !status.is_empty() && content.height > 1 {
         let notice = inbox::fit_line(status, usize::from(content.width));
         frame.render_widget(
-            Line::styled(notice, Style::default().fg(Color::Yellow)),
+            Line::from(notice).yellow(),
             Rect {
                 height: 1,
                 ..content
@@ -108,7 +115,7 @@ impl Viewport {
                 let mark = if i == selected { "> " } else { "  " };
                 let text = inbox::fit_line(&format!("{mark}{row}"), usize::from(area.width));
                 if i == selected {
-                    Line::styled(text, Style::default().fg(Color::Black).bg(Color::Cyan))
+                    Line::from(text).reversed().bold()
                 } else {
                     Line::raw(text)
                 }

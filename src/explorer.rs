@@ -21,6 +21,7 @@ use std::{
 const MAX_REVIEW_BODY: usize = 96 * 1024;
 const MAX_SEARCH_BODY: usize = 4096;
 const JS: &str = "text/javascript; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
 const JSON: &str = "application/json";
 const TEXT: &str = "text/plain; charset=utf-8";
 /// Everything the page may load comes from this server; nothing may leave it.
@@ -40,10 +41,14 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/trust.js" => (JS, asset!("trust.js")),
         "/memory-controls.js" => (JS, asset!("memory-controls.js")),
         "/errors.js" => (JS, asset!("errors.js")),
+        "/light.js" => (JS, asset!("light.js")),
+        "/theme.css" => (CSS, asset!("theme.css")),
+        "/owner.css" => (CSS, asset!("owner.css")),
+        "/mother-logo.webp" => ("image/webp", asset!("mother-logo.webp")),
         "/assets/index.js" => (JS, asset!("assets/index.js")),
         "/assets/main.js" => (JS, asset!("assets/main.js")),
         "/assets/the-long-way-home.mp3" => ("audio/mpeg", asset!("assets/the-long-way-home.mp3")),
-        "/assets/style.css" => ("text/css; charset=utf-8", asset!("assets/style.css")),
+        "/assets/style.css" => (CSS, asset!("assets/style.css")),
         "/THIRD-PARTY-NOTICES.md" => (TEXT, asset!("THIRD-PARTY-NOTICES.md")),
         "/CREDITS.md" => (TEXT, asset!("CREDITS.md")),
         _ => return None,
@@ -53,6 +58,8 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
 const HTML: &str = "text/html; charset=utf-8";
 const GALLERY_HTML: &[u8] = include_bytes!("../assets/media-gallery/index.html");
 const GALLERY_JS: &[u8] = include_bytes!("../assets/media-gallery/gallery.js");
+/// The Garden's look, which the gallery page shares.
+const GALLERY_STYLE: [&str; 4] = ["/theme.css", "/owner.css", "/light.js", "/mother-logo.webp"];
 /// Total image bytes one gallery snapshot may hold in memory.
 const GALLERY_BYTES: u64 = 256 * 1024 * 1024;
 /// Total bytes of full record readings an offline snapshot keeps after releasing the database.
@@ -248,7 +255,9 @@ impl Site {
                     None => Reply::refuse(404, "Not found."),
                 }
             }
-            ("GET", _) if self.gallery_page && asset(path).is_some() => {
+            ("GET", _)
+                if self.gallery_page && !GALLERY_STYLE.contains(&path) && asset(path).is_some() =>
+            {
                 Reply::refuse(404, "Not found.")
             }
             _ => return None,
@@ -1823,6 +1832,13 @@ mod tests {
         let page = site.respond(&request("GET", "/", &[]));
         assert_eq!(page.body.as_ref(), GALLERY_HTML);
         assert_eq!(site.respond(&request("GET", "/gallery.js", &[])).kind, JS);
+        for path in GALLERY_STYLE {
+            assert_eq!(site.respond(&request("GET", path, &[])).status, 200);
+            assert!(
+                String::from_utf8_lossy(GALLERY_HTML).contains(path),
+                "{path}"
+            );
+        }
         assert_eq!(
             site.respond(&request("GET", "/assets/index.js", &[]))
                 .status,

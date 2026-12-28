@@ -1,3 +1,4 @@
+import '../../public/theme.css';
 import './panels.css';
 import './home.css';
 import './room.css';

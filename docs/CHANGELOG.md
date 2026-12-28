@@ -1,5 +1,10 @@
 # Documentation changes
 
+## 29 December 2026
+
+- Agent trust, Attachment review, the `--media` gallery and the [database viewer](database-viewer.md) now share the Garden's black and white look, with a light and dark switch. Their colors come from one file, `web/garden/public/theme.css`. Agent trust no longer scrolls sideways on a phone.
+- The [terminal screens](terminal.md) use the terminal's own text color, so they read on light and dark backgrounds. Green, yellow and red still mark connection results.
+
 ## 28 December 2026
 
 - [Source recovery and evidence checks](benchmarks/source-recovery.md) cover long journals, separate properties in one question and absent values. Development coverage improved. The independent comparison showed no recall gain or paired regressions. Restart existing hybrid search cursors after upgrading.

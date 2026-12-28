@@ -1,13 +1,13 @@
 //! Owner comparison of two authorized record snapshots. Only explicit confirmation
 //! invokes the reviewed-proposal callback, including when reconciling a lost reply.
-use crate::tui::{TerminalGuard, append_record, sanitize, wrap_cells};
+use crate::tui::{TerminalGuard, append_record, frame_block, sanitize, wrap_cells};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use mother::error::Result;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Style},
-    widgets::{Block, Paragraph, Wrap},
+    style::Stylize,
+    widgets::{Paragraph, Wrap},
 };
 use serde_json::Value;
 
@@ -277,7 +277,7 @@ impl<'a> Comparison<'a> {
                     sanitize(record["title"].as_str().unwrap_or_default()).replace('\n', " "),
                     record["revision"]
                 );
-                let panel = Block::bordered().title(heading);
+                let panel = frame_block(true).title(heading.bold());
                 let inner = panel.inner(body);
                 frame.render_widget(panel, body);
                 let w = usize::from(inner.width.max(1));
@@ -326,7 +326,7 @@ impl<'a> Comparison<'a> {
                 frame.render_widget(
                     Paragraph::new(sanitize(&self.message))
                         .wrap(Wrap { trim: false })
-                        .block(Block::bordered().title(" Comparison result ")),
+                        .block(frame_block(true).title(" Comparison result ".bold())),
                     body,
                 );
             }
@@ -342,13 +342,8 @@ impl<'a> Comparison<'a> {
             SIDES[side],
             sanitize(record["title"].as_str().unwrap_or_default()).replace('\n', " ")
         );
-        let panel = Block::bordered()
-            .title(title)
-            .border_style(if self.selected == side {
-                Style::default().fg(Color::Cyan)
-            } else {
-                Style::default()
-            });
+        let active = self.selected == side;
+        let panel = frame_block(active).title(if active { title.bold() } else { title.reset() });
         let inner = panel.inner(area);
         frame.render_widget(panel, area);
         let w = usize::from(inner.width.max(1));

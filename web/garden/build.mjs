@@ -6,7 +6,10 @@ import { refreshAssets } from './asset-freshness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const embedded = path.resolve(here, '../../assets/garden-explorer');
-const pages = ['attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js', 'errors.js'];
+const pages = [
+  'attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js', 'errors.js',
+  'theme.css', 'owner.css', 'light.js',
+];
 
 /** @param {string} out */
 async function bundle(out) {
@@ -25,10 +28,11 @@ async function bundle(out) {
   for (const name of pages) {
     fs.copyFileSync(path.join(here, 'public', name), path.join(out, name));
   }
+  fs.copyFileSync(path.join(here, 'src/garden/mother-logo.webp'), path.join(out, 'mother-logo.webp'));
   fs.copyFileSync(path.join(here, 'GARDEN-CREDITS.md'), path.join(out, 'CREDITS.md'));
 
   const expected = [
-    ...pages, 'CREDITS.md', 'THIRD-PARTY-NOTICES.md', 'index.html',
+    ...pages, 'mother-logo.webp', 'CREDITS.md', 'THIRD-PARTY-NOTICES.md', 'index.html',
     'assets/index.js', 'assets/main.js', 'assets/style.css', 'assets/the-long-way-home.mp3',
   ].sort();
   const files = fs.readdirSync(out, { recursive: true, withFileTypes: true })

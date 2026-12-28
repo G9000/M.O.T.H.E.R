@@ -249,7 +249,18 @@ fn asset(path: &str) -> Reply {
             "text/javascript; charset=utf-8",
             include_bytes!("../web/database/details.js"),
         ),
-        "/mark.svg" => ("image/svg+xml", include_bytes!("../web/database/mark.svg")),
+        "/theme.css" => (
+            "text/css; charset=utf-8",
+            include_bytes!("../assets/garden-explorer/theme.css"),
+        ),
+        "/light.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../assets/garden-explorer/light.js"),
+        ),
+        "/mother-logo.webp" => (
+            "image/webp",
+            include_bytes!("../assets/garden-explorer/mother-logo.webp"),
+        ),
         _ => return Reply::refuse(404, "Not found."),
     };
     Reply {

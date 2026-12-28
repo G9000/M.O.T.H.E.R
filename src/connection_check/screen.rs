@@ -1,6 +1,6 @@
 //! Terminal view of the same read-only reports printed by `garden connections --json`.
 use super::{Selection, start_checks};
-use crate::tui::TerminalGuard;
+use crate::tui::{TerminalGuard, frame_block};
 use chrono::{DateTime, Local};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use mother::error::{Error, Result};
@@ -9,7 +9,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Style, Stylize},
     text::{Line, Span},
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Paragraph, Wrap},
 };
 use serde_json::Value;
 use std::{
@@ -26,7 +26,7 @@ fn observed(activity: &Value) -> (&'static str, Color) {
         Some("failed") => ("Failed", Color::Red),
         Some("empty") => ("Empty", Color::Yellow),
         _ if activity.is_null() || activity["available"] == false => ("Unknown", Color::DarkGray),
-        _ if activity["lastHostRequestAt"].is_string() => ("Request only", Color::Cyan),
+        _ if activity["lastHostRequestAt"].is_string() => ("Request only", Color::Reset),
         _ => ("No request", Color::DarkGray),
     }
 }
@@ -62,8 +62,7 @@ fn agent_line(row: &Value, index: usize, width: u16, selected: bool) -> Line<'st
             "      {:<name_width$}  Local   Host read    {extra}",
             "Agent"
         ))
-        .cyan()
-        .bold();
+        .dim();
     }
     let name = label(row, name_width);
     let mut fields = vec![Span::raw(format!(
@@ -88,11 +87,7 @@ fn agent_line(row: &Value, index: usize, width: u16, selected: bool) -> Line<'st
         }
     }
     let line = Line::from(fields);
-    if selected {
-        line.bg(Color::Indexed(236)).bold()
-    } else {
-        line
-    }
+    if selected { line.bold() } else { line }
 }
 
 fn inspect(frame: &mut Frame, area: Rect, row: &Value) {
@@ -123,7 +118,7 @@ fn inspect(frame: &mut Frame, area: Rect, row: &Value) {
                 local_time(&activity["lastRecordReadAt"]),
                 local_time(&row["checkedAt"])
             ))
-            .cyan(),
+            .dim(),
         );
         if let Some(index) = row["indexing"]["state"].as_str() {
             let bounded = if row["boundedReads"] == true {
@@ -146,11 +141,9 @@ fn inspect(frame: &mut Frame, area: Rect, row: &Value) {
         }
     }
     frame.render_widget(
-        Paragraph::new(details).wrap(Wrap { trim: true }).block(
-            Block::bordered()
-                .title(heading.bold())
-                .border_style(Style::new().cyan()),
-        ),
+        Paragraph::new(details)
+            .wrap(Wrap { trim: true })
+            .block(frame_block(false).title(heading.reset().bold())),
         area,
     );
 }
@@ -171,7 +164,7 @@ fn render(frame: &mut Frame, rows: &[Value], selected: usize, auto: bool, pendin
     .areas(area);
     frame.render_widget(
         Line::from(vec![
-            " M.O.T.H.E.R ".black().on_cyan().bold(),
+            " M.O.T.H.E.R ".reversed().bold(),
             "  Agent connections".bold(),
         ]),
         heading,
@@ -222,7 +215,7 @@ fn render(frame: &mut Frame, rows: &[Value], selected: usize, auto: bool, pendin
     } else {
         " ↑↓ select   r refresh   a auto   q quit"
     };
-    frame.render_widget(Line::from(help).bold(), keys);
+    frame.render_widget(Line::from(help), keys);
 }
 
 pub(super) fn run(paths: &[PathBuf], selection: Selection) -> Result<()> {

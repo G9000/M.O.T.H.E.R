@@ -2,7 +2,7 @@
 
 Run `mother db` in a terminal to open a private, read-only view of the running owner's redb database. From the repository root, `cargo db` opens the same viewer. Use `mother db --endpoint "<path to service.json>"` for a custom endpoint.
 
-The viewer has its own browser address and session. It can show working records such as checkpoints, tasks and decisions. The [Garden](garden-explorer.md) keeps its existing personal-memory view.
+The viewer has its own browser address and session. The half-circle button switches between dark and light. It can show working records such as checkpoints, tasks and decisions. The [Garden](garden-explorer.md) keeps its existing personal-memory view.
 
 ## Find a row
 

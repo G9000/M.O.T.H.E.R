@@ -24,7 +24,7 @@ The agent's `confirmed` declaration is necessary but never sufficient. Your mode
 
 ## Set trust
 
-Open the live Garden and choose **Agent trust** (the shield icon, also linked from Attachment review). For each credential, pick a mode and daily limits, then select **Save trust**. **Return to manual review** takes effect for the agent's next submission.
+Open the live Garden and choose **Agent trust** (under **•••**, also linked from Attachment review). For each credential, pick a mode and daily limits, then select **Save trust**. **Return to manual review** takes effect for the agent's next submission.
 
 Trust can only be raised for a credential that already holds `read` and `media:attach`. Use [the media bridge grant steps](media-bridge.md) for that. Policies live in the Garden database and are guarded by a revision number. They are never included in backups, and a restored Garden starts every credential in manual review, the same as grants.
 
