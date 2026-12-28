@@ -76,6 +76,16 @@ test('paths respect the current selection, include later pages and discard stale
 });
 
 const opts={question:'When did we take the ferry?',kind:'memory',area:'personal',limit:2,order:'relevance'};
+test('offline Ask shows the matching word after a title hit, ignoring partial words and case expansion', () => {
+  const content = 'Ticketless passengers. ' + 'İ🌱 '.repeat(210) + 'One ticket in my pocket.';
+  const rows = [entry('a',{title:'Ferry',content})];
+  const args = {...opts,question:'ferry tickets',previewMaxChars:80};
+  const [hit] = snapshotQuestion(rows,args).records;
+  assert.match(hit.excerpt, /One ticket in my pocket\.$/u);
+  assert.ok(hit.excerpt.startsWith('…') && hit.excerpt.length <= 80 && hit.excerpt.isWellFormed());
+  assert.ok(content.endsWith(hit.excerpt.slice(1)));
+  assert.equal(snapshotQuestion(rows,{...args,previewMaxChars:0}).records[0].excerpt, '');
+});
 test('offline Ask applies memory view before paging or counting matching dates', () => {
   const rows=[entry('ordinary'),entry('work',{kind:'task',status:'todo'}),entry('note',{memorySpace:'working'})];
   const working = {...opts,kind:undefined,memoryView:'working',limit:1};

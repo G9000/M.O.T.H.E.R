@@ -182,6 +182,34 @@ test('a slow search cannot restore results after a different clue or area is sel
   assert.equal(await another, null);
 });
 
+test('snapshot search and history prefer whole phrases and show the original matching passage', () => {
+  const text = 'Ticketless passengers. ' + 'İ🌱 '.repeat(280) + 'We kept our blue ticket. ' + 'Late. '.repeat(90);
+  const records = [
+    record('a', { title:'Ticket stub', content:'The sky was blue.' }),
+    record('b', { title:'Trip', content:text }),
+    record('c', { title:'Inventory', content:'Blue tickets' }),
+    record('d', { title:'Blue ticketless travel', content:'No passes' }),
+    record('e', { title:'Blue ticket', keepsake:true }),
+  ];
+  for (const history of [true, false]) {
+    const page = snapshotPage(records,{...params, clue:'blue ticket', history});
+    assert.deepEqual(page.records.map(r => r.id), ['b','a','c']);
+    const snippet = page.records[0].matchExcerpt;
+    assert.match(snippet, /^….+We kept our blue ticket\..+…$/u);
+    assert.ok(snippet.length <= 440 && snippet.isWellFormed() && text.includes(snippet.slice(1,-1)));
+    assert.deepEqual(page.records[2].matchedWords, ['blue','tickets']);
+  }
+});
+
+test('snapshot results search conversation text and exclude clipped data and metadata keys', () => {
+  const content = JSON.stringify({format:'mother.selected-conversation.v1',
+    originals:[{speaker:'user', author:'Mira', text:'The paper ferry.'}]});
+  const rows = [record('one',{content}),record('clipped',{content:content.slice(0,-5),truncated:true})];
+  const query = clue => snapshotPage(rows,{...params,clue}).records;
+  assert.deepEqual(query('originals'),[]);
+  assert.deepEqual(query('paper').map(r => r.matchExcerpt),['User · Mira · The paper ferry.']);
+});
+
 test('rejects changed identity, broken paging and responses inconsistent with a scope', async () => {
   for (const change of [
     { generation: 'new' },

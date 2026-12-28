@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Mesh, OrthographicCamera, Scene, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { batches } from '../src/eden/batches.js';
 import { perch } from '../src/eden/butterfly.js';
+import { landscape } from '../src/eden/landscape.js';
 import { lighting, LIGHTS } from '../src/eden/lighting.js';
 import { plant, portrait } from '../src/eden/memories.js';
 import { frameBudget, gpuTimer, renderSize } from '../src/eden/quality.js';
@@ -10,6 +11,72 @@ import { sprigs } from '../src/eden/canopy.js';
 import { groundTile, shapeTile, turfOn } from '../src/eden/terrain.js';
 import { pathDistance, TILE } from '../src/eden/trails.js';
 import { turf, wildflowers } from '../src/eden/wildflowers.js';
+
+function terrain(t) {
+  const source=new Mesh(new BoxGeometry()),camera=new PerspectiveCamera(60,1,.035,82);
+  const garden={textures:{},root:{getObjectByName:()=>source}};
+  const land=landscape(garden,{patchRange:{value:23}},true);
+  t.after(()=>{land.dispose();source.geometry.dispose();source.material.dispose();});
+  function move(x,z) {
+    land.move(x,z);
+    camera.position.set(x,1.64,z).sub(land.origin);
+    land.update(camera,1);
+  }
+  return {land,camera,move};
+}
+
+test('opening the walk and jumping across the map defer the outer ring, nearest patch first',t=>{
+  const {land,move}=terrain(t);
+  for(const x of [0,100*TILE,-100*TILE]){
+    const i=x/TILE;
+    move(x+6,0);
+    assert.equal(land.ground.children.length,x===0?25:26);
+    assert.equal(land.needsFrame,x!==0);
+    for(let u=-3;u<=3;u++)for(let v=-3;v<=3;v++)
+      assert.equal(land.raised(i+u,v),Math.max(Math.abs(u),Math.abs(v))<3);
+    move(x+6,0);
+    assert.ok(land.raised(i+3,0));
+    assert.equal(land.ground.children.length,26);
+  }
+  for(let expected=27;expected<=49;expected++){
+    move(-100*TILE+6,0);
+    assert.equal(land.ground.children.length,expected);
+  }
+  assert.equal(land.pending,false);
+  assert.equal(land.needsFrame,false);
+  assert.equal(land.raised(103,0),false);
+});
+
+test('streaming hidden terrain at the entrance leaves the visible instances untouched',t=>{
+  const {land,move}=terrain(t);
+  move(0,10.5);
+  const versions=()=>land.woods.children.map(mesh=>mesh.instanceMatrix.version);
+  const initial=versions();
+  assert.ok(initial.some(version=>version>0));
+  assert.equal(land.pending,true);
+  for(let n=0;n<24;n++){
+    assert.equal(land.needsFrame,false);
+    move(0,10.5);
+    assert.deepEqual(versions(),initial);
+  }
+  assert.equal(land.pending,false);
+});
+
+test('ordinary desktop turf starts at half density and returns there after a rich view',t=>{
+  const {land,camera,move}=terrain(t);
+  move(0,48);
+  const turf=land.woods.children.filter(mesh=>mesh.name.startsWith('Turf'));
+  assert.equal(turf.length,2);
+  function checkDensity(rich) {
+    for(const {geometry} of turf)
+      assert.equal(geometry.drawRange.count,rich ? Infinity : geometry.index.count/2);
+  }
+  checkDensity(false);
+  land.update(camera,1.4);
+  checkDensity(true);
+  land.update(camera,1);
+  checkDensity(false);
+});
 
 test('the richest level is earned by measured GPU time and given up under pressure',()=>{
   const budget=frameBudget(false);

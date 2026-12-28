@@ -1,6 +1,6 @@
 // Owner-side presentation filters. The owner service and each harness grant remain authoritative.
 import { matchesPrivacy } from './privacy.js';
-import { rankMoments, clueWords } from './moments.js';
+import { previewMatches } from './moments.js';
 
 export const archived = record => record.lifecycle?.state === 'archived';
 
@@ -149,22 +149,13 @@ export function tagSuggestions(records, input) {
 export function snapshotPage(records, params) {
   const { kind, actor, clue, history, offset, limit } = params;
   const matches = records.filter(
-    (r) => !archived(r) && matchesPrivacy(r, params.privacy) && inMemoryView(r) && hasTags(r, params.tags) &&
+    (r) => !archived(r) && (params.includeKeepsakes || (!r.keepsake && r.keepsakeSafe !== false)) &&
+      matchesPrivacy(r, params.privacy) && inMemoryView(r) && hasTags(r, params.tags) &&
       (!kind || kind === r.kind) && (!actor || actor === r.actor) && (history || eligible(r))
   );
-  const terms = clueWords(clue);
-  let found = matches;
-  if (clue.trim()) {
-    if (!terms.length) found = [];
-    else if (history)
-      found = matches.filter((r) => terms.every((t) => (r.title + ' ' + r.content).toLowerCase().includes(t)));
-    else
-      found = rankMoments(matches, clue, params.includeKeepsakes, terms)
-        .filter((h) => h.matched.length === terms.length)
-        .map((h) => ({ ...h.record, matchedWords: h.matched }));
-  }
+  if (clue.trim()) return previewMatches(matches, clue, offset, limit);
   const end = offset + limit;
-  return { records: found.slice(offset, end), total: found.length, nextOffset: end < found.length ? end : null };
+  return { records: matches.slice(offset, end), total: matches.length, nextOffset: end < matches.length ? end : null };
 }
 
 export function searchPages(request) {

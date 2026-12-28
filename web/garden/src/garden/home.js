@@ -170,6 +170,11 @@ async function launch() {
   const today = createToday($('#today'), {
     snapshot: () => snapshot, scope, read,
   });
+  let dayTimer;
+  function refreshDay() {
+    if (view === 'today' && !document.hidden && !home.inert && questions.hidden) void today.rollover();
+  }
+  document.addEventListener('visibilitychange', refreshDay);
   let unavailable = false;
   function openAsk() {
     if (!questions.hidden || home.inert || !view) return;
@@ -367,7 +372,10 @@ async function launch() {
       editors = null;
     }
     const entered = view !== next;
-    if (entered && view === 'today') today.close();
+    if (entered && view === 'today') {
+      clearInterval(dayTimer);
+      today.close();
+    }
     view = next;
     if (entered) {
       if (view === 'read') {
@@ -394,7 +402,10 @@ async function launch() {
     notice();
     coverage();
     if (view === 'today') {
-      if (entered) $('#today-name').focus({ preventScroll: true });
+      if (entered) {
+        dayTimer = setInterval(refreshDay, 60_000);
+        $('#today-name').focus({ preventScroll: true });
+      }
       await today.open();
       return;
     }

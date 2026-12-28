@@ -42,12 +42,12 @@ export function landscape(garden,uniforms,fine=false) {
   }
   const clip=new Matrix4(),frustum=new Frustum(),sphere=new Sphere();
   const lastView=new Vector3(Infinity,0,Infinity);
-  let col=Infinity,row=Infinity;
+  let col=Infinity,row=Infinity,recentered=false;
+  let detail=0,inCourt=false;
   const pool=[],waiting=[];
 
   function settle(field) {
     field.tile.position.set(field.i*TILE-origin.x,0,field.j*TILE-origin.z);
-    field.level=-1;
   }
   function raise(u,v) {
     const tile=pool.pop() || groundTile(material);
@@ -55,7 +55,7 @@ export function landscape(garden,uniforms,fine=false) {
     shapeTile(tile,u,v);
     const items=grove(u,v);
     if(fine)items.push(...turfOn(tile,u,v));
-    const field={i:u,j:v,tile,level:-1,plants:layOut(items,u*TILE,v*TILE)};
+    const field={i:u,j:v,tile,level:0,plants:layOut(items,u*TILE,v*TILE)};
     fields.set(u+','+v,field);
     settle(field);
   }
@@ -70,6 +70,7 @@ export function landscape(garden,uniforms,fine=false) {
     }
     col=i;
     row=j;
+    recentered=true;
     origin.set(originAt(i*TILE),0,originAt(j*TILE));
     waiting.length=0;
     for(const [key,field] of fields){
@@ -79,12 +80,13 @@ export function landscape(garden,uniforms,fine=false) {
         pool.push(field.tile);
       }else settle(field);
     }
-    const arriving=!fields.size;
     for(let u=i-radius;u<=i+radius;u++)for(let v=j-radius;v<=j+radius;v++){
       if(fields.has(u+','+v))continue;
-      if(arriving || Math.max(Math.abs(u-i),Math.abs(v-j))<radius)raise(u,v);
+      if(Math.max(Math.abs(u-i),Math.abs(v-j))<radius)raise(u,v);
       else waiting.push([u,v]);
     }
+    const distance=([u,v])=>(u*TILE-x)**2+(v*TILE-z)**2;
+    waiting.sort((a,b)=>distance(b)-distance(a));
     return true;
   }
   function allocate(name,count) {
@@ -127,8 +129,12 @@ export function landscape(garden,uniforms,fine=false) {
     const {x,z}=camera.position,back=camera.matrixWorld.elements;
     const court=!shadow && x*x+z*z<12**2 && (x*x+z*z<64 || x*back[8]+z*back[10]>0);
     const range=23*quality,limit=13+range,nearby=(CLOSE*quality)**2;
-    let changed=!shadow && (range!==uniforms.patchRange.value || (!court && camera.position.distanceToSquared(lastView)>4));
-    if(!shadow && range!==uniforms.patchRange.value){
+    let changed=recentered || (!shadow && !court && camera.position.distanceToSquared(lastView)>4);
+    recentered=false;
+    if(!shadow)inCourt=court;
+    if(!shadow && quality!==detail){
+      changed=true;
+      detail=quality;
       uniforms.patchRange.value=range;
       // Blades are scattered in drawing order, so part of the list is a thinner lawn.
       for(const name of ['Turf','Turf_Near']){
@@ -198,8 +204,9 @@ export function landscape(garden,uniforms,fine=false) {
   }
   return {
     ground,woods,origin,move,update,
-    /** Tiles still to raise. The walk keeps drawing until this is false. */
     get pending(){ return waiting.length>0; },
+    // The outer ring cannot be seen from the court. Let it load on ordinary draws.
+    get needsFrame(){ return !inCourt && waiting.length>0; },
     raised:(i,j)=>fields.has(i+','+j),
     dispose(){
       for(const tile of [...pool,...[...fields.values()].map(field=>field.tile)])tile.geometry.dispose();

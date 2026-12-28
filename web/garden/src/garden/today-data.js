@@ -23,6 +23,8 @@ function yearsSince(row, day) {
   return same ? Math.max(0, Number(day.slice(0, 4)) - Number(date.slice(0, 4))) : 0;
 }
 
+const anniversaryTitle = years => years === 1 ? 'One year ago' : years + ' years ago';
+
 export function localDay(now = new Date()) {
   const pad = value => String(value).padStart(2, '0');
   return [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
@@ -51,11 +53,10 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
   }
   const returning = memories.map(row => ({ row, years: yearsSince(row, day) }))
     .filter(entry => entry.years).sort((a, b) => a.years - b.years).slice(0, 3);
-  for (const { row, years } of returning) add('anniversary', years === 1 ? 'One year ago' : years + ' years ago',
+  for (const { row, years } of returning) add('anniversary', anniversaryTitle(years),
     'The event date on this account falls on this day of the year.', row);
   const others = memories.filter(r => !returning.some(entry => entry.row === r));
-  const daybook = others.length ? others : memories;
-  const choices = daybook.filter(r => !recentlyRead.includes(r.id));
+  const choices = others.filter(r => !recentlyRead.includes(r.id));
   const pick = daily(choices);
   if (pick) add('rediscover', '', 'Selected for today from memories you haven’t opened recently in this tab.', pick);
 
@@ -83,7 +84,7 @@ function snapshotSuggestions(records, { day, topic, recentlyRead, includeKeepsak
   if (dated.length > 1 && dated[0].date !== dated.at(-1).date)
     add('change', 'What changed between these moments?',
       'Compare the earliest and latest event dates for this topic.', dated[0].record, dated.at(-1).record);
-  const focus = daily(daybook.filter(r => r !== pick)) ?? pick;
+  const focus = daily(others.filter(r => r !== pick)) ?? daily(returning.map(entry => entry.row)) ?? pick;
   if (focus) add('reflection', shared && shared[1].includes(focus) ? 'What comes to mind when you revisit #' + shared[0] + '?' :
     'Which part of this would you want to remember a year from now?',
     'A question to consider, based on this account.', focus);
@@ -113,7 +114,10 @@ function resolveSources(value, snapshot, args, allowed) {
       const dates = sources.map(comparisonDate);
       if (!dates.every(Boolean) || new Set(dates).size < 2) throw Error(stale);
     }
-    if (item.kind === 'anniversary' && !sources.every(row => yearsSince(row, args.day))) throw Error(stale);
+    if (item.kind === 'anniversary') {
+      const years = yearsSince(sources[0], args.day);
+      if (sources.length !== 1 || !years || item.title !== anniversaryTitle(years)) throw Error(stale);
+    }
     return { kind: item.kind, title: item.title, reason: item.reason, sources };
   });
 }

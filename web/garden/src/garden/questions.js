@@ -1,18 +1,11 @@
 import { chapterEventDate } from './chapters.js';
 import { eligible, inArea, inMemoryView } from './browse.js';
-import { clueWords, rankMoments } from './moments.js';
-import { conversation } from './conversation.js';
+import { clueWords, matchWindow, rankMoments } from './moments.js';
+import { accountText } from './conversation-data.js';
 import { storyPreview } from './story.js';
 
 const questionWords = new Set('what which why who how have has had were our your their its there did does would should about could tell some any us they she he'.split(' '));
 const inside = (date, range) => date >= range.since && date < range.before;
-
-function accountText(record) {
-  const value = conversation(record);
-  if (!value) return null;
-  if (value.incomplete) return '';
-  return value.notes.map(n => [n.label, n.author, n.text].filter(Boolean).join(' · ')).join('\n');
-}
 
 function supportingSentence(record) {
   const clue = record.recallReason?.corroboration;
@@ -74,10 +67,9 @@ export function snapshotQuestion(records, args, offset = 0) {
   }
   if (comparison) for (const { record } of ranked) comparison[record.period]++;
   const limit = args.previewMaxChars ?? 280;
-  const page = ranked.slice(offset, offset + args.limit).map(({ record, matched }) => {
-    const start = Math.max(0, record.content.toLowerCase().indexOf(matched[0]) - 64);
-    return { ...record, excerpt: (start ? '…' : '') + record.content.slice(start, start + limit),
-      truncated: record.truncated || record.content.length > start + limit,
+  const page = ranked.slice(offset, offset + args.limit).map(({ record, at }) => {
+    const { excerpt, truncated } = matchWindow(record.content, at, limit);
+    return { ...record, excerpt, truncated: record.truncated || truncated,
       recallReason: { lexical: true }, eventDate: record.event };
   });
   return { records: page, comparison, dateCoverage: { undated },

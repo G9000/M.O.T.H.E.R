@@ -126,13 +126,17 @@ function closeMenu() {
   overlays();
 }
 
-function closePanel(focus = false) {
+function clearPanel() {
   rowController?.abort();
-  $('inspector').hidden = true;
   $('record-heading').replaceChildren();
   $('body').replaceChildren();
   $('tabs').replaceChildren();
   detail = null;
+}
+
+function closePanel(focus = false) {
+  clearPanel();
+  $('inspector').hidden = true;
   overlays();
   if (focus) focusButton($('rows'), '.selected button');
 }
@@ -327,12 +331,38 @@ function renderTable(resetScroll) {
   }));
 }
 
-async function load({ refresh = false, prefer = null, open = false, resetScroll = true } = {}) {
-  clearTimeout(searchTimer);
+async function loadCounts(signal) {
+  for (const table of [records, graph]) {
+    if (counts.has(table) || !catalog.tables.some(t => t.name === table)) continue;
+    const summary = await read({ op: 'rows', table, limit: 1 }, signal);
+    if (signal.aborted) return;
+    counts.set(table, summary.kinds);
+    navigation();
+  }
+}
+
+async function load({ refresh = false, prefer = null, open = false, resetScroll = true, position = -1 } = {}) {
+  const pending = searchTimer === undefined ? undefined : takeSearch();
+  if (query && pending !== undefined && pending !== query.search) {
+    query = { ...query, search: pending, offset: 0 };
+    position = -1;
+    prefer = null;
+    resetScroll = true;
+  }
   listController?.abort();
   listController = new AbortController();
   const { signal } = listController;
-  closePanel();
+  const stepping = position >= 0;
+  const focusRow = stepping && $('rows').contains(document.activeElement);
+  page = selected = null;
+  $('panel').disabled = $('prev').disabled = $('next').disabled = true;
+  if (stepping) {
+    clearPanel();
+    $('up').disabled = $('down').disabled = true;
+    $('position').textContent = 'Reading row…';
+  } else {
+    closePanel();
+  }
   $('warning').hidden = true;
   $('main').setAttribute('aria-busy', 'true');
   $('rows').inert = true;
@@ -356,24 +386,26 @@ async function load({ refresh = false, prefer = null, open = false, resetScroll 
     navigation();
     updateControls();
     renderTable(resetScroll);
-    selected = inventory ? null : (page.rows.find(r => r.id === prefer) ?? page.rows[0])?.id;
-    if (selected && (open || (wide.matches && panelOpen))) {
+    const row = stepping ? page.rows[Math.min(position - page.offset, page.rows.length - 1)]
+      : page.rows.find(r => r.id === prefer) ?? page.rows[0];
+    selected = inventory ? null : row?.id;
+    if (selected && (open || (panelOpen && (wide.matches || stepping)))) {
       select(selected, open);
     } else {
+      if (stepping) closePanel();
       markSelected();
     }
     if (refresh) toast('Data refreshed');
-    for (const table of [records, graph]) {
-      if (counts.has(table) || !catalog.tables.some(t => t.name === table)) continue;
-      const summary = await read({ op: 'rows', table, limit: 1 }, signal);
-      if (signal.aborted) return;
-      counts.set(table, summary.kinds);
-      navigation();
-    }
+    loadCounts(signal).catch(() => {
+      if (signal.aborted || !session) return;
+      $('warning').textContent = 'Some collection counts are unavailable. Refresh to try again.';
+      $('warning').hidden = false;
+    });
   } catch (error) {
     if (signal.aborted) return;
     feedback(error);
     if (session) {
+      closePanel();
       selected = null;
       page = null;
       $('rows').replaceChildren();
@@ -386,6 +418,7 @@ async function load({ refresh = false, prefer = null, open = false, resetScroll 
     if (!signal.aborted && session) {
       $('main').setAttribute('aria-busy', 'false');
       $('rows').inert = false;
+      if (stepping && selected) revealRow(focusRow && document.activeElement === document.body);
     }
   }
 }
@@ -419,6 +452,7 @@ async function goBack() {
   tab = 'Details';
   panelOpen = previous.panelOpen;
   $('search').value = query.search;
+  $('search').setCustomValidity('');
   await load({ prefer: previous.selected, open: panelOpen && !!previous.selected });
   if (session && query === previous.query) $('scroll').scrollTop = previous.scroll;
 }
@@ -429,16 +463,18 @@ function markSelected() {
     row.classList.toggle('selected', active);
     row.querySelector('.row-title')?.setAttribute('aria-expanded', String(active));
   }
-  const i = page?.rows.findIndex(row => row.id === selected) ?? -1;
-  $('up').disabled = i <= 0;
-  $('down').disabled = i === -1 || i === page.rows.length - 1;
+  const index = page?.rows.findIndex(row => row.id === selected) ?? -1;
+  const position = index < 0 ? -1 : page.offset + index;
+  $('up').disabled = position <= 0;
+  $('down').disabled = position < 0 || position + 1 >= page.total;
+  if (position >= 0) $('position').textContent = 'Row ' + num(position + 1) + ' of ' + num(page.total);
 }
 
 async function select(id, reveal = false, revision = undefined) {
   if (!page || !id) return;
   if (reveal) panelOpen = true;
   selected = id;
-  rowController?.abort();
+  clearPanel();
   rowController = new AbortController();
   const { signal } = rowController;
   const opening = $('inspector').hidden;
@@ -447,9 +483,6 @@ async function select(id, reveal = false, revision = undefined) {
   overlays();
   if (opening && !wide.matches) $('close').focus();
   markSelected();
-  detail = null;
-  $('record-heading').replaceChildren();
-  $('tabs').replaceChildren();
   $('body').replaceChildren(el('p', 'muted', 'Reading row…'));
   try {
     if (query.raw) {
@@ -517,14 +550,26 @@ function move(direction) {
   if (!page || query.table === catalogId || !page.rows.length) return;
   const current = page.rows.findIndex(r => r.id === selected);
   const next = $('inspector').hidden ? Math.max(0, current) : current + direction;
-  if (!page.rows[next]) return;
+  const position = page.offset + next;
+  if (position < 0 || position >= page.total) return;
+  if (!page.rows[next]) {
+    query = { ...query, offset: Math.floor(position / query.limit) * query.limit };
+    load({ position });
+    return;
+  }
   select(page.rows[next].id, true);
-  const active = $('rows').children[next];
-  active?.scrollIntoView({ block: 'nearest' });
-  if (wide.matches && $('rows').contains(document.activeElement)) focusButton(active, 'button');
+  revealRow($('rows').contains(document.activeElement));
 }
 
-function search() {
+function revealRow(focus) {
+  const active = $('rows').querySelector('.selected');
+  active?.scrollIntoView({ block: 'nearest' });
+  if (active && wide.matches && focus) focusButton(active, 'button');
+}
+
+function takeSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
   const value = $('search').value;
   if (new TextEncoder().encode(value).length > 320) {
     $('search').setCustomValidity('Search must be at most 320 UTF-8 bytes.');
@@ -532,7 +577,12 @@ function search() {
     return;
   }
   $('search').setCustomValidity('');
-  change({ search: value });
+  return value;
+}
+
+function search() {
+  const value = takeSearch();
+  if (value !== undefined) change({ search: value });
 }
 
 function refresh() {
@@ -541,10 +591,10 @@ function refresh() {
 
 $('search').addEventListener('input', event => {
   clearTimeout(searchTimer);
-  if (!event.isComposing) searchTimer = setTimeout(search, 200);
+  searchTimer = event.isComposing ? undefined : setTimeout(search, 200);
 });
 $('search').addEventListener('keydown', event => {
-  if (event.key === 'Enter') search();
+  if (event.key === 'Enter' && !event.isComposing) search();
 });
 $('size').onchange = () => change({ limit: Number($('size').value) });
 $('prev').onclick = () => change({ offset: Math.max(0, page.offset - query.limit) });

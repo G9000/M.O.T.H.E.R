@@ -136,7 +136,10 @@ export function createToday(root, { snapshot, scope, read }) {
     pages.removeAttribute('aria-busy');
     items = [];
     status.textContent = '';
-    if (reset) input.value = topic = '';
+    if (reset) {
+      input.value = topic = '';
+      date.dateTime = date.textContent = '';
+    }
   }
   async function open() {
     close(false);
@@ -163,6 +166,11 @@ export function createToday(root, { snapshot, scope, read }) {
     } finally {
       if (token === epoch) pages.removeAttribute('aria-busy');
     }
+  }
+  function rollover() {
+    if (!date.dateTime || date.dateTime === localDay()) return;
+    if (pages.matches(':focus-within') || pages.querySelector('.day-review[open]')) return;
+    return open();
   }
   function explore() {
     topic = input.value.trim();
@@ -195,5 +203,5 @@ export function createToday(root, { snapshot, scope, read }) {
     const lens = item.kind === 'tend' ? 'archive' : reflection(row) ? 'mother' : 'owner';
     read(row.id, button, item.sources.map(r => r.id), lens);
   };
-  return { open, close, remember: suggestions.remember };
+  return { open, close, rollover, remember: suggestions.remember };
 }

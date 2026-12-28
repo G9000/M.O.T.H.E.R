@@ -10,6 +10,7 @@ const entry = { id:'a', title:'A memory', kind:'memory', createdAt:'2024-02-28T2
 test('search keeps the reason for a match without repeating an account or showing capture data', () => {
   const hit = {matchedWords:['photos'], matchExcerpt:'We found the photos.'};
   assert.equal(matchNote(hit, 'We found\n\nthe photos. Later that day…'), 'Matched “photos”');
+  assert.equal(matchNote({...hit,matchExcerpt:'…found the photos.…'}, 'We found the photos. Later that day…'), 'Matched “photos”');
   assert.equal(matchNote(hit, 'Our first day…'), 'Matched “photos”\nWe found the photos.');
   assert.equal(matchNote({...hit, matchExcerpt:'{"originals":['}, null), 'Matched “photos”');
   assert.equal(matchNote({}, ''), '');

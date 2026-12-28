@@ -238,14 +238,60 @@ test('linked and tagged handoffs cannot supply stories or review prompts', async
   assert.match(review([row('one'),row('two')]), /Copy request/);
 });
 
-test('opening a suggestion preserves the source order and reader lens, and clearing the view removes old text', async () => {
-  const elements = new Map(), calls = [];
+function todayElements() {
+  const elements = new Map();
   const node = key => {
     if (!elements.has(key)) elements.set(key, {
       setAttribute() {}, removeAttribute() {}, replaceChildren() { this.innerHTML = ''; },
+      matches() { return this.focused; }, querySelector() { return this.review; },
     });
     return elements.get(key);
   };
+  return node;
+}
+
+test('Today follows the local day while preserving an active topic and unfinished edits', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 6, 13, 23, 59, 59).getTime() });
+  const node = todayElements();
+  const records = [row('visit', { tags: ['water'], eventDate: { value: '2025-07-14' } }),
+    row('orchard', { eventDate: { value: '2024-07-14' } })];
+  let loads = 0;
+  const today = createToday({ querySelector: node }, {
+    snapshot: () => { loads++; return { ...snapshot, records }; }, scope: () => scope,
+  });
+  const pages = node('#today-pages'), input = node('#today-topic'), date = node('#today-date');
+  input.value = '#water';
+  node('#today-explore').onclick();
+  await Promise.resolve();
+  assert.equal(date.dateTime, '2026-07-13');
+  assert.doesNotMatch(pages.innerHTML, /On this day/);
+  await today.rollover();
+  assert.equal(loads, 1);
+  input.value = 'not yet submitted';
+  t.mock.timers.tick(2000);
+  pages.focused = true;
+  await today.rollover();
+  pages.focused = false;
+  pages.review = true;
+  await today.rollover();
+  assert.equal(loads, 1);
+  pages.review = false;
+  await today.rollover();
+  assert.equal(loads, 2);
+  assert.equal(date.dateTime, '2026-07-14');
+  assert.equal(input.value, 'not yet submitted');
+  assert.match(node('#today-status').textContent, /#water/);
+  assert.match(pages.innerHTML, /On this day[\s\S]*The visit/);
+  assert.doesNotMatch(pages.innerHTML, /The orchard/);
+  today.close();
+  t.mock.timers.tick(86400000);
+  await today.rollover();
+  assert.equal(loads, 2);
+  assert.equal(pages.innerHTML, '');
+});
+
+test('opening a suggestion preserves the source order and reader lens, and clearing the view removes old text', async () => {
+  const node = todayElements(), calls = [];
   const data = demoSnapshot(14);
   const today = createToday({ querySelector: node }, {
     snapshot: () => data, scope: () => all, read: (...args) => calls.push(args),
@@ -304,6 +350,15 @@ test('Today and Ask preserve the owner origin and send private filters only in t
   }
 });
 
+test('annual stories stay out of Rediscover and give Reflection a different source', async () => {
+  const annual = row('canoe', { eventDate: { value: '2025-07-14' } });
+  const ids = async records => (await todaySuggestions().load({ ...snapshot, records }, scope, '', day))
+    .map(item => [item.kind, item.sources[0].id]);
+  assert.deepEqual(await ids([annual]), [['anniversary', 'canoe'], ['reflection', 'canoe']]);
+  assert.deepEqual(await ids([annual, row('visit')]),
+    [['anniversary', 'canoe'], ['rediscover', 'visit'], ['reflection', 'canoe']]);
+});
+
 test('On this day shows past years only, and a live date must match', async () => {
   const dated = (id, value, extra) => row(id, { eventDate: { value }, ...extra });
   const records = [dated('ferry','2021-07-14'), dated('canoe','2025-07-14'), dated('next','2027-07-14'),
@@ -319,5 +374,5 @@ test('On this day shows past years only, and a live date must match', async () =
   const live = id => todaySuggestions(async args => response(args, { items:[item(id)] }))
     .load({ ...snapshot, liveRevision:'current', records }, scope, '', day);
   assert.equal((await live('canoe'))[0].kind, 'anniversary');
-  for (const id of ['other','next','guess']) await assert.rejects(live(id), /no longer match/);
+  for (const id of ['other','next','guess','ferry']) await assert.rejects(live(id), /no longer match/);
 });

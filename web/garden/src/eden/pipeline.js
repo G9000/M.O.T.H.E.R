@@ -233,7 +233,7 @@ export function pipeline(canvas,garden) {
   const filters=[];
   return {
     scene,camera,compact,uniforms:light.uniforms,
-    get pending(){ return land.pending; },
+    get pending(){ return land.needsFrame; },
     cost:timer.read,
     // Compile every shader side by side while the page stays awake. The first frame then only draws.
     async prepare() {

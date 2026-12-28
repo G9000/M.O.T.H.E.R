@@ -51,7 +51,9 @@ Before compression, the exporter rounds coordinates on the marble and wood meshe
 
 At load time the walk opens four passages in the exported railing and fits the paths to the court. The Blender file and the exported model keep the original closed composition. The browser uses the same oak, limestone, leaf and rose meshes in the surrounding landscape.
 
-Each 16-metre patch gets its layout from its grid coordinates. The renderer reuses a seven-by-seven grid around the camera. The outermost ring stands in mist, so the walk prepares its patches one per frame. A nearby rendering origin keeps the graphics coordinates small on long walks. Path curves, ground heights, pools, trees and stone posts are shared by the scenery, collision checks and route planner. Click-to-walk plans a local journey of up to 30 metres per click. Manual walking and the **P** stroll continue across patches.
+Each 16-metre patch gets its layout from its grid coordinates. The renderer reuses a seven-by-seven grid around the camera. On opening or jumping to a distant spot, the walk builds the inner 25 patches first. The 24 patches in the misty outer ring follow one per frame, nearest first. When the court hides that ring, loading it waits for regular draws so a paused view can stay still.
+
+A nearby rendering origin keeps the graphics coordinates small on long walks. Path curves, ground heights, pools, trees and stone posts are shared by the scenery, collision checks and route planner. Click-to-walk plans a local journey of up to 30 metres per click. Manual walking and the **P** stroll continue across patches.
 
 ### Leaves, grass and paths
 

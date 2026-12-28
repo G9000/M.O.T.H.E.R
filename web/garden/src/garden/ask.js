@@ -15,6 +15,7 @@ const leadReasons = new Map([
   ['missing_topic', 'The topic may be different.'],
   ['question_only', 'The match is an unanswered question.'],
   ['fragment_only', 'The matching words may be unrelated.'],
+  ['word_form', 'Another form of a search word matched. Check the original.'],
   ['multiple_accounts', 'Several accounts give this detail. Compare the originals.'],
   ['uncertain_account', 'This account questions or corrects the detail.'],
   ['inferred_account', 'This detail comes from an assistant’s interpretation.'],

@@ -37,7 +37,8 @@ export function matchNote(row, passage) {
   const reason = 'Matched ' + row.matchedWords.map(word => '“' + word + '”').join(' · ');
   if (!passage || !row.matchExcerpt) return reason;
   const plain = text => text.replace(/\s+/gu, ' ').trim();
-  return plain(passage).includes(plain(row.matchExcerpt)) ? reason : reason + '\n' + row.matchExcerpt;
+  const snippet = plain(row.matchExcerpt.replace(/^…|…$/gu, ''));
+  return plain(passage).includes(snippet) ? reason : reason + '\n' + row.matchExcerpt;
 }
 
 export function preview(text, limit = 660) {
