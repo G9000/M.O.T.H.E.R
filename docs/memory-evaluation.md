@@ -1,5 +1,16 @@
 # Memory evaluation
 
+The [source recovery comparison](benchmarks/source-recovery.md) measures
+candidate retrieval and unsupported citations separately. The independent
+run found no change in evidence recall or the number of questions with
+false support.
+
+The [28 December MiniLM comparison](benchmarks/everyday-recall.md)
+reports fresh development questions, hidden-source controls and a
+separate one-use evaluation. Each result has its own denominator.
+
+The [27 December comparison](benchmarks/evidence-recall.md) measures supporting evidence, candidate ranking and latency across five local configurations on the open development and regression questions.
+
 The [15 December Garden comparison](garden-memory-results.md#retrieval-comparison) covers context packing, conversational retrieval, the opt-in multilingual profile and remaining evidence gaps.
 
 See the [12 December scorecard](memory-scorecard.md) for the reference
@@ -51,6 +62,19 @@ to false. `comparison.challengeCompared` separately indicates whether both
 reports included the same challenge fixture. The candidate always runs both.
 
 ### Diagnostic runs
+
+Use `--audit-citations` with `--splits dev` to test the optional
+[citation audit](benchmarks/citation-audit.md) against a matching
+MiniLM baseline. Reserve `--splits dev,seen` for regression checks after
+development. The flag cannot be combined with a reader, scale tests or
+candidate-depth tracing. The paired Python check also verifies that
+the audit preserves rank, revisions and every previously correct citation.
+
+The [compact reader comparison](benchmarks/compact-reader.md) uses
+`--compact-reader` with `MOTHER_EVAL_COMPACT_READER_DIR` on `dev` or
+`dev,seen`. Use the paired Python runner to verify that the ordered
+MiniLM candidates and revisions stay fixed, and to score sentence and
+answer offsets separately from source IDs.
 
 Use `--candidate-depth` to trace only answerable development searches through
 the first 5, 20 and 50 authorized results. The same five-hit request is paged

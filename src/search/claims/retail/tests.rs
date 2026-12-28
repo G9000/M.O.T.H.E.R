@@ -1,6 +1,50 @@
 use super::super::{TERMS, check};
 
 #[test]
+fn a_thai_market_counter_needs_matching_goods_seller_title_location_and_hours() {
+    let q = "What time does Uncle Narin's fruit salad stall open?";
+    let title = "ร้านสลัดผลไม้ของลุงนาริน";
+    let sale = "ลุงนารินขายสลัดผลไม้ที่ตลาดดอกไม้ทุกวันพุธและวันศุกร์";
+    let hours = "ร้านเปิดตั้งแต่แปดโมงเช้าถึงสี่โมงเย็น";
+    let schedule = format!("{sale} {hours}");
+    let note = format!("{schedule} หากลูกค้าไม่ได้สั่ง ลุงไม่เติมน้ำตาล");
+    for text in [&schedule, &note] {
+        assert_eq!(
+            check(TERMS, q, title, text),
+            Some((0, schedule.len(), "opening_hours")),
+            "{text}"
+        );
+        assert_eq!(
+            check(TERMS, &q.replace("open", "close"), title, text),
+            Some((0, schedule.len(), "closing_hours"))
+        );
+    }
+    for wrong in [
+        q.replace("Narin", "Narinya"),
+        q.replace("Narin", "Nalim"),
+        q.replace("Uncle", "Aunt"),
+        q.replace("Uncle ", ""),
+        q.replace("fruit salad", "tuna salad"),
+    ] {
+        assert_eq!(check(TERMS, &wrong, title, &note), None, "{wrong}");
+    }
+    for wrong in [
+        "ร้านสลัดผลไม้ของลุงนารินเปิดเวลาแปดโมงเช้า".into(),
+        note.replace("ที่ตลาดดอกไม้", "ที่โรงเรียน"),
+        note.replace("ลุงนาริน", "ป้ามาลี"),
+        note.replace("สลัดผลไม้", "สลัดทูน่า"),
+        note.replace("ร้านเปิด", "ตลาดเปิด"),
+        note.replace("สี่โมงเย็น", "ถ้ามีลูกค้า"),
+        note.replace("ไม่เติมน้ำตาล", "จะไม่เปิดร้าน"),
+        note.replace("ไม่เติมน้ำตาล", "ไม่เติมน้ำตาลและปิดเร็ว"),
+        format!("{schedule} ถ้าฝนไม่ตก"),
+        format!("{note} ยกเลิกแล้ว"),
+    ] {
+        assert_eq!(check(TERMS, q, title, &wrong), None, "{wrong}");
+    }
+}
+
+#[test]
 fn the_days_of_a_sale_cannot_hide_another_place_or_condition() {
     let q = "What time does Mira's chocolate stall open?";
     for (title, text) in [
@@ -49,6 +93,20 @@ fn the_days_of_a_sale_cannot_hide_another_place_or_condition() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn a_compound_can_disambiguate_the_product_but_not_the_seller() {
+    let q = "Um wie viel Uhr öffnet der Eisstand von Mira?";
+    let title = "Gerai aiskrim milik Mira";
+    let sale = "Mira menjual aiskrim di pasar. Gerai dibuka pukul sembilan pagi.";
+    assert_eq!(
+        check(TERMS, q, title, sale),
+        Some((0, sale.len(), "opening_hours"))
+    );
+    assert!(check(TERMS, q, title, &sale.replace("Mira", "Asha")).is_none());
+    assert!(check(TERMS, q, title, &sale.replace("aiskrim", "coklat")).is_none());
+    assert!(check(TERMS, q, title, &sale.replace("dibuka", "ditutup")).is_none());
 }
 
 #[test]

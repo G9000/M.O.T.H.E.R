@@ -109,6 +109,12 @@ pub(super) fn parse(q: &str) -> Option<(Owner<&str>, &str, Field)> {
     if let Some(request) = super::dates::question(q) {
         return Some(request);
     }
+    if let Some(person) = prefix(q, "qué día |cuándo |quand |when ")
+        .and_then(|s| prefix(s, "se muda |cambia de casa |cambia de domicilio |déménage "))
+        .or_else(|| prefix(q, "when is |what date is ")?.strip_suffix(" moving house"))
+    {
+        return Some((Owner::Named(person), "move", Field::EventDate));
+    }
     if let Some((name, object, activity)) = super::places::question(q) {
         return Some((Owner::Named(name), object, Field::ActivityPlace(activity)));
     }
@@ -260,6 +266,32 @@ pub(super) fn heading(title: &str) -> Option<(Owner<&str>, &str)> {
         .find_map(|marker| title.split_once(marker))
         .or_else(|| object_first(title).map(|(noun, name)| (name, noun)))
         .map(|(name, noun)| (Owner::Named(name.trim()), noun.trim()))
+}
+
+/// Consume the full requested noun before looking for a name or schedule.
+/// "Has a cat and a dog named ..." cannot establish the cat's name.
+pub(super) fn has_item<'a>(tail: &'a str, entry: &str) -> Option<(&'static str, &'a str)> {
+    for (prefixes, predicate) in [
+        (" has a | has an ", " is"),
+        (" tiene un | tiene una ", " es"),
+        (" a un | a une ", " a lieu"),
+        (" hat ein | hat eine | hat einen ", " ist"),
+        (" tem um | tem uma ", " é"),
+        (" ada | mempunyai ", ""),
+        ("有一只|有一隻|有一个|有一個|有|将有|將有|มี", ""),
+    ] {
+        if let Some(noun) = prefix(tail, prefixes) {
+            let rest = entry
+                .split(['\t', '|'])
+                .filter_map(|term| noun.strip_prefix(term))
+                .min_by_key(|s| s.len())?;
+            return (rest.is_empty()
+                || rest.starts_with(' ')
+                || rest.starts_with(crate::lexical::spaceless))
+            .then_some((predicate, rest));
+        }
+    }
+    None
 }
 
 pub(super) fn detail<'a>(text: &'a str, owner: Owner<&str>, entry: &str) -> Option<&'a str> {

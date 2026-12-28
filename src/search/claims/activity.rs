@@ -59,6 +59,7 @@ const VERBS: &[Verb] = &[
 pub(super) struct Action {
     verb: &'static Verb,
     item: Option<&'static str>,
+    needs_place: bool,
 }
 
 fn after_article(s: &str) -> &str {
@@ -66,6 +67,51 @@ fn after_article(s: &str) -> &str {
 }
 
 pub(super) fn parse(q: &str) -> Option<(&str, &str, Field)> {
+    if let Some((subject, item)) = q.split_once("的是哪") {
+        let item = item.strip_prefix('一').unwrap_or(item);
+        let noun = match item {
+            "块地" | "塊地" => "plot",
+            _ => item
+                .strip_prefix(['个', '個', '本', '辆', '輛', '间', '間', '张', '張'])
+                .unwrap_or(item),
+        };
+        let row = term_row(TERMS, noun)?;
+        for verb in VERBS {
+            if let Some(owner) = verb
+                .mandarin
+                .split('|')
+                .find_map(|s| subject.strip_suffix(s.trim_end_matches('了')))
+            {
+                return Some((
+                    owner,
+                    noun,
+                    Field::Action(Action {
+                        verb,
+                        item: Some(row),
+                        needs_place: false,
+                    }),
+                ));
+            }
+        }
+    }
+    // Possessive location questions can switch scripts at the noun.
+    if let Some((name, rest)) = q.split_once('的')
+        && let Some((place, tail)) = rest.split_once(['里', '裡', '中'])
+        && let Some(action) = super::phrasing::suffix(tail.trim(), "什么|什麼")
+        && let Some(verb) = VERBS
+            .iter()
+            .find(|v| v.mandarin.split('|').any(|x| x == action))
+    {
+        return Some((
+            name.trim(),
+            place.trim(),
+            Field::Action(Action {
+                verb,
+                item: None,
+                needs_place: true,
+            }),
+        ));
+    }
     if let Some((owner, rest)) = q.split_once('在')
         && let Some(property) = rest
             .strip_suffix("什么")
@@ -77,7 +123,15 @@ pub(super) fn parse(q: &str) -> Option<(&str, &str, Field)> {
                 .split('|')
                 .find_map(|v| property.strip_suffix(v))
             {
-                return Some((owner, place, Field::Action(Action { verb, item: None })));
+                return Some((
+                    owner,
+                    place,
+                    Field::Action(Action {
+                        verb,
+                        item: None,
+                        needs_place: true,
+                    }),
+                ));
             }
         }
     }
@@ -89,37 +143,56 @@ pub(super) fn parse(q: &str) -> Option<(&str, &str, Field)> {
                 .split('|')
                 .any(|x| doing.strip_suffix('か') == Some(x))
         })?;
-        return Some((owner, place, Field::Action(Action { verb, item: None })));
+        return Some((
+            owner,
+            place,
+            Field::Action(Action {
+                verb,
+                item: None,
+                needs_place: true,
+            }),
+        ));
     }
     let (what, rest) = q.split_once(" did ").or_else(|| q.split_once(" does "))?;
     let item = match what {
         "what" => None,
         _ => Some(term_row(TERMS, what.strip_prefix("which ")?)?),
     };
-    let (who, place) = rest
-        .split_once(" at ")
-        .or_else(|| rest.split_once(" in "))?;
+    let (who, place, needs_place) =
+        match rest.split_once(" at ").or_else(|| rest.split_once(" in ")) {
+            Some((who, place)) => (who, after_article(place), true),
+            None => (rest, what.strip_prefix("which ")?, false),
+        };
     let (owner, action) = who.rsplit_once(' ')?;
     let verb = VERBS
         .iter()
         .find(|v| v.english.split('|').any(|s| s == action))?;
     Some((
         owner,
-        after_article(place),
-        Field::Action(Action { verb, item }),
+        place,
+        Field::Action(Action {
+            verb,
+            item,
+            needs_place,
+        }),
     ))
 }
 
 fn site(text: &str, entry: &str) -> bool {
-    entry.split(['\t', '|']).any(|place| {
-        text == place
-            || (place.starts_with(crate::lexical::spaceless)
-                && text.strip_suffix(place).is_some_and(|prefix| {
-                    prefix.chars().count() <= 4
-                        && prefix.chars().all(crate::lexical::spaceless)
-                        && !prefix.contains(['在', '了', '的', '和', '说', '說', '去', '从', '從'])
-                }))
-    })
+    let generic_garden = entry.starts_with("garden\t");
+    entry
+        .split(['\t', '|'])
+        .chain(["菜园", "菜園"].into_iter().filter(|_| generic_garden))
+        .any(|place| {
+            text == place
+                || (place.starts_with(crate::lexical::spaceless)
+                    && text.strip_suffix(place).is_some_and(|prefix| {
+                        prefix.chars().count() <= 4
+                            && prefix.chars().all(crate::lexical::spaceless)
+                            && !prefix
+                                .contains(['在', '了', '的', '和', '说', '說', '去', '从', '從'])
+                    }))
+        })
 }
 
 fn mandarin(rest: &str) -> Option<(&str, &'static Verb, &str)> {
@@ -193,6 +266,9 @@ impl Action {
             if !self.verb.english.split('|').any(|v| verb == v) {
                 return false;
             }
+            if !self.needs_place {
+                return self.answer(tail);
+            }
             return tail
                 .rsplit_once(" at ")
                 .or_else(|| tail.rsplit_once(" in "))
@@ -212,7 +288,7 @@ impl Action {
         let Some((place, verb, object)) = mandarin(rest) else {
             return false;
         };
-        if !site(place, entry) {
+        if self.needs_place && !site(place, entry) {
             return false;
         }
         let mut clauses = object.split(['，', ',']);
@@ -232,11 +308,44 @@ impl Action {
             .find_map(|s| next.strip_prefix(s))
             .unwrap_or(next);
         clauses.next().is_none()
-            && Action { verb, item: None }.answer(first)
+            && Action {
+                verb,
+                item: None,
+                needs_place: true,
+            }
+            .answer(first)
             && self
                 .verb
                 .mandarin
                 .split('|')
                 .any(|v| next.strip_prefix(v).is_some_and(|s| self.answer(s)))
     }
+}
+
+#[test]
+fn an_object_question_can_omit_the_place_but_not_the_participant_or_action() {
+    use super::check;
+    let note = "林芳在市民菜园租了九号地块。";
+    for q in ["林芳租的是哪块地？", "林芳租的是哪一个地块？"] {
+        assert_eq!(
+            check(TERMS, q, "林芳的菜园", note),
+            Some((0, note.len(), "rental"))
+        );
+    }
+    for q in [
+        "林敏租的是哪块地？",
+        "林芳买的是哪块地？",
+        "林芳租的是哪间公寓？",
+    ] {
+        assert!(check(TERMS, q, "林芳的菜园", note).is_none(), "{q}");
+    }
+    assert!(
+        check(
+            TERMS,
+            "Which car did Pablo rent?",
+            "Pablo's trip",
+            "Pablo rented a green car."
+        )
+        .is_some()
+    );
 }

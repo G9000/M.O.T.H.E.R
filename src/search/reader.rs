@@ -1,6 +1,6 @@
 //! Optional local passage reading, downstream of access control and retrieval.
-//! Neither model can nominate records. A name-only hit stays a lead until a
-//! concrete span in an eligible field passes both checks.
+//! Models can only cite concrete spans in eligible fields.
+mod grounding;
 mod models;
 mod passages;
 
@@ -14,23 +14,22 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, fmt, path::PathBuf, sync::OnceLock};
 
 pub(crate) const POLICY: &str = "multilingual-extractive-v1";
-const MAX_RECORDS: usize = 5;
+pub(super) const MAX_RECORDS: usize = 5;
 const MAX_FIELDS: usize = 10;
 pub(super) type Screening = HashMap<usize, std::result::Result<Option<Value>, &'static str>>;
 
-pub(super) fn summary(state: &str, checked: usize) -> Value {
-    json!({"profile":POLICY,"state":state,"checkedPassages":checked})
-}
+const COMPACT_POLICY: &str = "multilingual-compact-v1";
 
 pub(crate) struct Reader {
     root: PathBuf,
+    compact: bool,
     models: OnceLock<Option<Models>>,
 }
 
 impl fmt::Debug for Reader {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Reader")
-            .field("profile", &POLICY)
+            .field("profile", &self.policy())
             .finish_non_exhaustive()
     }
 }
@@ -39,12 +38,30 @@ impl Reader {
     pub(crate) fn new(root: PathBuf) -> Self {
         Self {
             root,
+            compact: false,
             models: OnceLock::new(),
         }
     }
+    pub(crate) fn compact(root: PathBuf) -> Self {
+        Self {
+            compact: true,
+            ..Self::new(root)
+        }
+    }
+    pub(crate) fn policy(&self) -> &'static str {
+        if self.compact { COMPACT_POLICY } else { POLICY }
+    }
+    pub(super) fn is_compact(&self) -> bool {
+        self.compact
+    }
+
+    pub(super) fn summary(&self, state: &str, checked: usize) -> Value {
+        json!({"profile":self.policy(),"state":state,"checkedPassages":checked})
+    }
+
     fn models(&self) -> Option<&Models> {
         self.models
-            .get_or_init(|| Models::new(&self.root).ok())
+            .get_or_init(|| Models::new(&self.root, self.compact).ok())
             .as_ref()
     }
     pub(crate) fn available(&self) -> bool {
@@ -117,6 +134,7 @@ impl Reader {
         head: &mut [Hit],
         screened: &mut Screening,
     ) -> Value {
+        let summary = |state: &str, checked| self.summary(state, checked);
         if screened.values().any(|s| s.is_ok()) {
             return summary("already_supported", 0);
         }
@@ -125,6 +143,9 @@ impl Reader {
         }
         let question = dialogue::core_question(&q.text);
         let names = working::Anchors::new(q);
+        let checks = self
+            .compact
+            .then(|| grounding::Grounding::new(question, names.candidates()));
         let mut checked = 0;
         let mut proof = None;
         let mut groups = HashMap::<Option<&str>, Vec<(usize, f32)>>::new();
@@ -141,7 +162,8 @@ impl Reader {
                 *reason == "meaning_only" && r.value["kind"] == "checkpoint" && h.span.is_some();
             let mut best = None;
             for field in passages::fields(r, h) {
-                if !field.matches(&names) {
+                if !field.matches(&names) || checks.as_ref().is_some_and(|g| !g.matches(field.text))
+                {
                     continue;
                 }
                 if checked == MAX_FIELDS {
@@ -173,12 +195,13 @@ impl Reader {
                     best = Some((score, field.step));
                 }
                 if let Some(range) = result.answer
+                    && checks.as_ref().is_none_or(|g| g.allows(field.text, &range))
                     && let Some(citation) = field.citation(range, question, &names, r)
                 {
                     if proof.is_some() {
                         return summary("ambiguous", checked);
                     }
-                    proof = Some((h.ordinal, citation));
+                    proof = Some((h.ordinal, citation, !result.provisional));
                 }
             }
             if let Some((score, Some(index))) = best {
@@ -188,7 +211,7 @@ impl Reader {
                 }
             }
         }
-        let mut status = if let Some((ordinal, citation)) = proof {
+        let mut status = if let Some((ordinal, citation, true)) = proof {
             screened.insert(ordinal, Ok(Some(citation)));
             summary("supported", checked)
         } else {

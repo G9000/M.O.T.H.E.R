@@ -7,7 +7,7 @@ use std::{
 };
 
 /// Name of the ranking that produced a search score.
-pub(crate) const RANKING: &str = "bm25-v5";
+pub(crate) const RANKING: &str = "bm25-v6";
 /// Units a query of two or more units must match for a record to qualify.
 pub(crate) const MINIMUM_UNITS: usize = 2;
 /// Neighbouring grams of one spaceless segment that run on in the record join one span.

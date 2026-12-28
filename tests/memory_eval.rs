@@ -16,11 +16,17 @@ fn experimental_profile_rejects_unapproved_splits_before_opening_assets() {
     ] {
         let error = evaluation::run_profile(assets, splits).unwrap_err();
         assert!(error.to_string().contains("Experimental E5"), "{error}");
-        let error = evaluation::run_with_reader(None, splits, Some(dir.path())).unwrap_err();
-        assert!(
-            error.to_string().contains("Experimental passage reader"),
-            "{error}"
-        );
+        for policy in [
+            evaluation::Evidence::Audit,
+            evaluation::Evidence::Extractive(dir.path()),
+            evaluation::Evidence::Compact(dir.path()),
+        ] {
+            let error = evaluation::run_with_evidence(None, splits, Some(policy)).unwrap_err();
+            assert!(
+                error.to_string().contains("Experimental evidence policy"),
+                "{error}"
+            );
+        }
     }
     for splits in [&["dev"][..], &["dev", "seen"]] {
         let error = evaluation::run_profile(assets, splits).unwrap_err();

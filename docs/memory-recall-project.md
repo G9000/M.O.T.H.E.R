@@ -2,6 +2,54 @@
 
 13 December 2026 · [Project board](https://linear.app/mo-t-h-e-r/project/memory-recall-and-evidence-quality-9f71f8e35a0c/issues)
 
+The [citation audit](benchmarks/citation-audit.md) removed 145 incorrect
+citations and kept all 320 correct ones in development. On 84 independent
+questions it removed 41 incorrect citations and one correct citation.
+It failed the independent regression check and remains opt-in. Both
+versions scored 94/112 on the original MiniLM evidence benchmark.
+
+The [compact reader experiment](benchmarks/compact-reader.md)
+added six correct citations across seven development sets and one on a
+separate 72-question check. It added no incorrect citations. Both builds
+still gave unsupported evidence on 10 of 24 independent controls.
+MiniLM stayed at 94/112 with or without the compact reader. The 85% target
+remains open and the reader is opt-in for evaluation.
+
+The [29 December cross-language comparison](benchmarks/translated-events.md)
+raised MiniLM retrieval from 19 to 28 of 36 translated development
+questions. Supported answers rose from six to nine. On fresh independent
+stories both builds found 10 of 24 translated sources and cited one.
+Original MiniLM evidence recall remains 94/112 (83.93%). The final
+holdout is sealed. See the comparison for the encoder and reader results.
+
+The [multilingual passage verifier](benchmarks/passage-verification.md)
+kept MiniLM at 94/112 (83.93%) and raised the language exercises from
+188/204 to 189/204. On new development stories, unsupported answers fell
+from 19/24 to 16/24. On separate independent stories both builds reached
+65.63% evidence recall, missed all 12 translated questions and cited
+unsupported evidence on 21/24 controls. The 85% goal remains open.
+The 44 regression questions stayed separate and the final holdout is sealed.
+
+The [competing evidence comparison](benchmarks/competing-evidence.md)
+raised multilingual development results from 180/204 to 188/204.
+The original MiniLM benchmark stayed at 94/112. On a new one-use set,
+both builds reached 67.71% evidence recall and selected unsupported
+evidence on 19 of 24 controls. The final holdout remains sealed.
+
+The [source recovery comparison](benchmarks/source-recovery.md) found
+three more complete candidate sets in development. The independent run
+held at 69.79% evidence recall, with false support on 23 of 24 controls.
+Default MiniLM remains two complete answers short of 85% on the original
+112 questions.
+
+The [28 December follow-up](benchmarks/everyday-recall.md) adds 120
+development questions and a separate one-use test of MiniLM. The
+44 previously seen questions remain reserved for regression checks.
+
+On 27 December the [open evidence comparison](benchmarks/evidence-recall.md)
+reached 96 of 112 with E5 and the optional reader. MiniLM alone reached
+94 of 112. Independent qualification is still pending.
+
 **Keep MiniLM as the default.** The [journal and event comparison](benchmarks/narrative-recall.md)
 raised cross-language source selection from 16 to 18 of 30. The same
 21 questions had a relevant record in the first five. Both gains came

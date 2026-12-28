@@ -14,8 +14,9 @@ use crate::{
     lexical,
     memory_controls::Area,
     search::{
-        self, Mode, Progress, Query, Record, Snapshot,
+        self, Mode, Progress, Query, Record, Snapshot, WordLead,
         cache::{self, Entry, Vector},
+        question::Phrase,
         terms::{TermKey, Terms},
     },
 };
@@ -148,6 +149,7 @@ impl LocalModel {
 pub struct NativeSearch {
     choice: LocalModel,
     reader: Option<search::reader::Reader>,
+    audit_citations: bool,
     model_dir: Option<PathBuf>,
     gate: Mutex<()>,
     model: Mutex<Option<LocalEmbedder>>,
@@ -179,12 +181,32 @@ impl NativeSearch {
         self
     }
 
+    /// Verify the first five ranked leads with one pinned local extractive model.
+    /// This profile never adds or reranks search results.
+    #[must_use]
+    pub fn with_compact_reader(mut self, dir: PathBuf) -> Self {
+        self.reader = Some(search::reader::Reader::compact(dir));
+        self
+    }
+
+    /// Check weak citations after ranking. Rejected hits remain available as leads.
+    #[must_use]
+    pub fn with_citation_audit(mut self) -> Self {
+        self.audit_citations = true;
+        self
+    }
+
+    /// Identify the optional evidence policy without loading an encoder.
+    pub fn citation_policy(&self) -> Option<&'static str> {
+        self.audit_citations.then_some(search::CITATION_POLICY)
+    }
+
     /// Load and check the exact assets before an isolated comparison.
     pub fn verify_reader(&self) -> Result<&'static str> {
         self.reader
             .as_ref()
             .filter(|r| r.available())
-            .map(|_| search::reader::POLICY)
+            .map(search::reader::Reader::policy)
             .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local passage reader unavailable"))
     }
 
@@ -221,6 +243,7 @@ impl NativeSearch {
         Self {
             choice,
             reader: None,
+            audit_citations: false,
             model_dir,
             gate: Mutex::new(()),
             model: Mutex::new(None),
@@ -279,7 +302,8 @@ impl NativeSearch {
         }
         self.execute(store, Audience::Explorer(area, view, privacy), query)
     }
-    fn execute(&self, store: &GardenStore, auth: Audience<'_>, query: Query) -> Result<Value> {
+    fn execute(&self, store: &GardenStore, auth: Audience<'_>, mut query: Query) -> Result<Value> {
+        query.audit_citations = self.audit_citations;
         let snapshot = capture(store, auth, &query, &self.terms)?;
         if query.mode == Mode::Literal {
             return snapshot.literal_response(&query, None);
@@ -728,7 +752,8 @@ fn capture_in(
         buffer.clear();
         serde_json::to_writer(&mut buffer, &value)?;
         fingerprint.update(&buffer);
-        let phrase = query.matches_phrase(&prepared.lowered);
+        let matched = query.phrase(&prepared.lowered);
+        let phrase = matched == Phrase::Match;
         let (focused, alternate) = focus
             .as_ref()
             .map(|f| f.score(&prepared))
@@ -742,10 +767,15 @@ fn capture_in(
             .then(|| super::settings::project_match(&value, &names))
             .flatten()
             .map(str::to_owned);
-        let other_form =
-            (!phrase && !focused && lexical.is_none() && support.is_none() && alias.is_none())
-                .then(|| statistics.score_forms(&prepared.document, &words))
-                .flatten();
+        let word_lead =
+            if phrase || focused || lexical.is_some() || alias.is_some() || support.is_some() {
+                None
+            } else {
+                statistics
+                    .score_forms(&prepared.document, &words)
+                    .map(WordLead::Form)
+                    .or_else(|| (matched == Phrase::Fragment).then_some(WordLead::Fragment))
+            };
         let mut record = Record {
             id,
             revision,
@@ -754,7 +784,7 @@ fn capture_in(
             literal: phrase
                 || focused
                 || lexical.is_some()
-                || other_form.is_some()
+                || word_lead.is_some()
                 || alias.is_some()
                 || matches!(support, Some(search::dialogue::Support::Related { .. })),
             support,
@@ -762,7 +792,7 @@ fn capture_in(
             value,
             phrase,
             lexical,
-            other_form,
+            word_lead,
             alias,
         };
         if record.value["kind"] == "checkpoint" && query.mode != Mode::Literal {

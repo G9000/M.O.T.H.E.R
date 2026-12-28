@@ -24,7 +24,7 @@ const CLOCKS: &[(&str, &str, &str)] = &[
     ("เปิดตั้งแต่|เปิดเวลา", "จนถึง|ถึง", ""),
 ];
 
-const HOURS: [&str; 12] = [
+const NUMBERS: [&str; 12] = [
     "one|una|un|une|eins|ein|uma|satu|一|한|หนึ่ง",
     "two|dos|deux|zwei|duas|dua|二|两|兩|두|สอง",
     "three|tres|trois|drei|três|tiga|三|세|สาม",
@@ -43,7 +43,11 @@ fn hour(s: &str) -> Option<usize> {
     if (1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()) {
         return s.parse().ok();
     }
-    HOURS
+    small_number(s)
+}
+
+pub(in crate::search) fn small_number(s: &str) -> Option<usize> {
+    NUMBERS
         .iter()
         .position(|words| words.split('|').any(|word| s == word))
         .map(|i| i + 1)

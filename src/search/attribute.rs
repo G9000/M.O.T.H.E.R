@@ -1,6 +1,12 @@
 //! Veto a lexical hit when a direct question needs more than its shared topic.
 //! This never adds evidence. Translated, name-only leads still need corroboration.
 
+mod audit;
+pub(super) use audit::Audit;
+mod value;
+mod verifier;
+pub(super) use value::missing_value;
+
 pub(super) fn unsupported(
     record: &super::Record,
     question: &str,

@@ -57,16 +57,23 @@ pub fn run_splits(model_dir: Option<&Path>, splits: &[&str]) -> EvalResult<Value
 }
 
 pub fn run_profile(assets: Option<(&Path, LocalModel)>, splits: &[&str]) -> EvalResult<Value> {
-    run_with_reader(assets, splits, None)
+    run_with_evidence(assets, splits, None)
 }
 
-pub fn run_with_reader(
+#[derive(Clone, Copy)]
+pub enum Evidence<'a> {
+    Extractive(&'a Path),
+    Compact(&'a Path),
+    Audit,
+}
+
+pub fn run_with_evidence(
     assets: Option<(&Path, LocalModel)>,
     splits: &[&str],
-    reader: Option<&Path>,
+    evidence: Option<Evidence<'_>>,
 ) -> EvalResult<Value> {
-    if reader.is_some() && splits != ["dev"] && splits != DEFAULT_SPLITS {
-        return Err("Experimental passage reader allows only dev or dev,seen regression".into());
+    if evidence.is_some() && splits != ["dev"] && splits != DEFAULT_SPLITS {
+        return Err("Experimental evidence policy allows only dev or dev,seen regression".into());
     }
     if matches!(assets, Some((_, LocalModel::MultilingualE5)))
         && splits != ["dev"]
@@ -86,12 +93,17 @@ pub fn run_with_reader(
     let mut results = Vec::new();
     let mut indexes = BTreeMap::new();
     let mut reader_profile = None;
+    let mut citation_policy = None;
     for mode in ["literal", "hybrid", "semantic"] {
         let mut fixture = Fixture::new(&corpus, assets)?;
         if mode == "hybrid"
-            && let Some(dir) = reader
+            && let Some(profile) = evidence
         {
-            fixture.search = fixture.search.with_reader(dir.to_owned());
+            fixture.search = match profile {
+                Evidence::Audit => fixture.search.with_citation_audit(),
+                Evidence::Extractive(dir) => fixture.search.with_reader(dir.to_owned()),
+                Evidence::Compact(dir) => fixture.search.with_compact_reader(dir.to_owned()),
+            };
         }
         if assets.is_some() {
             indexes.insert(mode, fixture.index_stats.clone());
@@ -101,8 +113,11 @@ pub fn run_with_reader(
                 results.push(runner::run_case(&fixture, case, mode, pass, suite.k));
             }
         }
-        if mode == "hybrid" && reader.is_some() {
-            reader_profile = Some(fixture.search.verify_reader()?);
+        if mode == "hybrid" && evidence.is_some() {
+            citation_policy = fixture.search.citation_policy();
+            if citation_policy.is_none() {
+                reader_profile = Some(fixture.search.verify_reader()?);
+            }
         }
     }
     let graph = Fixture::new(&corpus, None)?;
@@ -160,8 +175,20 @@ pub fn run_with_reader(
         ("fixture", include_str!("fixture.rs")),
         ("runner", include_str!("runner.rs")),
         ("search", include_str!("../../src/search.rs")),
+        (
+            "citation_request",
+            include_str!("../../src/search/attribute/audit/request.rs"),
+        ),
+        (
+            "citation_audit",
+            include_str!("../../src/search/attribute/audit.rs"),
+        ),
         ("working", include_str!("../../src/search/working.rs")),
         ("reader", include_str!("../../src/search/reader.rs")),
+        (
+            "reader_grounding",
+            include_str!("../../src/search/reader/grounding.rs"),
+        ),
         (
             "reader_models",
             include_str!("../../src/search/reader/models.rs"),
@@ -210,6 +237,7 @@ pub fn run_with_reader(
     Ok(json!({
         "reportVersion":1,"suite":suite.id,"corpus":corpus.id,"suiteVersion":suite.version,
         "indexDiagnostics":indexes,
+        "citationPolicy":citation_policy,
         "passageReader":reader_profile.map(|profile|json!({"profile":profile,"mode":"hybrid","device":"cpu","verified":true})),
         "scope":"Original synthetic Mother API baseline; not LongMemEval/LoCoMo/BEIR benchmark scores, live user memory or agent-answer acceptance",
         "provenance":{"packageVersion":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"debugAssertions":cfg!(debug_assertions),"executableSha256":executable_hash()?,"sourceManifestScope":"Selected compiled modules and lockfile only, not an exhaustive source/build manifest. Executable SHA identifies the actual evaluated binary.","compiledInputSha256":hashes},

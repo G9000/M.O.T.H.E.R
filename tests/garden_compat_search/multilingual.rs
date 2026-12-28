@@ -1,6 +1,144 @@
 use super::*;
 
 #[test]
+fn a_price_must_not_come_from_the_source_credit_or_details() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "How much did Ada pay for her train ticket?";
+    let note = "Ada bought her train ticket at the station.";
+    let id = write(
+        &store,
+        &auth,
+        &template,
+        "Train ticket",
+        &format!("Source: 2026\n{note}\n\n## Details\n- Source: 42"),
+    );
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert!(ids(&page).contains(&id));
+    assert_eq!(evidence(&page), &json!([]));
+    let answer = write(
+        &store,
+        &auth,
+        &template,
+        "Train ticket",
+        "Ada paid 18 euros for her train ticket.",
+    );
+    assert_eq!(
+        evidence(&found(&search, &store, &auth, q, "hybrid")),
+        &json!([answer])
+    );
+}
+
+#[test]
+fn two_answers_in_one_note_keep_the_complete_original_quote() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "What is Dario's dog called and what is Lucia's cat called?";
+    let story = "Dario's dog is called Brío. Lucia's cat is named Lima.";
+    let id = write(&store, &auth, &template, "Pets", story);
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(evidence(&page), &json!([id]));
+    let span = &page["records"][0]["recallReason"]["corroboration"];
+    assert_eq!(span["kind"], "multiple_properties");
+    assert_eq!(span["startByte"], 0);
+    assert_eq!(span["endByte"], story.len());
+}
+
+#[test]
+fn two_explicit_questions_keep_separate_sources_and_conflicts() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "What is Emilia's dog called and where is Arun's bicycle?";
+    let pet = write(
+        &store,
+        &auth,
+        &template,
+        "El perro de Emilia",
+        "El perro de Emilia se llama Coco.",
+    );
+    let bike = write(
+        &store,
+        &auth,
+        &template,
+        "Arun's bicycle",
+        "Arun's bicycle is in the garage.",
+    );
+    let page = found(&search, &store, &auth, q, "hybrid");
+    let selected = evidence(&page).as_array().unwrap();
+    assert_eq!(selected.len(), 2, "{page}");
+    assert!(selected.contains(&json!(pet)) && selected.contains(&json!(bike)));
+    let conflict = write(
+        &store,
+        &auth,
+        &template,
+        "Emilia's dog",
+        "Emilia's dog is named Max.",
+    );
+    assert_eq!(
+        evidence(&found(&search, &store, &auth, q, "hybrid")),
+        &json!([bike])
+    );
+    store.set_keepsake(&conflict, true).unwrap();
+    let journal = write(
+        &store,
+        &auth,
+        &template,
+        "Journal",
+        &format!("{}Emilia's dog is named Mira.", "A sunny day. ".repeat(240)),
+    );
+    assert_eq!(
+        evidence(&found(&search, &store, &auth, q, "hybrid")),
+        &json!([bike])
+    );
+    assert_eq!(
+        evidence(&found(
+            &search,
+            &store,
+            &auth,
+            "What is Emilia's dog called?",
+            "hybrid"
+        )),
+        &json!([])
+    );
+    store.set_keepsake(&journal, true).unwrap();
+    store.set_keepsake(&bike, true).unwrap();
+    let visible = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(evidence(&visible), &json!([pet]));
+    assert!(!ids(&visible).contains(&bike));
+}
+
+#[test]
+fn a_late_translated_claim_needs_one_uncontested_statement() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "What is Paloma's cat called?";
+    let padding = "Anoté unas ideas. ".repeat(300);
+    let fact = "El gato de Paloma se llama Nube.";
+    let body = format!("{padding}{fact}");
+    let id = write(&store, &auth, &template, "Fin de semana", &body);
+    let page = found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(evidence(&page), &json!([id]));
+    let span = &page["records"][0]["recallReason"]["corroboration"];
+    assert_eq!(span["startByte"], padding.len());
+    assert_eq!(span["endByte"], body.len());
+    store.set_keepsake(&id, true).unwrap();
+    for tail in [" El gato de Paloma se llama Sol.", " That was incorrect."] {
+        let id = write(
+            &store,
+            &auth,
+            &template,
+            "Otra nota",
+            &format!("{body}{tail}"),
+        );
+        assert_eq!(
+            evidence(&found(&search, &store, &auth, q, "hybrid")),
+            &json!([])
+        );
+        store.set_keepsake(&id, true).unwrap();
+    }
+}
+
+#[test]
 fn pet_names_survive_every_pair_of_question_and_source_languages() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));

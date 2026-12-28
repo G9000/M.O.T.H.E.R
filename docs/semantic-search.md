@@ -39,8 +39,10 @@ Literal search ranks by shared words. A question is split into pieces: words in 
 
 1. Records containing the whole question as a phrase.
 2. Records matching more of the question's pieces.
-3. BM25 score (`bm25-v4`, title words count twice), computed only over records the caller can read.
+3. BM25 score (`bm25-v6`, title words count twice), computed only over records the caller can read.
 4. Newest update, then record ID.
+
+In `mother_search_context`, explicit literal mode retains substring lookup for compatibility. For example, `art` finds `start`. Hybrid mode checks word boundaries even when the model is unavailable. It keeps a substring-only hit as a `fragment_only` lead and gives it no word score in rank fusion. A match on a regular ending such as `ticket` in `tickets` gets the more specific `word_form` reason. `mother_query` requires whole phrases and skips substring-only hits. Chinese, Japanese and Thai phrases can still occur within a longer run. Standalone codes follow the separate identifier policy below.
 
 For recognized `mother.selected-conversation.v1` records, word search uses the speakers' names, original words, summary, human explanation, event date and non-generated source label. This keeps JSON keys, adapter explanations and capture timestamps out of word matches. The same rule applies to context queries, Garden search and moment clues. Unrecognized content remains searchable as plain text. Full reads, content hashes and semantic passage offsets still use the original record. A semantic candidate may still reflect the serialized envelope.
 
@@ -100,10 +102,14 @@ supported by statements. When the topics come only from a question marked
 with `?`, `？` or `؟`, the result remains a lead. For example, “Did we choose local
 backups?” cannot establish a decision. “We chose local backups” in the same
 record or a completed checkpoint step can supply that evidence.
-Within the first 20 results, candidates that pass the evidence check come
-before unverified leads while preserving exact phrases. This stable second
-pass applies to questions ending in `?`, `？` or `؟` as well as recognized English
-openings. It runs before pagination, date order and period comparison.
+For questions, Garden checks the first 20 candidates. If all are leads
+and no reader is active, it checks up to 20 more. It preserves exact
+phrases and puts supported results ahead of leads. For short memories
+about the same name, a single sentence covering the shared terms and
+at least two additional details can move an answer higher. This step
+changes order only. The ranking pass applies to questions ending in
+`?`, `？` or `؟` as well as recognized English openings. It runs before
+pagination, date order and period comparison.
 `search.questionRanking` reports how many candidates it checked. Changing the
 relevant project aliases or the ranking policy invalidates old cursors.
 
@@ -116,6 +122,7 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `records[].leadOnly` | Why the source needs a follow-up |
 | --- | --- |
 | `meaning_only` | Similarity alone can be high for an unrelated fact. |
+| `word_form` | A different spelling supplied a missing word, such as `tickets` for `ticket`. Open the original to check the detail. |
 | `name_only` | Only a possible name matched in a longer question. |
 | `missing_name` | A likely name was missing or only a fragment of a capitalized pair or a leading katakana possessive matched. |
 | `missing_time` | A timing question matched the subject without a recognized time clue. Save times, recognized source credits and time zone labels alone cannot date the event. |
@@ -123,7 +130,7 @@ An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `e
 | `missing_identifier` | A code was missing or matched only part of a token. |
 | `missing_topic` | A subject matched without an important topic, or the detail belonged to a separate statement. |
 | `question_only` | The content repeats the question or the topic match depends on a question. A later statement or completed step can supply the answer. |
-| `fragment_only` | The matching words belong to separate statements or the character match is incomplete. |
+| `fragment_only` | The query matched inside a longer word, the matching words belong to separate statements or the character match is incomplete. |
 | `multiple_accounts` | Several visible accounts give the requested detail. Compare them, even if only one fits on the page. |
 | `uncertain_account` | The account qualifies, questions or revises the detail. |
 | `inferred_account` | An assistant inferred the detail. Look for a firsthand account or an original source. |
@@ -140,12 +147,65 @@ under the heading “ユリカの犬”. “What’s my dog’s name?” can fin
 “Mi perro se llama Chispa.” under “Mi perro” when its basis is
 `owner_statement`. Quoted sources can use “my” for someone else.
 
+Garden can also match some translated questions about a named person's
+activities. For example, “Where does Rina sell soap?” can match “Rina
+vende jabón en el mercado.” The same sentence must identify the actor,
+action, subject and requested detail. A question about a route number
+can require a matching direction and time of day. A translated topic
+alone remains a lead. See the [cross-language comparison](benchmarks/translated-events.md)
+for coverage and limitations.
+
+The [compact reader experiment](benchmarks/compact-reader.md) checks
+the first five results after ranking. It can cite a sentence with an
+answer span or leave the lead unverified. It runs only through an
+explicit `NativeSearch::with_compact_reader` call or an evaluation flag.
+No additional model is required for default MiniLM search.
+
+The optional [citation audit](benchmarks/citation-audit.md) checks ordinary
+citations after hybrid ranking. Enable it in Rust with
+`NativeSearch::new(model_dir).with_citation_audit()`. It uses the existing
+question and visible memories. Where the audit runs,
+`search.citationPolicy` is `citation-audit-v1`. An entry can remain in
+the same position with a `leadOnly` reason of `missing_attribute`,
+`missing_time`, `participant_mismatch` or `less_specific`. For example,
+a record that says Maya lent Leo a stand reverses the roles in a
+question about what Maya borrowed from Leo. The audit can remove IDs
+from `search.answerEvidence.ids`. It cannot add an ID or recover a
+missing search result. Use the same policy when following a cursor.
+
+For simple loans and transfers, Garden checks the item and who gave
+or received it. “Luis borrowed the bike from Ana” can answer “Who lent
+the bike to Luis?” Sending an item alone cannot confirm receipt. For
+travel questions in English and Spanish, one statement needs to give
+the person, travel mode and destination. A conflicting weekday or day
+part can rule out a short memory. A clock reading cannot supply a price.
+
+For some questions about a colour or a payment, Garden checks that the
+person, item and answer appear together in the original statement.
+For example, if Ana chose a bicycle and Tom paid €30 for a helmet, the
+amount alone cannot establish what Ana paid for the bicycle. A short
+note can also lose support when a duration or a winner belongs to a
+different event. A rejected match can still appear as a lead.
+The [passage comparison](benchmarks/passage-verification.md) describes
+which questions these local checks cover and where they still fail.
+
 Garden normally checks the subject in both the heading and the statement.
 For a journal entry with a general title, a single sentence can establish
-an event date, time or activity location. It must give the participant's
-exact name, the event or activity and the answer together. A different
+a pet's name, a location, an event schedule or an activity. It must give
+the participant's exact name, the topic and the answer together. A different
 spelling still needs a matching heading. The [topic vocabulary](benchmarks/topic-labels.md)
 helps compare whole lesson subjects and products across languages.
+
+“How far does Nils run?” can use “Nils jogs 10 km every morning.”
+The same sentence also answers how often he runs. His speed and the
+duration of each run remain unknown. A question about a usual order
+requires a habit. A single purchase leaves that question open. The
+preference checks recognize a limited set of foods, drinks and colours.
+For other values, ordinary search checks can still apply.
+
+“When is Jayla's conference?” can use “Jayla tiene una conferencia el
+5 de agosto.” If a sentence gives both a calendar date and a clock
+time, Garden checks both values before citing the original sentence.
 
 “Where does Sofia teach guitar?” can use “Sofia enseña guitarra en la
 escuela.” A lesson Sofia attends leaves the teaching question unanswered.
@@ -164,6 +224,26 @@ For an opening or closing time, Garden also checks the business type,
 seller and product when the question names them. The schedule must
 describe that business. A market's own opening time cannot establish
 when an individual stand opens. Spoken hours remain as written.
+
+“What date was Lin's meeting moved to?” requires a replacement date.
+A cancellation can accompany it if the original and replacement calendar
+days are different. An ordinary meeting date alone cannot establish that
+it changed. For a storage question such as “Where does Leslie keep the
+camera?”, the same statement must identify the person, the item, the
+action and the place. A first-person answer requires an owner statement.
+
+For a question about an event time and a bus or train, check both
+citations. The departure time cannot stand in for the event time. If the
+route names a venue instead of the event, Garden requires that venue
+in the event account. Competing routes stay open for review. Each
+accepted passage keeps its own record ID and original byte offsets.
+
+Some questions about finished work and expenses search longer journals.
+The selected material or paint colour must belong to the requested part
+of the project. An approved repair charge must include the requested unit
+and the amount together. A total estimate cannot answer a question about
+what each household owes. The checks cover a limited set of decisions
+and phrases. They can miss indirect wording and uncertain follow-ups.
 
 A later correction, cancellation or unresolved reference to the same
 time or place can keep a claim out of the evidence list. An independently
@@ -189,7 +269,10 @@ invalidate an earlier statement.
 use a transcription, a character variant, a Hanja reading or an explicit
 alias. `learned_reading` and `shared_reading` use [local character
 frequencies](benchmarks/character-readings.md). The latter compares two
-non-Latin scripts through a shared Latin spelling. `matching_title`
+non-Latin scripts through a shared Latin spelling. `double_consonant`
+marks a cross-script reading that passed after reducing a single doubled
+consonant between vowels in the Latin name. Two different Latin spellings
+cannot match through this rule. `matching_title`
 retains a family or professional title. `heading_component` marks a
 first name in an event question when the heading and account give the
 same longer name. A shorter heading can also supply a boundary when
@@ -198,12 +281,30 @@ several readings and different people can share a spelling. Check the
 identity in the original. When the question leaves several supporting
 accounts, each is a lead even if only one fits on the current page.
 
+For two explicit questions such as “What is Emilia's dog called and
+where is Arun's bicycle?”, Garden checks each named property separately.
+If two records disagree about the dog, the bicycle location can still
+be cited. When one record supports both answers, `multiple_properties`
+marks the span covering both statements. Check each part of the question
+against the returned evidence. A single citation may answer only one part.
+
+For some questions about price, count or clock time, Garden also checks
+whether a short narrative contains a plausible value. A note that someone
+bought a ticket can help locate the story while leaving the price open.
+Source credits and the Details section cannot supply the value. A number
+elsewhere in the story can still cause a false match, and unusual ways of
+expressing a quantity can be missed.
+
 This extra search considers only current, eligible memories. It checks up
-to 512 UTF-8 bytes each for the question and heading and requires the
-whole plain-text account to fit in 2,048 bytes. An owner statement or
+to 512 UTF-8 bytes each for the question and heading. The plain-text
+account must fit in 2,048 bytes for ordinary claims. In journals of up
+to 32 KiB, search can verify the decisions described above and look for
+an explicit statement naming a participant, a known subject and a detail.
+It checks the full narrative for competing statements or retractions.
+An owner statement or
 sourced account can supply a passage. The comparison runs after access
-and query filters, before pagination. It never combines records or picks
-a winner by save date. Other searches can still find longer accounts.
+and query filters, before pagination. It never picks a winner by save
+date. Other searches can still find longer accounts.
 
 When the direct check finds no source, search can also suggest a passage
 to inspect in a plain-text memory of up to 4,096 bytes. A query such as
@@ -220,6 +321,14 @@ and the camera?” can find “Inés arregló la cámara.” The result reports
 Other matches list two concepts or a concept and a category. This match
 alone cannot select evidence. An independent check can still support an
 existing semantic match.
+
+The [additional search terms](../src/search/lead_terms.tsv) cover objects
+such as tickets, clothes and equipment. They can help locate a candidate.
+For short records, a transcribed name next to a translated topic is a
+lead with an unverified identity. For journals over 4,096 bytes and up to
+32 KiB, the full name must appear as written in the question, in the same
+sentence as the topic. Search skips sentences over 4,096 bytes on this
+path. Restart older hybrid search cursors after upgrading.
 
 The vocabulary covers common terms in English, Spanish, French, German,
 Portuguese, Japanese, Chinese, Korean, Malay and Thai. Grammar coverage
@@ -262,15 +371,15 @@ A record found only through a former project name (`{"projectName": ...}`) count
 - Without a model, one shared word out of several returns nothing. "Kai's passport number" does not find a record that mentions Kai but no passport. The same now holds in Spanish, French, German and Portuguese, whose function words are dropped. The cost: a question that shares only one content word with its answer, plus function words, no longer finds it. "A que horas parte o barco para Tamarão?" does not find the ferry note that names Tamarão.
 - Function words are dropped for English, Spanish, French, German and Portuguese only; in other languages they still count as pieces. Words that are also English words or common abbreviations stay searchable in every language (for example `die`, `war`, `son`, `car`, `sin`, `no`). `LA`, `UN`, `EST`, `DES` and `AM` are dropped as function words, so they no longer count as pieces.
 - A long word in a spaceless script counts once when the record holds it unbroken: "森下健太の血液型は何型ですか？" no longer returns the violin records on the name 森下健太 alone. A Chinese or Japanese compound of four or more characters also counts once, the same as a name. Spans follow the question's character order, so the same characters split differently in the record count as separate pieces.
-- English words still need the same form. For example, `move` does not match `moved`.
+- Regular endings work in both directions. For example, `move` can find `moved` as a lead. The spelling rules can miss unusual forms or suggest unrelated words.
 - In multi-piece queries, Korean words written in precomposed Hangul can match across common particles. A two-syllable name or noun can match the end of a longer name or compound. For example, `수진이 버스는` can find `박수진은 통근버스를`. The short and long forms of the same match count once. A standalone word keeps literal matching. Unrelated words can share an ending, so this heuristic still needs a second clue. See the [measured results](memory-evaluation.md#korean-word-matching-12-december-2026).
 - In Japanese, a single shared kanji (for example `泊` in `泊まります`) counts as a matching piece.
 - Full-width Latin letters are not folded to ASCII.
 - Lowercasing is Unicode lowercasing, not full case folding. A Greek word with a final `Σ` inside a longer uppercase word, the dotted `İ`, and decomposed accents (NFD `é`) do not match their other forms.
-- A question in a different language from the memory needs a model.
+- Literal word matching cannot translate a question. Hybrid search can recognize [some questions in another language](#questions-in-another-language) even without a model.
 - Two words of one name in Latin script still pass the floor on their own: "Tomasz Wrenfield's passport number" finds Tomasz's bakery note. Counting capitalized neighbouring words once was measured and rejected, because it lost real answers that share only a name and one other word with the question (see [floor results](memory-evaluation.md#floor-results-9-december-2026)).
 
-`mother_search_context` cursors issued before a ranking change (now `bm25-v4`) return `CURSOR_STALE`. Start the search again. `mother_get_context` cursors keep paging under the new matching rules.
+`mother_search_context` cursors use the word ranking version (`bm25-v6`) and, for hybrid mode, the evidence rules (`direct-properties-v9`). If an older cursor returns `CURSOR_STALE`, start the search again. `mother_get_context` cursors keep paging under the new matching rules.
 
 With a model loaded, a question that has no answer in memory usually still returns its nearest records: in the [MiniLM evaluation](memory-evaluation.md#word-ranking-results-4-december-2026) hybrid search returned something for 12 of 12 no-evidence questions. Harnesses should read `recallReason` and never treat a returned record as evidence by itself.
 

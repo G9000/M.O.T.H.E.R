@@ -1,0 +1,1405 @@
+diff --git a/src/search.rs b/src/search.rs
+--- a/src/search.rs
++++ b/src/search.rs
+@@ -373,5 +373,5 @@
+         let multilingual = metadata.get("evidencePolicy").is_some();
+         if query.mode == Mode::Hybrid {
+-            self.fingerprint.push_str("direct-properties-v6");
++            self.fingerprint.push_str("direct-properties-v7");
+             self.fingerprint.push_str("translated-terms-v2");
+             self.fingerprint.push_str("working-fields-v1");
+diff --git a/src/search/claims.rs b/src/search/claims.rs
+--- a/src/search/claims.rs
++++ b/src/search/claims.rs
+@@ -14,4 +14,5 @@
+ mod long_form;
+ mod names;
++mod passage;
+ mod phrasing;
+ mod pivot;
+@@ -731,4 +732,6 @@
+         return;
+     }
+-    super::translated::include_translated_leads(query, records, &lower);
++    if !passage::include(query, records, question, &lower) {
++        super::translated::include_translated_leads(query, records, &lower);
++    }
+ }
+diff --git a/src/search/claims/travel.tsv b/src/search/claims/travel.tsv
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/travel.tsv
+@@ -0,0 +1,114 @@
++action	depart	departs|departed|departing|departure|departures|leave from|leaves from|leaving from|leave for|leaves for|sail out|sails from|sailing from|sails for|takes off|salida|salidas|salir de|sale de|sale hacia|partir de|parte de|départ|départs|partir|part de|part du|partira de|part pour|quitte le quai|abfahrt|abflug|abfahren|abfährt|fährt ab|ablegen|legt ab|partida|出発|発車|出航|出港|出发|出發|发车|發車|开往|開往|출발|bertolak|part|sets sail|boarding from|出发地|出發地|出る|出た
++action	arrive	arrives|arrived|arriving|arrival|arrivals|get in at|due in|due back|due to arrive|lands at|llegar|llegada|llegadas|llega|llegará|llegó|arriver|arrive à|arrivera|arrivée|arrivées|ankunft|ankommen|ankommt|kommt an|chegada|到着|着く|着きます|着いた|入港|到达|到達|抵达|抵達|到站|进站|進站|도착|tiba|arrival time|到着する|到来|rentrera
++action	return	returns|returning|returned|trip back|way back|heading back|come back|get back|regreso|de vuelta|volver|vuelve|regresar|regresa|retour|rentrer|rentre|revient|rückfahrt|rückkehr|heimfahrt|zurückfahren|regresso|帰り|戻る|帰る|復路|回程|返程|回来|回來|回去|返回|귀가|pulang
++action	board	boards|boarded|boarding|get on|gets on|getting on|embarcar|embarca|embarque|subir al tren|subir al autobús|monter dans|embarquer|embarquement|einsteigen|steigt ein|einstieg|乗車|乗船|搭乗|乗る|乗って|乗り込む|上车|上車|乘坐|坐|乘车|乘車|搭乘|登机|登機|上船|탑승
++action	transfer	transfers|transferring|change trains|change buses|transbordo|trasbordo|cambiar de tren|correspondance|changer de train|umsteigen|umstieg|steigt um|乗り換え|乗り換える|乗換|乗り継ぎ|转车|轉車|换乘|換乘|转乘|轉乘|환승
++action	pick up	picks up|picked up|picking up|pickup|pick-up|collect|collects|collected|collecting|recoger|recoge|recogió|recogida|retirar|retira|récupérer|récupère|retirer|retire|retrait|aller chercher|va chercher|abholen|abholung|holt ab|abzuholen|abgeholt|abholt|取りに行く|取りに行き|受け取る|受け取り|引き取る|迎えに行く|领取|領取|取件|去取|来取|來取|取回|去拿|接回|수령|chercher|jemput|menjemput|mengambil|ambil|menyambut|接送
++action	drop off	drops off|dropped off|dropping off|drop-off|dropoff|dejar en recepción|déposer|dépose|déposé|abgeben|abgegeben|abgabe|hinbringen|vorbeibringen|預ける|預けた|持ち込む|届けに行く|送到|送去|交到|寄放|menghantar|hantar
++action	open	opens|opened|opening time|open for business|opening up|abrir|abre|abren|apertura|ouvrir|ouvre|ouvrent|ouverture|öffnen|öffnet|öffnung|macht auf|abertura|開店|開館|営業開始|開く|开门|開門|开始营业|開始營業|开店|开业|buka|ouvrir ses portes|ouvre ses portes|öffnet um
++action	close	closes|closed|closing time|shut|shuts|cerrar|cierra|cierran|cierre|fermer|ferme|fermait|ferment|fermeture|schließen|schließt|schliessen|schliesst|schliessung|schließung|macht zu|fechar|閉店|閉館|営業終了|閉まる|关门|關門|打烊|停止营业|停止營業|tutup
++action	book appointment	make an appointment|book an appointment|made an appointment|schedule an appointment|pedir cita|pedido cita|sacar cita|reservar cita|prendre rendez-vous|pris rendez-vous|termin vereinbaren|termin buchen|termin ausmachen|予約する|予約した|予約を取る|挂号|掛號|预约挂号
++action	reschedule	reschedules|rescheduled|rescheduling|rebook|rebooked|rebooking|postpone|postponed|reprogramar|reprogramó|cambiar la cita|cambió la cita|reporter le rendez-vous|décaler|décalé|reporté|déplacer le rendez-vous|verschieben|verschoben|verlegt|umbuchen|umgebucht|振替|予約変更|日程変更|延期|時間変更|改签|改簽|改期|改约|改約|重新安排
++action	cancel	cancels|canceled|cancelled|cancelling|cancellation|cancelar|canceló|cancelación|anular|annuler|annulé|annulée|annulation|absagen|abgesagt|stornieren|storniert|ausfall|キャンセル|取り消し|運休|欠航|取消|退订|退訂|停运|停運|취소
++action	store away	put away|puts away|putting away|stow|stowed|stashed|stored|tucked away|put into|guardar|guardó|guarda|guardado|ranger|rangé|rangée|rangera|verstauen|verstaut|aufbewahren|aufbewahrt|weggeräumt|しまう|しまった|片付ける|片付けた|收好|收起来|收起來|存放|收纳|收納|put|puts|placed|placing|keeps|kept|keep|leaves behind|dejó|deja|deixa|deixou|déposé|pose|gelegt|simpan|放在|收在|置いた
++action	hang	hangs|hung|hanging|colgar|cuelga|colgó|colgado|accrocher|accroché|suspendre|aufhängen|aufgehängt|hängt|掛ける|掛けた|吊るす|挂在|掛在|挂到|掛到|挂起来|掛起來
++action	hand over	hands over|handed over|entrust|entrusted|dejar a cargo|entregar|entregó|confiar|confió|confier|confié|remis à|übergeben|anvertrauen|anvertraut|ausgehändigt|渡す|渡した|託した|交给|交給|托付|託付|转交|轉交|holding|holds|keeps for|encargó|保管|交由|寄存
++action	buy	buys|bought|buying|purchase|purchased|comprar|compra|compró|acheter|achète|acheté|kaufen|kauft|gekauft|買う|買った|購入|买了|買了|购买|購買|구매|beli
++action	sell	sells|sold|selling|vender|vende|vendía|vendió|vendre|vend|vendu|verkaufen|verkauft|verkaufte|販売|売る|売って|出售|售卖|售賣|卖给|賣給|판매|jual
++action	repair	repairs|repaired|repairing|fixing|fixed up|arreglar|arreglado|reparar|reparación|reparado|réparer|réparé|réparation|reparatur|reparieren|repariert|修理|直った|直す|修好|修理済み|维修|維修|수리
++action	deliver	delivers|delivered|delivery|entrega|entregar a domicilio|livrer|livré|livraison|liefern|geliefert|lieferung|zustellung|配達|配送|届ける|送货|送貨|投递|投遞|배달
++topic	ferry	ferries|ferryboat|ferri|transbordador|traversier|fährschiff|fähre|fähren|balsa|フェリー|渡し船|渡轮|渡輪|渡船|페리|feri|sailing|sailings|car ferry|bateau-navette|渡輪班次
++topic	ferry terminal	ferry port|terminal de ferris|terminal de ferry|gare maritime|fährterminal|fähranleger|フェリー乗り場|フェリーターミナル|渡轮码头|渡輪碼頭|渡口
++topic	quay	quays|wharf|wharves|muelle|quai du port|am kai|kaianlage|anlegestelle|埠頭|岸壁|码头|碼頭
++topic	boat	boats|barco|bateau|schiff|舟|船舶|小船|보트|bot
++topic	island	islands|isla|île|insel|inseln|ilha|離島|島|岛|岛屿|島嶼|小岛|pulau
++topic	shuttle	shuttle bus|shuttle service|autobús lanzadera|lanzadera|navette|navettes|pendelbus|shuttlebus|シャトルバス|送迎バス|接驳车|接駁車|班车|班車|셔틀버스
++topic	bus	buses|intercity bus|long-distance bus|coach bus|motorcoach|autocar|autocars|autobuses|autocares|fernbus|reisebus|路線バス|高速バス|大巴|长途汽车|長途汽車|客车|客車
++topic	bus station	bus terminal|coach station|coach terminal|estación de autobuses|terminal de autobuses|gare routière|busbahnhof|fernbusbahnhof|rodoviária|バスターミナル|バスセンター|汽车站|汽車站|客运站|客運站|长途车站|長途車站|버스 터미널|stesen bas
++topic	bus stop	bus stops|parada de autobús|parada de bus|arrêt de bus|arrêt d’autobus|bushaltestelle|bushaltestellen|バス停|バスの停留所|公交站|公交车站|公車站|巴士站|버스 정류장
++topic	train	trains|trenes|züge|zügen|鉄道列車|动车|動車
++topic	express train	express service|limited express|tren expreso|tren rápido|train express|train rapide|schnellzug|expresszug|特急|急行|快车|快車|特快|特別急行|급행열차
++topic	local train	stopping train|tren de cercanías|train omnibus|nahverkehrszug|各駅停車|普通列車|慢车|慢車
++topic	train station	railroad station|estación ferroviaria|bahnhöfe
++topic	station	stations|estación|estaciones|停車駅|車站|车站|stesen
++topic	platform	platforms|train platform|andén|andenes|quai|quais|bahnsteig|bahnsteige|gleis|gleise|ホーム|番線|乗り場|站台|月台|站臺|승강장
++topic	flight	flights|vuelo|vuelos|vol aérien|flug|flüge|voo|航空便|航班|班机|班機|항공편|penerbangan
++topic	ticket	tickets|billete|billetes|boleto|boletos|billet|billets|fahrkarte|fahrkarten|fahrschein|passagem|切符|乗車券|航空券|チケット|车票|車票|机票|機票|船票|tiket
++topic	seat	seats|asiento|asientos|siège|sièges|sitzplatz|sitzplätze|assento|座席|指定席|座位|座号|座號|좌석
++topic	luggage	baggage|equipaje|bagage|bagages|gepäck|bagagem|荷物|手荷物|行李|수하물|bagasi
++topic	backpack	backpacks|rucksacks|daypack|mochilas|sacs à dos|rucksäcke|リュックサック|双肩背包|雙肩背包
++topic	trip	trips|journeys|outbound trip|day trip|excursión|trajet|trajets|ausflug|reisen|出行|旅途
++topic	route	routes|recorrido|ruta|itinéraire de ligne|tracé|strecke|fahrstrecke|路線|経路|路线|線路|线路
++topic	schedule	schedules|timetable|timetables|horario|horarios|horaire|horaires|fahrplan|fahrpläne|zeitplan|時刻表|運行表|スケジュール|时刻表|时间表|時間表|班次表|시간표|jadual
++topic	business hours	opening hours|store hours|hours of operation|shop hours|horario de apertura|horario comercial|horaires d’ouverture|heures d’ouverture|horaires d'ouverture|öffnungszeiten|geschäftszeiten|営業時間|開館時間|营业时间|營業時間|开放时间|開放時間|영업시간
++topic	location	place|locations|venue|lugar|ubicación|sitio|lieu|emplacement|endroit|ort|standort|veranstaltungsort|localização|場所|会場|所在地|地点|地點|位置|场地|場地|장소|lokasi
++topic	room	rooms|habitación|sala|salle|salles|zimmer|raum|räume|部屋|会議室|房间|房間|屋子|방|bilik
++topic	space	spaces|available space|espacio|espace|freiraum|stellfläche|スペース|空きスペース|空间|空間|공간
++topic	address	addresses|dirección postal|dirección de la tienda|adresse|anschrift|endereço|住所|地址|住址|주소|alamat
++topic	entrance	entrances|entrance door|entrada|entrée|eingang|eingangstür|入口|入り口|入场口|入場口|입구
++topic	exit	exits|exit door|puerta de salida|sortie|ausgang|出口|출구
++topic	street	streets|calle|calles|rue|rues|straße|strasse|rua|街道|通り|大街|거리
++topic	square	town square|plaza|place publique|marktplatz|stadtplatz|praça|広場|广场|廣場
++topic	destination	destino|zielort|reiseziel|行き先|目的地|终点|終點
++topic	hometown	home town|pueblo natal|ciudad natal|ville natale|heimatstadt|heimatort|故郷|ふるさと|老家|家乡|家鄉|고향|kampung halaman
++topic	appointment	appointments|cita|citas|rendez-vous|rdv|termin|termine|termins|terminvereinbarung|compromisso agendado|予約日時|予約枠|约诊|約診|预约时间|預約時間|temu janji
++topic	clinic	clinics|clínica|clínicas|clinique|praxis|arztpraxis|クリニック|診療所|诊所|診所|门诊部|門診部|의원|klinik perubatan
++topic	hearing test	hearing check|hearing checked|hearing exam|audiometry|prueba de audición|audiometría|test auditif|bilan auditif|audiométrie|hörtest|hörprüfung|聴力検査|听力检查|聽力檢查|听力测试|聽力測試
++topic	hearing aid	hearing aids|audífono|appareil auditif|prothèse auditive|hörgerät|hörgeräte|補聴器|助听器|助聽器
++topic	veterinarian	vet|vets|veterinary|veterinario|veterinaria|vétérinaire|tierarzt|tierärztin|tierarztpraxis|獣医|獣医師|兽医|獸醫|수의사
++topic	vaccination	vaccinations|vaccinate|vaccinated|vaccinating|immunization|immunisation|vacunación|vacunar|vacunado|vacciner|vacciné|impfung|impfen|geimpft|予防接種|ワクチン接種|接种疫苗|接種疫苗|打疫苗|打预防针|예방접종
++topic	vaccine	vaccines|vacunas|vaccins|impfstoffe
++topic	haircut	haircuts|hair cut|getting a trim|corte de pelo|corte de cabello|cortarse el pelo|coupe de cheveux|haarschnitt|haareschneiden|haare schneiden|ヘアカット|散髪|剪发|剪髮|剪头发|剪頭髮|corte de cabelo|hairstyling|hair cutting|hairdressing
++topic	barber	barbers|barbero|barbera|barbier|barbeiro|理容師|剃头师傅|剃頭師傅
++topic	hairdresser	hairstylist|hair stylist|peluquero|peluquera|coiffeur|coiffeuse|friseur|friseurin|frisör|frisörin|美容師|发型师|髮型師|理发师|理髮師|friseurtermin|friseurtermine|hair appointment|haircut appointment|termin beim friseur
++topic	hair salon	hairdresser’s|hairdresser's|barbershop|barber shop|barbería|salon de coiffure pour hommes|friseurladen|frisörsalon|理容室|床屋|理髪店|发廊|髮廊
++topic	market	markets|mercados|marchés|märkte|wochenmarkt|集市|市集
++topic	stall	stalls|market stand|market booth|puestos|étals|stände|verkaufsstand|marktstände|出店ブース|摊档|攤檔
++topic	bakery	bakeries|baker’s shop|panaderías|boulangeries|fournil|bäckereien|パン店|面包房|麵包房
++topic	print shop	copy shop|printshop|copy center|copy centre|copistería|imprenta|imprimerie|centre de reprographie|copyshop|druckerei|コピーショップ|印刷店|打印店|图文店|圖文店|影印店
++topic	tailor	tailors|tailor’s|tailor's|sastre|sastrería|modista|atelier de couture|retoucheur|retoucheuse|schneider|schneiderei|änderungsschneiderei|仕立て屋|仕立屋|裁缝|裁縫|裁缝店|裁縫店|tukang jahit
++topic	alterations	clothing alterations|altered clothes|arreglos de ropa|arreglo de ropa|retouches|retouche|kleideränderung|änderungsarbeiten|洋服直し|お直し|改衣|改衣服|修改衣服
++topic	jeweler	jeweller|jewelry store|jewellery shop|joyería|joyero|bijouterie|bijoutier|juwelier|juweliergeschäft|宝石店|珠宝店|珠寶店|首饰店|首飾店
++topic	engraving	engraved|engrave|grabado|grabar en metal|gravure|gravée|gravé|graver|gravur|graviert|刻印|彫刻文字|刻字|镌刻|鐫刻
++topic	watchmaker	watch shop|watch repair shop|relojero|relojería|horloger|horlogerie|uhrmacher|uhrengeschäft|時計屋|時計店|钟表店|鐘錶店|修表店
++topic	locksmith	locksmiths|cerrajero|cerrajera|serrurier|serrurière|schlüsseldienst|鍵屋|锁匠|鎖匠|开锁师傅|開鎖師傅
++topic	soap	soaps|jabón|jabones|savon|savons|seife|seifen|石鹸|せっけん|肥皂|香皂|비누|sabun
++topic	fountain	fountains|fuente de agua|fontaine|brunnen|springbrunnen|噴水|喷泉|噴泉|분수
++topic	wristwatch	wristwatches|wrist watch|reloj de pulsera|montre|montre-bracelet|armbanduhr|armbanduhren|腕時計|手表|手錶|손목시계|jam tangan
++topic	clock	clocks|wall clock|desk clock|reloj de pared|reloj de mesa|horloge|pendule|wanduhr|tischuhr|置き時計|掛け時計|挂钟|掛鐘|座钟|座鐘
++topic	medallion	medal|medallions|medalla|medallón|médaille|médaillon|medaille|medaillon|メダル|奖章|獎章|纪念章|紀念章
++topic	belongings	personal belongings|personal effects|pertenencias|efectos personales|affaires personnelles|persönliche gegenstände|持ち物|私物|随身物品|隨身物品|个人物品|個人物品
++topic	storage	storage space|storage area|almacenamiento|espacio para guardar|rangement|espace de rangement|aufbewahrung|stauraum|収納|保管|储物|儲物|储存|儲存|收纳空间|收納空間
++topic	spare	backup|back-up|de repuesto|de reserva|de rechange|de secours|ersatz|reserveteil|予備|スペア|备用|備用|extra
++topic	key	keys|llave|llaves|clé|clés|clef|clefs|schlüssel|chave|カギ|鍵|钥匙|鑰匙|열쇠|kunci
++topic	spare key	spare keys|backup key|llave de repuesto|llave de reserva|clé de secours|clé de rechange|double des clés|ersatzschlüssel|zweitschlüssel|合鍵|予備の鍵|スペアキー|备用钥匙|備用鑰匙|后备钥匙
++topic	car key	car keys|llave del coche|llaves del auto|clé de voiture|clés de voiture|autoschlüssel|車の鍵|車のキー|车钥匙|車鑰匙
++topic	lens	lenses|camera lens|lente|lentes de cámara|objetivo de cámara|objetivo de la cámara|objectif photo|objectif photographique|objektiv|kameraobjektiv|レンズ|镜头|鏡頭|렌즈|objetivo|camera lenses
++topic	sunglasses	sun glasses|gafas de sol|lentes de sol|lunettes de soleil|sonnenbrille|サングラス|太阳镜|太陽鏡|墨镜|墨鏡|선글라스
++topic	clothing	clothes|garments|ropa|prendas|vêtements|habits|kleidung|kleider|roupas|衣類|洋服|衣服|衣物|의류|pakaian
++topic	trousers	pants|trouser|pantalón|pantalones|pantalon|pantalons|hose|hosen|calças|ズボン|長ズボン|裤子|褲子|바지|seluar
++topic	jacket	jackets|chaqueta|chamarra|veste|blouson|jacke|jacken|ジャケット|夹克|夾克|外套|재킷
++topic	hat	hats|sombrero|sombreros|chapeau|chapeaux|hut|hüte|chapéu|帽子|ぼうし|모자|topi
++topic	straw hat	straw hats|sombrero de paja|chapeau de paille|strohhut|麦わら帽子|麦わら帽|草帽
++topic	boots	a pair of boots|botas|bottes|stiefel|ブーツ|靴子|长靴|长筒靴|부츠
++topic	rubber boots	rain boots|wellingtons|wellies|botas de goma|botas de lluvia|bottes en caoutchouc|bottes de pluie|gummistiefel|gummistiefeln|ゴム長靴|レインブーツ|雨靴|胶靴|膠靴|장화
++topic	shoes	shoe|zapatos|zapato|chaussures|schuhe|schuhen|sapatos|シューズ|靴|鞋子|鞋|신발|kasut
++topic	pocket	pockets|bolsillo|bolsillos|poche|poches|hosentasche|jackentasche|ポケット|口袋|衣兜|주머니
++topic	bag	bags|bolsa|bolso|sac|tasche|taschen|かばん|鞄|バッグ|袋子|提包|가방|beg
++topic	carrying case	protective case|estuche|étui|schutzetui|tragekoffer|収納ケース|携帯ケース|收纳盒|收納盒|保护套|保護套
++topic	box	boxes|caja|cajas|boîte|boite|schachtel|kiste|箱子|箱|盒子|상자|kotak
++topic	basket	baskets|cesta|canasta|panier|korb|körbe|かご|籠|篮子|籃子|바구니
++topic	shelf	shelves|shelving|estante|repisa|étagère|étagères|regal|regalbrett|regalboden|棚板|棚|架子|置物架|선반
++topic	wardrobe	closet|armario|ropero|armoire|penderie|kleiderschrank|クローゼット|洋服だんす|衣柜|衣櫃|옷장
++topic	cupboard	cabinet|alacena|armario de cocina|placard|schrank|küchenschrank|戸棚|食器棚|柜子|櫃子|橱柜|櫥櫃
++topic	drawer	drawers|cajón|cajones|tiroir|tiroirs|schublade|schubladen|引き出し|抽屉|抽屜|서랍
++topic	locker	lockers|taquilla|casillero|casier|schließfach|spind|ロッカー|储物柜|儲物櫃|寄存柜|寄存櫃
++topic	door	doors|puerta|puertas|porte|portes|tür|türen|porta|ドア|房门|房門|大门|大門|pintu
++topic	stairs	staircase|stairway|escalera|escaleras|escalier|treppe|treppen|階段|楼梯|樓梯|계단
++topic	shed	garden shed|tool shed|cobertizo|caseta del jardín|abri de jardin|cabanon|gartenhaus|gerätehaus|geräteschuppen|物置|園芸小屋|工具棚|杂物棚|雜物棚
++topic	garage	garages|garaje|cochera|garagen|ガレージ|車庫|车库|차고
++topic	basement	cellar|sótano|sous-sol|keller|kellerraum|地下室|지하실
++topic	jetty	pier|jeti|ponton|桟橋|栈桥|棧橋
++topic	library	mobile library|bookmobile|bibliobus|bücherbus|fahrbücherei|biblioteca móvil|移动图书馆|移動図書館
++topic	windowsill	window sill|windowsills|window ledge|窗台|窗臺|窓辺|rebord de fenêtre|fensterbank
++topic	journey	outbound journey|outward journey|outbound trip|trajet aller|trajet retour|往路|旅程
+diff --git a/src/search/claims/interests.tsv b/src/search/claims/interests.tsv
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/interests.tsv
+@@ -0,0 +1,114 @@
++topic	child	children|kid|kids|niño|niña|niños|niñas|criança|crianças|enfant|enfants|anak|anaknya|anak-anak|kanak-kanak|孩子|小孩|儿童|兒童|아이|어린이|아이들|자녀|子供|kind|kinder
++topic	sibling	siblings|fratrie|frères et sœurs|hermanos y hermanas|irmãos e irmãs|adik-beradik|adik|兄弟姐妹|兄弟姊妹|형제자매|동생|geschwister
++topic	sister	kakaknya|姊姊|자매|여동생들|큰언니
++topic	brother	abangnya|형제|남동생들|abang sulung|큰형
++topic	grandmother	granny|abuelita|abuelas|vovós|grand-maman|grand-mères|neneknya|外祖母|할머님|친할머니|grandmothers|abuelitas|vovozinha|avozinha|mémé
++topic	grandchild	grandchildren|grandson|granddaughter|nieto|nieta|nietos|neto|neta|netos|petit-fils|petite-fille|petits-enfants|cucu|孙子|孙女|外孙|外孙女|손자|손녀|손주|孫|enkelkind
++topic	aunt	aunts|tía|tías|tia|tias|tante|tantes|ibu saudara|mak cik|姑姑|姨妈|이모|고모|叔母|伯母
++topic	uncle	uncles|tío|tíos|tio|tios|oncle|oncles|bapa saudara|pak cik|叔叔|舅舅|伯父|삼촌|외삼촌|叔父|onkel
++topic	wedding	weddings|bodas|casamentos|mariages|kenduri kahwin|majlis kahwin
++topic	pet	pets|pet animal|mascota|mascotas|animal de estimação|animais de estimação|animal de compagnie|animaux de compagnie|haiwan peliharaan|binatang peliharaan|宠物|寵物|반려동물|반려 동물|애완동물|ペット|haustier
++topic	cockatiel	cockatiels|calopsita|calopsitas|cacatúa ninfa|cacatúas ninfa|perruche calopsitte|calopsitte|burung kokatil|玄凤鹦鹉|玄鳳鸚鵡|왕관앵무|オカメインコ|nymphensittich
++topic	cage	cages|birdcage|bird cage|jaula|jaulas|gaiola|gaiolas|sangkar|笼子|鸟笼|籠子|鳥籠|새장|鳥かご|käfig
++topic	rabbit	rabbits|bunny|bunnies|conejos|coelhos|lapins|arnabnya|小兔|토끼들
++topic	dog	dogs|puppy|puppies|perros|perrito|cachorros|cães|chiens|chiot|anak anjing|小狗|狗狗|강아지들|子犬
++topic	cat	cats|kitten|kittens|gatos|gatito|gatinho|chats|chaton|anak kucing|小猫|小貓|고양이들|子猫
++topic	pet food	pet feed|dog food|cat food|birdseed|pienso para mascotas|comida para mascotas|ração|ração para animais|croquettes|nourriture pour animaux|makanan haiwan|宠物食品|猫粮|狗粮|사료|ペットフード|tierfutter
++topic	animal shelter	animal shelters|pet shelter|refugio de animales|protectora de animales|abrigo de animais|refuge pour animaux|pusat perlindungan haiwan|动物收容所|動物收容所|동물 보호소|동물보호소|보호소|動物保護施設|tierheim
++action	look after	looks after|looking after|looked after|take care of|takes care of|taking care of|took care of|care for|cares for|caring for|cuidar|cuida|cuidó|cuidando|cuidou|s’occuper de|s'occupe de|s'occupent de|menjaga|jaga|照顾|照顧|照看|돌보다|돌봐|돌보는|돌봄|世話をする|s'occupe|s’occuper|s’occupe|s'occuper de|garde d’animaux|garde d'animaux
++action	entrust	entrusts|entrusted|entrusting|encomendar el cuidado|dejar al cuidado|dejó al cuidado|confiar aos cuidados|deixou aos cuidados|confier|confié|confie|menyerahkan penjagaan|托付|托人照顾|맡기다|맡겼다|預ける|anvertrauen
++action	feed	feeds|feeding|fed|dar de comer|da de comer|dar comida|alimentar|alimenta|nourrir|nourrit|beri makan|memberi makan|喂食|餵食|喂养|먹이를 주다|밥을 주다|餌をやる|füttern|dar alimento|dê comida
++topic	dog walking	dog walk|walking the dog|walk the dog|pasear al perro|paseo del perro|passear com o cachorro|passear com o cão|promener le chien|promenade du chien|membawa anjing berjalan-jalan|遛狗|강아지 산책|개 산책|犬の散歩
++topic	cleaning	cleanup|clean-up|limpieza|limpeza|nettoyage|pembersihan|清洁|打扫|清掃|청소|掃除|reinigung|limpiezas|limpezas
++topic	laundry	washing clothes|washing the laundry|lavado de ropa|lavagem de roupa|lessive|cucian|dobi|洗衣|洗衣服|세탁|빨래|洗濯|wäsche
++topic	blanket	blankets|manta|mantas|cobertor|cobertores|couverture|couvertures|selimut|毯子|毛毯|담요|毛布|wolldecke
++topic	volunteer	volunteers|volunteering|volunteer work|voluntariado|voluntarios|voluntários|bénévolat|bénévoles|sukarelawati|kerja sukarela|kesukarelawanan|志愿服务|志願服務|做义工|자원봉사|봉사|봉사활동|ehrenamt
++topic	food bank	food banks|banco de alimentos|bancos de alimentos|banco alimentar|banque alimentaire|banques alimentaires|bank makanan|食物银行|食物銀行|食品银行|푸드뱅크|푸드 뱅크|フードバンク
++topic	registration	sign-up|signup|inscripción|registro de participantes|inscrição|inscription|enregistrement des participants|pendaftaran|登记|登记处|報名|报名|접수|등록|受付|anmeldung
++topic	packing	packaging|embalaje|empaquetado|embalagem|empacotamento|emballage|conditionnement|pembungkusan|membungkus|打包|包装|包裝|포장|梱包|verpackung
++topic	donation	donations|donación|donaciones|doação|doações|derma|sumbangan|捐赠|捐款|기부|기부금|寄付|spende|don alimentaire|dons alimentaires
++action	help	helps|helped|helping|assist|assists|assisted|assisting|ayudar|ayuda|ayudó|ajudar|ajuda|ajudou|aider|aide|aidé|membantu|bantu|帮忙|帮助|幫忙|돕다|돕는다|도와|手伝う|helfen
++action	supervise	supervises|supervised|supervising|supervisar|supervisa|supervisionar|supervisiona|superviser|menyelia|mengawasi|监督|監督|감독하다|감독하는|beaufsichtigen|supervisó|supervisionou|supervisé
++action	be responsible for	responsible for|in charge of|handle|handles|handled|take charge of|takes charge of|encargarse de|se encarga de|a cargo de|responsable de|responsável por|fica responsável|encarregado de|chargé de|chargée de|en charge de|bertanggungjawab|bertugas|负责|負責|담당하다|담당하는|맡는|맡는다|担当する|zuständig für|in charge|se ocupa de|se encarrega de|负责的|担当
++topic	shift	shifts|work shift|turno|turnos|turno de trabajo|turno de trabalho|quart de travail|tour de service|syif|giliran bertugas|班次|轮班|值班|근무조|교대 근무|シフト|arbeitsschicht
++topic	task	tasks|duty|duties|tarea|tareas|tarefa|tarefas|tâche|tâches|tugas|tugasan|任务|任務|업무|맡은 일|aufgabe
++topic	inventory	stock count|stocktake|stocktaking|stock check|count stock|counting stock|inventario|recuento de existencias|inventário|contagem de estoque|inventaire|comptage des stocks|inventori|kiraan stok|mengira stok|盘点|盤點|재고 조사|재고조사|棚卸し|inventur
++topic	cooperative	co-op|cooperative society|cooperativa|cooperativas|coopérative|koperasi|合作社|협동조합|協同組合|genossenschaft
++topic	newsletter	newsletters|bulletin|bulletins|boletín|boletines|boletim|boletins|lettre d’information|lettre d'information|surat berita|buletin|简报|簡報|通讯简报|소식지|뉴스레터|ニュースレター
++topic	draft	drafts|rough draft|first draft|borrador|borradores|rascunho|rascunhos|brouillon|brouillons|ébauche|draf|草稿|初稿|초안|下書き|entwurf
++topic	report	reports|informe|informes|relatório|relatórios|rapport|rapports|laporan|报告|報告|보고서|報告書|bericht
++topic	document	documents|documento|documentos|dokumen|文件|文档|文檔|문서|書類|dokument
++topic	deadline	deadlines|due date|due dates|fecha de entrega|prazo de entrega|date de remise|tarikh tutup|最后期限|交稿期限|제출 기한|마감|締切日
++topic	supervisor	supervisors|supervisora|supervisores|superviseur|superviseuse|penyelia|主管|감독자|관리자|vorgesetzter
++action	promise	promises|promised|promising|commit to|committed to|agree to|agreed to|se comprometió|se compromete|prometer|promete|prometió|se comprometeu|comprometeu-se|prometeu|promettre|promis|promet|s’est engagé|s'est engagé|s'est engagée|berjanji|janji|答应|承诺|承諾|약속하다|약속한|약속했다|約束する|versprechen|s’engage|s’est engagée|combinou de
++action	work	works|worked|working|trabajar|trabaja|trabajó|trabalhar|trabalha|trabalhou|travailler|travaille|travaillé|bekerja|kerja|工作|上班|근무하다|근무하는|일하다|일하는|働く|arbeiten|bekerja di
++action	write	writes|wrote|writing|written|escribir|escribe|escribió|redactar|redacta|escrever|escreve|escreveu|redigir|écrire|écrit|rédiger|rédige|menulis|tulis|撰写|写作|작성하다|작성한|書く|schreiben
++action	proofread	proofreads|proofreading|check for errors|corregir las pruebas|corrección de pruebas|revisão de provas|corrigir provas|relire|relecture|corriger les épreuves|menyemak pruf|校对|校對|교정하다|교정 작업|校正する|korrekturlesen
++action	print	prints|printing|printed|imprimir|imprime|impreso|impresa|impresso|impressa|imprimer|imprimé|imprimée|mencetak|dicetak|打印|印刷|인쇄|출력하다|印刷する|drucken
++action	prepare	prepares|prepared|preparing|preparar|prepara|preparó|preparou|préparer|prépare|préparé|menyiapkan|menyediakan|准备|準備|준비하다|준비한|준비하는|準備する|vorbereiten
++topic	teacher	teachers|instructor|instructors|instructora|instrutor|instrutora|prof|formateur|formatrice|pengajar|tenaga pengajar|讲师|講師|강사
++topic	student	students|pupil|pupils|estudiantes|alumnos|alumnas|estudantes|alunos|alunas|élèves|étudiants|étudiantes|penuntut|学员|學員|수강생|학생들
++topic	class	classes|lessons|course|courses|clases|lección|lecciones|curso|cursos|aulas|lições|leçon|leçons|kursus|课堂|課堂|레슨|강의|kurs
++topic	workshop	workshops|talleres|oficina de aprendizagem|oficinas de formação|ateliês|ateliers|工作坊|워크숍|워크샵|ワークショップ|atelier|ateliê
++topic	reading	reading aloud|lecture à voix haute|lectura|lecturas|leitura|leituras|lecture|bacaan|membaca|阅读|閱讀|朗读|독서|읽기|読書|lesen
++topic	library	libraries|bibliotecas|bibliothèques|médiathèque|médiathèques|mediateca|mediatecas
++topic	age group	age groups|age range|grupo de edad|franja de edad|rango de edad|faixa etária|grupo etário|tranche d’âge|tranche d'âge|groupe d’âge|kumpulan umur|peringkat umur|年龄段|年龄组|年齡層|연령대|연령층|年齢層|altersgruppe|groupe d'âge
++topic	break	breaks|recess|class break|descanso|recreo|intervalo|intervalos|pausa|recréation|pause|课间|课间休息|쉬는 시간|休み時間|intervalle entre les cours|temps de pause|masa rehat
++action	teach	teaches|teaching|taught|enseñar|enseña|enseñó|imparte|ensinar|ensina|ensinou|dá aulas|enseigner|enseigne|enseigné|mengajar|ajar|教课|教学|授课|가르치다|가르치는|가르쳐|教える|unterrichten
++action	learn	learns|learned|learnt|learning|aprender|aprende|aprendió|aprendeu|apprendre|apprend|appris|belajar|学习|學習|배우다|배우는|배워|学ぶ|lernen
++action	take lessons	takes lessons|taking lessons|attend class|attends class|take classes|toma clases|recibe clases|asiste a clase|fazer aulas|fazer as aulas|faz aulas|tem aula|prendre des cours|prend des cours|suit des cours|mengikuti kelas|menghadiri kelas|上课|上課|수업을 듣다|수업을 받다|受講する
++action	enroll	enrol|enrolls|enrols|enrolled|enrolling|signed up|sign up|inscribirse|se inscribió|inscreveu-se|se inscreveu|matriculou|s’inscrire|s'inscrire|inscrit|inscrite|mendaftar|报名参加|报了|报班|수강 신청|등록하다|anmelden
++action	rehearse	rehearses|rehearsed|rehearsing|ensayar|ensaya|ensaiar|ensaia|répéter|répète|berlatih|彩排|排演|리허설을 하다|proben|probt|probte|연습한다|연습해요
++action	prefer	prefers|preferred|preference|favourite|favorite|likes best|likes most|preferir|prefiere|prefirió|favorito|favorita|preferido|preferida|prefere|préférer|préfère|préféré|préférée|lebih suka|kegemaran|paling suka|最喜欢|最喜歡|最爱|最愛|偏爱|가장 좋아하는|제일 좋아하는|선호한다|一番好き|bevorzugt
++action	choose	chooses|chose|chosen|choosing|pick|picks|picked|elegir|elige|eligió|escoger|escogió|escolher|escolhe|escolheu|choisir|choisit|choisi|memilih|pilih|选择|選擇|选了|选的|고르다|고른|골랐다|선택한|選ぶ|wählen
++action	buy	buys|buying|bought|comprar|compra|compró|comprou|acheter|achète|acheté|membeli|beli|购买|买了|買了|사다|산다|구입하다|買う|kaufen
++action	eat	eats|eating|ate|comer|comió|comeu|manger|mange|mangé|makan|吃饭|吃的|먹다|먹는|먹는다|食べる|essen
++action	drink	drinks|drinking|drank|beber|bebe|bebió|bebeu|boire|boit|minum|喝水|喝的|마시다|마시는|마신다|飲む|trinken
++topic	snack	snacks|merienda|meriendas|tentempié|lanche|lanches|goûter|en-cas|collation|snek|kudapan|makanan ringan|点心|小吃|零食|간식|おやつ
++topic	bread	bread roll|bread rolls|pan|panecillo|panecillos|pão|pães|pãozinho|pain|petit pain|roti|面包|麵包|빵|パン|brot
++topic	dumpling	dumplings|chinese dumplings|ravioles chinos|empanadillas chinas|guioza|guiozas|raviolis chinois|ladu|饺子|餃子|水饺|만두|gyoza
++topic	filling	fillings|stuffing|relleno|rellenos|recheio|recheios|garniture|inti|馅|餡|馅料|만두소|속재료|füllung
++topic	family dinner	family meal|cena familiar|cena en familia|jantar em família|repas de famille|dîner en famille|makan malam keluarga|家庭聚餐|家宴|团圆饭|年夜饭|가족 식사|familienessen
++topic	photo	photos|photograph|photographs|foto|fotos|photographies|gambar foto|照片|相片|사진|写真
++topic	photography	photo shoot|photoshoot|photo session|sesión de fotos|sessão de fotos|séance photo|sesi fotografi|拍摄|拍照|撮影|촬영|사진술
++topic	film	camera film|photographic film|film roll|película fotográfica|carrete de fotos|filme fotográfico|rolo de filme|pellicule|film argentique|filem kamera|胶卷|底片|필름|フィルム|fotofilm
++topic	film speed	film sensitivity|iso speed|iso sensitivity|sensibilidad de la película|sensibilidad iso|sensibilidade do filme|sensibilidade iso|sensibilité de la pellicule|sensibilité iso|kepekaan filem|胶片感光度|感光度|필름의 감도|필름 감도|감도|フィルム感度|filmempfindlichkeit
++topic	tripod	tripods|trípode|trípodes|tripé|tripés|trépied|kaki tiga|三脚架|三腳架|삼각대|三脚|stativ
++action	borrow	borrows|borrowing|borrowed|pedir prestado|pidió prestado|pegar emprestado|pegou emprestado|emprunter|emprunté|meminjam|借来|借入|빌리다|빌렸다|借りる
++topic	pottery	ceramics|cerâmica artesanal|céramique|陶瓷|制陶|도자기|도자|陶器
++topic	glaze	glazes|ceramic glaze|pottery glaze|esmalte cerámico|esmalte para cerâmica|esmalte|émail|émaux|glaçure|gerlis|釉料|釉色|유약|釉薬|glasur
++topic	bowl	bowls|cuenco|cuencos|tazón|tazones|tigela|tigelas|bol|bols|mangkuk|饭碗|碗|사발|그릇|お椀|schüssel
++topic	cup	cups|taza|tazas|xícara|xícaras|chávena|chávenas|tasse|tasses|cawan|杯子|茶杯|찻잔|カップ
++topic	sewing	needlework|costura|couture|jahitan|jahit-menjahit|缝纫|縫紉|바느질|裁縫|nähen
++action	sew	sews|sewed|sewn|coser|coserle|cose|cosió|costurar|costura à mão|costurou|coudre|coud|cousu|menjahit|jahit|缝制|缝上|바느질하다|꿰매다|縫う
++topic	patch	patches|parche|parches|remendo|remendos|écusson|pièce de tissu|tampalan|补丁|補丁|덧댐|ワッペン|flicken
++topic	fabric	fabrics|cloth|textile|tela|telas|tejido|tecido|tecidos|tissu|tissus|matière|kain|布料|面料|材质|원단|소재|生地|stoff|material|material têxtil|bahan kain|재질
++topic	jacket	jackets|chaqueta|chaquetas|jaqueta|jaquetas|casaco|veste|vestes|blouson|jaket|夹克|夾克|재킷|자켓|ジャケット|jacke
++topic	trousers	pants|pantalón|pantalones|calças|pantalon|pantalons|seluar|裤子|褲子|바지|ズボン|hose
++topic	drawing	drawings|dibujo|dibujos|desenho|desenhos|dessin|dessins|lakaran|素描|드로잉|zeichnung
++topic	calligraphy	caligrafía|caligrafia|calligraphie|kaligrafi|seni khat|书法|書法|서예|書道|kalligrafie
++topic	plant	plants|potted plant|planta|plantas|plante|plantes|tumbuhan|tanaman|植物|盆栽植物|식물|화초|pflanze
++topic	orchid	orchids|orquídea|orquídeas|orchidée|orchidées|orkid|bunga orkid|兰花|蘭花|난초|洋蘭|orchidee
++action	water plants	water the plants|watering|waters|regar|riega|regó|rega|regou|arroser|arrose|arrosage|menyiram|siram|浇水|澆水|浇花|물을 주다|물주기|水やり|gießen|water a plant|arrosé
++topic	club	clubs|clubes|klubs|동호회
++topic	member	members|miembro|miembros|integrante|integrantes|membro|membros|membre|membres|ahli|会员|成员|成員|회원|부원|会員|mitglied
++action	join	joins|joined|joining|unirse|se unió|se juntó|entrou para|juntou-se|rejoindre|rejoint|adhérer|menyertai|sertai|加入|가입하다|가입했다|入会する|beitreten|took part|takes part
++topic	choir	choirs|coros|corais|chorales|chœur|chœurs|choeur|choeurs|合唱队|合唱隊|성가대
++topic	voice section	voice part|choir section|vocal section|sección del coro|naipe vocal|naipe do coral|pupitre|pupitre vocal|bahagian suara|声部|聲部|성부|stimmgruppe|sección vocal
++topic	conductor	choir director|choirmaster|director del coro|directora del coro|regente do coral|maestro do coro|chef de chœur|cheffe de chœur|chef de choeur|pengarah koir|合唱指挥|指挥家|지휘자|指揮者|chorleiter
++action	sing	sings|singing|sang|cantar|canta|cantó|cantou|chanter|chante|chanté|menyanyi|bernyanyi|唱歌|演唱|노래하다|노래를 부르다|歌う|singen
++action	conduct	conducts|conducted|conducting|dirigir el coro|dirige el coro|reger o coral|rege o coral|diriger la chorale|dirige la chorale|memimpin koir|指挥合唱团|지휘하다|지휘하는|指揮する|dirigieren
++topic	band	bands|music group|banda|bandas|grupo musical|groupe de musique|groupe musical|kumpulan muzik|乐队|樂隊|밴드|バンド
++topic	guitar	guitars|guitarras|violões|guitares|gitar akustik|木吉他|통기타|어쿠스틱 기타
++topic	musical instrument	musical instruments|instrumento musical|instrumentos musicales|instrumentos musicais|instrument de musique|instruments de musique|alat muzik|乐器|樂器|악기|楽器|musikinstrument
++topic	flute	flutes|flauta|flautas|flûte|flûtes|seruling|长笛|長笛|플루트|フルート|flöte
++topic	drums	drum kit|drum set|batería acústica|batería musical|bateria acústica|batterie acoustique|set dram|架子鼓|爵士鼓|드럼|ドラム|schlagzeug
++topic	go game	game of go|go lessons|go lesson|go club|weiqi|baduk|juego de go|clases de go|jogo de go|aulas de go|jeu de go|cours de go|permainan go|围棋|圍棋|바둑|囲碁|go-spiel
++topic	swimming	swim|swims|nadar|nager|수영하기|泳ぐ
++topic	hobby	hobbies|aficiones|pasatiempos|passatempos|loisirs|passe-temps favori|kegemaran masa lapang|兴趣爱好|興趣愛好|취미생활
++topic	swimming instructor	swim coach|swimming coach|instructor de natación|profesora de natación|professor de natação|professora de natação|professeur de natation|entraîneur de natation|jurulatih renang|游泳教练|游泳教練|수영 강사|수영 코치|schwimmtrainer
++topic	book club	reading groups|book clubs|clubes de lectura|clubes de leitura|clubs de lecture|kelab pembaca|阅读小组|读书小组|독서 동아리|book groups|club de leitores
++action	meet	meets|meet up|gathers|gather|meeting point|meetup|reunirse|reúne|se reúnen|se reúne|se réunir|treffen|berkumpul|集合|모이다
++topic	cycling	biking|bicycle ride|bike ride|ciclismo|cyclisme|radsport|berbasikal|骑行|自転車|자전거
++action	move	moved|mover|déplacer|mudar|搬到|移到|移至|搬到了|移動する|옮겼다
++topic	schedule	timetable|opening times|timetables|fahrplan|horaires|计划表|時刻表
+diff --git a/src/search/claims/passage.rs b/src/search/claims/passage.rs
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage.rs
+@@ -0,0 +1,338 @@
++//! Compare independent clues in a single, attributed statement. A name and
++//! topic can recover a candidate. Supporting evidence also needs an answer.
++use super::{
++    Claim, Query, Record, SENTENCE_END, SHORT, dialogue::Support, eligible, narrative, qualified,
++    withdrawal,
++};
++use terms::Term;
++use unicode_normalization::UnicodeNormalization;
++
++mod anchors;
++mod fields;
++mod terms;
++#[cfg(test)]
++mod tests;
++
++fn normalized(s: &str) -> String {
++    s.nfkc()
++        .flat_map(char::to_lowercase)
++        .map(|c| if c == '’' { '\'' } else { c })
++        .collect()
++}
++
++struct Request<'a> {
++    people: anchors::Names<'a>,
++    terms: Vec<Term>,
++    field: &'static str,
++}
++
++struct Match {
++    start: usize,
++    end: usize,
++    name_match: Option<&'static str>,
++    label: Option<&'static str>,
++    score: usize,
++}
++
++impl Request<'_> {
++    fn title_topic(&self, title: &str) -> bool {
++        terms::extract(&normalized(title))
++            .iter()
++            .any(|t| t.group == "topic" && self.terms.contains(t))
++    }
++
++    fn score(&self, found: &[Term], text: &str, person: &str, original: &str) -> usize {
++        if !fields::present(self.field, found, text) || uncertain(text) {
++            return 0;
++        }
++        // The relative is the actor of "Lena's brother prefers ...".
++        if let Some((_, tail)) = text.split_once(person)
++            && super::phrasing::prefix(tail, "'s |的|の|의 ").is_some_and(|rest|
++                super::phrasing::prefix(rest, "brother |sister |mother |father |friend |son |daughter |哥哥|弟弟|姐姐|妹妹|妈妈|爸爸|兄|姉|母|父|동생").is_some())
++        {
++            return 0;
++        }
++        if !terms::covers(&self.terms, found) {
++            return 0;
++        }
++        let mut topics = 0;
++        let mut actions = 0;
++        for term in &self.terms {
++            if found.contains(term) {
++                match term.group {
++                    "topic" => topics += 1,
++                    "action" => actions += 1,
++                    _ => {}
++                }
++            }
++        }
++        let has = |s| found.iter().any(|t| t.label == s);
++        let asks = |s| self.terms.iter().any(|t| t.label == s);
++        if asks("return") && has("depart") && !has("return") && !has("arrive") {
++            return 0;
++        }
++        if asks("haircut") && has("hairdresser") && has("appointment") {
++            topics += 1;
++        }
++        if topics == 0 {
++            return 0;
++        }
++        let detail = match self.field {
++            "person" => {
++                (actions > 0
++                    || self.terms.iter().any(|t| t.label == "look after")
++                        && (has("entrust") || has("hand over")))
++                    && (original.split(|c: char| !c.is_alphabetic()).any(|s| {
++                        s.starts_with(char::is_uppercase)
++                            && s.contains(char::is_lowercase)
++                            && s.to_lowercase() != person
++                    }) || text.contains("给了"))
++            }
++            "place" => {
++                actions > 0
++                    || asks("work") && has("be responsible for")
++                    || topics >= 2
++                    || found.iter().any(|t| {
++                        matches!(
++                            t.label,
++                            "shelf"
++                                | "room"
++                                | "drawer"
++                                | "pocket"
++                                | "locker"
++                                | "windowsill"
++                                | "bus station"
++                                | "community center"
++                                | "street"
++                                | "cupboard"
++                        )
++                    })
++            }
++            "role" | "number" => {
++                actions > 0
++                    || topics >= 2
++                    || self
++                        .terms
++                        .iter()
++                        .any(|t| matches!(t.group, "day" | "period"))
++            }
++            _ => true,
++        };
++        if detail {
++            topics + 2 * actions + usize::from(asks("return") && has("arrive"))
++        } else {
++            0
++        }
++    }
++
++    fn inspect(&self, title: &str, body: &str) -> Option<Match> {
++        let (mut end, story) = narrative(body);
++        let title = normalized(title);
++        let mut best: Option<Match> = None;
++        let mut disputed = false;
++        for sentence in story.split_inclusive(SENTENCE_END) {
++            end += sentence.len();
++            let raw = sentence.trim_start();
++            let text = normalized(raw.trim_end_matches(['.', '!', '。', '！']));
++            // Malay "dia" is a pronoun. It does not qualify a date like
++            // Portuguese "dia". Still check the rest for corrections.
++            let continuation = match text.strip_prefix("dia ") {
++                Some(rest) if rest.starts_with("selalu ") || rest.starts_with("biasanya ") => rest,
++                _ => &text,
++            };
++            disputed |= withdrawal(&text)
++                || best.is_some() && super::qualification::supersedes(continuation);
++            let Some((person, name_match)) = self.people.find(&title, &text) else {
++                continue;
++            };
++            let found = terms::extract(&text);
++            let term = self
++                .terms
++                .iter()
++                .find(|t| t.group == "topic" && found.contains(t));
++            let score = self.score(&found, &text, person, raw);
++            if let Some(previous) = &best {
++                if previous.score > 0 && score > 0 {
++                    disputed = true;
++                }
++                if previous.score >= score {
++                    continue;
++                }
++            }
++            best = Some(Match {
++                start: end - raw.len(),
++                end,
++                name_match,
++                label: term.map(|t| t.label),
++                score,
++            });
++        }
++        if disputed && let Some(m) = &mut best {
++            m.score = 0;
++        }
++        best
++    }
++}
++
++pub(super) fn include(query: &Query, records: &mut [Record], original: &str, lower: &str) -> bool {
++    if !super::dialogue::question(original)
++        || original
++            .split_whitespace()
++            .any(|s| matches!(s, "my" | "our" | "I"))
++    {
++        return false;
++    }
++    // A single sentence scorer cannot decide which half of a compound
++    // question another source supports. Preserve the multi-source path.
++    if matches!(super::requirement(query), super::Requirement::Role)
++        || matches!(
++            super::parse(lower),
++            Some((_, _, super::Field::Opens | super::Field::Closes))
++        )
++        || [
++            " and when ",
++            " and where ",
++            " and what ",
++            " and which ",
++            " and who ",
++            " y cuándo ",
++            " y dónde ",
++            " et où ",
++            " et quand ",
++            " und wann ",
++            " und wo ",
++            "以及",
++            "并且",
++        ]
++        .iter()
++        .any(|s| lower.contains(s))
++    {
++        return false;
++    }
++    let terms = terms::extract(lower);
++    let profession = fields::profession(lower);
++    let Some(field) = fields::requested(&terms).or(profession.map(|_| "profession")) else {
++        return false;
++    };
++    if !terms.iter().any(|t| t.group == "topic") {
++        return false;
++    }
++    let people = anchors::Names::new(original, lower);
++    if !people.possible() {
++        return false;
++    }
++    let request = Request {
++        people,
++        terms,
++        field,
++    };
++    let mut matches = Vec::new();
++    for (i, r) in records.iter().enumerate() {
++        if !query.includes(r)
++            || r.value["kind"] != "memory"
++            || !matches!(
++                r.value["basis"].as_str(),
++                Some("owner_statement" | "source")
++            )
++            || matches!(
++                r.support,
++                Some(Support::Claim(_) | Support::Work { .. } | Support::Step { .. })
++            )
++        {
++            continue;
++        }
++        let title = r.value["title"].as_str().unwrap_or_default();
++        let body = r.value["content"].as_str().unwrap_or_default();
++        if eligible(title, body, SHORT)
++            && let Some(m) = request.inspect(title, body)
++        {
++            matches.push((i, m));
++        }
++    }
++    let best = matches.iter().map(|(_, m)| m.score).max().unwrap_or(0);
++    let ties = matches.iter().filter(|(_, m)| m.score == best).count();
++    for (i, m) in matches {
++        let r = &mut records[i];
++        if best == 0 {
++            let body = r.value["content"].as_str().unwrap_or_default();
++            let title = r.value["title"].as_str().unwrap_or_default();
++            if !r.literal
++                && let Some(label) = m.label
++            {
++                r.literal = true;
++                r.support = Some(Support::Translated {
++                    terms: [label, "shared_name"],
++                    missing_name: false,
++                });
++            } else if (fields::requires_statement(field)
++                && (m.label.is_some() || request.title_topic(title)))
++                || fields::missing(field, narrative(body).1)
++                || profession.is_some_and(|job| !normalized(narrative(body).1).contains(job))
++            {
++                r.support = Some(Support::Claim(Claim::Review("missing_attribute")));
++            }
++            continue;
++        }
++        let claim = if m.score < best {
++            Claim::Review("missing_attribute")
++        } else if ties > 1 {
++            Claim::Review("multiple_accounts")
++        } else {
++            Claim::Direct {
++                start: m.start,
++                end: m.end,
++                name_match: m.name_match,
++                kind: "named_activity",
++            }
++        };
++        r.literal |= m.label.is_some();
++        r.support = Some(Support::Claim(claim));
++    }
++    best > 0
++}
++
++fn uncertain(text: &str) -> bool {
++    if [
++        " plans to ",
++        " planned to ",
++        " hopes to ",
++        " intends to ",
++        " might ",
++        "或",
++        "もしくは",
++    ]
++    .iter()
++    .any(|word| text.contains(word))
++    {
++        return true;
++    }
++    if text.contains(" may ")
++        && !text
++            .split_once(" may ")
++            .is_some_and(|(_, s)| s.starts_with(char::is_numeric))
++    {
++        return true;
++    }
++    // Portuguese articles overlap with Spanish negation and disjunction.
++    if [
++        " enquanto ",
++        " prefere ",
++        " deixa ",
++        " trabalha ",
++        " costuma ",
++    ]
++    .iter()
++    .any(|s| text.contains(s))
++    {
++        return qualified(&text.replace(" no ", " em ").replace(" o ", " "));
++    }
++    // An explicit replacement time in "auf ... verschoben" resolves
++    // postponement. Preserve every other qualification in the sentence.
++    if let Some(before) = text.strip_suffix(" verschoben")
++        && let Some((_, replacement)) = before.rsplit_once(" auf ")
++        && super::interval::time(replacement)
++    {
++        return qualified(before);
++    }
++    qualified(text)
++}
+diff --git a/src/search/claims/passage/anchors.rs b/src/search/claims/passage/anchors.rs
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage/anchors.rs
+@@ -0,0 +1,198 @@
++//! Derive participant spellings from the question and the current source.
++//! A cross-script reading must also occur in the heading.
++use super::super::{Subject, canonical, latin};
++
++fn capital(word: &str) -> bool {
++    word.starts_with(char::is_uppercase) && word.contains(char::is_lowercase)
++}
++
++fn part(c: char) -> bool {
++    c.is_alphabetic() && !crate::lexical::spaceless(c) && !matches!(c, '가'..='힣') || c == '-'
++}
++
++fn usable(word: &str) -> bool {
++    word.chars().count() >= 2
++        && !matches!(
++            word,
++            "what"
++                | "when"
++                | "who"
++                | "which"
++                | "how"
++                | "where"
++                | "did"
++                | "does"
++                | "will"
++                | "the"
++                | "any"
++                | "monday"
++                | "tuesday"
++                | "wednesday"
++                | "thursday"
++                | "friday"
++                | "saturday"
++                | "sunday"
++                | "que"
++                | "qué"
++                | "cuál"
++                | "dónde"
++                | "quel"
++                | "quelle"
++                | "quand"
++                | "qui"
++                | "wann"
++                | "welchem"
++                | "wo"
++                | "welche"
++                | "an"
++                | "um"
++                | "in"
++                | "on"
++                | "at"
++                | "le"
++                | "la"
++                | "di"
++                | "em"
++                | "en"
++                | "de"
++        )
++}
++
++fn native(c: char) -> bool {
++    crate::lexical::is_han(c) || matches!(c, '가'..='힣' | 'ァ'..='ヿ')
++}
++
++fn local_prefix(title: &str, len: usize) -> Option<&str> {
++    let end = title
++        .char_indices()
++        .nth(len)
++        .map_or(title.len(), |(at, _)| at);
++    let name = &title[..end];
++    (name.chars().count() == len && name.chars().all(native)).then_some(name)
++}
++
++pub(super) struct Names<'a> {
++    latin: Vec<String>,
++    readings: Vec<String>,
++    question: &'a str,
++}
++
++impl<'a> Names<'a> {
++    pub fn new(original: &str, question: &'a str) -> Self {
++        let mut latin: Vec<String> = Vec::new();
++        let mut readings = Vec::new();
++        let mut cursor = 0;
++        let mut previous_name = false;
++        for word in original.split(|c| !part(c)).filter(|w| !w.is_empty()) {
++            let Some(at) = original[cursor..].find(word).map(|i| i + cursor) else {
++                break;
++            };
++            let joined = at == cursor + 1 && original.get(cursor..at) == Some(" ");
++            cursor = at + word.len();
++            let key = canonical(word);
++            if !capital(word) || !usable(&key) {
++                previous_name = false;
++                continue;
++            }
++            if !latin_name(&key) {
++                // A surname can also be a common noun. Only consider
++                // this longer reading against a complete local spelling.
++                if joined
++                    && previous_name
++                    && let Some(first) = latin.last()
++                {
++                    readings.push(format!("{first} {key}"));
++                }
++                previous_name = false;
++                continue;
++            }
++            if joined
++                && previous_name
++                && let Some(first) = latin.last_mut()
++            {
++                first.push(' ');
++                first.push_str(&key);
++            } else {
++                latin.push(key);
++            }
++            previous_name = true;
++        }
++        // A destination or a second participant cannot stand in for
++        // the named owner of the object being asked about.
++        if let Some((before, _)) = question.split_once("'s ") {
++            let owner = |name: &String| {
++                before
++                    .strip_suffix(name)
++                    .is_some_and(|prefix| !prefix.ends_with(part))
++            };
++            if latin.iter().any(owner) || readings.iter().any(owner) {
++                latin.retain(owner);
++                readings.retain(owner);
++            }
++        }
++        Self {
++            latin,
++            readings,
++            question,
++        }
++    }
++
++    pub fn possible(&self) -> bool {
++        !self.latin.is_empty() || !self.readings.is_empty() || self.question.contains(native)
++    }
++
++    pub fn find<'s>(
++        &self,
++        title: &'s str,
++        text: &'s str,
++    ) -> Option<(&'s str, Option<&'static str>)> {
++        for name in &self.latin {
++            if let Some((at, matched)) = text.match_indices(name).find(|(i, s)| {
++                !text[..*i].ends_with(part) && !text[*i + s.len()..].starts_with(part)
++            }) {
++                return Some((&text[at..at + matched.len()], None));
++            }
++            // Only consider an unmarked German genitive if the heading
++            // repeats the inflected form and the body has German syntax.
++            if [" der ", " im ", " dem ", " am ", " zum ", " auf "]
++                .iter()
++                .any(|s| text.contains(s))
++            {
++                for word in text.split(|c| !part(c)) {
++                    if (word.strip_suffix('s') == Some(name) && title.starts_with(word))
++                        || (name.strip_suffix('s') == Some(word) && title.starts_with(name))
++                    {
++                        return Some((word, None));
++                    }
++                }
++            }
++        }
++        if !title.starts_with(native) {
++            return None;
++        }
++        for len in (2..=6).rev() {
++            let Some(name) = local_prefix(title, len) else {
++                continue;
++            };
++            if !text.contains(name) {
++                continue;
++            }
++            if self.question.contains(name) {
++                return Some((name, None));
++            }
++            for roman in self.readings.iter().chain(&self.latin) {
++                if let Some(m) = Subject::new(roman).and_then(|s| s.in_claim(name, title)) {
++                    return Some((name, m.reason));
++                }
++            }
++        }
++        None
++    }
++}
++
++fn latin_name(word: &str) -> bool {
++    latin(word)
++        && !super::terms::extract(word)
++            .iter()
++            .any(|t| matches!(t.group, "day" | "ask" | "topic"))
++}
+diff --git a/src/search/claims/passage/fields.rs b/src/search/claims/passage/fields.rs
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage/fields.rs
+@@ -0,0 +1,217 @@
++use super::{
++    super::{dates, interval},
++    terms::Term,
++};
++use crate::search::attribute::clock_token;
++
++/// For a single explicit measure, keep an incomplete topic match as a
++/// lead even if its literal ranking would normally allow it as evidence.
++pub(super) fn requires_statement(field: &str) -> bool {
++    matches!(
++        field,
++        "age"
++            | "day"
++            | "clock"
++            | "date"
++            | "when"
++            | "number"
++            | "duration"
++            | "person"
++            | "place"
++            | "material"
++            | "colour"
++            | "speed"
++            | "frequency"
++            | "role"
++            | "preference"
++            | "habit"
++    )
++}
++
++/// A clinic, test or appointment alone cannot identify the professional.
++pub(super) fn profession(question: &str) -> Option<&str> {
++    let role = question.strip_prefix("which ")?.split_whitespace().next()?;
++    (role.ends_with("ologist")
++        || role.ends_with("ician")
++        || matches!(
++            role,
++            "doctor" | "dentist" | "nurse" | "therapist" | "specialist" | "surgeon" | "vet"
++        ))
++    .then_some(role)
++}
++
++pub(super) fn missing(field: &str, body: &str) -> bool {
++    let text = super::normalized(body);
++    let quantity = text.contains(char::is_numeric)
++        || text.split(|c: char| !c.is_alphabetic()).any(|s| {
++            !matches!(s, "a" | "one" | "un" | "une") && interval::small_number(s).is_some()
++        });
++    match field {
++        "count" | "duration" => !quantity,
++        "ownership" | "cost" | "brand" => !present(field, &super::terms::extract(&text), &text),
++        "person" => {
++            body.split(|c: char| !c.is_alphabetic())
++                .filter(|s| {
++                    s.starts_with(char::is_uppercase)
++                        && s.contains(char::is_lowercase)
++                        && !matches!(
++                            s.to_lowercase().as_str(),
++                            "setiap"
++                                | "pada"
++                                | "every"
++                                | "after"
++                                | "before"
++                                | "the"
++                                | "on"
++                                | "in"
++                                | "at"
++                        )
++                        && !super::terms::extract(&s.to_lowercase())
++                            .iter()
++                            .any(|t| t.group == "day")
++                })
++                .take(2)
++                .count()
++                == 1
++                && !body.contains(crate::lexical::spaceless)
++        }
++        _ => false,
++    }
++}
++
++pub(super) fn requested(terms: &[Term]) -> Option<&'static str> {
++    // A specific measure takes precedence over a generic count or "when".
++    [
++        "cost",
++        "ownership",
++        "age",
++        "duration",
++        "number",
++        "count",
++        "size",
++        "brand",
++        "speed",
++        "name",
++        "frequency",
++        "clock",
++        "date",
++        "day",
++        "person",
++        "colour",
++        "material",
++        "place",
++        "when",
++        "role",
++        "preference",
++        "habit",
++    ]
++    .into_iter()
++    .find(|label| {
++        terms.contains(&Term {
++            group: "ask",
++            label,
++        })
++    })
++}
++
++fn clock(text: &str) -> bool {
++    if text
++        .split(|c: char| !c.is_alphanumeric() && c != ':')
++        .any(clock_token)
++    {
++        return true;
++    }
++    for (i, _) in text.match_indices(" h ") {
++        let hour = text[..i].split_whitespace().next_back().unwrap_or("");
++        let minute = text[i + 3..].split_whitespace().next().unwrap_or("");
++        if clock_token(&format!("{hour}:{minute}")) {
++            return true;
++        }
++    }
++    for (i, suffix) in text.match_indices(['点', '點', '時', '시']) {
++        let end = i + suffix.len();
++        for (start, _) in text[..i].char_indices().rev().take(3) {
++            if interval::time(&text[start..end]) {
++                return true;
++            }
++        }
++    }
++    false
++}
++
++fn date(text: &str) -> bool {
++    if !text.contains(char::is_numeric) {
++        return false;
++    }
++    let words: Vec<_> = text.split_whitespace().collect();
++    for (i, word) in words.iter().enumerate() {
++        if word.contains(char::is_numeric) {
++            for start in i.saturating_sub(2)..=i {
++                for end in i..words.len().min(start + 4) {
++                    if dates::valid_date(&words[start..=end].join(" ")) {
++                        return true;
++                    }
++                }
++            }
++        }
++    }
++    text.match_indices(['日', '号', '號', '일'])
++        .any(|(i, tail)| {
++            text[..i]
++                .char_indices()
++                .rev()
++                .take(12)
++                .any(|(start, c)| c.is_numeric() && dates::valid_date(&text[start..i + tail.len()]))
++        })
++}
++
++pub(super) fn present(field: &str, terms: &[Term], text: &str) -> bool {
++    let marker = terms.iter().any(|t| t.group == "value" && t.label == field);
++    let day = terms.iter().any(|t| t.group == "day");
++    let numeric = text.contains(char::is_numeric);
++    match field {
++        "day" => day || date(text),
++        "clock" => marker || clock(text),
++        "date" => date(text),
++        "when" => day || clock(text) || date(text),
++        "frequency" => marker && (day || numeric),
++        "cost" => numeric && (marker || text.contains(['$', '€', '£', '¥', '₹'])),
++        "age" | "duration" | "speed" => marker && numeric,
++        "number" => numeric,
++        "person" | "role" => terms.iter().any(|t| t.group == "action"),
++        "place" => {
++            marker
++                || terms.iter().any(|t| {
++                    matches!(
++                        t.label,
++                        "workshop" | "studio" | "shop" | "school" | "clinic"
++                    )
++                }) && text
++                    .split_once('で')
++                    .is_some_and(|(_, tail)| !tail.is_empty() && !tail.starts_with('す'))
++                || terms.iter().any(|t| {
++                    matches!(
++                        t.label,
++                        "station"
++                            | "bus station"
++                            | "venue"
++                            | "location"
++                            | "room"
++                            | "street"
++                            | "windowsill"
++                            | "pocket"
++                            | "shelf"
++                            | "drawer"
++                            | "wardrobe"
++                            | "cupboard"
++                            | "garage"
++                            | "locker"
++                            | "office"
++                            | "kitchen"
++                            | "community center"
++                    )
++                })
++        }
++        _ => marker,
++    }
++}
+diff --git a/src/search/claims/passage/fields.tsv b/src/search/claims/passage/fields.tsv
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage/fields.tsv
+@@ -0,0 +1,47 @@
++day	monday	monday|mondays|lunes|lundi|lundis|montag|montags|segunda-feira|segundas-feiras|isnin|周一|星期一|週一|月曜|월요일
++day	tuesday	tuesday|tuesdays|martes|mardi|mardis|dienstag|dienstags|terça-feira|terças-feiras|selasa|周二|星期二|週二|火曜|화요일
++day	wednesday	wednesday|wednesdays|miércoles|mercredi|mercredis|mittwoch|mittwochs|quarta-feira|quartas-feiras|rabu|周三|星期三|週三|水曜|수요일
++day	thursday	thursday|thursdays|jueves|jeudi|jeudis|donnerstag|donnerstags|quinta-feira|quintas-feiras|khamis|周四|星期四|週四|木曜|목요일
++day	friday	friday|fridays|viernes|vendredi|vendredis|freitag|freitags|sexta-feira|sextas-feiras|jumaat|周五|星期五|週五|金曜|금요일
++day	saturday	saturday|saturdays|sábado|sábados|samedi|samedis|samstag|samstags|sabtu|周六|星期六|週六|土曜|토요일
++day	sunday	sunday|sundays|domingo|domingos|dimanche|dimanches|sonntag|sonntags|ahad|周日|周天|星期日|星期天|週日|日曜|일요일
++day	weekend	weekend|week-end|fin de semana|fim de semana|wochenende|hujung minggu|周末|週末|週末に|주말
++period	morning	morning|mornings|mañana|matin|morgens|manhã|pagi|早上|上午|朝に|아침
++period	afternoon	afternoon|afternoons|tarde|après-midi|nachmittag|petang|下午|午後|오후
++period	night	night|nights|nighttime|evening|noche|nuit|nuitée|soir|nachts|noite|malam|夜间|夜晚|晚上|夜に|야간|밤에
++ask	clock	what time|which time|how late|how early|qué hora|quelle heure|wie viel uhr|pukul berapa|几点|幾點|何時に|몇 시
++ask	day	what day|which day|what days|which days|qué día|quel jour|welchem tag|em que dia|que dia|hari apa|哪天|星期几|周几|何曜日|무슨 요일
++ask	date	what date|which date|qué fecha|quelle date|welchem datum|que data|tarikh berapa|几号|哪一天|何月|며칠
++ask	when	when|cuándo|quand|wann|quando|bila|什么时候|いつ|언제
++ask	cost	how much|price|cost|fee|fare|cuánto cuesta|combien coûte|wie viel kostet|多少钱|いくら|얼마예요
++ask	duration	how long|how many minutes|how many hours|cuánto tiempo|combien de temps|wie lange|quanto tempo|berapa lama|多长时间|多久|多長時間|何分|どのくらい|얼마나 오래
++ask	frequency	how often|how frequently|combien de fois|wie oft|berapa kerap|多久一次|多常|何回|얼마나 자주
++ask	count	how many|combien de|cuántos|cuántas|wie viele|quantos|几个|幾個|何個|몇 개
++ask	age	age group|tranche d'âge|tranche d’âge|how old|qué edad|年齢|几岁|年龄段|몇 살
++ask	number	which bus number|what number|which number|what seat number|which platform|what platform|which stall|en qué puesto|quel numéro|welcher bahnsteig|nombor berapa|几号车|哪路|几号站台|何番線|몇 번
++ask	place	where|which room|which station|which bus station|which section|dónde|où|wo|wohin|onde|em que cômodo|di mana|di bahagian mana|哪里|哪儿|哪个房间|哪个车站|どこ|어디|di bahagian|which stop|which terminal|which port|which counter|welcher ort|quel endroit|quel lieu|quel arrêt
++ask	person	who|whom|quién|qui|wer|wem|quem|siapa|谁|誰|だれ|누가|누구|whose|à qui
++ask	name	what is the name|what's the name|named|called|cómo se llama|comment s'appelle|wie heißt|叫什么|名字是什么|名前は|이름은
++ask	colour	what colour|what color|which colour|which color|qué color|quelle couleur|welche farbe|que cor|什么颜色|何色|무슨 색
++ask	material	what material|which material|what fabric|which fabric|qué material|quelle matière|welches material|什么材料|材質|소재
++ask	role	which voice|which part|what task|what job|what duty|what role|quel pupitre|quel rôle|负责什么|什么任务|何の係|맡는 일|하는 일|what responsibility|what chore|which role
++ask	preference	prefer|prefers|like best|favourite|favorite|prefiere|préfère|prefere|最喜欢|最喜歡|一番好き|가장 좋아|prefiro|prefieren|最爱|最愛|prefers to|preferida|preferido
++ask	speed	what speed|film speed|sensitivity|感度|감도|感光度
++ask	brand	which brand|what brand|which make|what make|qué marca|quelle marque|welche marke|什么牌子|どのブランド
++ask	size	what size|which size|qué talla|quelle taille|welche größe|多大码|何サイズ
++ask	habit	usually|normally|typically|habitually|suele|d'habitude|normalmente|通常|平时|普段|주로|보통
++value	clock	noon|midnight|midi|minuit|mediodía|medianoche|mitternacht|中午|午夜|正午|자정
++value	duration	minutes|minute|mins|hours|hour|minutos|minuto|horas|hora|minuten|stunden|stunde|heures|heure|minit|jam|分钟|小時|小时|分間|時間|분간|시간
++value	cost	dollars|euros|pounds|ringgit|paid|price|charged|costs|fare|precio|cuesta|prix|coûte|kosten|kostet|费用|价格|円|요금
++value	age	ages|aged|years old|ans|años|jahre|anos|岁|歲|歳|살
++value	frequency	every|each week|once|twice|daily|weekly|monthly|cada|tous les|chaque|jeden|jeder|jede|jedes|setiap|每|毎|마다
++value	place	inside|beside|underneath|behind|in the|at the|on the|en el|en la|junto al|detrás de|au|aux|chez|dans|à la|im|auf dem|unter dem|in der|na|em casa|di|dekat|在|到了|站|会場は|にある|에서|à l’|à l'|at a|by the|next to|near the|dans le|dans la|bei der|am bahnhof|no quarto|no escritório|no armário|no jardim|na sala|no parque|no estúdio|no bolso|junto a|at home|di rumah|に変更|会場|車站|车站|站台|在哪
++value	preference	prefers|prefiere|préfère|prefere|bevorzugt|favourite|favorite|lebih suka|最喜欢|最喜歡|一番好き|가장 좋아|préféré|préférée|prefiro|preferido|preferida|最爱|最愛
++value	habit	usually|normally|typically|always|suele|habituellement|normalmente|costuma|selalu|biasanya|通常|平时|普段|주로|보통
++value	colour	black|blue|brown|green|red|yellow|white|purple|gold|amber|pink|orange|grey|gray|negro|rojo|azul|verde|amarillo|blanco|bleu|rouge|blanc|jaune|vert|noir|rot|blau|grün|红色|蓝色|白色|黄色|黑色|黒い|青い|赤い|빨간색
++value	material	wool|silk|cotton|linen|corduroy|leather|velvet|denim|canvas|felt|nylon|polyester|woollen|lana|seda|lino|algodón|pana|cuero|terciopelo|laine|soie|coton|lin|velours|cuir|wolle|baumwolle|seide|leder|棉布|丝绸|羊毛|皮革
++value	speed	iso|km/h|mph|kmh|千米每小时|キロ毎時
++value	name	is called|is named|name is|se llama|s'appelle|s’appelle|heißt|bernama|名叫|の名前は|의 이름은
++ask	ownership	owns|owner|belongs to|dueño|propriétaire|所有者|主人是谁
++value	ownership	owned by|belongs to|proprietor|owner is|propietario|所有者は|主人是
++value	brand	brand is|brand of|made by|marca|marque|marke|ブランド|品牌|브랜드
+diff --git a/src/search/claims/passage/terms.rs b/src/search/claims/passage/terms.rs
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage/terms.rs
+@@ -0,0 +1,161 @@
++//! A concept can have several surface forms. Count the longest phrase once,
++//! even when a shorter word would also match in another language.
++use super::super::TERMS;
++use aho_corasick::AhoCorasick;
++use std::{collections::BTreeMap, sync::LazyLock};
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct Term {
++    pub group: &'static str,
++    pub label: &'static str,
++}
++
++/// A shared setting cannot substitute for the requested object. Allow
++/// category words when the source uses the more specific term instead.
++pub(super) fn covers(asked: &[Term], found: &[Term]) -> bool {
++    let has = |label| found.iter().any(|term| term.label == label);
++    let asks = |label| asked.iter().any(|term| term.label == label);
++    asked.iter().all(|term| {
++        if found.contains(term) {
++            return true;
++        }
++        match (term.group, term.label) {
++            ("day" | "period", _) => false,
++            ("action", "rehearse") => has("rehearsal"),
++            ("action", "depart") if has("bus station") || has("train station") => has("board"),
++            (
++                "action",
++                "open" | "close" | "sell" | "arrive" | "depart" | "learn" | "teach" | "pick up"
++                | "drop off" | "supervise",
++            ) => false,
++            ("topic", "station") => has("train station") || has("bus station"),
++            ("topic", "class") => has("take lessons") || has("classroom"),
++            ("topic", "camera") => has("lens"),
++            ("topic", "vaccine") => has("vaccination"),
++            ("topic", "haircut") => has("hairdresser") && has("appointment"),
++            ("topic", "ferry") => has("depart") && has("quay"),
++            ("topic", "alterations") => has("tailor"),
++            ("topic", "bread") => has("bakery") && asks("buy"),
++            ("topic", "hospital") => has("clinic"),
++            ("topic", "meeting") => has("meet"),
++            ("topic", "rehearsal") => has("rehearse"),
++            // Generic descriptions of the requested value can be implicit.
++            (
++                "topic",
++                "room" | "task" | "age group" | "address" | "fabric" | "storage" | "trip" | "snack"
++                | "location",
++            ) => true,
++            ("topic", "move") => has("move"),
++            ("topic", _) => false,
++            _ => true,
++        }
++    })
++}
++
++struct Lexicon {
++    index: AhoCorasick,
++    terms: Vec<Vec<Term>>,
++}
++
++static LEXICON: LazyLock<Option<Lexicon>> = LazyLock::new(|| {
++    let mut entries: BTreeMap<&str, Vec<Term>> = BTreeMap::new();
++    let mut add = |term: Term, word: &'static str| {
++        let variants = entries.entry(word).or_default();
++        if !word.is_empty() && !variants.iter().any(|t| t.group == term.group) {
++            variants.push(term);
++        }
++    };
++    for line in TERMS.lines() {
++        let label = line.split(['\t', '|']).next()?;
++        for word in line.split(['\t', '|']) {
++            add(
++                Term {
++                    group: "topic",
++                    label,
++                },
++                word,
++            );
++        }
++    }
++    for glossary in [
++        include_str!("../travel.tsv"),
++        include_str!("../interests.tsv"),
++        include_str!("fields.tsv"),
++    ] {
++        for row in glossary.lines() {
++            let mut fields = row.split('\t');
++            let term = Term {
++                group: fields.next()?,
++                label: fields.next()?,
++            };
++            if matches!(term.group, "topic" | "action") {
++                add(term, term.label);
++            }
++            for word in fields.next()?.split('|') {
++                add(term, word);
++            }
++        }
++    }
++    Some(Lexicon {
++        index: AhoCorasick::new(entries.keys().copied()).ok()?,
++        terms: entries.into_values().collect(),
++    })
++});
++
++fn segmented(c: char) -> bool {
++    crate::lexical::spaceless(c) || matches!(c, '가'..='힣')
++}
++
++fn boundary(c: char) -> bool {
++    !c.is_alphanumeric() || segmented(c)
++}
++
++pub(super) fn extract(s: &str) -> Vec<Term> {
++    let Some(lexicon) = LEXICON.as_ref() else {
++        return Vec::new();
++    };
++    let mut found = lexicon
++        .index
++        .find_overlapping_iter(s)
++        .filter(|m| {
++            let word = &s[m.start()..m.end()];
++            (word.starts_with(segmented) || s[..m.start()].chars().next_back().is_none_or(boundary))
++                && (word.ends_with(segmented) || s[m.end()..].chars().next().is_none_or(boundary))
++        })
++        .collect::<Vec<_>>();
++    found.sort_unstable_by_key(|m| (m.start(), std::cmp::Reverse(m.end())));
++    let mut terms = Vec::new();
++    let mut end = 0;
++    for m in found {
++        // Avoid treating a clock question as a Portuguese sports team,
++        // the German auxiliary as clothing, or a French possessive or
++        // Spanish verb as a relative.
++        match &s[m.start()..m.end()] {
++            "time" if s.contains("what time") || s.contains("which time") => continue,
++            "hat" if s.contains("welchem ") || s.starts_with("wann ") => continue,
++            "son"
++                if s.starts_with('¿')
++                    || ["à ", "quel", "qui ", "où ", "quand "]
++                        .iter()
++                        .any(|p| s.starts_with(p)) =>
++            {
++                continue;
++            }
++            _ => {}
++        }
++        for &term in &lexicon.terms[m.pattern().as_usize()] {
++            if (m.start() >= end || !matches!(term.group, "topic" | "action"))
++                && !terms.contains(&term)
++            {
++                terms.push(term);
++            }
++        }
++        if lexicon.terms[m.pattern().as_usize()]
++            .iter()
++            .any(|t| matches!(t.group, "topic" | "action"))
++        {
++            end = end.max(m.end());
++        }
++    }
++    terms
++}
+diff --git a/src/search/claims/passage/tests.rs b/src/search/claims/passage/tests.rs
+new file mode 100644
+--- /dev/null
++++ b/src/search/claims/passage/tests.rs
+@@ -0,0 +1,149 @@
++use super::*;
++
++fn supporting<'s>(question: &str, title: &str, story: &'s str) -> Option<&'s str> {
++    let lower = super::super::normalize_question(question);
++    let terms = terms::extract(&lower);
++    let request = Request {
++        people: anchors::Names::new(question, &lower),
++        field: fields::requested(&terms)?,
++        terms,
++    };
++    let answer = request.inspect(title, story)?;
++    (answer.score > 0).then(|| &story[answer.start..answer.end])
++}
++
++#[test]
++fn times_require_the_activity_and_weekday_in_one_current_statement() {
++    let q = "What time does Renata's bakery close on Friday?";
++    let current = "Le vendredi, la boulangerie de Renata ferme à 17 h 30.";
++    let account = format!("🗓️\n  {current} La livraison est gratuite.");
++    assert_eq!(supporting(q, "Carnet", &account), Some(current));
++    for wrong in [
++        "Renata's bakery opens at 18:30 on Friday.",
++        "Renata's bakery closes at 19:40 on Saturday.",
++        "Renata's bakery closes at 29:90 on Friday.",
++        "Renata's bakery closes on Friday. The train leaves at 13:00.",
++        "Renata's bakery may close at 17:00 on Friday.",
++        "La boulangerie de Renata ferme à 17 h 30 le vendredi. C'était faux.",
++        "Renata's bakery closes at 17:30 on Friday. That was incorrect.",
++        "Renata's bakery closes at 17:30 on Friday?",
++        "Renata's bakery closes on Friday.\n## Details\nThe bakery closes at 15:00 on Friday.",
++    ] {
++        assert!(supporting(q, "Journal", wrong).is_none(), "{wrong}");
++    }
++}
++
++#[test]
++fn a_direction_or_a_partial_name_cannot_establish_a_trip() {
++    let q = "What time does Soraya Bell's train arrive?";
++    let good = "El tren de Soraya Bell llega a las 12:45.";
++    assert_eq!(supporting(q, "Notes", good), Some(good));
++    for wrong in [
++        "Soraya Bell's train leaves at 09:00.",
++        "Soraya Price's train arrives at 08:30.",
++        "Tess Bell's train arrives at 10:15.",
++        "Soraya Bell's flight arrives at 09:00.",
++        "Soraya Bell's train is late. Briana's train arrives at 10:15.",
++        "Soraya Bell's train arrives at 14:15. Soraya Bell's train arrives at 16:45.",
++    ] {
++        assert!(supporting(q, "Travel", wrong).is_none(), "{wrong}");
++    }
++    let q = "Who did Loretta ask to pick up the children after class?";
++    assert!(
++        supporting(
++            q,
++            "Travel",
++            "Loretta asked Pedro to drop off the children after class."
++        )
++        .is_none()
++    );
++}
++
++#[test]
++fn a_shared_place_or_object_does_not_establish_the_activity() {
++    for (question, text) in [
++        (
++            "What time will Cora's train arrive in Durham?",
++            "Jules's train arrives in Durham at 17:20.",
++        ),
++        (
++            "When is Simone's reading workshop at the library?",
++            "Simone's drawing workshop at the library is on Thursday.",
++        ),
++        (
++            "What day does Milo's choir rehearse?",
++            "Milo's choir performs on Wednesday.",
++        ),
++        (
++            "What day does Milo's choir rehearse?",
++            "Milo's choir plans to rehearse on Wednesday.",
++        ),
++        (
++            "What day is Jun's swimming lesson?",
++            "Jun goes swimming on Tuesday.",
++        ),
++        (
++            "What colour did Clara choose for the bowl?",
++            "Clara chose a blue cup.",
++        ),
++        (
++            "When is Jasmin's appointment at the clinic?",
++            "Jasmin is at the clinic every Monday.",
++        ),
++    ] {
++        assert!(supporting(question, "Journal", text).is_none(), "{text}");
++    }
++}
++
++#[test]
++fn a_missing_profession_or_quantity_is_not_answered_by_a_related_visit() {
++    assert_eq!(
++        fields::profession("which physician saw Mira?"),
++        Some("physician")
++    );
++    assert!(fields::profession("which train did Mira take?").is_none());
++    assert!(fields::missing(
++        "person",
++        "Every Sunday, Amira goes to the clinic."
++    ));
++    assert!(!fields::missing(
++        "person",
++        "On Monday, Liam drove Amira there."
++    ));
++    assert!(fields::missing("count", "Amira visited a clinic."));
++    assert!(fields::missing("brand", "Amira cleaned her camera."));
++    assert!(
++        supporting(
++            "Who supervises Carla at the library?",
++            "Book club",
++            "Carla works at the library on Mondays."
++        )
++        .is_none()
++    );
++}
++
++#[test]
++fn a_workshop_can_be_a_named_place_and_a_spanish_verb_is_not_a_relative() {
++    let question = "直美のギターはどこで修理していますか？";
++    let story = "直美のギターは楽器工房みどりで修理しています。";
++    assert_eq!(supporting(question, "直美の楽器", story), Some(story));
++    let relatives = |s| terms::extract(s).iter().any(|term| term.label == "son");
++    assert!(!relatives("¿de qué color son las botas?"));
++    assert!(!relatives("où a-t-elle rangé son sac ?"));
++    assert!(relatives("where did her son go?"));
++}
++
++#[test]
++fn the_same_phrase_has_one_topic_and_one_action_at_most() {
++    for text in ["guitar", "community center", "confier", "entregó", "托付"] {
++        let terms = terms::extract(text);
++        assert_eq!(
++            terms
++                .iter()
++                .filter(|t| matches!(t.group, "topic" | "action"))
++                .count(),
++            1,
++            "{text}"
++        );
++    }
++}

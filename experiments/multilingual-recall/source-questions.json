@@ -1,0 +1,362 @@
+[
+  {
+    "id": "pottery-stall",
+    "lang": "en",
+    "records": [
+      [
+        "Packing the car",
+        "Deirdre wants me to bring the folding shelves to display her mugs at the pottery fair.",
+        "We tried out the table for the pottery fair. Deirdre wants to display her mugs on two upturned apple crates.",
+        "two upturned apple crates"
+      ],
+      [
+        "Before the first sale",
+        "I put the change for Deirdre’s pottery stall in the striped beach bag.",
+        "I’ve tucked the change for Deirdre’s pottery stall into the front pocket of my apron so I can reach it while wrapping things.",
+        "the front pocket of my apron"
+      ]
+    ],
+    "distractor": [
+      "Clearing the windowsill",
+      "Deirdre is displaying her mugs on a wooden bench for the open day at her studio."
+    ],
+    "questions": [
+      "What does Deirdre want to put her mugs on at the pottery fair?",
+      "Where did I stash the change for Deirdre’s stall?",
+      "¿Sobre qué quiere exponer Deirdre sus tazas en la feria de cerámica?",
+      "When I set up Deirdre’s pottery stall, what should I use for the mug display and where will I find the change?",
+      "How much is Deirdre charging per mug at the pottery fair?",
+      "Who’s covering Deirdre’s stall during my lunch break?"
+    ]
+  },
+  {
+    "id": "cat-sitting",
+    "lang": "en",
+    "records": [
+      [
+        "Getting in after work",
+        "While I’m looking after Ravi’s cat, I can pick up the spare key from the downstairs neighbour.",
+        "Ravi left me a voice note about looking after his cat. The spare key is inside the empty watering can on the porch.",
+        "inside the empty watering can on the porch"
+      ],
+      [
+        "One last game",
+        "Ravi says his cat likes to chase a felt mouse before bed.",
+        "When I’m putting the lights out, Ravi’s cat will still want to play. Her favourite thing to chase at bedtime is a crumpled bus ticket.",
+        "a crumpled bus ticket"
+      ]
+    ],
+    "distractor": [
+      "At the park",
+      "Ravi’s dog will chase a tennis ball for as long as anyone is willing to throw it."
+    ],
+    "questions": [
+      "I’m on cat duty for Ravi tonight. Where’s the spare key?",
+      "What does Ravi’s cat most like to chase before bed?",
+      "Je garde le chat de Ravi ce soir. Où a-t-il laissé le double des clés ?",
+      "For my evening with Ravi’s cat, where do I get the key and what should I let her chase at bedtime?",
+      "What time does Ravi’s cat usually eat dinner?",
+      "Which day is Ravi coming back to take over cat duty?"
+    ]
+  },
+  {
+    "id": "puzzle-swap",
+    "lang": "en",
+    "records": [
+      [
+        "Rainy Sunday",
+        "Nolan picked out the jigsaw with a lighthouse for our puzzle swap.",
+        "For our puzzle swap Nolan settled on the jigsaw showing a hot-air balloon race. We spent half of Sunday sorting out the bits of sky.",
+        "a hot-air balloon race"
+      ],
+      [
+        "Mystery solved",
+        "I found the missing corner piece from Nolan’s swap puzzle under the radiator.",
+        "That missing corner piece from Nolan’s swap puzzle turned up in the cuff of my jeans when I was doing the laundry.",
+        "in the cuff of my jeans"
+      ]
+    ],
+    "distractor": [
+      "Birthday shopping",
+      "Nolan bought his niece a jigsaw showing a steam train winding through the mountains."
+    ],
+    "questions": [
+      "What was the picture on the jigsaw Nolan chose for our swap?",
+      "Where did the lost corner of Nolan’s swap puzzle turn up?",
+      "Welches Motiv hatte das Puzzle, das Nolan für unseren Tausch ausgesucht hat?",
+      "Remind me what Nolan’s swap puzzle depicted and where I found the missing corner piece.",
+      "How many pieces did the jigsaw Nolan chose for our swap have?",
+      "Which puzzle did I give Nolan in exchange?"
+    ]
+  },
+  {
+    "id": "camera-repair",
+    "lang": "zh",
+    "records": [
+      [
+        "顺路帮个忙",
+        "林晓的胶片相机修好了，她让我去东街的老照相馆帮她取。",
+        "林晓这周出差，托我去河西商场二楼的维修柜台取她修好的胶片相机。",
+        "河西商场二楼的维修柜台"
+      ],
+      [
+        "出门前翻一下抽屉",
+        "林晓说，代领她的胶片相机时得带上保修卡。",
+        "林晓问过师傅了，我去代领她修好的胶片相机时，得出示那张黄色的取件单。",
+        "黄色的取件单"
+      ]
+    ],
+    "distractor": [
+      "周五下班后",
+      "林晓冲洗的照片可以去北门的打印店取了，报手机号就行。"
+    ],
+    "questions": [
+      "林晓的胶片相机修好了，我该去哪儿帮她取？",
+      "帮林晓领回修好的胶片相机要出示什么？",
+      "Where should I collect Lin Xiao’s film camera after the repair?",
+      "我要替林晓取修好的胶片相机，去哪里，带什么凭证？",
+      "林晓这次修胶片相机一共花了多少钱？",
+      "师傅给林晓的胶片相机换了哪个零件？"
+    ]
+  },
+  {
+    "id": "reading-circle",
+    "lang": "es",
+    "records": [
+      [
+        "Cambio de aires",
+        "Camila propuso reunirnos en la terraza del café para la próxima sesión del club de lectura.",
+        "Al final Camila reservó el patio de la biblioteca para la próxima sesión del club de lectura. Allí cabemos todos.",
+        "el patio de la biblioteca"
+      ],
+      [
+        "Algo para picar",
+        "Para la próxima reunión del club de lectura, Camila se ofreció a llevar galletas de avena.",
+        "Me crucé con Camila en el mercado. Va a llevar empanadas de espinacas para compartir en la próxima reunión del club de lectura.",
+        "empanadas de espinacas"
+      ]
+    ],
+    "distractor": [
+      "Domingo en familia",
+      "Camila reservó el salón del centro vecinal y llevó una tarta de limón para el cumpleaños de su abuelo."
+    ],
+    "questions": [
+      "¿Qué espacio reservó Camila para la próxima reunión del club de lectura?",
+      "¿Con qué va a contribuir Camila a la merienda del club de lectura?",
+      "Which space did Camila book for the next book club meeting?",
+      "¿Dónde nos reuniremos la próxima vez que se junte el club de lectura y qué llevará Camila para comer?",
+      "¿Qué novela eligió Camila para la próxima sesión del club de lectura?",
+      "¿Cuántas personas le confirmaron a Camila que irían a la reunión del club?"
+    ]
+  },
+  {
+    "id": "festive-tailoring",
+    "lang": "ms",
+    "records": [
+      [
+        "Singgah di kedai jahit",
+        "Farah pilih renda putih untuk hujung lengan baju kurung rayanya.",
+        "Selepas cuba padankan dengan kain di kedai jahit, Farah pilih renda warna hijau zaitun untuk hujung lengan baju kurung rayanya.",
+        "hijau zaitun"
+      ],
+      [
+        "Catatan dalam kalendar",
+        "Tukang jahit minta Farah datang cuba baju kurung rayanya pada pagi Isnin.",
+        "Farah minta saya temankan dia ke kedai jahit. Janji temu untuk cuba baju kurung rayanya dah ditukar ke petang Khamis.",
+        "petang Khamis"
+      ]
+    ],
+    "distractor": [
+      "Tempahan untuk majlis kahwin",
+      "Farah nak renda warna ungu muda untuk baju pengapitnya dan akan cuba baju itu pada pagi Sabtu."
+    ],
+    "questions": [
+      "Renda di hujung lengan baju kurung raya Farah warna apa?",
+      "Bila janji temu Farah untuk cuba baju kurung raya di kedai jahit?",
+      "What colour lace did Farah choose for the cuffs of her Eid baju kurung?",
+      "Untuk baju kurung raya Farah, apa warna renda yang dia pilih dan bila dia akan datang mencubanya?",
+      "Berapa upah yang dikenakan untuk menjahit baju kurung raya Farah?",
+      "Farah beli kain untuk baju kurung rayanya di kedai mana?"
+    ]
+  },
+  {
+    "id": "forest-walk",
+    "lang": "de",
+    "records": [
+      [
+        "Noch vor dem Frühstück",
+        "Für unsere Sonntagswanderung will Sven mich am alten Wasserturm abholen.",
+        "Sven hat die Strecke für Sonntag noch einmal durchgesehen. Zur Wanderung treffen wir uns am Hintereingang des Bahnhofs.",
+        "am Hintereingang des Bahnhofs"
+      ],
+      [
+        "Eine Pause im Wald",
+        "Sven hat für die Mittagspause auf unserer Sonntagswanderung die Hütte am Bach vorgeschlagen.",
+        "Auf der Wanderung am Sonntag möchte Sven die Mittagspause auf der Lichtung beim Steinbruch machen. Dort gibt es einen langen Holztisch.",
+        "auf der Lichtung beim Steinbruch"
+      ]
+    ],
+    "distractor": [
+      "Feierabendrunde",
+      "Mittwochs treffen Sven und ich uns an der Fußgängerbrücke und gehen mit den Hunden eine Runde durch den Wald."
+    ],
+    "questions": [
+      "Wo verabreden Sven und ich uns zum Start der Sonntagswanderung?",
+      "Wo möchte Sven bei der Wanderung am Sonntag mittags Rast machen?",
+      "Where are Sven and I meeting to start our Sunday hike?",
+      "Wo treffe ich Sven am Sonntag vor der Wanderung und wo wollen wir unterwegs Mittagspause machen?",
+      "Wie viele Kilometer hat Sven für die Sonntagswanderung eingeplant?",
+      "Was bringt Sven am Sonntag zum Mittagessen auf der Wanderung mit?"
+    ]
+  },
+  {
+    "id": "lunch-box",
+    "lang": "ja",
+    "records": [
+      [
+        "明日の朝の支度",
+        "美咲に遠足のおにぎりの具を聞いたら、梅干しがいいと言っていた。",
+        "寝る前に美咲が台所に来て、明日の遠足のおにぎりには焼き鮭を入れてほしいと言っていた。",
+        "焼き鮭"
+      ],
+      [
+        "洗濯物をたたみながら",
+        "美咲は遠足のお弁当箱を赤いチェックのハンカチで包むことにした。",
+        "美咲が遠足のお弁当箱を包むのに選んだのは、ペンギン柄の手ぬぐい。朝すぐ使えるように出しておいた。",
+        "ペンギン柄の手ぬぐい"
+      ]
+    ],
+    "distractor": [
+      "運動会の思い出",
+      "運動会の日、美咲は昆布のおにぎりを食べて、花柄の風呂敷をきれいにたたんで帰ってきた。"
+    ],
+    "questions": [
+      "美咲が遠足のおにぎりに入れてほしいと言った具は何？",
+      "遠足のお弁当箱を包むために美咲が選んだものは？",
+      "What filling did Misaki ask for in her rice balls for the school trip?",
+      "美咲の遠足のお弁当を用意するとき、おにぎりの具は何にして、お弁当箱は何で包めばいい？",
+      "美咲は遠足におにぎりを何個持っていくの？",
+      "遠足のお弁当のおかずに美咲がリクエストした野菜は何？"
+    ]
+  },
+  {
+    "id": "graduation-portrait",
+    "lang": "ko",
+    "records": [
+      [
+        "사진관에 다녀온 날",
+        "지우는 졸업 사진을 찍을 때 연보라색 배경을 쓰기로 했다.",
+        "사진관에서 견본을 한참 넘겨 보던 지우가 졸업 사진 배경으로 짙은 남색을 골랐다.",
+        "짙은 남색"
+      ],
+      [
+        "현관에 챙겨 두기",
+        "지우가 졸업 사진을 찍을 때 손에 들고 싶다던 건 해바라기 한 송이였다.",
+        "지우는 졸업 사진을 찍을 때 할아버지의 낡은 필름 카메라를 손에 들고 싶다고 했다. 잊지 않게 가방에 넣어 뒀다.",
+        "할아버지의 낡은 필름 카메라"
+      ]
+    ],
+    "distractor": [
+      "동아리 전시회",
+      "지우는 연극 동아리 홍보 사진에서 흰색 벽을 배경으로 빨간 우산을 들고 서 있었다."
+    ],
+    "questions": [
+      "지우가 졸업 사진에 쓰려고 고른 배경은 무슨 색이야?",
+      "졸업 사진을 찍을 때 지우가 손에 들고 싶어 한 물건이 뭐였지?",
+      "Which background colour did Jiwoo pick for the graduation portrait?",
+      "지우의 졸업 사진은 배경을 무슨 색으로 하고 손에는 뭘 들고 찍기로 했지?",
+      "지우는 졸업 사진을 찍으러 몇 시까지 사진관에 가야 해?",
+      "지우가 졸업 사진을 몇 장 인화하기로 했어?"
+    ]
+  },
+  {
+    "id": "winter-coat-drive",
+    "lang": "fr",
+    "records": [
+      [
+        "En rentrant du travail",
+        "Pour la collecte de manteaux, Maëlle m’a demandé de déposer les sacs dans le hall de la mairie.",
+        "Maëlle vient de me rappeler pour la collecte de manteaux. Je dois déposer les sacs dans la salle de danse du gymnase.",
+        "dans la salle de danse du gymnase"
+      ],
+      [
+        "Tri du placard",
+        "Maëlle a mis de côté trois manteaux pour la collecte du quartier.",
+        "On a fini de vider le placard de l’entrée. Au total, Maëlle a mis de côté sept manteaux pour la collecte du quartier.",
+        "sept"
+      ]
+    ],
+    "distractor": [
+      "Le grand ménage du printemps",
+      "Lors de la collecte de livres, Maëlle a déposé deux cartons dans le préau de l’école."
+    ],
+    "questions": [
+      "Où Maëlle m’a-t-elle demandé de déposer les sacs pour la collecte de manteaux ?",
+      "Combien de manteaux Maëlle a-t-elle mis de côté pour la collecte du quartier ?",
+      "Where did Maëlle ask me to drop off the bags for the coat drive?",
+      "Pour la collecte du quartier, combien de manteaux Maëlle a-t-elle préparés et où dois-je les déposer ?",
+      "À quelle heure Maëlle termine-t-elle sa permanence à la collecte de manteaux ?",
+      "Quelle association va distribuer les manteaux donnés par Maëlle ?"
+    ]
+  },
+  {
+    "id": "balcony-tomatoes",
+    "lang": "it",
+    "records": [
+      [
+        "Un giro al vivaio",
+        "Pietro ha scelto i datterini da coltivare sul balcone.",
+        "Al vivaio Pietro ha cambiato idea sui pomodori da coltivare sul balcone. È tornato a casa con le piantine di cuore di bue.",
+        "cuore di bue"
+      ],
+      [
+        "Lavori del sabato",
+        "Per sostenere i pomodori sul balcone Pietro voleva usare una griglia di metallo.",
+        "Sabato abbiamo sistemato i vasi. Per sostenere i pomodori sul balcone Pietro ha usato le vecchie canne da pesca di suo zio.",
+        "le vecchie canne da pesca di suo zio"
+      ]
+    ],
+    "distractor": [
+      "Dietro casa dei nonni",
+      "Nell’orto dei nonni Pietro ha piantato dei pomodori San Marzano e li ha legati a dei pali di castagno."
+    ],
+    "questions": [
+      "Che varietà di pomodori ha scelto Pietro per il balcone?",
+      "Con che cosa ha sorretto Pietro le piante di pomodoro sul balcone?",
+      "What variety of tomato did Pietro choose to grow on the balcony?",
+      "Quali pomodori coltiva Pietro sul balcone e cosa ha usato per sostenerli?",
+      "Quanto ha speso Pietro per le piantine di pomodoro del balcone?",
+      "Quante volte alla settimana Pietro annaffia i pomodori sul balcone?"
+    ]
+  },
+  {
+    "id": "overnight-bus",
+    "lang": "pt",
+    "records": [
+      [
+        "A caminho da rodoviária",
+        "Combinei de esperar a Luísa na bilheteria quando ela chegasse de ônibus de madrugada.",
+        "A Luísa mandou uma mensagem do ônibus. Quando ela chegar de madrugada, vou esperar por ela ao lado da banca de revistas da rodoviária.",
+        "ao lado da banca de revistas da rodoviária"
+      ],
+      [
+        "Pedido para a viagem",
+        "A Luísa pediu que eu levasse um sanduíche de queijo para ela comer assim que descesse do ônibus.",
+        "Como o ônibus chega de madrugada, a Luísa me pediu para levar um pedaço de bolo de fubá para ela comer assim que desembarcar.",
+        "um pedaço de bolo de fubá"
+      ]
+    ],
+    "distractor": [
+      "Viagem de avião nas férias",
+      "Esperei a Luísa perto do balcão de informações do aeroporto com uma sacola de pães de queijo."
+    ],
+    "questions": [
+      "Em que ponto da rodoviária vou esperar a Luísa de madrugada?",
+      "O que a Luísa pediu para comer assim que descer do ônibus?",
+      "Where in the bus station will I wait for Luísa when she arrives overnight?",
+      "Quando a Luísa chegar de ônibus, onde devo esperar por ela e que lanche ela me pediu para levar?",
+      "De qual cidade saiu o ônibus da Luísa?",
+      "Qual é o número da plataforma de desembarque do ônibus da Luísa?"
+    ]
+  }
+]

@@ -1,5 +1,6 @@
 //! Local semantic retrieval over authorized canonical records, with truthful literal fallback.
 mod attribute;
+pub(crate) const CITATION_POLICY: &str = "citation-audit-v1";
 pub(crate) mod cache;
 mod claims;
 pub(crate) use claims::include_cross_language;
@@ -61,6 +62,7 @@ impl Mode {
 #[derive(Debug)]
 pub(crate) struct Query {
     pub(crate) plan: Option<question::Plan>,
+    pub(crate) audit_citations: bool,
     pub(crate) text: String,
     pub(crate) kind: Option<String>,
     pub(crate) limit: usize,
@@ -130,6 +132,7 @@ impl Query {
         };
         Ok(Self {
             plan: None,
+            audit_citations: false,
             text,
             kind,
             limit,
@@ -174,6 +177,13 @@ fn tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_'))
 }
 
+/// A navigation hit with no independent word match. Never use it as answer evidence.
+#[derive(Debug)]
+pub(crate) enum WordLead {
+    Form(crate::lexical::Match),
+    Fragment,
+}
+
 #[derive(Debug)]
 pub(crate) struct Record {
     pub(crate) id: String,
@@ -187,8 +197,7 @@ pub(crate) struct Record {
     pub(crate) phrase: bool,
     pub(crate) focused: bool,
     pub(crate) lexical: Option<crate::lexical::Match>,
-    /// Found only through another form of a word. A lead, ranked last and never evidence.
-    pub(crate) other_form: Option<crate::lexical::Match>,
+    pub(crate) word_lead: Option<WordLead>,
     pub(crate) alias: Option<String>,
     pub(crate) support: Option<dialogue::Support>,
 }
@@ -200,6 +209,13 @@ pub(crate) struct Snapshot {
     pub(crate) fingerprint: String,
 }
 impl Record {
+    fn word_match(&self) -> Option<&crate::lexical::Match> {
+        self.lexical.as_ref().or(match &self.word_lead {
+            Some(WordLead::Form(m)) => Some(m),
+            _ => None,
+        })
+    }
+
     fn matched_completion(&self) -> Option<&str> {
         let index = self.support.as_ref()?.completion()?;
         self.value["completed"].get(index)?.as_str()
@@ -270,9 +286,7 @@ impl Snapshot {
             let ra = &self.records[a.ordinal];
             let rb = &self.records[b.ordinal];
             let lexical = |r: &Record| {
-                r.lexical
-                    .as_ref()
-                    .or(r.other_form.as_ref())
+                r.word_match()
                     .map_or((0, f32::NEG_INFINITY), |m| (m.words.len(), m.score))
             };
             let (la, lb) = (lexical(ra), lexical(rb));
@@ -280,7 +294,7 @@ impl Snapshot {
                 .cmp(&ra.phrase)
                 .then_with(|| rb.focused.cmp(&ra.focused))
                 .then_with(|| rb.literal.cmp(&ra.literal))
-                .then_with(|| ra.other_form.is_some().cmp(&rb.other_form.is_some()))
+                .then_with(|| ra.word_lead.is_some().cmp(&rb.word_lead.is_some()))
                 .then_with(|| lb.0.cmp(&la.0))
                 .then_with(|| lb.1.total_cmp(&la.1))
                 .then_with(|| recent(a, b))
@@ -297,8 +311,7 @@ impl Snapshot {
             .iter()
             .filter(|h| {
                 let r = &self.records[h.ordinal];
-                // Another form of a word can add a lead, never outrank a match on meaning.
-                r.literal && r.other_form.is_none()
+                r.literal && r.word_lead.is_none()
             })
             .enumerate()
         {
@@ -362,8 +375,8 @@ impl Snapshot {
         }
         let multilingual = metadata.get("evidencePolicy").is_some();
         if query.mode == Mode::Hybrid {
-            self.fingerprint.push_str("direct-properties-v4");
-            self.fingerprint.push_str("translated-terms-v2");
+            self.fingerprint.push_str("direct-properties-v9");
+            self.fingerprint.push_str("translated-terms-v4");
             self.fingerprint.push_str("working-fields-v1");
         }
         if multilingual {
@@ -371,7 +384,7 @@ impl Snapshot {
         }
         let asks_when =
             query.mode == Mode::Hybrid && time_question(dialogue::core_question(&query.text));
-        let needs_schedule = claims::needs_schedule(query);
+        let needs_claim = claims::requirement(query);
         let standalone = query.mode == Mode::Hybrid && query.is_identifier();
         let question_ranking = query.mode == Mode::Hybrid
             && (dialogue::question(&query.text)
@@ -383,11 +396,12 @@ impl Snapshot {
                 }));
         // A missing optional model must not introduce a ranking pass or
         // change a cursor for an ordinary keyword query.
-        let reader = reader.filter(|r| {
+        let compact = reader.filter(|r| r.is_compact());
+        let reader = reader.filter(|r| !r.is_compact()).filter(|r| {
             if question_ranking || r.available() {
                 return true;
             }
-            metadata["reader"] = reader::summary("unavailable", 0);
+            metadata["reader"] = r.summary("unavailable", 0);
             false
         });
         let mut screened = HashMap::new();
@@ -419,7 +433,7 @@ impl Snapshot {
                     &query.text,
                     &codes,
                     asks_when,
-                    needs_schedule,
+                    needs_claim,
                     multilingual,
                     hit.span,
                 );
@@ -438,7 +452,14 @@ impl Snapshot {
                         .map(|h| assess(&self.records, h)),
                 );
             }
-            let count = hits.len().min(20);
+            // If the entire first window consists of leads, inspect one more
+            // bounded window. Keep the optional reader's own budget unchanged.
+            let mut count = hits.len().min(20);
+            if reader.is_none() && screened.values().all(std::result::Result::is_err) {
+                let end = hits.len().min(40);
+                screened.extend(hits[count..end].iter().map(|h| assess(&self.records, h)));
+                count = end;
+            }
             let head = &mut hits[..count];
             stages.push("question");
             if let Some(reader) = reader {
@@ -462,15 +483,42 @@ impl Snapshot {
                         .get(&h.ordinal)
                         .is_some_and(std::result::Result::is_err)
             });
+            evidence::prefer_specific(&query.text, &self.records, head, &screened);
             metadata["questionRanking"] = json!({"method":"supported-first-v2","candidates":count});
             self.fingerprint.push_str("supported-first-v2");
         }
-        metadata["stages"] = stages.into();
         if let Some(plan) = &query.plan {
             plan.arrange(&mut self, &mut hits);
             self.base["plan"]["kind"] = json!(query.kind);
             self.base["plan"]["filters"] = query.filters.describe();
         }
+        // The compact reader sees only the final ordered candidates. Its
+        // verdict may change evidence and the cursor, never membership or rank.
+        if let Some(reader) = compact.filter(|_| question_ranking) {
+            let status = reader.screen(query, &self.records, &mut hits, &mut screened);
+            self.fingerprint.push_str(&status.to_string());
+            for h in hits.iter().take(reader::MAX_RECORDS) {
+                if let Some(Ok(Some(proof))) = screened.get(&h.ordinal) {
+                    self.fingerprint.push_str(&self.records[h.ordinal].id);
+                    self.fingerprint.push_str(&proof.to_string());
+                }
+            }
+            metadata["reader"] = status;
+            stages.push("reader");
+        }
+        // Evaluate only ordinary positive verdicts, after every ranking stage.
+        // The same authorized window anchors the check on every cursor page.
+        let audit = if query.audit_citations && question_ranking && !standalone {
+            attribute::Audit::new(query, &hits, &self.records, &screened)
+        } else {
+            None
+        };
+        if audit.is_some() {
+            self.fingerprint.push_str(CITATION_POLICY);
+            metadata["citationPolicy"] = json!(CITATION_POLICY);
+            stages.push("citation_audit");
+        }
+        metadata["stages"] = stages.into();
         let mut binding = crate::pagination::binding(&json!([
             self.base["workspace"]["generation"],
             self.access_binding,
@@ -518,14 +566,18 @@ impl Snapshot {
                             &query.text,
                             &codes,
                             asks_when,
-                            needs_schedule,
+                            needs_claim,
                             multilingual,
                             h.span,
                         )
                     }) {
                         Ok(Some(clue)) => p["recallReason"]["corroboration"] = clue,
                         Err(reason) => p["leadOnly"] = json!(reason),
-                        Ok(None) => {}
+                        Ok(None) => {
+                            if let Some(reason) = audit.as_ref().and_then(|a| a.reject(r)) {
+                                p["leadOnly"] = json!(reason);
+                            }
+                        }
                     }
                     r.preview_passage(&mut p, preview);
                 }
@@ -617,7 +669,7 @@ impl Record {
         question: &str,
         codes: &[&str],
         asks_when: bool,
-        needs_schedule: bool,
+        needs_claim: claims::Requirement,
         multilingual: bool,
         span: Option<(usize, usize)>,
     ) -> std::result::Result<Option<Value>, &'static str> {
@@ -632,6 +684,14 @@ impl Record {
         }
         if matches!(self.support, Some(dialogue::Support::Subject(_))) {
             return Err("name_only");
+        }
+        if self.support.is_none()
+            && let Some(lead) = &self.word_lead
+        {
+            return Err(match lead {
+                WordLead::Form(_) => "word_form",
+                WordLead::Fragment => "fragment_only",
+            });
         }
         let span = span.filter(|&(_, end)| end <= working::summary_end(&self.value));
         if let Some(dialogue::Support::Claim(account)) = &self.support {
@@ -666,7 +726,7 @@ impl Record {
             return Err("question_only");
         }
         let question = dialogue::core_question(question);
-        if needs_schedule && self.value["kind"] == "memory" {
+        if needs_claim.applies(self) || attribute::missing_value(self, question) {
             return Err("missing_attribute");
         }
         let Some(reason) = self.lead_only(question, asks_when, multilingual, span) else {
@@ -938,8 +998,10 @@ impl Hit {
             json!({"projectName":name})
         } else if let Some(reason) = r.support.as_ref().and_then(dialogue::Support::reason) {
             reason
-        } else if let Some(m) = r.lexical.as_ref().or(r.other_form.as_ref()) {
+        } else if let Some(m) = r.word_match() {
             json!({"queryWords":m.words})
+        } else if matches!(r.word_lead, Some(WordLead::Fragment)) {
+            json!("query fragment")
         } else {
             json!("focused phrase")
         };

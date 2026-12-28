@@ -1,5 +1,19 @@
 # Documentation changes
 
+## 28 December 2026
+
+- [Source recovery and evidence checks](benchmarks/source-recovery.md) cover long journals, separate properties in one question and absent values. Development coverage improved. The independent comparison showed no recall gain or paired regressions. Restart existing hybrid search cursors after upgrading.
+- The [earlier MiniLM retrieval experiment](benchmarks/everyday-recall.md) added 120 development questions, a hidden-source comparison and a separate one-use test. That candidate failed the independent check and was removed.
+
+## 27 December 2026
+
+- [Default MiniLM follow-up](benchmarks/evidence-recall.md#default-minilm-follow-up) adds checks for preferences, activities and event schedules. Evidence Recall@5 stayed at 94/112 on the original questions. A separate set of 48 new development examples checks both a supported answer and withholding evidence when that answer is hidden.
+- [Hybrid search](semantic-search.md#results-and-freshness) now checks word boundaries before treating a phrase as exact. Searching for `ticket` can still find `tickets` as a lead. Legacy literal lookup keeps its substring matches. Restart older search cursors after the change to `bm25-v6`.
+- The [word boundary comparison](memory-evaluation.md#comparing-the-two-pinned-local-profiles) against `2bf5f22` found no changes in 897 observations per profile on `dev,seen`. First-pass hybrid evidence Recall@5 stayed at 73.2% without a model and 78.6% with either MiniLM or E5.
+- [Follow-up evidence checks](benchmarks/evidence-recall.md) raised hybrid evidence Recall@5 to 83.93% with MiniLM and 85.71% with E5 and the optional reader. They cover longer journals, rescheduled events, routes, storage and multilingual questions. Older hybrid cursors need a fresh search. The default remains MiniLM. The strict quality gate remains open and the final holdout stays sealed.
+- [Moment clues](context-retrieval.md) and [the reading room](garden-explorer.md) show matching passages from long accounts. Today checks for a new local day and avoids repeating anniversary stories in Rediscover.
+- The [walk](garden-art.md#how-the-walk-stays-responsive) defers the outer terrain patches when it opens. The [database viewer](database-viewer.md) can step through row details across page boundaries.
+
 ## 26 December 2026
 
 - Described the new leaves, turf and path detail in the desktop walk, the finer level for graphics cards with time to spare, and the parallel shader build at the start in [Making the rose garden](garden-art.md#how-the-walk-stays-responsive).

@@ -1,0 +1,410 @@
+[
+  {
+    "id": "dogsitting",
+    "lang": "en",
+    "records": [
+      [
+        "The spare key",
+        "Nora left the spare key for the dog sitter under the flowerpot.",
+        "The flowerpot cracked. Nora moved the spare key for the dog sitter to the blue mailbox.",
+        "the blue mailbox"
+      ],
+      [
+        "Sunday walk",
+        "Nora asked her brother to walk Pippin on Sunday.",
+        "Her brother had a shift change. In the end, Priya took Pippin for his Sunday walk.",
+        "Priya"
+      ]
+    ],
+    "distractor": [
+      "After the walk",
+      "Nora gave her brother the key to the garden shed so he could put away Pippin’s muddy lead."
+    ],
+    "questions": [
+      "Where did Nora move the spare key for the dog sitter?",
+      "Who took Pippin for a walk on Sunday?",
+      "¿Dónde dejó Nora la llave de repuesto para quien iba a cuidar al perro?",
+      "Where did Nora put the dog sitter’s spare key and who walked Pippin on Sunday?",
+      "What time did Pippin’s Sunday walk start?",
+      "¿Cuánto le pagó Nora a la persona que cuidó al perro?"
+    ],
+    "translations": [
+      "Où Nora a-t-elle mis le double de la clé pour la personne qui garde le chien ?",
+      "Qui a promené Pippin dimanche ?"
+    ]
+  },
+  {
+    "id": "book-drive",
+    "lang": "es",
+    "records": [
+      [
+        "Cuentos para el barrio",
+        "Inés contó veinte cajas de cuentos infantiles antes de salir.",
+        "Dos cajas eran de revistas. Inés entregó dieciocho cajas de cuentos infantiles a la biblioteca del barrio.",
+        "dieciocho cajas"
+      ],
+      [
+        "Novelas usadas",
+        "Bruno iba a dejar las novelas usadas en la biblioteca del barrio.",
+        "Como la biblioteca ya tenía esas ediciones, Bruno llevó las novelas usadas al centro de mayores.",
+        "centro de mayores"
+      ]
+    ],
+    "distractor": [
+      "El puesto de la feria",
+      "Bruno e Inés vendieron seis cajas de revistas en la feria del libro para comprar estantes para la biblioteca."
+    ],
+    "questions": [
+      "¿Cuántas cajas de cuentos infantiles entregó Inés a la biblioteca?",
+      "¿Adónde llevó Bruno las novelas usadas?",
+      "How many boxes of children’s stories did Inés donate to the library?",
+      "¿Cuántas cajas de cuentos llevó Inés a la biblioteca y dónde acabaron las novelas usadas de Bruno?",
+      "¿Qué día entregó Inés los cuentos infantiles?",
+      "Who helped Bruno carry the used novels?"
+    ],
+    "translations": [
+      "Quante scatole di racconti per bambini ha consegnato Inés alla biblioteca?",
+      "Dove ha portato Bruno i romanzi usati?"
+    ]
+  },
+  {
+    "id": "chorale",
+    "lang": "fr",
+    "records": [
+      [
+        "Répétition de la chorale",
+        "La répétition de la chorale de Salomé était prévue le mercredi.",
+        "Depuis la rentrée, la chorale de Salomé répète le jeudi, juste après les cours.",
+        "jeudi"
+      ],
+      [
+        "Trajet du retour",
+        "Salomé pensait rentrer à vélo après les répétitions de la chorale.",
+        "Il fait déjà nuit à la sortie. Après chaque répétition de la chorale, Salomé rentre en tramway.",
+        "en tramway"
+      ]
+    ],
+    "distractor": [
+      "Soir de concert",
+      "Dimanche, après le concert de la chorale, Salomé a pris un taxi avec sa tante pour rentrer chez elle."
+    ],
+    "questions": [
+      "Quel jour de la semaine la chorale de Salomé répète-t-elle maintenant ?",
+      "Comment Salomé rentre-t-elle chez elle après les répétitions de la chorale ?",
+      "An welchem Wochentag probt Salomés Chor jetzt?",
+      "Quel jour la chorale de Salomé répète-t-elle et comment rentre-t-elle après la répétition ?",
+      "Qui dirige la chorale de Salomé ?",
+      "Wie lange dauert die Chorprobe von Salomé?"
+    ],
+    "translations": [
+      "What day of the week does Salomé’s choir rehearse these days?",
+      "How does Salomé get home after choir practice?"
+    ]
+  },
+  {
+    "id": "plant-swap",
+    "lang": "de",
+    "records": [
+      [
+        "Beim Pflanzentausch",
+        "Greta wollte beim Pflanzentausch ihre Tomatensetzlinge gegen Basilikum tauschen.",
+        "Das Basilikum war schon weg. Greta bekam beim Pflanzentausch Zitronenmelisse für ihre Tomatensetzlinge.",
+        "Zitronenmelisse"
+      ],
+      [
+        "Ein Platz für die Kräuter",
+        "Greta stellte den neuen Kräutertopf zuerst auf die Fensterbank in der Küche.",
+        "In der Küche war es zu dunkel. Gretas neuer Kräutertopf steht jetzt auf dem Balkon.",
+        "auf dem Balkon"
+      ]
+    ],
+    "distractor": [
+      "Die letzte Kiste",
+      "Greta half Falk nach dem Pflanzentausch, seine Kiste mit Rosmarin in den Wintergarten zu tragen."
+    ],
+    "questions": [
+      "Was bekam Greta beim Pflanzentausch für ihre Tomatensetzlinge?",
+      "Wo steht Gretas neuer Kräutertopf jetzt?",
+      "O que Greta recebeu em troca das mudas de tomate na feira de plantas?",
+      "Welche Pflanze hat Greta für die Tomatensetzlinge bekommen und wo steht ihr neuer Kräutertopf?",
+      "Welche Farbe hat Gretas neuer Kräutertopf?",
+      "Quem deu as mudas de tomate a Greta antes da feira?"
+    ],
+    "translations": [
+      "Wat kreeg Greta op de plantenruil voor haar tomatenplantjes?",
+      "Waar staat de nieuwe kruidenpot van Greta nu?"
+    ]
+  },
+  {
+    "id": "sofa-repair",
+    "lang": "pt",
+    "records": [
+      [
+        "Orçamento do sofá",
+        "A tapeçaria pediu 450 reais para reformar o sofá de Lúcia.",
+        "Depois do desconto, Lúcia pagou 380 reais pela reforma do sofá.",
+        "380 reais"
+      ],
+      [
+        "Nova capa",
+        "Lúcia encomendou uma capa cinza para o sofá.",
+        "A loja trocou a encomenda antes da entrega. A capa nova do sofá de Lúcia é verde-oliva.",
+        "verde-oliva"
+      ]
+    ],
+    "distractor": [
+      "A poltrona",
+      "Lúcia pagou 120 reais pela capa azul da poltrona que fica ao lado do sofá."
+    ],
+    "questions": [
+      "Quanto Lúcia pagou pela reforma do sofá?",
+      "Qual é a cor da capa nova do sofá de Lúcia?",
+      "Combien Lúcia a-t-elle payé pour faire rénover son canapé ?",
+      "Quanto custou a reforma do sofá de Lúcia e de que cor é a capa nova?",
+      "Quanto tempo levou a reforma do sofá de Lúcia?",
+      "En quelle matière est faite la nouvelle housse du canapé de Lúcia ?"
+    ],
+    "translations": [
+      "¿Cuánto pagó Lúcia por reparar el sofá?",
+      "¿De qué color es la nueva funda del sofá de Lúcia?"
+    ]
+  },
+  {
+    "id": "dinner",
+    "lang": "it",
+    "records": [
+      [
+        "Pasta fresca",
+        "Dario aveva preparato gli spinaci per il ripieno dei ravioli.",
+        "Gli spinaci sono finiti nella frittata. Per la cena di sabato Dario ha farcito i ravioli con la zucca.",
+        "la zucca"
+      ],
+      [
+        "Il dolce",
+        "Dario aveva chiesto a sua cugina di portare il dolce per la cena di sabato.",
+        "La cugina di Dario era di turno in ospedale. Alla cena di sabato il dolce lo ha portato Enzo.",
+        "Enzo"
+      ]
+    ],
+    "distractor": [
+      "La sera prima",
+      "Venerdì Luca ha insegnato a Dario a fare i ravioli con la ricotta. La cugina di Dario ha portato una torta."
+    ],
+    "questions": [
+      "Con cosa ha farcito Dario i ravioli per la cena di sabato?",
+      "Chi ha portato il dolce alla cena di sabato di Dario?",
+      "Dario 在周六的晚餐上用什么做了意大利饺子的馅？",
+      "Che ripieno ha usato Dario per i ravioli di sabato e chi ha portato il dolce quella sera?",
+      "Quanti ravioli ha preparato Dario per la cena di sabato?",
+      "Dario 周六的晚餐有多少位客人？"
+    ],
+    "translations": [
+      "What filling did Dario use for the ravioli at Saturday’s dinner?",
+      "Who brought dessert to Dario’s dinner on Saturday?"
+    ]
+  },
+  {
+    "id": "museum-trip",
+    "lang": "zh",
+    "records": [
+      [
+        "参观预约",
+        "许宁订了上午十点的博物馆门票。",
+        "上午要开会，许宁把博物馆的入场时间改到了下午两点半。",
+        "下午两点半"
+      ],
+      [
+        "寄存行李",
+        "许宁原本想把背包寄存在地铁站。",
+        "地铁站的柜子都满了。许宁把背包寄存在博物馆一楼的服务台。",
+        "博物馆一楼的服务台"
+      ]
+    ],
+    "distractor": [
+      "回程",
+      "许宁的朋友林佳下午四点离开博物馆，去地铁站的储物柜取回了自己的背包。"
+    ],
+    "questions": [
+      "许宁把博物馆的入场时间改到了几点？",
+      "许宁最后把背包寄存在哪里？",
+      "What is Xu Ning’s new entry time for the museum?",
+      "许宁改约了几点进博物馆，背包又寄存在什么地方？",
+      "许宁的博物馆门票花了多少钱？",
+      "How heavy was Xu Ning’s backpack?"
+    ],
+    "translations": [
+      "許寧さんが予約を変更した後の博物館の入場時刻は何時ですか？",
+      "許寧さんは結局どこにリュックを預けましたか？"
+    ]
+  },
+  {
+    "id": "pottery",
+    "lang": "ja",
+    "records": [
+      [
+        "陶芸教室の作品",
+        "美咲は陶芸教室で湯のみを作るつもりだった。",
+        "先生の見本を見て気が変わった。美咲が陶芸教室で作ったのは花瓶だった。",
+        "花瓶"
+      ],
+      [
+        "窯を開けるまで",
+        "美咲は陶芸教室の作品を翌週には持ち帰れると思っていた。",
+        "窯の修理で予定が延びた。美咲が陶芸教室の作品を受け取るまでにかかったのは三週間だった。",
+        "三週間"
+      ]
+    ],
+    "distractor": [
+      "先月の体験会",
+      "先月、美咲の妹は同じ陶芸教室で小皿を作った。妹の作品は十日で焼き上がった。"
+    ],
+    "questions": [
+      "美咲は陶芸教室で何を作りましたか？",
+      "美咲が陶芸教室の作品を受け取るまでにどれくらいかかりましたか？",
+      "미사키는 도예 수업에서 무엇을 만들었나요?",
+      "美咲は陶芸教室で何を作り、受け取るまでにどれくらい待ちましたか？",
+      "美咲の陶芸教室の先生の名前は何ですか？",
+      "미사키의 도예 수업은 몇 시에 시작했나요?"
+    ],
+    "translations": [
+      "美咲在陶艺课上做了什么？",
+      "美咲等了多久才拿到陶艺课上的作品？"
+    ]
+  },
+  {
+    "id": "swim-meet",
+    "lang": "ko",
+    "records": [
+      [
+        "수영 대회 결과",
+        "민준은 수영 대회 자유형 결승에서 자신이 4위인 줄 알았다.",
+        "공식 기록을 확인했다. 민준은 수영 대회 자유형 결승에서 3위를 차지했다.",
+        "3위"
+      ],
+      [
+        "계주 준비",
+        "민준은 계주에서 첫 번째로 출발할 예정이었다.",
+        "감독이 순서를 바꿨다. 민준은 이번 수영 대회 계주에서 마지막 주자로 나섰다.",
+        "마지막 주자"
+      ]
+    ],
+    "distractor": [
+      "친구의 기록",
+      "민준과 같은 팀인 지호는 배영 결승에서 2위를 했고 계주에서는 두 번째로 출발했다."
+    ],
+    "questions": [
+      "민준은 수영 대회 자유형 결승에서 몇 위를 했나요?",
+      "이번 수영 대회에서 민준은 계주 몇 번째 주자였나요?",
+      "What place did Minjun finish in the freestyle final at the swim meet?",
+      "민준은 자유형 결승에서 몇 위를 했고 계주에서는 어떤 순서로 나섰나요?",
+      "민준의 자유형 결승 기록은 몇 초였나요?",
+      "Which pool hosted Minjun’s swim meet?"
+    ],
+    "translations": [
+      "ミンジュンは水泳大会の自由形決勝で何位でしたか？",
+      "今回の水泳大会でミンジュンはリレーの何番目に泳ぎましたか？"
+    ]
+  },
+  {
+    "id": "tailoring",
+    "lang": "ms",
+    "records": [
+      [
+        "Baju raya",
+        "Farah mahu menempah baju raya di kedai jahit dekat rumah.",
+        "Kedai itu sudah penuh dengan tempahan. Mak Cik Zaiton yang menjahit baju raya Farah tahun ini.",
+        "Mak Cik Zaiton"
+      ],
+      [
+        "Butang tambahan",
+        "Farah menyimpan butang tambahan untuk baju rayanya di dalam laci meja.",
+        "Selepas mengemas bilik, Farah memindahkan butang tambahan untuk baju rayanya ke dalam tin biskut.",
+        "tin biskut"
+      ]
+    ],
+    "distractor": [
+      "Tempahan adik",
+      "Farah membawa adiknya ke kedai jahit di pasar. Puan Hana menjahit baju raya adiknya dan membungkus butang tambahan dalam sampul kecil."
+    ],
+    "questions": [
+      "Siapa yang menjahit baju raya Farah tahun ini?",
+      "Di manakah Farah menyimpan butang tambahan untuk baju rayanya selepas mengemas bilik?",
+      "Who sewed Farah’s Eid outfit this year?",
+      "Siapa yang menjahit baju raya Farah tahun ini dan di mana Farah menyimpan butang tambahan selepas mengemas bilik?",
+      "Apakah warna baju raya Farah tahun ini?",
+      "How many spare buttons did Farah get for her Eid outfit?"
+    ],
+    "translations": [
+      "Siapa yang menjahit baju Lebaran Farah tahun ini?",
+      "Di mana Farah menyimpan kancing cadangan baju Lebarannya setelah merapikan kamar?"
+    ]
+  },
+  {
+    "id": "rowboat",
+    "lang": "nl",
+    "records": [
+      [
+        "De naam op de boeg",
+        "Bram wilde zijn roeiboot de naam Waterlelie geven.",
+        "Er lag al een boot met die naam in de haven. Bram heeft zijn roeiboot uiteindelijk Zilvermeeuw genoemd.",
+        "Zilvermeeuw"
+      ],
+      [
+        "Ligplaats",
+        "Bram kon zijn roeiboot eerst aan de steiger bij de molen leggen.",
+        "De steiger bij de molen is afgesloten. Brams roeiboot ligt nu bij de oude sluis.",
+        "bij de oude sluis"
+      ]
+    ],
+    "distractor": [
+      "De eerste tocht",
+      "Bram roeide met zijn buurvrouw naar de molen. Haar zeilboot heet Zwaluw en ligt bij de brug."
+    ],
+    "questions": [
+      "Hoe heeft Bram zijn roeiboot uiteindelijk genoemd?",
+      "Waar ligt de roeiboot van Bram nu?",
+      "Wie hat Bram sein Ruderboot schließlich genannt?",
+      "Hoe heet de roeiboot van Bram en waar ligt die nu?",
+      "Hoe lang is de roeiboot van Bram?",
+      "In welchem Jahr hat Bram sein Ruderboot gekauft?"
+    ],
+    "translations": [
+      "What name did Bram finally give his rowing boat?",
+      "Where is Bram’s rowing boat moored now?"
+    ]
+  },
+  {
+    "id": "coffee-stall",
+    "lang": "id",
+    "records": [
+      [
+        "Kopi pagi",
+        "Rani menjual kopi susu di depan sekolah setiap pagi.",
+        "Sekolah sedang direnovasi. Sekarang Rani berjualan kopi susu di samping kantor pos setiap pagi.",
+        "di samping kantor pos"
+      ],
+      [
+        "Jam buka",
+        "Rani biasa membuka kios kopi susunya pukul tujuh pagi.",
+        "Banyak pelanggan berangkat kerja lebih awal. Kios kopi susu Rani kini buka mulai pukul setengah enam pagi.",
+        "setengah enam pagi"
+      ]
+    ],
+    "distractor": [
+      "Giliran sore",
+      "Sore hari, adik Rani membuka kios jus di depan kantor pos mulai pukul tiga. Rani membantu mencuci gelas."
+    ],
+    "questions": [
+      "Di mana Rani berjualan kopi susu setiap pagi sekarang?",
+      "Pukul berapa kios kopi susu Rani mulai buka sekarang?",
+      "Rani 现在每天早上在哪里卖牛奶咖啡？",
+      "Di mana Rani berjualan kopi susu sekarang dan pukul berapa kiosnya buka?",
+      "Berapa harga segelas kopi susu di kios Rani?",
+      "Rani 的牛奶咖啡摊每周哪天休息？"
+    ],
+    "translations": [
+      "Where does Rani sell coffee with milk in the mornings now?",
+      "What time does Rani’s coffee stall open these days?"
+    ]
+  }
+]

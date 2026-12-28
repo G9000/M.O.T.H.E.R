@@ -8,19 +8,33 @@ use serde_json::{Value, json};
 mod account;
 mod activity;
 mod calendar;
+mod colour;
 mod dates;
+mod events;
 mod interval;
+mod journey;
+mod long_form;
 mod names;
+mod pair;
+mod payment;
 mod phrasing;
 mod pivot;
 mod places;
+mod preferences;
 mod qualification;
 mod readings;
 mod recurring;
 mod retail;
+mod routines;
 mod schedule;
+mod storage;
 mod transducer;
+mod transfer;
+mod transport;
 mod vocabulary;
+pub(super) use calendar::weekdays;
+pub(super) use colour::has_colour;
+pub(super) use interval::small_number;
 use names::Subject;
 pub(super) use names::latin;
 use phrasing::{Owner, canonical, detail, heading, normalize_question, parse};
@@ -39,6 +53,7 @@ enum Field {
     LessonDay,
     When,
     EventDate,
+    RescheduledDate,
     EventTime,
     ActivityPlace(places::Activity),
     Recurring(recurring::Role),
@@ -53,7 +68,7 @@ impl Field {
             Self::Opens => "opening_hours",
             Self::Closes => "closing_hours",
             Self::Venue => "venue",
-            Self::EventDate | Self::When => "event_date",
+            Self::EventDate | Self::RescheduledDate | Self::When => "event_date",
             Self::EventTime => "event_time",
             Self::ActivityPlace(_) => "activity_location",
             Self::Weekday | Self::LessonDay | Self::Recurring(_) => "weekday",
@@ -69,24 +84,116 @@ pub(super) fn requested_owner(q: &str) -> Option<&str> {
     }
 }
 
-/// A keyword match can quote a plan or a different person's lesson. When
-/// the question specifies a known role, keep leads until that role is proved.
-pub(super) fn needs_schedule(query: &Query) -> bool {
+const SHORT: usize = 2048;
+const JOURNAL: usize = 32 * 1024;
+
+pub(super) fn transcription(latin_name: &str, local: &str) -> bool {
+    latin(latin_name)
+        && !latin(local)
+        && Subject::new(latin_name)
+            .and_then(|s| s.align(local))
+            .is_some()
+}
+
+fn eligible(title: &str, body: &str, max: usize) -> bool {
+    title.len() <= 512 && body.len() <= max && !body.trim_start().starts_with(['{', '['])
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Requirement {
+    None,
+    Role,
+    Bounded(usize),
+}
+
+impl Requirement {
+    pub(super) fn applies(self, record: &Record) -> bool {
+        record.value["kind"] == "memory"
+            && match self {
+                Self::None => false,
+                Self::Role => true,
+                Self::Bounded(max) => eligible(
+                    record.value["title"].as_str().unwrap_or_default(),
+                    record.value["content"].as_str().unwrap_or_default(),
+                    max,
+                ),
+            }
+    }
+}
+
+/// A keyword hit can describe a plan, a rejected choice or a different
+/// participant. Only require a bounded parser's verdict within its scope.
+pub(super) fn requirement(query: &Query) -> Requirement {
     if !can_compare(query) {
-        return false;
+        return Requirement::None;
     }
     let q = normalize_question(dialogue::core_question(&query.text));
+    if pair::parse(&q).is_some() {
+        return Requirement::Bounded(JOURNAL);
+    }
+    if let Some(request) = Specific::parse(&q) {
+        // A free-form description can answer a property without using a
+        // short declarative pattern. Only enforce these two checks when
+        // the account itself identifies a supported construction.
+        if matches!(request, Specific::Colour(_) | Specific::Payment(_)) {
+            return Requirement::None;
+        }
+        return Requirement::Bounded(request.limit());
+    }
+    if routines::request(&q).is_some()
+        || preferences::request(&q).is_some_and(|p| p.requires_check())
+    {
+        return Requirement::Bounded(SHORT);
+    }
     // Even an unrecognized activity needs the right participant.
     match parse(&q) {
+        Some((_, _, Field::When)) if q.starts_with("when does ") => Requirement::Bounded(SHORT),
         Some((
             _,
             _,
-            Field::Recurring(_) | Field::EventDate | Field::EventTime | Field::ActivityPlace(_),
-        )) => true,
-        Some((Owner::Named(_), object, Field::Opens | Field::Closes)) => {
-            retail::Shop::parse(object).is_some()
+            Field::Recurring(_)
+            | Field::EventDate
+            | Field::RescheduledDate
+            | Field::EventTime
+            | Field::ActivityPlace(_),
+        )) => Requirement::Role,
+        Some((Owner::Named(_), object, Field::Opens | Field::Closes))
+            if retail::Shop::parse(object).is_some() =>
+        {
+            Requirement::Role
         }
-        _ => false,
+        _ => Requirement::None,
+    }
+}
+
+enum Specific<'a> {
+    Colour(colour::Request<'a>),
+    Payment(payment::Request<'a>),
+    Journey(journey::Request),
+    Decision(long_form::Request),
+    Storage(storage::Request<'a>),
+    Transfer(transfer::Request<'a>),
+    Transport(transport::Request<'a>),
+}
+
+impl<'a> Specific<'a> {
+    fn limit(&self) -> usize {
+        if matches!(self, Self::Decision(_)) {
+            JOURNAL
+        } else {
+            SHORT
+        }
+    }
+
+    fn parse(q: &'a str) -> Option<Self> {
+        journey::request(q)
+            .map(Self::Journey)
+            .or_else(|| long_form::request(q).map(Self::Decision))
+            .or_else(|| storage::request(q).map(Self::Storage))
+            .or_else(|| transfer::request(q).map(Self::Transfer))
+            .or_else(|| transport::request(q).map(Self::Transport))
+            .or_else(|| colour::request(q).map(Self::Colour))
+            .or_else(|| payment::request(q).map(Self::Payment))
     }
 }
 
@@ -150,6 +257,8 @@ fn valid_name(value: &str) -> bool {
                 | "tba"
                 | "pending"
                 | "undecided"
+                | "something"
+                | "someone"
                 | "tbd"
                 | "unclear"
                 | "inconnu"
@@ -183,6 +292,7 @@ fn says(rest: &str, field: Field) -> bool {
         | Field::Recurring(_)
         | Field::When
         | Field::EventDate
+        | Field::RescheduledDate
         | Field::EventTime
         | Field::ActivityPlace(_) => false,
         Field::Opens | Field::Closes => schedule::hours(rest, field),
@@ -223,6 +333,11 @@ fn says(rest: &str, field: Field) -> bool {
             });
             korean
                 || japanese
+                || phrasing::prefix(rest, concat!(
+                    " is under | is underneath | is beside | is behind | is inside | is next to |",
+                    " está debajo de | está dentro de | está junto a | est dans | est sous | est derrière |",
+                    " is on the | is in the | is at the "
+                )).is_some_and(schedule::place)
                 || [
                     " is in ",
                     " is at ",
@@ -253,6 +368,35 @@ struct Property<'a> {
     entry: &'a str,
     field: Field,
     shop: Option<retail::Shop<'a>>,
+}
+
+impl Property<'_> {
+    fn limit(&self) -> usize {
+        if matches!(self.subject, Owner::Named(_)) && self.entry.contains('\t') {
+            JOURNAL
+        } else {
+            SHORT
+        }
+    }
+
+    fn find(&self, title: &str, body: &str) -> Option<Claim> {
+        if body.len() <= SHORT {
+            return locate(self, title, body);
+        }
+        // Keep the short-account limit for structured properties. A journal
+        // with a general heading must establish the full relationship in
+        // its narrative, with every statement inside the inspection limit.
+        if heading(&canonical(title)).is_some_and(|(_, topic)| {
+            term_row(TERMS, topic).is_some() || schedule::lesson(topic).is_some()
+        }) || narrative(body)
+            .1
+            .split_inclusive(SENTENCE_END)
+            .any(|s| s.len() > SHORT)
+        {
+            return None;
+        }
+        account::standalone(self, body)
+    }
 }
 
 fn term_row<'a>(terms: &'a str, object: &str) -> Option<&'a str> {
@@ -373,6 +517,38 @@ fn assertion(
     let text = lower.strip_prefix("correction: ").unwrap_or(&lower);
     let direct = detail(text, owner, entry);
     let found = match (field, owner, direct) {
+        (Field::Name, Owner::Named(name), None) => {
+            let Some((_, rest)) = text
+                .strip_prefix(name)
+                .and_then(|s| phrasing::has_item(s, entry))
+            else {
+                return Assertion::Other;
+            };
+            let Some(value) = phrasing::prefix(
+                rest,
+                concat!(
+                    " named | called | que se llama | llamado | llamada | qui s'appelle | qui s’appelle |",
+                    " namens | chamado | chamada | bernama |叫"
+                ),
+            ) else {
+                return Assertion::Disputed;
+            };
+            if !valid_name(value) {
+                return Assertion::Disputed;
+            }
+            true
+        }
+        (
+            Field::Location,
+            _,
+            Some(
+                " is at risk" | " is at stake" | " is on sale" | " is on loan" | " is on display"
+                | " is in use" | " is in trouble" | " está en oferta" | " está en venta"
+                | " est en panne",
+            ),
+        ) => {
+            return Assertion::Disputed;
+        }
         (Field::Action(action), Owner::Named(name), _) => action.confirms(text, name, entry),
         (_, _, Some(rest)) => says(rest, field),
         (Field::Venue, Owner::Named(name), _) => schedule::hosts(text, name, topic),
@@ -446,7 +622,10 @@ fn locate(property: &Property<'_>, original_title: &str, body: &str) -> Option<C
         Some(topic)
     };
     let on_topic = entry.split(['\t', '|']).any(|term| Some(term) == noun);
-    let event = matches!(field, Field::When | Field::EventDate | Field::EventTime);
+    let event = matches!(
+        field,
+        Field::When | Field::EventDate | Field::RescheduledDate | Field::EventTime
+    );
     if event && !on_topic {
         return journal();
     }
@@ -570,45 +749,128 @@ pub(crate) fn include_cross_language(query: &Query, records: &mut [Record]) {
     if !can_compare(query) {
         return;
     }
-    let lower = normalize_question(dialogue::core_question(&query.text));
-    if let Some(request) = property(TERMS, &lower)
-        && include_direct_claims(query, records, &request)
+    let question = dialogue::core_question(&query.text);
+    let lower = normalize_question(question);
+    if let Some(parts) = pair::parse(&lower) {
+        pair::include(query, records, parts);
+        return;
+    }
+    let matched = match Specific::parse(&lower) {
+        Some(request) => {
+            let first_person = matches!(&request, Specific::Storage(item) if item.first_person());
+            include_direct_claims(
+                query,
+                records,
+                request.limit(),
+                first_person,
+                |title, body| match &request {
+                    Specific::Journey(trip) => trip.parse(title, body),
+                    Specific::Decision(decision) => Some((decision.locate(title, body)?, None)),
+                    Specific::Storage(item) => Some((item.locate(body)?, None)),
+                    Specific::Transfer(exchange) => Some((exchange.locate(body)?, None)),
+                    Specific::Transport(trip) => Some((trip.locate(body)?, None)),
+                    Specific::Colour(colour) => Some((colour.locate(body)?, None)),
+                    Specific::Payment(payment) => Some((payment.locate(body)?, None)),
+                },
+            )
+        }
+        None => property(TERMS, &lower).is_some_and(|request| {
+            include_direct_claims(
+                query,
+                records,
+                request.limit(),
+                matches!(request.subject, Owner::Writer),
+                |t, b| Some((request.find(t, b)?, None)),
+            )
+        }),
+    };
+    if matched {
+        return;
+    }
+    if let Some(preference) = preferences::request(&lower)
+        && include_direct_claims(query, records, SHORT, preference.first_person(), |_, b| {
+            Some((preference.screen(b)?, None))
+        })
+    {
+        return;
+    }
+    if let Some(activity) = routines::request(&lower)
+        && include_direct_claims(query, records, SHORT, false, |t, b| {
+            Some((activity.locate(t, b)?, None))
+        })
+    {
+        return;
+    }
+    // Never let a looser event match overrule a specialised parser's veto.
+    if let Some(event) = events::request(question, &lower)
+        && !records
+            .iter()
+            .any(|r| matches!(r.support, Some(dialogue::Support::Claim(_))))
+        && include_direct_claims(query, records, SHORT, false, |_, b| {
+            Some((event.locate(b)?, None))
+        })
     {
         return;
     }
     super::translated::include_translated_leads(query, records, &lower);
 }
 
-fn include_direct_claims(query: &Query, records: &mut [Record], request: &Property<'_>) -> bool {
+fn include_direct_claims(
+    query: &Query,
+    records: &mut [Record],
+    max: usize,
+    first_person: bool,
+    inspect: impl Fn(&str, &str) -> Option<(Claim, Option<String>)>,
+) -> bool {
     let mut matches = 0;
+    let mut routes = 0;
+    let mut venue = None;
+    let mut destination = None;
     for r in records.iter_mut().filter(|r| query.includes(r)) {
         if r.value["kind"] != "memory" {
             continue;
         }
         let title = r.value["title"].as_str().unwrap_or_default();
         let body = r.value["content"].as_str().unwrap_or_default();
-        if title.len() > 512 || body.len() > 2048 || body.trim_start().starts_with(['{', '[']) {
+        if !eligible(title, body, max) {
             continue;
         }
-        if let Some(mut account) = locate(request, title, body) {
-            if matches!(request.subject, Owner::Writer) && r.value["basis"] != "owner_statement" {
+        if let Some((mut account, place)) = inspect(title, body) {
+            if first_person && r.value["basis"] != "owner_statement" {
                 account = Claim::Review("unverified_speaker");
             } else if !matches!(
                 r.value["basis"].as_str(),
                 Some("owner_statement" | "source")
             ) {
                 account = Claim::Review("inferred_account");
-            } else if matches!(account, Claim::Direct { .. }) {
+            } else if let Claim::Direct { kind, .. } = account {
                 r.literal = true;
-                matches += 1;
+                if kind == "transport_route" {
+                    routes += 1;
+                    destination = place;
+                } else {
+                    matches += 1;
+                    venue = place;
+                }
             }
             r.support = Some(dialogue::Support::Claim(account));
         }
     }
     for r in records {
         match &mut r.support {
-            Some(dialogue::Support::Claim(account @ Claim::Direct { .. })) if matches > 1 => {
-                *account = Claim::Review("multiple_accounts")
+            Some(dialogue::Support::Claim(account @ Claim::Direct { .. })) => {
+                let route = matches!(
+                    account,
+                    Claim::Direct {
+                        kind: "transport_route",
+                        ..
+                    }
+                );
+                if matches > 1 || route && routes > 1 {
+                    *account = Claim::Review("multiple_accounts")
+                } else if route && destination.is_some() && destination != venue {
+                    *account = Claim::Review("missing_topic")
+                }
             }
             Some(dialogue::Support::Claim(Claim::Unconfirmed(_))) if matches == 0 => {
                 r.literal = true
@@ -616,7 +878,7 @@ fn include_direct_claims(query: &Query, records: &mut [Record], request: &Proper
             _ => {}
         }
     }
-    matches > 0
+    matches > 0 || routes > 0
 }
 
 pub(super) fn corroborate(record: &super::Record, q: &str) -> Option<Value> {
@@ -851,6 +1113,33 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn the_name_must_modify_the_requested_pet() {
+        let q = "What is Lena's cat called?";
+        for text in [
+            "Lena has a cat named Moon.",
+            "Lena tiene una gata que se llama Luna.",
+            "Lena a un chat qui s'appelle Lune.",
+            "Lena有一只猫叫月亮。",
+        ] {
+            assert_eq!(
+                check(super::TERMS, q, "Journal", text),
+                Some((0, text.len(), "name")),
+                "{text}"
+            );
+        }
+        for text in [
+            "Lena has a cat and a dog named Moon.",
+            "Lena has a catamaran named Moon.",
+            "Lena has a cat called something.",
+            "Lena has a cat called Moon. That was wrong.",
+            "Lena has a cat named Moon. Lena has a cat named Milo.",
+            "Lena has a pet named Milo.",
+        ] {
+            assert!(check(super::TERMS, q, "Journal", text).is_none(), "{text}");
+        }
     }
 
     #[test]

@@ -455,6 +455,22 @@ fn invalid_or_ambiguous_filters_are_rejected_and_recent_reads_are_tab_local() {
 }
 
 #[test]
+fn rediscover_skips_anniversaries_and_reflection_uses_a_second_story_when_possible() {
+    let f = Fixture::new();
+    let annual = f.save(story("The old orchard", "I picked the first apple."));
+    f.store.set_event_date(&annual, Some("2025-02-20")).unwrap();
+    let only = f.today("memories");
+    assert_eq!(items(&only, "anniversary")[0]["sources"][0]["id"], annual);
+    assert!(items(&only, "rediscover").is_empty());
+    assert_eq!(items(&only, "reflection")[0]["sources"][0]["id"], annual);
+
+    let second = f.save(story("The new kitchen", "I made a pie."));
+    let pair = f.today("memories");
+    assert_eq!(items(&pair, "rediscover")[0]["sources"][0]["id"], second);
+    assert_eq!(items(&pair, "reflection")[0]["sources"][0]["id"], annual);
+}
+
+#[test]
 fn on_this_day_uses_past_event_dates_and_leaves_the_default_mix_alone() {
     use chrono::Datelike;
     let f = Fixture::new();

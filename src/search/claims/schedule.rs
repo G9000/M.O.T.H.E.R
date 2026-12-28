@@ -191,7 +191,40 @@ pub(super) fn location(value: &str) -> bool {
         })
 }
 
+pub(super) fn place(value: &str) -> bool {
+    location(value)
+        && !super::interval::time(value)
+        && !super::super::time_clue(value)
+        && !value.split_whitespace().any(|word| {
+            matches!(
+                word,
+                "night"
+                    | "weekends"
+                    | "times"
+                    | "least"
+                    | "most"
+                    | "on"
+                    | "every"
+                    | "at"
+                    | "in"
+                    | "los"
+                    | "cada"
+                    | "if"
+                    | "until"
+                    | "before"
+                    | "after"
+                    | "to"
+                    | "with"
+                    | "for"
+            )
+        })
+}
+
 pub(super) fn venue(rest: &str) -> bool {
+    super::dates::with_venue(rest).is_some() || plain_venue(rest)
+}
+
+pub(super) fn plain_venue(rest: &str) -> bool {
     [
         " meets at ",
         " is held at ",

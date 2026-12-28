@@ -250,6 +250,40 @@ fn project_names_cross_script_boundaries_without_splitting_identifiers_or_changi
 }
 
 #[test]
+fn invalid_compact_assets_preserve_the_ranked_results_and_hide_private_paths() {
+    let (dir, store, auth, template) = fixture();
+    let private = dir.path().join("private-broken-compact");
+    std::fs::create_dir(&private).unwrap();
+    std::fs::write(private.join("config.json"), [b' '; 767]).unwrap();
+    let ordinary = NativeSearch::new(dir.path().join("none"));
+    let compact = NativeSearch::new(dir.path().join("none")).with_compact_reader(private);
+    let error = compact.verify_reader().unwrap_err();
+    assert_eq!(error.code(), "MODEL_UNAVAILABLE");
+    assert!(!error.to_string().contains("private-broken-compact"));
+    checkpoint(
+        &store,
+        &template,
+        "Cliff-27",
+        "Erledigt.",
+        &["Cliff-27 wurde geprüft."],
+    );
+    let query = "Cliff-27 的测试情况如何？";
+    for mode in ["hybrid", "literal", "semantic"] {
+        let page = found(&compact, &store, &auth, query, mode);
+        let baseline = found(&ordinary, &store, &auth, query, mode);
+        assert_eq!(page["records"], baseline["records"]);
+        assert_eq!(
+            page["search"]["answerEvidence"],
+            baseline["search"]["answerEvidence"]
+        );
+        if mode != "hybrid" {
+            assert!(page["search"].get("reader").is_none());
+        }
+        assert!(!page.to_string().contains("private-broken-compact"));
+    }
+}
+
+#[test]
 fn reader_opt_in_fails_closed_without_path_disclosure_or_changing_search_scope() {
     let (dir, store, auth, template) = fixture();
     let private = dir.path().join("private-invalid-reader");

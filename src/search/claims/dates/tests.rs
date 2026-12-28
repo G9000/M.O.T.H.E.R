@@ -1,6 +1,114 @@
 use super::super::{TERMS, check};
 
 #[test]
+fn a_person_can_give_the_event_and_its_schedule_in_one_clause() {
+    for (q, text, kind) in [
+        (
+            "When is Felix's exam?",
+            "Felix has an exam on Friday.",
+            "weekday",
+        ),
+        (
+            "What time is Felix's exam?",
+            "Felix tiene un examen a las 09:30.",
+            "event_time",
+        ),
+        (
+            "What time is Nina's class?",
+            "Nina has a class at 5 pm on Monday.",
+            "event_time",
+        ),
+        (
+            "When is Demi's wedding?",
+            "Demi se marie le 21 juin.",
+            "event_date",
+        ),
+        (
+            "When does Rita's concert start?",
+            "Rita's concert begins at 18:00.",
+            "event_time",
+        ),
+    ] {
+        assert_eq!(
+            check(TERMS, q, "Journal", text),
+            Some((0, text.len(), kind)),
+            "{q}"
+        );
+    }
+    for text in [
+        "Felix has an exam and a meeting on Friday.",
+        "Felix has an examination room on Tuesday.",
+        "Felix has an exam at 14:75 on Monday.",
+        "Felix has an exam on 29 February 2027.",
+        "Felix has an exam on Tuesday. It was cancelled.",
+        "Felix has an exam on Tuesday. Felix has an exam on Friday.",
+        "Felix's sister has an exam on Tuesday.",
+    ] {
+        assert!(
+            check(TERMS, "When is Felix's exam?", "Journal", text).is_none(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_replacement_date_requires_the_same_participant_and_event() {
+    let title = "Rita's dental appointment";
+    let change =
+        "Correction: Rita Park's dentist appointment was moved to 27 April at the Linden clinic.";
+    let prefix = "Source: 📅\n  ";
+    let body = format!("{prefix}{change} The 19 April slot was canceled.");
+    for q in [
+        "Rita的牙科预约改到哪天了？",
+        "Rita的牙醫預約改期到幾號？",
+        "What day was Rita's dental appointment moved to?",
+        "When is Rita's dentist appointment?",
+    ] {
+        assert_eq!(
+            check(TERMS, q, title, &body),
+            Some((prefix.len(), prefix.len() + change.len(), "event_date")),
+            "{q}"
+        );
+    }
+    let q = "What date was Rita's concert rescheduled for?";
+    let fact = "更正：Rita的音乐会改到8月12日。";
+    assert_eq!(
+        check(TERMS, q, "Rita的音乐会", fact),
+        Some((0, fact.len(), "event_date"))
+    );
+    let q = "林小雨的音乐会改到哪一天了？";
+    let fact = "Lin Xiaoyu's concert was rescheduled for 28 August.";
+    assert_eq!(
+        check(TERMS, q, "Lin Xiaoyu's concert", fact),
+        Some((0, fact.len(), "event_date"))
+    );
+
+    let q = "Rita的牙科预约改到哪天了？";
+    for bad in [
+        "Rita's dental appointment is on 27 April.",
+        "Rita's dental appointment was cancelled.",
+        "Rita's dental appointment moved to 31 April.",
+        "Rita's dental appointment might be moved to 27 April.",
+        "Rita's dental appointment moved to 27 April or 28 April.",
+        "Rita's dental appointment moved to 27 April if possible.",
+        "Rita's doctor's appointment moved to 27 April.",
+        "Rita's mother’s dentist appointment moved to 27 April.",
+        "Rita and Finn's dentist appointment moved to 27 April.",
+        "Rita Park’s friend's dentist appointment moved to 27 April.",
+        "Rita Park's dentist appointment moved to 27 April at the hospital if free.",
+        "Rina Park's dentist appointment moved to 27 April.",
+        "Rita Park's dentist appointment moved to 27 April. The April 27 slot was cancelled.",
+        "Rita Park's dentist appointment moved to 27 April. The slot was cancelled.",
+        "Rita Park's dentist appointment moved to 27 April. The 31 April slot was cancelled.",
+        "Rita Park's dentist appointment moved to 27 April. The 10 April slot was canceled. This is unconfirmed.",
+        "Rita Park's dentist appointment moved to 27 April. It has since been moved again.",
+    ] {
+        assert!(check(TERMS, q, title, bad).is_none(), "{bad}");
+    }
+    assert!(check(TERMS, q, "An ordinary journal", change).is_none());
+}
+
+#[test]
 fn clocks_and_dates_are_distinct_for_all_question_languages() {
     let questions = [
         "What time is Rita's concert?",
@@ -52,6 +160,58 @@ fn clocks_and_dates_are_distinct_for_all_question_languages() {
             "Rita's concert was wonderful.\n## Details\nRita's concert is at 17:00.",
         ] {
             assert!(check(TERMS, q, "Memories", text).is_none(), "{q} {text}");
+        }
+    }
+}
+
+#[test]
+fn a_single_event_can_give_both_its_date_and_its_start_time() {
+    let questions = [
+        ("When is Rita's concert?", "event_date"),
+        ("¿En qué fecha es el concierto de Rita?", "event_date"),
+        ("What time is Rita's concert?", "event_time"),
+    ];
+    let prefix = "🎻 Concert notes. ";
+    for statement in [
+        "Rita's concert is on 8 May at 19:30.",
+        "Rita's concert starts on May 8, 2027 at seven pm.",
+        "El concierto de Rita es el 8 de mayo a las 19:30.",
+        "Le concert de Rita a lieu le 8 mai à 19:30.",
+        "Das Konzert von Rita findet am 8. Mai um 19:30 Uhr statt.",
+        "O concerto de Rita será no dia 8 de maio às 19:30.",
+        "Konsert milik Rita pada 8 Mei pukul 19:30.",
+        "Ritaのコンサートは5月8日午後七時に始まります。",
+        "Rita的音乐会在5月8日下午七点开始。",
+        "Rita의 콘서트는 5월 8일 오후 일곱 시입니다.",
+        "คอนเสิร์ตของRitaจัดวันที่ 8 พฤษภาคม เวลา 19:30.",
+    ] {
+        let body = format!("{prefix}{statement}");
+        for (question, kind) in questions {
+            assert_eq!(
+                check(TERMS, question, "Log", &body),
+                Some((prefix.len(), body.len(), kind)),
+                "{question} {statement}"
+            );
+        }
+    }
+    for bad in [
+        "Rita's concert is on 31 April at 19:30.",
+        "Rita's concert is on 3/4/2028 at 19:30.",
+        "Rita's concert is on 8 May at 19:65.",
+        "Rita's concert is on 8 May at 19:30 pm.",
+        "Rita's concert is on 8 May at 19:30 or 20:30.",
+        "Rita's concert is on 8 May at 19:30. It was cancelled.",
+        "Rita's concert is on 8 May at 19:30. Rita's concert is on 9 May at 18:00.",
+        "Rita's concert is on 8 May at 19:30 if the room is free.",
+        "Rita's rehearsal is on 8 May at 19:30.",
+        "Mila's concert is on 8 May at 19:30.",
+        "Rita的音乐会在5月8日下午七点或八点开始。",
+    ] {
+        for (question, _) in questions {
+            assert!(
+                check(TERMS, question, "Log", bad).is_none(),
+                "{question} {bad}"
+            );
         }
     }
 }
@@ -174,6 +334,46 @@ fn the_immediately_preceding_sentence_must_establish_the_same_participant_and_ev
         "Rosa's concert is on 5 tickets.",
     ] {
         assert!(check(TERMS, q, title, text).is_none(), "{text}");
+    }
+}
+
+#[test]
+fn a_place_and_time_must_describe_one_event() {
+    let title = "Rita's meeting";
+    for (q, fact) in [
+        (
+            "Where is Rita's meeting held?",
+            "Rita's meeting is held at Lake House on 21 May.",
+        ),
+        (
+            "When is Rita's meeting?",
+            "Rita's meeting is on 21 May at Lake House.",
+        ),
+        (
+            "When is Rita's meeting?",
+            "Rita's meeting is held at Lake House on 21 May.",
+        ),
+        (
+            "What time is Rita's meeting?",
+            "Rita's meeting starts at 19:30 at Lake House.",
+        ),
+        (
+            "What time is Rita's meeting?",
+            "Rita's meeting is on Thursday at 19:30.",
+        ),
+    ] {
+        assert!(check(TERMS, q, title, fact).is_some(), "{q} / {fact}");
+    }
+    for fact in [
+        "Rita's meeting is on 31 April at Lake House.",
+        "Rita's meeting is on 21 May at 32:00.",
+        "Rita's meeting is on 21 May at Lake House or the school.",
+        "Rita's meeting is on 21 May at Lake House. It was cancelled.",
+    ] {
+        assert!(
+            check(TERMS, "When is Rita's meeting?", title, fact).is_none(),
+            "{fact}"
+        );
     }
 }
 

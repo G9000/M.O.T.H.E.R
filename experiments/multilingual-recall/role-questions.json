@@ -1,0 +1,362 @@
+[
+  {
+    "id": "eclipse-loans",
+    "lang": "en",
+    "records": [
+      [
+        "Gear for Kit",
+        "Oona was going to lend Kit a pair of binoculars for the lunar eclipse.",
+        "Kit had binoculars of his own after all. For the lunar eclipse Oona lent him a folding star chart instead.",
+        "a folding star chart"
+      ],
+      [
+        "Gear for Oona",
+        "Kit offered to lend Oona a camp stool for the lunar eclipse.",
+        "For the lunar eclipse Kit lent Oona a red torch. She wanted to read her notes without spoiling her night vision.",
+        "a red torch"
+      ]
+    ],
+    "distractor": [
+      "Rafi’s spare kit",
+      "Rafi lent Kit a wool blanket for the lunar eclipse. Oona brought her own blanket."
+    ],
+    "questions": [
+      "What did Kit borrow from Oona for the lunar eclipse?",
+      "Which bit of eclipse gear did Kit lend to Oona?",
+      "¿Qué le prestó Oona a Kit para el eclipse lunar?",
+      "For the lunar eclipse, what did Oona lend Kit and what did she borrow from him?",
+      "Where did Kit and Oona watch the lunar eclipse?",
+      "What did Oona borrow from Rafi for the eclipse?"
+    ]
+  },
+  {
+    "id": "matinee-cover",
+    "lang": "en",
+    "records": [
+      [
+        "Saturday cast change",
+        "Nessa asked Robin to play the gardener at Saturday’s matinee of The Glass Pear.",
+        "Robin lost his voice. At the Saturday matinee of The Glass Pear, the gardener was played by Dev Malik.",
+        "Dev Malik"
+      ],
+      [
+        "Sunday cast change",
+        "Nessa had put Dev down to cover the gardener in The Glass Pear on Sunday afternoon.",
+        "At Sunday’s matinee of The Glass Pear, Inez Bell stepped into the role of the gardener. Dev was back on lights.",
+        "Inez Bell"
+      ]
+    ],
+    "distractor": [
+      "Saturday evening cast",
+      "For the Saturday evening performance of The Glass Pear, Nessa took over as the gardener herself."
+    ],
+    "questions": [
+      "Who filled in as the gardener in The Glass Pear on Saturday afternoon?",
+      "Who played the gardener at the Sunday matinee of The Glass Pear?",
+      "Qui a joué le jardinier dans The Glass Pear le samedi après-midi ?",
+      "Who played the gardener at each of the two weekend matinees of The Glass Pear?",
+      "How many tickets were sold for Saturday’s matinee of The Glass Pear?",
+      "Who played the gardener in The Glass Pear on Sunday evening?"
+    ]
+  },
+  {
+    "id": "busking-proceeds",
+    "lang": "en",
+    "records": [
+      [
+        "Quayside set",
+        "The Reed Street Trio earmarked the tips from its ferry pier set for the youth orchestra.",
+        "The Reed Street Trio played at the ferry pier before lunch. The musicians donated all the tips from that set to Gull Point Rescue.",
+        "Gull Point Rescue"
+      ],
+      [
+        "Market encore",
+        "The Reed Street Trio planned to give its takings at the covered market to the tenants’ union.",
+        "The afternoon crowd at the covered market was generous. The Reed Street Trio passed the entire collection on to Linden Food Bank.",
+        "Linden Food Bank"
+      ]
+    ],
+    "distractor": [
+      "Duet on the pier",
+      "The Reed Street Trio shared the ferry pier with the Pemble Sisters. The sisters sent their own tips to the local hospice."
+    ],
+    "questions": [
+      "Who got the money the Reed Street Trio collected at the ferry pier?",
+      "Which charity received the Reed Street Trio’s tips from the covered market?",
+      "Reed Street Trio 把在渡轮码头收到的小费捐给了谁？",
+      "Where did the Reed Street Trio send its busking proceeds from the pier and from the market, respectively?",
+      "How much did the Reed Street Trio raise at the ferry pier?",
+      "Who received the Pemble Sisters’ tips from the covered market?"
+    ]
+  },
+  {
+    "id": "kiln-pickups",
+    "lang": "en",
+    "records": [
+      [
+        "Bea’s bowl",
+        "Bea arranged to pick up her serving bowl from Arun at the pottery studio on Tuesday.",
+        "After the kiln cooled on Tuesday, Arun took Bea’s serving bowl to her at the south gate of the allotments.",
+        "the south gate of the allotments"
+      ],
+      [
+        "Jules’s bowl",
+        "Arun expected to hand Jules his serving bowl at the allotments on Tuesday.",
+        "Jules missed the trip to the allotments. Arun handed him his serving bowl on Tuesday at the bicycle repair stall.",
+        "the bicycle repair stall"
+      ]
+    ],
+    "distractor": [
+      "Mug delivery",
+      "On Tuesday Arun met Bea by the clock tower to give her a pair of mugs. Her serving bowl was still in the kiln."
+    ],
+    "questions": [
+      "Where did Bea get her serving bowl from Arun on Tuesday?",
+      "Where did Arun meet Jules on Tuesday to hand over his bowl?",
+      "Di manakah Arun menyerahkan mangkuk hidangan kepada Bea pada hari Selasa?",
+      "Where did Arun hand over the two serving bowls on Tuesday, one to Bea and one to Jules?",
+      "What colour was the glaze on Bea’s serving bowl?",
+      "Where did Arun give Jules his mugs on Tuesday?"
+    ]
+  },
+  {
+    "id": "faro-obras",
+    "lang": "es",
+    "records": [
+      [
+        "Turno de Celia",
+        "El sábado Celia iba a pintar la puerta del faro de Punta Lila con el equipo de restauración.",
+        "La puerta aún estaba húmeda. El sábado Celia pintó la barandilla de la escalera del faro de Punta Lila.",
+        "la barandilla de la escalera"
+      ],
+      [
+        "Turno de Mauro",
+        "Mauro se había ofrecido a pintar la verja del faro de Punta Lila el sábado.",
+        "El sábado, en el faro de Punta Lila, Mauro se encargó de pintar los postigos de la cocina antes de que empezara a llover.",
+        "los postigos de la cocina"
+      ]
+    ],
+    "distractor": [
+      "Segunda jornada",
+      "El domingo Celia volvió al faro de Punta Lila y pintó la puerta de entrada. Mauro la ayudó a desmontarla."
+    ],
+    "questions": [
+      "¿Qué parte del faro de Punta Lila pintó Celia el sábado?",
+      "¿Qué pintó Mauro el sábado en el faro de Punta Lila?",
+      "Which part of the Punta Lila lighthouse did Celia paint on Saturday?",
+      "¿Qué pintó cada uno, Celia y Mauro, el sábado en el faro de Punta Lila?",
+      "¿De qué color era la pintura que usó Celia el sábado en el faro?",
+      "¿Qué pintó Mauro el domingo en el faro de Punta Lila?"
+    ]
+  },
+  {
+    "id": "paketannahme",
+    "lang": "de",
+    "records": [
+      [
+        "Paket für Lotte",
+        "Für die Reise nach Bremen wollte Nils den Koffer mit den Kostümen an Lottes Büro schicken.",
+        "Lotte war schon auf dem Weg nach Bremen. Nils schickte ihr den Kostümkoffer deshalb direkt ins Hotel Birkenhof.",
+        "Hotel Birkenhof"
+      ],
+      [
+        "Paket für Nils",
+        "Lotte wollte das Paket mit den Noten an Nils nach Hause schicken.",
+        "Bei Nils zu Hause kam die Post immer zu spät an. Lotte schickte das Notenpaket für Nils an die Musikschule am Wall in Bremen.",
+        "Musikschule am Wall"
+      ]
+    ],
+    "distractor": [
+      "Nachsendung",
+      "Den Karton mit den Schuhen schickte Nils für Lotte nach Bremen ans Stadttheater. Der Kostümkoffer war schon unterwegs."
+    ],
+    "questions": [
+      "Wohin in Bremen hat Nils den Kostümkoffer für Lotte geschickt?",
+      "An welche Einrichtung in Bremen hat Lotte das Paket mit den Noten für Nils geschickt?",
+      "Where in Bremen did Nils send Lotte’s case of costumes?",
+      "Wohin schickte Nils den Kostümkoffer für Lotte und wohin schickte sie ihm die Noten?",
+      "Wie viel Porto hat Nils für Lottes Kostümkoffer bezahlt?",
+      "Wohin hat Lotte den Karton mit den Schuhen für Nils geschickt?"
+    ]
+  },
+  {
+    "id": "sentier-haltes",
+    "lang": "fr",
+    "records": [
+      [
+        "Pause à l’aller",
+        "À l’aller, Salomé et Félix comptaient s’arrêter au belvédère sur le sentier des Genêts.",
+        "Le belvédère était fermé. À l’aller, Salomé et Félix ont fait leur seule pause sur le sentier des Genêts près du vieux lavoir.",
+        "près du vieux lavoir"
+      ],
+      [
+        "Pause au retour",
+        "Pour le retour par le sentier des Genêts, Félix et Salomé avaient prévu une pause au moulin.",
+        "Sur le chemin du retour, Salomé et Félix ne se sont arrêtés qu’une fois sur le sentier des Genêts, sous le pont de pierre.",
+        "sous le pont de pierre"
+      ]
+    ],
+    "distractor": [
+      "Sortie à vélo",
+      "La veille, Félix et son frère ont parcouru le sentier des Genêts à vélo. Au retour, ils ont fait une pause devant la chapelle."
+    ],
+    "questions": [
+      "Sur le sentier des Genêts, où Salomé et Félix ont-ils fait une pause à l’aller ?",
+      "Où Félix et Salomé se sont-ils arrêtés au retour sur le sentier des Genêts ?",
+      "Where did Salomé and Félix take a break on the outward leg of the Genêts trail?",
+      "Où Salomé et Félix ont-ils fait une pause sur le sentier des Genêts à l’aller puis au retour ?",
+      "Combien de temps a duré la pause de Salomé et Félix à l’aller ?",
+      "Où Félix et son frère se sont-ils arrêtés à l’aller sur le sentier des Genêts ?"
+    ]
+  },
+  {
+    "id": "jualan-amal",
+    "lang": "ms",
+    "records": [
+      [
+        "Tempahan Suraya",
+        "Suraya nak tempah karipap daripada Hafiz untuk jualan amal di dewan kampung.",
+        "Untuk jualan amal di dewan kampung, Suraya akhirnya menempah kuih ketayap daripada Hafiz. Karipap dah habis.",
+        "kuih ketayap"
+      ],
+      [
+        "Tempahan Lina",
+        "Lina bercadang nak tempah seri muka daripada Hafiz untuk jualan amal di dewan kampung.",
+        "Lina tukar fikiran selepas mencuba sampel. Dia tempah pulut panggang daripada Hafiz untuk jualan amal di dewan kampung.",
+        "pulut panggang"
+      ]
+    ],
+    "distractor": [
+      "Pesanan tambahan",
+      "Suraya juga menempah apam balik daripada Lina untuk jualan amal di dewan kampung. Hafiz cuma tolong hantar."
+    ],
+    "questions": [
+      "Kuih apa yang Suraya tempah daripada Hafiz untuk jualan amal di dewan kampung?",
+      "Untuk jualan amal itu, apa yang Lina akhirnya pesan daripada Hafiz?",
+      "What did Suraya order from Hafiz for the charity sale at the village hall?",
+      "Untuk jualan amal di dewan kampung, apa yang Suraya tempah daripada Hafiz dan apa pula yang Lina tempah daripadanya?",
+      "Berapa banyak kuih yang Suraya tempah daripada Hafiz untuk jualan amal?",
+      "Untuk jualan amal itu, kuih apa yang Hafiz tempah daripada Suraya?"
+    ]
+  },
+  {
+    "id": "book-swap",
+    "lang": "zh",
+    "records": [
+      [
+        "许宁送出的书",
+        "周三的旧书交换会上，许宁打算把《深海来信》送给周桐。",
+        "周桐已经读过《深海来信》了。周三在旧书交换会上，许宁送给周桐的是《山谷里的灯塔》。",
+        "《山谷里的灯塔》"
+      ],
+      [
+        "周桐送出的书",
+        "周桐准备在周三的旧书交换会上送给许宁一本《纸船日记》。",
+        "周三在旧书交换会上，周桐把《会唱歌的石头》送给了许宁，自己留下了《纸船日记》。",
+        "《会唱歌的石头》"
+      ]
+    ],
+    "distractor": [
+      "陈安带来的书",
+      "周三的旧书交换会上，陈安把《屋顶花园》送给了周桐。许宁帮忙拍了张合影。"
+    ],
+    "questions": [
+      "周三的旧书交换会上，周桐收到了许宁送的哪本书？",
+      "周三在旧书交换会上，周桐把哪本书送给了许宁？",
+      "Which book did Xu Ning (许宁) give Zhou Tong (周桐) at Wednesday’s book swap?",
+      "周三的旧书交换会上，许宁和周桐分别送了对方哪本书？",
+      "周三的旧书交换会在哪里举办？",
+      "周三在旧书交换会上，陈安送给许宁的是哪本书？"
+    ]
+  },
+  {
+    "id": "gallery-talks",
+    "lang": "ja",
+    "records": [
+      [
+        "午前の解説",
+        "写真展「町の窓」で、土曜の午前に美咲が担当する作品解説は10時開始の予定だった。",
+        "土曜は開館が遅れたため、写真展「町の窓」で美咲が午前の作品解説を始めたのは10時45分だった。",
+        "10時45分"
+      ],
+      [
+        "午後の解説",
+        "写真展「町の窓」の土曜の午後の回は、蓮が14時から作品解説をすることになっていた。",
+        "土曜の午後、写真展「町の窓」で蓮が作品解説を始めたのは13時半だった。団体客に合わせて開始を早めた。",
+        "13時半"
+      ]
+    ],
+    "distractor": [
+      "日曜の催し",
+      "日曜の午前、写真展「町の窓」で蓮の作品解説が11時に始まった。美咲は受付を手伝った。"
+    ],
+    "questions": [
+      "写真展「町の窓」で、土曜の午前に美咲が作品解説を始めたのは何時？",
+      "土曜の午後、蓮は写真展「町の窓」で何時から作品解説をした？",
+      "What time did Misaki start her Saturday morning talk at the photo exhibition “町の窓”?",
+      "写真展「町の窓」で土曜に美咲と蓮が担当した作品解説は、それぞれ何時に始まった？",
+      "写真展「町の窓」で土曜の午前に美咲の作品解説を聞いた人は何人？",
+      "写真展「町の窓」で、美咲が日曜の午後に作品解説を始めたのは何時？"
+    ]
+  },
+  {
+    "id": "garden-seeds",
+    "lang": "ko",
+    "records": [
+      [
+        "다은이 나눈 씨앗",
+        "다은은 봄맞이 씨앗 나눔 행사에서 준호에게 상추 씨앗을 주기로 했다.",
+        "봄맞이 씨앗 나눔 행사에서 다은이 준호에게 건넨 건 청경채 씨앗이었다. 준호는 이미 상추를 심은 뒤였다.",
+        "청경채 씨앗"
+      ],
+      [
+        "준호가 나눈 씨앗",
+        "준호는 봄맞이 씨앗 나눔 행사에 다은에게 줄 오이 씨앗을 가져갈 생각이었다.",
+        "봄맞이 씨앗 나눔 행사에서 준호는 다은에게 애호박 씨앗을 줬다. 다은은 담장 아래에 심겠다고 했다.",
+        "애호박 씨앗"
+      ]
+    ],
+    "distractor": [
+      "수빈의 텃밭",
+      "봄맞이 씨앗 나눔 행사에서 수빈은 준호에게 들깨 씨앗을 받았다. 다은이 심는 법을 알려 줬다."
+    ],
+    "questions": [
+      "봄맞이 씨앗 나눔 행사 때 준호가 다은에게서 받은 건 무슨 씨앗이었어?",
+      "봄맞이 씨앗 나눔 행사에서 준호는 다은에게 어떤 씨앗을 줬어?",
+      "What kind of seeds did Da-eun give Jun-ho at the spring seed swap?",
+      "봄맞이 씨앗 나눔 행사에서 다은과 준호는 서로에게 각각 무슨 씨앗을 줬어?",
+      "다은이 봄맞이 행사에서 준호에게 씨앗을 몇 봉지 줬어?",
+      "봄맞이 씨앗 나눔 행사에서 수빈이 준호에게 준 씨앗은 어떤 종류였어?"
+    ]
+  },
+  {
+    "id": "orcamento-cortejo",
+    "lang": "pt",
+    "records": [
+      [
+        "Cenário do cortejo",
+        "Bia tinha combinado cobrar R$ 350 de Davi pela pintura do painel do cortejo de primavera.",
+        "Davi forneceu as tintas. No fim, ele pagou R$ 275 a Bia pela pintura do painel do cortejo de primavera.",
+        "R$ 275"
+      ],
+      [
+        "Letras do cortejo",
+        "Davi tinha pedido R$ 120 a Bia para recortar as letras do painel do cortejo de primavera.",
+        "Como as letras do painel do cortejo de primavera ficaram maiores, Bia acabou pagando R$ 165 a Davi pelo recorte.",
+        "R$ 165"
+      ]
+    ],
+    "distractor": [
+      "Transporte do painel",
+      "Davi pagou R$ 80 a Bia para levar o painel do cortejo de primavera até a praça. O frete foi cobrado à parte."
+    ],
+    "questions": [
+      "Quanto Bia recebeu de Davi pela pintura do painel do cortejo de primavera?",
+      "Quanto Bia pagou a Davi para recortar as letras do painel do cortejo de primavera?",
+      "How much did Davi pay Bia for painting the spring parade backdrop?",
+      "Quanto Davi pagou a Bia pela pintura do painel do cortejo de primavera e quanto ela pagou a ele pelo recorte das letras?",
+      "Quanto Davi gastou nas tintas para o painel do cortejo de primavera?",
+      "Quanto Bia pagou a Davi pelo transporte do painel do cortejo de primavera?"
+    ]
+  }
+]

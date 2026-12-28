@@ -223,6 +223,8 @@ impl<'a> Subject<'a> {
                 "learned_reading"
             } else if readings::shared(self.text, label, title) {
                 "shared_reading"
+            } else if readings::doubled(self.text, label, title) {
+                "double_consonant"
             } else {
                 return None;
             };

@@ -8,6 +8,7 @@ use std::{ops::Range, sync::LazyLock};
 
 const MAX_TOPICS: usize = 8;
 const MAX_BODY: usize = 4096;
+const MAX_JOURNAL: usize = 32 * 1024;
 
 fn whole_term(text: &str, span: &Range<usize>) -> bool {
     let boundary = |c: char| !c.is_alphanumeric() || spaceless(c);
@@ -30,7 +31,7 @@ fn whole_term(text: &str, span: &Range<usize>) -> bool {
             })
 }
 
-fn find(text: &str, term: &str) -> Option<Range<usize>> {
+pub(super) fn find(text: &str, term: &str) -> Option<Range<usize>> {
     text.match_indices(term)
         .map(|(start, s)| start..start + s.len())
         .find(|span| whole_term(text, span))
@@ -44,7 +45,10 @@ struct Glossary {
 static GLOSSARY: LazyLock<Option<Glossary>> = LazyLock::new(|| {
     let mut patterns = Vec::new();
     let mut labels = Vec::new();
-    for row in include_str!("concepts.tsv").lines() {
+    for row in include_str!("concepts.tsv")
+        .lines()
+        .chain(include_str!("lead_terms.tsv").lines())
+    {
         let label = row.split(['\t', '|']).next()?;
         for term in row.split(['\t', '|']) {
             patterns.push(term);
@@ -57,12 +61,12 @@ static GLOSSARY: LazyLock<Option<Glossary>> = LazyLock::new(|| {
     })
 });
 
-struct Topic {
-    label: &'static str,
-    span: Range<usize>,
+pub(super) struct Topic {
+    pub(super) label: &'static str,
+    pub(super) span: Range<usize>,
 }
 
-fn topics(text: &str) -> Vec<Topic> {
+pub(super) fn topics(text: &str) -> Vec<Topic> {
     let Some(glossary) = GLOSSARY.as_ref() else {
         return Vec::new();
     };
@@ -95,7 +99,7 @@ fn separate(a: &Range<usize>, b: &Range<usize>) -> bool {
 
 /// Keep one complete capitalized phrase. A question opener or the term
 /// being translated cannot also count as the independent name clue.
-fn shared_name<'a>(original: &'a str, lower: &str, topics: &[Topic]) -> Option<&'a str> {
+pub(super) fn shared_name<'a>(original: &'a str, lower: &str, topics: &[Topic]) -> Option<&'a str> {
     let text = original.trim_start_matches(|c: char| !c.is_alphanumeric());
     let mut name: Option<Range<usize>> = None;
     let separator = |c: char| {
@@ -110,9 +114,9 @@ fn shared_name<'a>(original: &'a str, lower: &str, topics: &[Topic]) -> Option<&
             .unwrap_or(word);
         if !token.starts_with(char::is_uppercase)
             || !token.contains(char::is_lowercase)
-            || text
-                .strip_prefix(token)
-                .is_some_and(|rest| rest.starts_with(char::is_whitespace))
+            || text.strip_prefix(token).is_some_and(|rest| {
+                rest.starts_with(char::is_whitespace) && !rest.trim_start().starts_with(spaceless)
+            })
         {
             continue;
         }
@@ -151,6 +155,38 @@ fn exact_name(sentence: &str, name: &str) -> Option<Range<usize>> {
     // Topic positions use lowercase bytes, which can differ from the original.
     let start = sentence[..span.start].to_lowercase().len();
     Some(start..start + name.to_lowercase().len())
+}
+
+/// Only consider complete tokens or a name ending at a grammatical marker.
+/// A transcription can offer a lead, never establish the actor in a claim.
+fn transcribed_name(sentence: &str, name: &str) -> Option<Range<usize>> {
+    let name = name.to_lowercase();
+    let local = |c| matches!(c, '가'..='힣' | '一'..='鿿' | 'ア'..='ン');
+    for (i, c) in sentence.char_indices() {
+        if !local(c) || sentence[..i].ends_with(char::is_alphanumeric) {
+            continue;
+        }
+        for (n, (j, c)) in sentence[i..].char_indices().take(6).enumerate() {
+            if !local(c) {
+                break;
+            }
+            let end = i + j + c.len_utf8();
+            let tail = &sentence[end..];
+            if n > 0
+                && (tail.chars().next().is_none_or(|c| !c.is_alphanumeric())
+                    || [
+                        "의 ", "은 ", "는 ", "이 ", "가 ", "は", "が", "の", "的", "今天", "明天",
+                        "昨天", "这周", "上周", "下周",
+                    ]
+                    .iter()
+                    .any(|suffix| tail.starts_with(suffix)))
+                && claims::transcription(&name, &sentence[i..end])
+            {
+                return Some(i..end);
+            }
+        }
+    }
+    None
 }
 
 struct Cue {
@@ -228,14 +264,30 @@ impl<'a> Translation<'a> {
         })
     }
 
-    fn related(&self, story: &str) -> Option<[&'static str; 2]> {
+    fn related(&self, body: &str) -> Option<[&'static str; 2]> {
+        if body.len() > MAX_JOURNAL || body.trim_start().starts_with(['{', '[']) {
+            return None;
+        }
+        let journal = body.len() > MAX_BODY;
+        if journal && self.shared_name.is_none() {
+            return None;
+        }
+        let (_, story) = claims::narrative(body);
+        if journal && !story.contains(self.shared_name?) {
+            return None;
+        }
         for sentence in story.split_inclusive(['.', '!', '?', '。', '！', '？', '\n', ';', '；'])
         {
-            if sentence.ends_with(['?', '？']) {
+            if sentence.len() > MAX_BODY || sentence.ends_with(['?', '？']) {
                 continue;
             }
             let name = self.shared_name.and_then(|s| exact_name(sentence, s));
-            if self.topics.len() == 1 && self.cues.is_empty() && name.is_none() {
+            if name.is_none()
+                && (journal
+                    || self.topics.len() == 1
+                        && self.cues.is_empty()
+                        && !sentence.contains(|c| spaceless(c) || matches!(c, '가'..='힣')))
+            {
                 continue;
             }
             let lower = sentence.to_lowercase();
@@ -247,6 +299,8 @@ impl<'a> Translation<'a> {
                 continue;
             }
             let found = topics(sentence);
+            let transcription =
+                std::cell::LazyCell::new(|| transcribed_name(sentence, self.shared_name?));
             for anchor in &self.topics {
                 if found.iter().any(|t| t.label == anchor.label)
                     && let Some(cue) = self.cues.iter().find(|cue| cue.describes(anchor, &found))
@@ -265,12 +319,21 @@ impl<'a> Translation<'a> {
                     {
                         return Some([anchor.label, other.label]);
                     }
-                    if same
-                        && name
+                    if same && self.shared_name.is_some() {
+                        if name
                             .as_ref()
                             .is_some_and(|span| separate(span, &topic.span))
-                    {
-                        return Some([anchor.label, "shared_name"]);
+                        {
+                            return Some([anchor.label, "shared_name"]);
+                        }
+                        if !journal
+                            && name.is_none()
+                            && transcription
+                                .as_ref()
+                                .is_some_and(|s| separate(s, &topic.span))
+                        {
+                            return Some([anchor.label, "transcription"]);
+                        }
                     }
                     // A vendor may be described as a stall or shop. Only
                     // compare these broad terms for opening and closing times.
@@ -309,14 +372,10 @@ pub(super) fn include_translated_leads(query: &Query, records: &mut [Record], qu
             Some(Support::Claim(_)) => continue,
             _ => (false, false),
         };
-        let Some(body) = r.value["content"].as_str().filter(|s| s.len() <= MAX_BODY) else {
+        let Some(body) = r.value["content"].as_str() else {
             continue;
         };
-        if body.trim_start().starts_with(['{', '[']) {
-            continue;
-        }
-        let (_, story) = claims::narrative(body);
-        if let Some(terms) = lookup.related(story) {
+        if let Some(terms) = lookup.related(body) {
             r.literal = true;
             // Discover the same independent leads even when a later sentence
             // disputes the claim. Keep that veto for every evidence path.
@@ -325,7 +384,7 @@ pub(super) fn include_translated_leads(query: &Query, records: &mut [Record], qu
             }
             r.support = Some(Support::Translated {
                 terms,
-                missing_name,
+                missing_name: missing_name || terms[1] == "transcription",
             });
         }
     }
@@ -334,6 +393,72 @@ pub(super) fn include_translated_leads(query: &Query, records: &mut [Record], qu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lead_terms_are_distinct_from_answer_concepts() {
+        let mut seen = std::collections::HashMap::new();
+        for row in include_str!("concepts.tsv")
+            .lines()
+            .chain(include_str!("lead_terms.tsv").lines())
+        {
+            let label = row.split(['\t', '|']).next().unwrap();
+            for term in row.split(['\t', '|']) {
+                assert!(!term.is_empty());
+                assert_eq!(seen.entry(term).or_insert(label), &label, "{term}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_transcribed_name_needs_a_boundary_and_a_separate_topic() {
+        let q = "Did Lin Mei use a printer?";
+        let lower = q.to_lowercase();
+        let translation = Translation::new(&lower, q).unwrap();
+        assert_eq!(
+            translation.related("林梅今天买了打印机。"),
+            Some(["printer", "transcription"])
+        );
+        for other in [
+            "林梅花今天买了打印机。",
+            "林梅今天买了电脑。",
+            "林梅今天出门了。朋友买了打印机。",
+        ] {
+            assert!(translation.related(other).is_none(), "{other}");
+        }
+        assert!(transcribed_name("林梅花今天买了打印机。", "Lin Mei").is_none());
+    }
+
+    #[test]
+    fn a_journal_needs_the_full_name_in_the_translated_sentence() {
+        let original = "Did Luz María bring her camera to the library?";
+        let lower = original.to_lowercase();
+        let translation = Translation::new(&lower, original).unwrap();
+        let padding = "Bitácora. ".repeat(500);
+        let credit =
+            format!("Ana trajo la cámara a la biblioteca.\n## Details\nLuz María {padding}");
+        assert!(translation.related(&credit).is_none());
+        assert!(
+            translation
+                .related(&format!("{padding}Luz María trajo la cámara."))
+                .is_some()
+        );
+        for unrelated in [
+            "Luz María llegó. Ana trajo la cámara a la biblioteca.",
+            "Luz María-Pilar trajo la cámara a la biblioteca.",
+            "¿Luz María trajo la cámara a la biblioteca?",
+        ] {
+            assert!(
+                translation
+                    .related(&format!("{padding}{unrelated}"))
+                    .is_none()
+            );
+        }
+        assert!(
+            translation
+                .related(&format!("{}Luz María trajo la cámara.", padding.repeat(7)))
+                .is_none()
+        );
+    }
 
     #[test]
     fn names_are_independent_and_cannot_be_split_across_the_story() {

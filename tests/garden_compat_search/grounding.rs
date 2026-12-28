@@ -1,6 +1,159 @@
 use super::{NativeSearch, fixture, found, ids, json, write};
 
 #[test]
+fn an_activity_needs_its_own_actor_and_answer_in_the_same_statement() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let q = "How far does Lena cycle?";
+    for body in [
+        "Lena cycles. Ruth rides her bike for 15 km.",
+        "Lena's brother cycles 15 km.",
+        "Lena walks 15 km.",
+        "Lena cycles for 15 minutes.",
+        "Lena cycles 15 km. That was wrong.",
+    ] {
+        write(&store, &auth, &template, "Lena's diary", body);
+    }
+    let ask = || found(&search, &store, &auth, q, "hybrid");
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+    let lead = "☀ A sunny morning. ";
+    let statement = "Lena rides her bike for 12 kilometres.";
+    let right = write(
+        &store,
+        &auth,
+        &template,
+        "Lena's diary",
+        &format!("{lead}{statement}"),
+    );
+    let page = ask();
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([right]));
+    let proof = &page["records"][0]["recallReason"]["corroboration"];
+    assert_eq!(proof["startByte"], lead.len());
+    assert_eq!(proof["endByte"], lead.len() + statement.len());
+    write(
+        &store,
+        &auth,
+        &template,
+        "Lena's journal",
+        "Lena cycles 8 km.",
+    );
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+}
+
+#[test]
+fn a_short_account_check_cannot_veto_a_long_diary_it_did_not_read() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let query = "Where did Marta leave the camera?";
+    let narrative = format!(
+        "{}Marta left the camera at the museum reception.",
+        "A day in the city. ".repeat(150)
+    );
+    let saved = write(&store, &auth, &template, "Marta's camera", &narrative);
+    let page = found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([saved]));
+}
+
+#[test]
+fn an_event_and_its_journey_must_agree_before_paging() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let query = "When is Maya's concert and which bus is she taking there?";
+    let ask = || found(&search, &store, &auth, query, "hybrid");
+    let trip = write(
+        &store,
+        &auth,
+        &template,
+        "Getting to the concert",
+        "Maya takes bus 41 to North Hall.",
+    );
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+    let event = write(
+        &store,
+        &auth,
+        &template,
+        "Maya's concert",
+        "Maya's concert starts at 18:30. The venue is North Hall.",
+    );
+    let page = ask();
+    let chosen = page["search"]["answerEvidence"]["ids"].as_array().unwrap();
+    assert_eq!(chosen.len(), 2);
+    assert!(chosen.contains(&json!(event)) && chosen.contains(&json!(trip)));
+    write(
+        &store,
+        &auth,
+        &template,
+        "Maya's concert",
+        "Maya's concert starts at 19:30. The venue is South Hall.",
+    );
+    let page = search
+        .search(
+            &store,
+            &auth,
+            json!({"mode":"hybrid","query":query,"limit":1}),
+        )
+        .unwrap();
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([]));
+    assert_eq!(page["records"][0]["leadOnly"], "multiple_accounts");
+}
+
+#[test]
+fn an_inferred_answer_or_a_tentative_subject_match_is_not_a_storage_fact() {
+    let (dir, store, auth, mut template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let query = "Where does Leslie keep the camera?";
+    write(
+        &store,
+        &auth,
+        &template,
+        "Leslie's camera",
+        "Leslie keeps the camera under the table. That was wrong.",
+    );
+    write(
+        &store,
+        &auth,
+        &template,
+        "Leslie's camera",
+        "Leslie's brother keeps the camera inside his desk.",
+    );
+    template["record"]["basis"] = json!("model_inference");
+    write(
+        &store,
+        &auth,
+        &template,
+        "Storage",
+        "Leslie keeps the camera in a drawer.",
+    );
+    let ask = || found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([]));
+    template["record"]["basis"] = json!("source");
+    let good = write(
+        &store,
+        &auth,
+        &template,
+        "Equipment",
+        "Leslie guarda la cámara en la mochila.",
+    );
+    assert_eq!(ask()["search"]["answerEvidence"]["ids"], json!([good]));
+}
+
+#[test]
+fn a_decision_beyond_the_preview_has_offsets_in_the_original_record() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let query = "What colour was the boat deck painted?";
+    let prefix = "☀ Rapport de chantier. ".repeat(149);
+    let statement = "Le pont a été peint en blanc.";
+    let text = format!("{prefix}{statement} Fin du journal.");
+    let saved = write(&store, &auth, &template, "Entretien du bateau", &text);
+    let page = found(&search, &store, &auth, query, "hybrid");
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([saved]));
+    let proof = &page["records"][0]["recallReason"]["corroboration"];
+    assert_eq!(proof["startByte"], prefix.len());
+    assert_eq!(proof["endByte"], prefix.len() + statement.len());
+}
+
+#[test]
 fn a_spelled_out_first_component_cannot_choose_between_people() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));

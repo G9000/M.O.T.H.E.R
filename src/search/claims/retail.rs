@@ -11,6 +11,7 @@ use unicode_script::{Script, UnicodeScript};
 
 #[cfg(test)]
 mod tests;
+mod thai;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -50,7 +51,13 @@ impl<'a> Shop<'a> {
         ] {
             if let Some(word) = prefix(text, before).or_else(|| suffix(text, after))
                 && !word.is_empty()
-                && let Some(product) = super::vocabulary::lookup(word)
+                && let Some(product) = super::vocabulary::lookup(match text {
+                    // In this compound the merchandise is ice cream. Keep
+                    // standalone "Eis" ambiguous between ice and ice cream.
+                    "eisstand" => "speiseeis",
+                    _ => word,
+                })
+                .or_else(|| thai::product(word))
             {
                 return Some(Self {
                     kind,
@@ -75,22 +82,35 @@ impl<'a> Shop<'a> {
         if self.product != business.product {
             return Some(Claim::Review("missing_topic"));
         }
-        if self.kind != business.kind {
+        // ร้าน is also the counter of a market vendor. For that sense,
+        // require the sales clause rather than generic shop hours.
+        let vendor = topic.strip_prefix("ร้าน") == Some(business.word);
+        let market_only = self.kind == Kind::Stall && vendor;
+        if self.kind != business.kind && !market_only {
             return Some(Claim::Review("missing_topic"));
         }
         let spelling = requested.with_title(local, title);
         Some(account::named(requested, local, spelling, |name| {
+            let body = if vendor {
+                thai::without_order_note(body, name).unwrap_or(body)
+            } else {
+                body
+            };
             account::inspect(body, clauses, |text| {
                 let seller = text.strip_prefix(name);
                 // A complete sales clause also handles Portuguese "no mercado".
                 if seller.is_some_and(|s| business.sells_at_market(s)) {
                     return Statement::Introduces;
                 }
-                let reference = business.reference(text);
+                let reference = if market_only {
+                    text.strip_prefix("ร้าน")
+                } else {
+                    business.reference(text)
+                };
                 let own = detail(text, Owner::Named(name), topic);
                 if (seller.is_some() || reference.is_some() || own.is_some()) && qualified(text) {
                     Statement::Disputed
-                } else if own.is_some_and(|s| schedule::hours(s, field)) {
+                } else if !market_only && own.is_some_and(|s| schedule::hours(s, field)) {
                     Statement::Direct(field.label())
                 } else if reference.is_some_and(|s| schedule::hours(s, field)) {
                     Statement::Refers(field.label())

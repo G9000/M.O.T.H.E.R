@@ -103,18 +103,20 @@ fn parts(text: &str) -> Option<(Option<&str>, u32, u32)> {
 }
 
 pub(super) fn valid(text: &str) -> bool {
-    let Some((year, m, d)) = parts(text.trim()) else {
-        return false;
-    };
+    day_month(text).is_some()
+}
+
+pub(super) fn day_month(text: &str) -> Option<(u32, u32)> {
+    let (year, m, d) = parts(text.trim())?;
     let validation_year = match year {
         // A leap day is possible when the original did not specify a year.
         None => 2000,
         Some(y) => match number(y) {
             Some(n) if y.chars().count() == 4 && n > 0 => n as i32,
-            _ => return false,
+            _ => return None,
         },
     };
-    NaiveDate::from_ymd_opt(validation_year, m, d).is_some()
+    NaiveDate::from_ymd_opt(validation_year, m, d).map(|_| (d, m))
 }
 
 #[cfg(test)]

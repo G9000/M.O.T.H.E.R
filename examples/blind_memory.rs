@@ -80,6 +80,8 @@ fn check_page(
     ensure(hits.len() <= 5)?;
     let mut candidates = vec![];
     let mut evidence = vec![];
+    let mut extractions = vec![];
+    let mut reasons = vec![];
     let mut ids = vec![];
     let mut revisions = vec![];
     for hit in hits {
@@ -102,6 +104,16 @@ fn check_page(
         )?;
         if let Some(span) = hit["recallReason"].get("corroboration") {
             let offset = |k: &str| span[k].as_u64().and_then(|v| usize::try_from(v).ok());
+            if span["kind"] == "extractive_passage" {
+                let from = offset("startByte").ok_or("sentence")?;
+                let to = offset("endByte").ok_or("sentence")?;
+                let a = offset("answerStartByte").ok_or("answer")?;
+                let b = offset("answerEndByte").ok_or("answer")?;
+                ensure(
+                    from <= a && b <= to && body.get(a..b).is_some_and(|s| !s.trim().is_empty()),
+                )?;
+                extractions.push(json!([source.index, from, to, a, b]));
+            }
             ensure(
                 span["source"] == "content"
                     && hit.get("leadOnly").is_none()
@@ -112,6 +124,7 @@ fn check_page(
             )?;
         }
         candidates.push(source.index);
+        reasons.push(&hit["leadOnly"]);
         revisions.push(&hit["revision"]);
         if hit.get("leadOnly").is_none() {
             ids.push(id);
@@ -129,14 +142,28 @@ fn check_page(
     };
     let selection = &meta["answerEvidence"];
     ensure(selection["ids"] == json!(ids) && selection.get("abstainedAt") == Some(&abstention))?;
-    Ok(json!({"candidates":candidates,"evidence":evidence,"revisions":revisions}))
+    Ok(
+        json!({"candidates":candidates,"evidence":evidence,"revisions":revisions,
+              "leadReasons":reasons,"reader":meta["reader"],"extractions":extractions}),
+    )
 }
 
 fn run() -> Result<Value> {
     let input: Input = serde_json::from_reader(io::stdin().lock())?;
     ensure(!input.records.is_empty() && !input.questions.is_empty())?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let model = match args.as_slice() {
+    let audit =
+        matches!(args.as_slice(), [mode,_,flag] if mode == "mini" && flag == "--audit-citations");
+    let (args, reader_dir) = match args.as_slice() {
+        _ if audit => (&args[..2], None),
+        [mode, _, flag, root]
+            if mode == "mini" && matches!(flag.to_str(), Some("--reader" | "--fixed-reader")) =>
+        {
+            (&args[..2], Some((PathBuf::from(root), flag != "--reader")))
+        }
+        args => (args, None),
+    };
+    let model = match args {
         [] => None,
         [mode, path] if mode == "mini" => Some((LocalModel::MiniLm, PathBuf::from(path))),
         [mode, path] if mode == "e5" => Some((LocalModel::MultilingualE5, PathBuf::from(path))),
@@ -221,7 +248,19 @@ fn run() -> Result<Value> {
     let search = if let Some((profile, path)) = &model {
         assets = profile.status(path)?;
         ensure(assets["ready"] == true)?;
-        let search = NativeSearch::with_model(path.clone(), *profile);
+        let mut search = NativeSearch::with_model(path.clone(), *profile);
+        if audit {
+            search = search.with_citation_audit();
+            assets["citationPolicy"] = json!(search.citation_policy());
+        }
+        if let Some((dir, compact)) = reader_dir {
+            search = if compact {
+                search.with_compact_reader(dir)
+            } else {
+                search.with_reader(dir)
+            };
+            assets["reader"] = json!(search.verify_reader()?);
+        }
         for _ in 0..=sources.len() {
             let step = search.index_next(&store)?.ok_or("index busy")?;
             ensure(step.failed == 0 && step.skipped_changed == 0)?;

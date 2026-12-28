@@ -88,12 +88,29 @@ impl Plan {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Phrase {
+    Absent,
+    Match,
+    Fragment,
+}
+
 impl super::Query {
-    pub(crate) fn matches_phrase(&self, lowered: &str) -> bool {
-        if self.plan.is_some() {
-            whole_phrase(lowered, &self.text.to_lowercase())
+    pub(crate) fn phrase(&self, lowered: &str) -> Phrase {
+        let text = self.text.to_lowercase();
+        if !lowered.contains(&text) {
+            return Phrase::Absent;
+        }
+        // Keep legacy literal lookup and the separate whole-code policy intact.
+        if self.plan.is_none() && (self.mode != super::Mode::Hybrid || self.is_identifier()) {
+            return Phrase::Match;
+        }
+        if whole_phrase(lowered, &text) {
+            Phrase::Match
+        } else if self.plan.is_none() {
+            Phrase::Fragment
         } else {
-            lexical::contains_lowered(lowered, &self.text)
+            Phrase::Absent
         }
     }
 }
@@ -105,7 +122,7 @@ pub(super) fn whole_phrase(lowered: &str, phrase: &str) -> bool {
         adjacent.next() == Some('.') && adjacent.next().is_some_and(|c| c.is_ascii_alphabetic())
     }
 
-    let word = |c: char| c.is_alphanumeric() && !lexical::spaceless(c);
+    let word = |c: char| crate::word_forms::word_char(c) && !lexical::spaceless(c);
     let starts_word = phrase.chars().next().is_some_and(word);
     let ends_word = phrase.chars().next_back().is_some_and(word);
     let name = |token: &str| dotted(token.trim_end_matches('.'));

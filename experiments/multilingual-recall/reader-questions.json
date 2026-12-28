@@ -1,0 +1,410 @@
+[
+  {
+    "id": "roof-garden",
+    "lang": "en",
+    "records": [
+      [
+        "Friday's watering round",
+        "At the roof garden, Elise swapped her Friday watering shift with Jo.",
+        "Jo had to work late. Elise ended up swapping her Friday watering shift at the roof garden with Anwar.",
+        "Anwar"
+      ],
+      [
+        "The coiled hose",
+        "Elise stored the short green hose in the bin beside the roof stairs.",
+        "After the latch on the bin broke, Elise put the short green hose in the cupboard under the potting bench.",
+        "the cupboard under the potting bench"
+      ]
+    ],
+    "distractor": [
+      "Long hose",
+      "Elise met Jo by the lift at six on Friday. Jo put the long green hose behind the rain barrels before going to work."
+    ],
+    "questions": [
+      "Who swapped watering shifts with Elise for Friday at the roof garden?",
+      "Where did Elise put the short green hose?",
+      "¿Con quién intercambió Elise su turno del viernes para regar el huerto de la azotea?",
+      "Who took Elise’s Friday watering shift and where did she leave the short green hose?",
+      "How many minutes did Elise spend watering the roof garden on Thursday?",
+      "À quelle heure la personne qui remplaçait Elise a-t-elle commencé à arroser vendredi ?"
+    ],
+    "translations": [
+      "Mit wem hat Elise ihren Gießdienst am Freitag im Dachgarten getauscht?",
+      "Di mana Elise menyimpan hos hijau yang pendek itu?"
+    ]
+  },
+  {
+    "id": "night-shoot",
+    "lang": "es",
+    "records": [
+      [
+        "Fotos del cielo",
+        "Para la sesión nocturna, Vega iba a pedirle prestado un trípode a Rebeca.",
+        "Rebeca necesitaba su equipo. Al final fue Tomás Rivas quien le prestó el trípode a Vega para la sesión nocturna.",
+        "Tomás Rivas"
+      ],
+      [
+        "Primera toma",
+        "Tomás calculó que necesitaría una exposición de ocho segundos para la primera foto del faro.",
+        "La luna iluminaba bastante la costa. Tomás usó una exposición de cinco segundos para la primera foto del faro.",
+        "cinco segundos"
+      ]
+    ],
+    "distractor": [
+      "Última toma",
+      "Vega le prestó a Rebeca su disparador remoto. Para la última foto del faro, Vega usó una exposición de doce segundos."
+    ],
+    "questions": [
+      "¿Quién le prestó el trípode a Vega para la sesión nocturna?",
+      "¿Cuánto duró la exposición de la primera foto que hizo Tomás del faro?",
+      "Who lent Vega the tripod for the night shoot?",
+      "¿Quién le prestó el trípode a Vega y qué tiempo de exposición usó Tomás en su primera foto del faro?",
+      "¿A qué hora le devolvió Vega el trípode a su dueño?",
+      "How long was the exposure for Vega’s first photograph of the lighthouse?"
+    ],
+    "translations": [
+      "Qui a prêté le trépied à Vega pour les photos de nuit ?",
+      "Quanto tempo durou a exposição da primeira foto que Tomás tirou do farol?"
+    ]
+  },
+  {
+    "id": "school-radio",
+    "lang": "fr",
+    "records": [
+      [
+        "Une voix à l'antenne",
+        "Pour Radio Luciole, la radio du collège, c’est Yasmine qui devait mener l’entretien avec le boulanger.",
+        "Yasmine s’est occupée du montage. Pour Radio Luciole, la radio du collège, c’est Idris qui a posé les questions au boulanger.",
+        "Idris"
+      ],
+      [
+        "Au début de l’émission",
+        "Yasmine avait choisi le bruit du pétrin pour ouvrir l’émission sur la boulangerie.",
+        "Le micro saturait près du pétrin. Yasmine a finalement ouvert l’émission sur la boulangerie avec le tintement de la cloche de la boutique.",
+        "le tintement de la cloche de la boutique"
+      ]
+    ],
+    "distractor": [
+      "La pâtissière",
+      "Yasmine a interviewé la pâtissière pour une autre émission. Nabil a enregistré le bruit du pétrin pour le générique de fin."
+    ],
+    "questions": [
+      "Qui a interrogé le boulanger pour Radio Luciole ?",
+      "Quel son Yasmine a-t-elle mis au début de l’émission sur la boulangerie ?",
+      "Who interviewed the baker for Radio Luciole?",
+      "Qui a posé les questions au boulanger et quel son Yasmine a-t-elle utilisé en ouverture de l’émission ?",
+      "Combien de temps Yasmine a-t-elle passé à faire le montage ?",
+      "¿Qué día se emitió la entrevista de Radio Luciole con el panadero?"
+    ],
+    "translations": [
+      "Wer hat den Bäcker für Radio Luciole interviewt?",
+      "Con quale suono Yasmine ha aperto la puntata sul panificio?"
+    ]
+  },
+  {
+    "id": "repair-cafe",
+    "lang": "de",
+    "records": [
+      [
+        "Küchenuhr",
+        "Emil vermutete, dass die Küchenuhr von Lotte eine neue Batterie braucht.",
+        "Die Batterie war noch voll. Beim Reparaturtreff hat Emil das Uhrwerk in Lottes Küchenuhr ausgetauscht.",
+        "das Uhrwerk"
+      ],
+      [
+        "Kleine Spende",
+        "Lotte wollte beim Reparaturtreff zehn Euro in die Spendenbox werfen.",
+        "Lotte hatte nur einen großen Schein dabei. Nachdem sie ihn gewechselt hatte, steckte sie sieben Euro in die Spendenbox des Reparaturtreffs.",
+        "sieben Euro"
+      ]
+    ],
+    "distractor": [
+      "Der Wecker",
+      "Beim selben Reparaturtreff tauschte Lotte die Batterie in Emils Wecker aus. Emil spendete fünf Euro und nahm eine Quittung mit."
+    ],
+    "questions": [
+      "Welchen Teil von Lottes Küchenuhr hat Emil beim Reparaturtreff ersetzt?",
+      "Wie viel Geld hat Lotte beim Reparaturtreff gespendet?",
+      "What part did Emil replace in Lotte’s kitchen clock?",
+      "Was hat Emil in Lottes Küchenuhr ausgetauscht und wie viel hat Lotte gespendet?",
+      "Wie viel hat das Ersatzteil für Lottes Küchenuhr gekostet?",
+      "Hoe lang heeft Emil aan de keukenklok van Lotte gewerkt?"
+    ],
+    "translations": [
+      "¿Qué pieza cambió Emil en el reloj de cocina de Lotte?",
+      "Combien Lotte a-t-elle donné à la caisse du café de réparation ?"
+    ]
+  },
+  {
+    "id": "picnic-bus",
+    "lang": "pt",
+    "records": [
+      [
+        "Embarque na excursão",
+        "Celina avisou que o ônibus da excursão ao pomar sairia da plataforma seis.",
+        "Uma obra fechou metade da rodoviária. Segundo Celina, o ônibus da excursão ao pomar agora sai da plataforma onze.",
+        "plataforma onze"
+      ],
+      [
+        "Lanche na estrada",
+        "Celina ia levar biscoitos de aveia para dividir na viagem ao pomar.",
+        "A fornada queimou. Para dividir no ônibus a caminho do pomar, Celina levou broinhas de milho.",
+        "broinhas de milho"
+      ]
+    ],
+    "distractor": [
+      "Ônibus de volta",
+      "No retorno do pomar, o ônibus de Celina saiu da plataforma quatro às cinco da tarde. Camila distribuiu biscoitos de aveia."
+    ],
+    "questions": [
+      "De qual plataforma sai agora o ônibus da excursão ao pomar, segundo Celina?",
+      "O que Celina levou para repartir no ônibus na ida ao pomar?",
+      "From which platform does Celina say the bus to the orchard now departs?",
+      "Qual é a plataforma de saída para o pomar e que lanche Celina levou para dividir na ida?",
+      "Quantas pessoas viajaram com Celina na excursão ao pomar?",
+      "¿A qué hora salió el autobús de Celina hacia el huerto?"
+    ],
+    "translations": [
+      "D’après Celina, de quel quai part maintenant le car pour le verger ?",
+      "Wat nam Celina mee om in de bus op weg naar de boomgaard uit te delen?"
+    ]
+  },
+  {
+    "id": "piano-duet",
+    "lang": "it",
+    "records": [
+      [
+        "Il saggio a quattro mani",
+        "Per il saggio di fine anno Serena avrebbe suonato la parte più acuta del duetto al pianoforte.",
+        "Al saggio di fine anno Serena e Lara si sono scambiate i posti. Nel duetto a quattro mani Serena ha suonato la parte più grave.",
+        "la parte più grave"
+      ],
+      [
+        "Una prova in più",
+        "Serena aveva prenotato la sala con il pianoforte a coda per mercoledì.",
+        "Il pianoforte a coda era da accordare. Serena ha spostato la prova supplementare del duetto a venerdì mattina.",
+        "venerdì mattina"
+      ]
+    ],
+    "distractor": [
+      "Lezione di Lara",
+      "Mercoledì mattina Lara ha studiato la parte più acuta del duetto con la sua insegnante. Serena è passata a salutarla dopo la lezione."
+    ],
+    "questions": [
+      "Quale parte del duetto a quattro mani ha suonato Serena al saggio di fine anno?",
+      "A quando ha spostato Serena la prova supplementare del duetto?",
+      "Which part did Serena play in the four-hand piano duet at the end-of-year recital?",
+      "Che parte ha suonato Serena nel duetto al saggio e quando ha fissato la prova in più?",
+      "Che brano ha suonato Serena da sola al saggio?",
+      "¿Cuántos minutos duró el dúo de Serena y Lara en el recital?"
+    ],
+    "translations": [
+      "Qual foi a parte que Serena tocou no dueto de piano a quatro mãos no recital de fim de ano?",
+      "Auf wann hat Serena die zusätzliche Probe für das Duett verschoben?"
+    ]
+  },
+  {
+    "id": "lantern-repair",
+    "lang": "zh",
+    "records": [
+      [
+        "提灯的骨架",
+        "林悦原本打算用细铁丝修补兔子灯的骨架。",
+        "细铁丝太沉了。林悦最后用竹篾修好了兔子灯的骨架。",
+        "竹篾"
+      ],
+      [
+        "集合地点",
+        "林悦约大家在南门集合，一起去参加提灯游行。",
+        "南门临时封闭了。去参加提灯游行前，林悦让大家改在石桥东头的茶摊集合。",
+        "石桥东头的茶摊"
+      ]
+    ],
+    "distractor": [
+      "小鱼灯",
+      "林越用细铁丝修了鱼灯的骨架。游行结束后，林悦在石桥西头的面摊找到了他。"
+    ],
+    "questions": [
+      "林悦最后用什么材料修好了兔子灯的骨架？",
+      "参加提灯游行前，林悦让大家改在哪里集合？",
+      "What material did Lin Yue (林悦) end up using to fix the frame of the rabbit lantern?",
+      "林悦用什么修了兔子灯的骨架，又把游行前的集合地点改到了哪里？",
+      "林悦修兔子灯的骨架用了多长时间？",
+      "What time did 林悦 tell the group to meet before the lantern parade?"
+    ],
+    "translations": [
+      "林悦はウサギの提灯の骨組みを何で修理しましたか？",
+      "¿Dónde pidió 林悦 que se reunieran todos antes del desfile de faroles?"
+    ]
+  },
+  {
+    "id": "shogi-bracket",
+    "lang": "ja",
+    "records": [
+      [
+        "将棋大会の初戦",
+        "葵は商店街の将棋大会で、初戦は後手だと聞いていた。",
+        "受付で組み合わせ表を見直した。商店街の将棋大会で葵は初戦の先手を引いた。",
+        "先手"
+      ],
+      [
+        "大会の帰り道",
+        "葵は将棋大会の帰りに駅前の和菓子屋で妹に大福を買うつもりだった。",
+        "駅前のお店はもう閉まっていた。将棋大会の帰りに葵が妹に買ったのは、商店街の屋台の焼き栗だった。",
+        "焼き栗"
+      ]
+    ],
+    "distractor": [
+      "弟の対局",
+      "葵の弟は将棋大会の初戦で後手を引いた。昼休みに葵は自分用に大福を二つ買った。"
+    ],
+    "questions": [
+      "商店街の将棋大会で葵は初戦にどちらの手番を引いた？",
+      "葵は将棋大会の帰りに妹に何を買った？",
+      "Did Aoi (葵) get the first or the second move in the opening round of the shopping street shogi tournament?",
+      "葵は将棋大会の初戦でどちらの手番を引き、帰りに妹に何を買った？",
+      "葵の初戦は何手で終わった？",
+      "How much did Aoi (葵) spend on the snack for her sister after the tournament?"
+    ],
+    "translations": [
+      "在商店街的将棋比赛首轮中，葵抽到了先走还是后走？",
+      "아오이(葵)는 쇼기 대회를 마치고 돌아오는 길에 여동생에게 무엇을 사 줬나요?"
+    ]
+  },
+  {
+    "id": "band-fund",
+    "lang": "ko",
+    "records": [
+      [
+        "벼룩시장 정산",
+        "소라는 벼룩시장에서 중고 음반을 판 돈으로 연습실 대여료를 낼 생각이었다.",
+        "연습실은 학교에서 무료로 빌려 줬다. 소라는 벼룩시장에서 중고 음반을 판 돈으로 드럼 헤드를 샀다.",
+        "드럼 헤드"
+      ],
+      [
+        "첫 합주",
+        "소라가 새 학기 첫 합주 장소를 음악실로 공지했다.",
+        "음악실에 방음 공사가 시작됐다. 소라는 새 학기 첫 합주 장소를 강당 지하 소극장으로 바꿨다.",
+        "강당 지하 소극장"
+      ]
+    ],
+    "distractor": [
+      "악보 판매",
+      "소라와 같이 벼룩시장에 나간 수라는 악보를 판 돈으로 기타 줄을 샀다. 소라는 두 번째 합주를 음악실에서 할 수 있을지 물어봤다."
+    ],
+    "questions": [
+      "소라는 벼룩시장에서 중고 음반을 판 돈으로 뭘 샀어?",
+      "소라는 새 학기 첫 합주 장소를 어디로 옮겼어?",
+      "What did Sora buy with the proceeds from selling secondhand records at the flea market?",
+      "소라가 중고 음반을 판 돈으로 산 물건과 새 학기 첫 합주를 하기로 한 장소는 뭐야?",
+      "소라가 벼룩시장에서 판 중고 음반은 모두 몇 장이야?",
+      "What time was Sora’s first band rehearsal of the new term scheduled to start?"
+    ],
+    "translations": [
+      "ソラ（소라）はフリーマーケットで中古レコードを売ったお金で何を買った？",
+      "新学期第一次乐队合练，소라把地点改到了哪里？"
+    ]
+  },
+  {
+    "id": "kayak-outing",
+    "lang": "ms",
+    "records": [
+      [
+        "Taklimat di jeti",
+        "Untuk aktiviti berkayak, Hafiz ditugaskan memeriksa jaket keselamatan peserta.",
+        "Selepas bertukar tugas dengan Nabil, Hafiz mengendalikan taklimat keselamatan sebelum peserta turun berkayak.",
+        "mengendalikan taklimat keselamatan"
+      ],
+      [
+        "Sarung telefon",
+        "Hafiz mahu meminjam sarung telefon kalis air daripada Nabil sebelum berkayak.",
+        "Sarung milik Nabil sudah bocor. Sebelum turun berkayak, Hafiz meminjam sarung telefon kalis air daripada Salwa.",
+        "Salwa"
+      ]
+    ],
+    "distractor": [
+      "Balik ke jeti",
+      "Nabil memeriksa jaket keselamatan peserta. Selepas berkayak, Hafiz meminjamkan beg kalis airnya kepada Nabil untuk menyimpan baju."
+    ],
+    "questions": [
+      "Apakah tugas Hafiz sebelum peserta turun berkayak selepas dia bertukar tugas dengan Nabil?",
+      "Daripada siapa Hafiz meminjam sarung telefon kalis air sebelum berkayak?",
+      "What was Hafiz’s job before the kayakers launched, after he switched duties with Nabil?",
+      "Apakah tugas baharu Hafiz sebelum berkayak dan siapa yang meminjamkan sarung telefon kalis air kepadanya?",
+      "Berapa ramai peserta yang menyertai aktiviti berkayak bersama Hafiz?",
+      "How long did Hafiz’s safety briefing last?"
+    ],
+    "translations": [
+      "Setelah bertukar tugas dengan Nabil, apa tanggung jawab Hafiz sebelum peserta mulai mendayung kayak?",
+      "¿Quién le prestó a Hafiz la funda impermeable para el teléfono antes de salir en kayak?"
+    ]
+  },
+  {
+    "id": "raincoat-exchange",
+    "lang": "nl",
+    "records": [
+      [
+        "De omruiling",
+        "Bij de eerste pasbeurt koos Joris voor een regenjas in maat M.",
+        "Met zijn dikke trui kon Joris de jas niet dichtritsen. Hij ruilde de regenjas uiteindelijk om voor maat XL.",
+        "maat XL"
+      ],
+      [
+        "Kapotte drukknop",
+        "Joris wilde de kapotte drukknop van zijn regenjas zelf vervangen.",
+        "Hij kreeg de oude knop er niet uit. Joris liet de drukknop van zijn regenjas vervangen bij de schoenmaker naast de viswinkel.",
+        "de schoenmaker naast de viswinkel"
+      ]
+    ],
+    "distractor": [
+      "De broek",
+      "Joris kocht een regenbroek in maat L bij de fietsenmaker. Zijn zus pakte een regenjas in maat M en betaalde er veertig euro voor."
+    ],
+    "questions": [
+      "Voor welke maat heeft Joris zijn regenjas uiteindelijk omgeruild?",
+      "Waar heeft Joris de drukknop van zijn regenjas laten vervangen?",
+      "What size raincoat did Joris end up with after the exchange?",
+      "Welke maat regenjas heeft Joris na het omruilen en waar liet hij de drukknop vervangen?",
+      "Welke kleur had de regenjas van Joris na het omruilen?",
+      "Wie viel hat Joris für seine eigene Regenjacke bezahlt?"
+    ],
+    "translations": [
+      "Quelle taille de manteau de pluie Joris a-t-il prise après l’échange ?",
+      "Where did Joris get the snap on his raincoat replaced?"
+    ]
+  },
+  {
+    "id": "beach-count",
+    "lang": "th",
+    "records": [
+      [
+        "ทีมสำรวจชายหาด",
+        "มะลิคิดว่ากลุ่มของเธอนับรังเต่าที่หาดทรายขาวได้เก้ารังในเช้าวันอาทิตย์",
+        "พอตรวจรูปถ่ายก็พบว่ามีรังที่นับซ้ำ เช้าวันอาทิตย์ทีมของมะลินับรังเต่าที่หาดทรายขาวได้เจ็ดรัง",
+        "เจ็ดรัง"
+      ],
+      [
+        "ส่งสมุดบันทึก",
+        "มะลิตั้งใจจะฝากสมุดบันทึกรังเต่าไว้ที่ป้อมยามหลังสำรวจเสร็จ",
+        "ป้อมยามปิดแล้ว มะลิจึงนำสมุดบันทึกรังเต่าไปฝากไว้ที่โต๊ะประชาสัมพันธ์ของศูนย์บริการนักท่องเที่ยว",
+        "โต๊ะประชาสัมพันธ์ของศูนย์บริการนักท่องเที่ยว"
+      ]
+    ],
+    "distractor": [
+      "ทีมช่วงบ่าย",
+      "ทีมของมาลีนับรังเต่าได้ห้ารังที่หาดทรายขาวในช่วงบ่าย ส่วนมะลิฝากกล้องไว้ที่ป้อมยามตั้งแต่เช้า"
+    ],
+    "questions": [
+      "เช้าวันอาทิตย์ทีมของมะลินับรังเต่าที่หาดทรายขาวได้กี่รังหลังจากหักรังที่นับซ้ำแล้ว?",
+      "มะลิฝากสมุดบันทึกรังเต่าไว้ที่ไหนหลังจากสำรวจเสร็จ?",
+      "How many turtle nests did Mali (มะลิ) and her team count on White Sand Beach on Sunday morning after removing duplicates?",
+      "เช้าวันอาทิตย์ทีมมะลินับรังเต่าได้กี่รังและมะลินำสมุดบันทึกไปฝากไว้ที่ไหน?",
+      "ทีมของมะลิสำรวจชายหาดเช้าวันอาทิตย์นานกี่ชั่วโมง?",
+      "Who collected the turtle nest notebook from มะลิ’s drop-off point?"
+    ],
+    "translations": [
+      "去掉重复记录后，มะลิ的小组周日早上在白沙滩数到了多少个海龟巢？",
+      "Di manakah Mali (มะลิ) meninggalkan buku catatan sarang penyu selepas tinjauan itu?"
+    ]
+  }
+]

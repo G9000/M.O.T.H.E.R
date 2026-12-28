@@ -1,18 +1,20 @@
 use super::{
     Auth, ClientAccess, Result, Value, contracts, excerpt, graph, invalid, metadata, recallable,
-    recent, settings,
+    recent, settings, view::match_excerpt,
 };
 use crate::{
     lexical,
-    word_forms::{Term, locate},
+    word_forms::{Term, locate, word_char},
 };
 use serde_json::json;
 use std::collections::HashSet;
 
 const STOP: &str = "a an and are at by can day did do find for from i in it me moment my of on please recall remember show that the this to was we when where with you";
-pub(super) fn clue_terms(normalized: &str) -> impl Iterator<Item = &str> {
-    normalized
-        .split_whitespace()
+pub(super) fn clue_terms(lower: &str) -> impl Iterator<Item = &str> {
+    lower
+        .split(|c| !word_char(c))
+        .map(|s| s.trim_start_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|s| !s.is_empty())
         .filter(|t| !STOP.split_whitespace().any(|s| s == *t))
 }
 /// Chinese and Japanese clues arrive as one unbroken run. Look for the parts
@@ -21,7 +23,7 @@ fn clue_parts(word: &str) -> Vec<&str> {
     if !word.chars().any(lexical::spaceless) {
         return vec![word];
     }
-    // Tone marks can split Thai into single letters, which match almost anything.
+    // Isolated letters in unspaced scripts match almost anything.
     if !word.chars().any(lexical::is_han) && word.chars().count() == 1 {
         return Vec::new();
     }
@@ -54,9 +56,9 @@ pub(super) fn find(
         })
         .transpose()?
         .unwrap_or(false);
-    let normalized = settings::words(clue);
+    let lower = clue.to_lowercase();
     let mut seen = HashSet::new();
-    let terms: Vec<_> = clue_terms(&normalized)
+    let terms: Vec<_> = clue_terms(&lower)
         .flat_map(clue_parts)
         .filter(|word| seen.insert(*word))
         .map(Term::new)
@@ -81,23 +83,25 @@ pub(super) fn find(
             .to_lowercase();
         let mut score = (0, 0, 0);
         let mut matched = Vec::new();
+        let mut first = None;
         for term in &terms {
-            let Some((found, in_title)) = locate(term, &title, &body) else {
+            let Some(found) = locate(term, &title, &body) else {
                 continue;
             };
+            first = first.or(found.body_at);
             score.0 += 1;
             score.1 += usize::from(found.exact);
-            score.2 += usize::from(in_title);
+            score.2 += usize::from(found.in_title);
             matched.push(found.text.to_owned());
         }
         if !matched.is_empty() {
-            hits.push((score, matched, r));
+            hits.push((score, matched, r, first));
         }
     }
     hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| recent(a.2, b.2)));
     let count = hits.len();
     let mut shown = Vec::new();
-    for (_, terms, r) in hits.into_iter().take(3) {
+    for (_, terms, r, first) in hits.into_iter().take(3) {
         let id = contracts::string(r, "id")?;
         let mut links: Vec<_> = records
             .iter()
@@ -108,7 +112,7 @@ pub(super) fn find(
             .collect();
         links.sort_by(|a, b| recent(a, b));
         let content = crate::capture::search_content(r["content"].as_str().unwrap_or_default());
-        shown.push(json!({"id":id,"revision":r["revision"],"title":excerpt(r["title"].as_str().unwrap_or_default(),120),"excerpt":excerpt(&content,180),
+        shown.push(json!({"id":id,"revision":r["revision"],"title":excerpt(r["title"].as_str().unwrap_or_default(),120),"excerpt":match_excerpt(&content,first.unwrap_or(0),180),
             "kind":r["kind"],"basis":r["basis"],"recordedAt":r["createdAt"],"eventDate":settings.date(id),"recallReason":{"matchedWords":terms},
             "linkedRecords":links.iter().take(4).map(|v|json!({"id":v["id"],"kind":v["kind"],"title":excerpt(v["title"].as_str().unwrap_or_default(),72)})).collect::<Vec<_>>(),"linkedRecordsOmitted":links.len().saturating_sub(4)}));
     }

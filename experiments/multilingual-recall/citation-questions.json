@@ -1,0 +1,410 @@
+[
+  {
+    "id": "skate-loans",
+    "lang": "en",
+    "records": [
+      [
+        "Borrowing skates",
+        "I was going to borrow June’s roller skates for the Saturday disco.",
+        "June’s roller skates pinched my toes. I borrowed a pair from Priya Desai for the Saturday disco instead.",
+        "Priya Desai"
+      ],
+      [
+        "Getting my own pair back",
+        "June promised to return the roller skates I lent her at the rink on Sunday.",
+        "The rink was shut on Sunday. June returned the roller skates I’d lent her by leaving them under my porch swing.",
+        "under my porch swing"
+      ]
+    ],
+    "distractor": [
+      "Last Saturday’s disco",
+      "For last Saturday’s disco, June borrowed roller skates from me. She picked them up at noon and paid the rink $6 to change the laces."
+    ],
+    "questions": [
+      "Whose roller skates did I end up borrowing for the Saturday disco?",
+      "Where did June leave the roller skates she borrowed from me when she returned them?",
+      "¿Quién acabó prestándome los patines para la fiesta del sábado?",
+      "Who lent me roller skates for the Saturday disco and where did June leave mine when she returned them?",
+      "What time did June return the roller skates I’d lent her?",
+      "Combien ai-je payé pour emprunter des patins à roulettes pour la soirée du samedi ?"
+    ],
+    "translations": [
+      "Von wem habe ich mir schließlich die Rollschuhe für die Disco am Samstag geliehen?",
+      "Onde a June deixou os patins que eu tinha emprestado a ela quando os devolveu?"
+    ]
+  },
+  {
+    "id": "flower-deliveries",
+    "lang": "es",
+    "records": [
+      [
+        "Flores para mi tía",
+        "Le pedí a la florista que enviara el ramo de mi tía a su oficina.",
+        "Mi tía se cogió el día libre. La florista acabó entregando el ramo de mi tía en la portería de su edificio.",
+        "la portería de su edificio"
+      ],
+      [
+        "La tarjeta del ramo",
+        "Mi primo pensaba firmar la tarjeta del ramo de mi tía en nombre de toda la familia.",
+        "Mi primo se quedó en casa con fiebre. Quien firmó la tarjeta del ramo de mi tía en nombre de todos fue mi abuela Inés.",
+        "mi abuela Inés"
+      ]
+    ],
+    "distractor": [
+      "Otro encargo en la misma floristería",
+      "Mi tía le envió un ramo a mi prima por su ascenso. La florista entregó ese ramo en la oficina a las once y mi tía firmó la tarjeta con tinta verde."
+    ],
+    "questions": [
+      "¿Dónde entregó al final la florista el ramo destinado a mi tía?",
+      "¿Quién firmó en nombre de todos la tarjeta del ramo que recibió mi tía?",
+      "Where did the florist end up delivering the bouquet meant for my aunt?",
+      "¿Dónde entregaron el ramo destinado a mi tía y quién firmó su tarjeta en nombre de la familia?",
+      "¿A qué hora entregó la florista el ramo que recibió mi tía?",
+      "What colour ink did the person who signed the card for my aunt use?"
+    ],
+    "translations": [
+      "Où la fleuriste a-t-elle finalement livré le bouquet destiné à ma tante ?",
+      "Chi ha firmato a nome di tutta la famiglia il biglietto del mazzo di fiori destinato a mia zia?"
+    ]
+  },
+  {
+    "id": "short-film",
+    "lang": "fr",
+    "records": [
+      [
+        "Sous-titres du court métrage",
+        "Pour la séance de jeudi, Lise devait traduire les dialogues du court métrage de Basile en anglais.",
+        "Lise a seulement relu les sous-titres. Pour la séance de jeudi, c’est Maud Perrin qui a traduit les dialogues du court métrage de Basile en anglais.",
+        "Maud Perrin"
+      ],
+      [
+        "Projection du jeudi",
+        "Basile avait prévu de projeter son court métrage jeudi dans le gymnase.",
+        "La pluie couvrait le son sous le toit du gymnase. Jeudi, Basile a finalement projeté son court métrage dans la salle des mariages de la mairie.",
+        "la salle des mariages de la mairie"
+      ]
+    ],
+    "distractor": [
+      "Séance de vendredi",
+      "Vendredi, Basile a projeté son court métrage au gymnase devant trente élèves. Lise a traduit les dialogues en espagnol en deux heures pour cette séance."
+    ],
+    "questions": [
+      "Qui a traduit les dialogues du court métrage de Basile en anglais pour jeudi ?",
+      "Où Basile a-t-il finalement projeté son court métrage jeudi ?",
+      "Who translated the dialogue in Basile’s short film into English for Thursday’s screening?",
+      "Qui a traduit le court métrage de Basile en anglais pour jeudi et où la projection de jeudi a-t-elle eu lieu ?",
+      "Combien de personnes ont assisté à la projection du court métrage de Basile jeudi ?",
+      "How long did it take to translate the dialogue in Basile’s short film into English for Thursday?"
+    ],
+    "translations": [
+      "¿Quién tradujo al inglés los diálogos del cortometraje de Basile para la sesión del jueves?",
+      "Wo hat Basile seinen Kurzfilm am Donnerstag schließlich gezeigt?"
+    ]
+  },
+  {
+    "id": "tent-rental",
+    "lang": "de",
+    "records": [
+      [
+        "Zelt fürs Pfingstwochenende",
+        "Für das blaue Mietzelt sollte Nele zu Pfingsten eine Kaution von sechzig Euro hinterlegen.",
+        "Mit dem Vereinsausweis gab es eine Ermäßigung. Nele hinterlegte zu Pfingsten für das blaue Mietzelt eine Kaution von fünfunddreißig Euro.",
+        "fünfunddreißig Euro"
+      ],
+      [
+        "Rückgabe nach Pfingsten",
+        "Nele wollte das blaue Mietzelt nach Pfingsten selbst zurückbringen.",
+        "Nele musste gleich nach Pfingsten zur Frühschicht. Ihr Nachbar Falk brachte das blaue Mietzelt für sie zurück.",
+        "Ihr Nachbar Falk"
+      ]
+    ],
+    "distractor": [
+      "Das grüne Zelt",
+      "Für das grüne Mietzelt zahlte Nele zu Pfingsten achtzehn Euro Miete pro Nacht. Das grüne Zelt brachte sie am Dienstag um neun Uhr selbst zurück."
+    ],
+    "questions": [
+      "Wie hoch war die Kaution, die Nele zu Pfingsten für das blaue Mietzelt hinterlegt hat?",
+      "Wer brachte das blaue Mietzelt nach Pfingsten für Nele zurück?",
+      "How much of a deposit did Nele put down for the blue rental tent at Pentecost?",
+      "Wie hoch war die Kaution für Neles blaues Mietzelt zu Pfingsten und wer brachte es für sie zurück?",
+      "Wie viel Miete zahlte Nele zu Pfingsten pro Nacht für das blaue Mietzelt?",
+      "What time was Nele’s blue rental tent returned after Pentecost?"
+    ],
+    "translations": [
+      "Hoeveel borg betaalde Nele met Pinksteren voor de blauwe huurtent?",
+      "Qui a rendu la tente bleue de location à la place de Nele après la Pentecôte ?"
+    ]
+  },
+  {
+    "id": "weather-balloon",
+    "lang": "pt",
+    "records": [
+      [
+        "Balão da turma",
+        "Bia queria soltar o primeiro balão meteorológico da turma no campo de futebol.",
+        "O campo estava alagado. Bia soltou o primeiro balão meteorológico da turma no estacionamento do ginásio.",
+        "estacionamento do ginásio"
+      ],
+      [
+        "De volta à escola",
+        "A turma achou que a professora de física tinha encontrado a sonda do primeiro balão.",
+        "A professora só recebeu a encomenda na escola. Quem encontrou a sonda do primeiro balão meteorológico da turma de Bia foi um apicultor chamado Davi.",
+        "um apicultor chamado Davi"
+      ]
+    ],
+    "distractor": [
+      "Próximo lançamento",
+      "Bia marcou o lançamento do segundo balão meteorológico da turma para as oito da manhã no campo de futebol. A nova sonda pesa trezentos gramas."
+    ],
+    "questions": [
+      "Onde Bia soltou o primeiro balão meteorológico da turma?",
+      "Quem encontrou a sonda do primeiro balão meteorológico da turma de Bia?",
+      "Where did Bia launch her class’s first weather balloon?",
+      "Onde Bia soltou o primeiro balão meteorológico da turma e quem encontrou a sonda dele?",
+      "A que horas Bia soltou o primeiro balão meteorológico da turma?",
+      "¿Cuánto pesaba la sonda del primer globo meteorológico de la clase de Bia?"
+    ],
+    "translations": [
+      "Où Bia a-t-elle lâché le premier ballon météo de sa classe ?",
+      "Who found the probe from the first weather balloon launched by Bia’s class?"
+    ]
+  },
+  {
+    "id": "archery-lesson",
+    "lang": "it",
+    "records": [
+      [
+        "La prima lezione di tiro con l’arco",
+        "Alla prima lezione di tiro con l’arco, Fabio pensava di usare l’arco di sua sorella Elisa.",
+        "L’arco di Elisa era troppo duro da tendere. Per la sua prima lezione di tiro con l’arco Fabio ne ha preso in prestito uno da Bruno Leoni.",
+        "Bruno Leoni"
+      ],
+      [
+        "Il bersaglio di Fabio",
+        "L’istruttrice aveva preparato un bersaglio a dieci metri per la prima lezione di Fabio.",
+        "L’istruttrice ha avvicinato il bersaglio prima del primo tiro. Alla sua prima lezione Fabio ha tirato tutte le frecce da sei metri.",
+        "sei metri"
+      ]
+    ],
+    "distractor": [
+      "Il turno di Elisa",
+      "Alla sua prima lezione di tiro con l’arco Elisa ha tirato venti frecce da dieci metri. Fabio le ha prestato una faretra rossa e ha aspettato fuori per tutta l’ora di lezione."
+    ],
+    "questions": [
+      "Chi ha prestato a Fabio l’arco per la sua prima lezione di tiro con l’arco?",
+      "Da che distanza ha tirato Fabio alla sua prima lezione?",
+      "Who lent Fabio the bow for his first archery lesson?",
+      "Chi ha prestato l’arco a Fabio per la sua prima lezione e da che distanza ha tirato Fabio?",
+      "Quante frecce ha tirato Fabio alla sua prima lezione di tiro con l’arco?",
+      "How long did Fabio’s first archery lesson last?"
+    ],
+    "translations": [
+      "Quem emprestou o arco ao Fabio para a primeira aula de tiro com arco dele?",
+      "¿Desde qué distancia disparó Fabio las flechas en su primera clase?"
+    ]
+  },
+  {
+    "id": "tea-parcels",
+    "lang": "zh",
+    "records": [
+      [
+        "寄给姑姑的春茶",
+        "许宁打算给姑姑寄两罐今年的春茶。",
+        "姑姑想分一些给邻居。许宁最后给姑姑寄了四罐今年的春茶。",
+        "四罐"
+      ],
+      [
+        "姑姑的包裹",
+        "姑姑说许宁寄来的春茶放在小区门口的快递柜里。",
+        "姑姑看错了取件短信。许宁寄给姑姑的春茶其实放在北门旁的文具店里。",
+        "北门旁的文具店"
+      ]
+    ],
+    "distractor": [
+      "姑姑寄来的茶",
+      "姑姑给许宁寄了两罐今年的春茶，每罐一百克。许宁周三下午在小区门口的快递柜取了这两罐茶。"
+    ],
+    "questions": [
+      "许宁最后给姑姑寄了几罐今年的春茶？",
+      "许宁寄给姑姑的春茶实际上放在哪儿等她去取？",
+      "How many tins of this year’s spring tea did Xu Ning (许宁) end up sending to their aunt?",
+      "许宁给姑姑寄了几罐今年的春茶，这些茶实际放在哪里等姑姑去取？",
+      "许宁寄给姑姑的春茶每罐多少克？",
+      "On which day did Xu Ning’s (许宁) aunt collect the spring tea Xu Ning sent her?"
+    ],
+    "translations": [
+      "許寧（许宁）は今年の春摘みのお茶を最終的に何缶おばさんに送った？",
+      "¿Dónde dejaron para su recogida el té de primavera que 许宁 le envió a su tía?"
+    ]
+  },
+  {
+    "id": "lost-umbrella",
+    "lang": "ja",
+    "records": [
+      [
+        "紺の折り畳み傘",
+        "直人は紺の折り畳み傘を図書館に置き忘れたと思っていた。",
+        "図書館には届いていなかった。直人がなくした紺の折り畳み傘は、映画館の最後列の座席の下で見つかった。",
+        "映画館の最後列の座席の下"
+      ],
+      [
+        "傘の受け取り",
+        "直人は自分で紺の折り畳み傘を受け取りに行くつもりだった。",
+        "直人は残業で間に合わなかった。代わりに直人の紺の折り畳み傘を受け取りに行ったのは姉の春香だった。",
+        "姉の春香"
+      ]
+    ],
+    "distractor": [
+      "もう一本の忘れ物",
+      "直人の紺の長傘は月曜日に図書館の受付で見つかった。直人は午後四時に自分で長傘を受け取りに行った。"
+    ],
+    "questions": [
+      "直人の紺の折り畳み傘はどこで見つかった？",
+      "直人の代わりに紺の折り畳み傘を受け取りに行ったのは誰？",
+      "Where was Naoto’s (直人) lost navy folding umbrella found?",
+      "直人の紺の折り畳み傘はどこで見つかり、誰が直人の代わりに受け取りに行った？",
+      "直人の紺の折り畳み傘は何曜日に見つかった？",
+      "What time did someone go to collect the navy folding umbrella for Naoto (直人)?"
+    ],
+    "translations": [
+      "直人丢失的深蓝色折叠伞是在哪里找到的？",
+      "나오토(直人) 대신 남색 접이식 우산을 찾으러 간 사람은 누구인가요?"
+    ]
+  },
+  {
+    "id": "climbing-class",
+    "lang": "ko",
+    "records": [
+      [
+        "주말 클라이밍 수업",
+        "지윤이는 이번 주말 초급 클라이밍 수업을 토요일 오전으로 예약했다.",
+        "토요일에 근무가 잡혔다. 지윤이는 이번 주말 초급 클라이밍 수업을 일요일 오후 세 시로 옮겼다.",
+        "일요일 오후 세 시"
+      ],
+      [
+        "암벽화 대여",
+        "지윤이는 이번 주말 초급 수업 때 암벽화를 빌리는 데 오천 원이 든다고 들었다.",
+        "회원 할인이 적용됐다. 지윤이는 이번 주말 초급 클라이밍 수업에 쓸 암벽화 대여료로 삼천 원을 냈다.",
+        "삼천 원"
+      ]
+    ],
+    "distractor": [
+      "지난 주말 수업",
+      "지난 주말 지윤이는 토요일 오전에 초급 클라이밍 수업을 들었다. 수업은 아흔 분 동안 진행됐고 지윤이는 수강료로 이만 원을 냈다."
+    ],
+    "questions": [
+      "지윤이는 이번 주말 초급 클라이밍 수업을 언제로 옮겼어?",
+      "지윤이는 이번 주말 초급 클라이밍 수업에 쓸 암벽화 대여료로 얼마를 냈어?",
+      "When did Jiyun (지윤) reschedule this weekend’s beginner climbing class for?",
+      "지윤이는 이번 주말 초급 클라이밍 수업을 언제로 옮겼고 암벽화 대여료로 얼마를 냈어?",
+      "지윤이가 이번 주말에 들을 초급 클라이밍 수업은 몇 분 동안 진행될 예정이야?",
+      "How much did Jiyun (지윤) pay for this weekend’s beginner climbing class excluding shoe rental?"
+    ],
+    "translations": [
+      "지윤把这周末的攀岩初级课改到了什么时候？",
+      "ジユン（지윤）は今週末のクライミング初級クラスで使うシューズのレンタル料をいくら払った？"
+    ]
+  },
+  {
+    "id": "train-seats",
+    "lang": "ms",
+    "records": [
+      [
+        "Tiket ke Ipoh",
+        "Aina menempah tempat duduk 8A untuk ibunya dalam tren dari KL Sentral ke Ipoh.",
+        "Ibunya mahu duduk dekat dengan pintu. Aina menukar tempat duduk ibunya dalam tren dari KL Sentral ke Ipoh kepada 2C.",
+        "2C"
+      ],
+      [
+        "Menjemput ibu",
+        "Aina meminta abangnya menjemput ibu mereka di stesen kereta api Ipoh.",
+        "Kereta abang Aina rosak. Akhirnya, orang yang menjemput ibu Aina di stesen kereta api Ipoh ialah Mak Cik Zaiton.",
+        "Mak Cik Zaiton"
+      ]
+    ],
+    "distractor": [
+      "Perjalanan pulang",
+      "Ibu Aina duduk di tempat duduk 8A dalam tren dari Ipoh ke KL Sentral. Tiket pulang itu berharga empat puluh ringgit. Abang Aina menjemput ibu mereka di KL Sentral pada pukul enam petang."
+    ],
+    "questions": [
+      "Apakah nombor tempat duduk baharu ibu Aina dalam tren dari KL Sentral ke Ipoh?",
+      "Siapakah yang akhirnya menjemput ibu Aina di stesen kereta api Ipoh?",
+      "What was the new seat number for Aina’s mother on the train from KL Sentral to Ipoh?",
+      "Apakah nombor tempat duduk ibu Aina selepas pertukaran dalam tren ke Ipoh dan siapa yang menjemputnya di stesen Ipoh?",
+      "Pukul berapakah ibu Aina dijemput di stesen kereta api Ipoh?",
+      "How much did the train ticket for Aina’s mother from KL Sentral to Ipoh cost?"
+    ],
+    "translations": [
+      "Berapa nomor kursi baru ibu Aina di kereta dari KL Sentral ke Ipoh?",
+      "¿Quién fue finalmente a recoger a la madre de Aina a la estación de tren de Ipoh?"
+    ]
+  },
+  {
+    "id": "bike-paint",
+    "lang": "nl",
+    "records": [
+      [
+        "De bakfiets opknappen",
+        "Sam wilde de houten bak van de bakfiets van Roos donkergroen verven.",
+        "De groene verf was uitgedroogd. Sam heeft de houten bak van de bakfiets van Roos uiteindelijk okergeel geverfd.",
+        "okergeel"
+      ],
+      [
+        "Drogen na het verven",
+        "Roos zou haar pas geverfde bakfiets in de schuur laten drogen.",
+        "Het dak van de schuur lekte. Roos liet haar bakfiets na het verven drogen in de garage van de overburen.",
+        "de garage van de overburen"
+      ]
+    ],
+    "distractor": [
+      "De bakfiets van Sam",
+      "Roos heeft de houten bak van de bakfiets van Sam in twee lagen donkergroen geverfd. Sam liet zijn bakfiets daarna twaalf uur in de schuur drogen."
+    ],
+    "questions": [
+      "In welke kleur heeft Sam de houten bak van de bakfiets van Roos uiteindelijk geverfd?",
+      "Waar liet Roos haar bakfiets na het verven drogen?",
+      "What colour did Sam end up painting the wooden box on Roos’s cargo bike?",
+      "Welke kleur heeft Sam de houten bak van de bakfiets van Roos gegeven en waar liet Roos haar fiets drogen?",
+      "Hoeveel lagen verf heeft Sam op de houten bak van de bakfiets van Roos aangebracht?",
+      "How many hours did Roos leave her own cargo bike to dry after it was painted?"
+    ],
+    "translations": [
+      "In welcher Farbe hat Sam den Holzkasten von Roos’ Lastenrad schließlich gestrichen?",
+      "Où Roos a-t-elle laissé sécher son vélo cargo après la peinture ?"
+    ]
+  },
+  {
+    "id": "mango-crates",
+    "lang": "th",
+    "records": [
+      [
+        "มะม่วงรอบเช้า",
+        "นิดจดไว้ว่าตอนเช้าส่งมะม่วงให้ร้านป้าพรที่ตลาดไปห้าลัง",
+        "นิดนับรวมลังเปล่าไปด้วย พอเช็กใบส่งของจึงรู้ว่าตอนเช้านิดส่งมะม่วงให้ร้านป้าพรที่ตลาดไปจริง ๆ สี่ลัง",
+        "สี่ลัง"
+      ],
+      [
+        "คนรับของที่ร้าน",
+        "นิดคิดว่าป้าพรเป็นคนเซ็นรับมะม่วงรอบเช้าที่ร้านเอง",
+        "ป้าพรไปธนาคารตอนที่นิดมาส่งของ คนที่เซ็นรับมะม่วงรอบเช้าที่ร้านป้าพรคือพี่ก้อย",
+        "พี่ก้อย"
+      ]
+    ],
+    "distractor": [
+      "มะม่วงรอบบ่าย",
+      "ตอนบ่ายสองโมงนิดส่งมะม่วงให้ร้านป้าพรที่ตลาดอีกห้าลัง แต่ละลังหนักสิบกิโลกรัม ป้าพรเซ็นรับมะม่วงรอบบ่ายเอง"
+    ],
+    "questions": [
+      "หลังจากเช็กใบส่งของแล้ว นิดส่งมะม่วงให้ร้านป้าพรที่ตลาดตอนเช้าจริง ๆ กี่ลัง?",
+      "ใครเป็นคนเซ็นรับมะม่วงรอบเช้าที่ร้านป้าพร?",
+      "According to the delivery slip, how many crates of mangoes did Nid (นิด) actually deliver to Aunt Phon’s (ป้าพร) market stall in the morning?",
+      "ตอนเช้านิดส่งมะม่วงให้ร้านป้าพรจริง ๆ กี่ลัง และใครเป็นคนเซ็นรับ?",
+      "มะม่วงที่นิดส่งให้ร้านป้าพรตอนเช้าหนักลังละกี่กิโลกรัม?",
+      "At what time did Nid (นิด) deliver the morning batch of mangoes to ป้าพร’s market stall?"
+    ],
+    "translations": [
+      "根据送货单，นิด早上实际给市场里ป้าพร的摊位送了几箱芒果？",
+      "Siapakah yang menandatangani borang penerimaan mangga di gerai ป้าพร pada waktu pagi?"
+    ]
+  }
+]

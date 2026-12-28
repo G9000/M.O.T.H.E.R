@@ -140,6 +140,57 @@ pub(super) fn matches(requested: &str, local: &str, title: &str) -> bool {
     }
 }
 
+// A Latin spelling may double one consonant between vowels. Both complete
+// names must still align across scripts after removing the extra letter.
+pub(super) fn doubled(requested: &str, local: &str, title: &str) -> bool {
+    let (native, latin, heading) = match (alphabet(requested), alphabet(local)) {
+        (Some(Script::Latin), Some(other)) if other != Script::Latin => (local, requested, title),
+        (Some(other), Some(Script::Latin)) if other != Script::Latin => (requested, local, ""),
+        _ => return false,
+    };
+    if native.contains(SEPARATORS)
+        || native.chars().nth(1).is_none()
+        || !(5..=MAX_LETTERS).contains(&latin.len())
+        || !latin.bytes().all(|b| b.is_ascii_lowercase())
+    {
+        return false;
+    }
+    let vowel = |b| b"aeiou".contains(&b);
+    let mut doubles = latin
+        .as_bytes()
+        .windows(4)
+        .enumerate()
+        .filter(|(_, p)| p[1] == p[2] && !vowel(p[1]) && vowel(p[0]) && vowel(p[3]));
+    let Some((i, _)) = doubles.next() else {
+        return false;
+    };
+    if doubles.next().is_some() {
+        return false;
+    }
+    let mut single = latin.to_owned();
+    single.remove(i + 1);
+    matches(&single, native, heading)
+}
+
+#[test]
+fn double_consonant_readings_preserve_the_surrounding_sounds() {
+    assert!(doubled("米拉", "mirra", ""));
+    assert!(doubled("mirra", "米拉", ""));
+    for other in [
+        "mira",
+        "mirraa",
+        "miraa",
+        "merrin",
+        "mirrra",
+        "mirra lee",
+        "mirra-lee",
+        "millae",
+    ] {
+        assert!(!doubled("米拉", other, ""), "{other}");
+    }
+    assert!(!doubled("mira", "mirra", ""));
+}
+
 fn background(data: &str) -> Option<(u32, Background)> {
     let mut fields = data.split_ascii_whitespace();
     let limit = fields.next()?.parse().ok()?;

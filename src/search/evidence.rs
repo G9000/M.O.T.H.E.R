@@ -168,6 +168,86 @@ fn subject(question: &str) -> impl Iterator<Item = &str> {
         .take_while(|s| s.starts_with(char::is_uppercase))
 }
 
+/// Compare only ordinary answers for the same name. The stronger sentence
+/// must cover every shared detail plus two more. Keep ties, explicit proofs,
+/// rejected leads and unrelated candidates in their original slots.
+pub(super) fn prefer_specific(
+    question: &str,
+    records: &[Record],
+    head: &mut [super::Hit],
+    screened: &super::reader::Screening,
+) {
+    if head.len() < 2 || question.len() > 512 || question.matches('?').count() > 1 {
+        return;
+    }
+    let name = subject(question)
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    if name.chars().count() < 3
+        || super::claims::weekdays(&name) != 0
+        || has(
+            &question.to_lowercase(),
+            "and or both all list each und oder et ou y o e dan",
+        )
+    {
+        return;
+    }
+    let mut matches = Vec::new();
+    for (pos, h) in head.iter().enumerate() {
+        let r = &records[h.ordinal];
+        if !matches!(screened.get(&h.ordinal), Some(Ok(None)))
+            || r.phrase
+            || r.alias.is_some()
+            || r.value["kind"] != "memory"
+            || r.value["status"] != "active"
+            || !matches!(
+                r.value["basis"].as_str(),
+                Some("owner_statement" | "source")
+            )
+        {
+            continue;
+        }
+        let (Some(m), Some(raw)) = (&r.lexical, r.value["content"].as_str()) else {
+            continue;
+        };
+        if raw.len() > MAX_BYTES || raw.trim_start().starts_with(['{', '[']) {
+            continue;
+        }
+        let body = super::claims::narrative(raw).1.to_lowercase();
+        let details: Vec<_> = m
+            .words
+            .iter()
+            .filter(|term| term.chars().count() >= 4 && !super::question::whole_phrase(&name, term))
+            .filter(|term| super::question::whole_phrase(&body, term))
+            .collect();
+        if !details.is_empty() && super::question::whole_phrase(&body, &name) {
+            let together = details.len() >= 3
+                && body.split(BREAKS).any(|line| {
+                    super::question::whole_phrase(line, &name)
+                        && details
+                            .iter()
+                            .all(|term| super::question::whole_phrase(line, term))
+                });
+            matches.push((pos, details, together));
+        }
+    }
+    for i in 0..matches.len() {
+        let (pos, weaker, _) = &matches[i];
+        if let Some(j) = (i + 1..matches.len()).find(|&j| {
+            let (_, stronger, together) = &matches[j];
+            *together
+                && stronger.len() >= weaker.len() + 2
+                && weaker.iter().all(|word| stronger.contains(word))
+        }) {
+            head.swap(*pos, matches[j].0);
+            let (left, right) = matches.split_at_mut(j);
+            std::mem::swap(&mut left[i].1, &mut right[0].1);
+            std::mem::swap(&mut left[i].2, &mut right[0].2);
+        }
+    }
+}
+
 /// Require the complete name in the title and body. An initial question
 /// word, a substring or the first half of another person's name won't do.
 fn named(question: &str, title: &str, body: &str) -> bool {
@@ -343,10 +423,12 @@ pub(super) fn uncertain(text: &str) -> bool {
     has(
         text,
         "not never cancelled canceled no denied annulé annulée cancelado cancelada
-        postponed tentative tentatively perhaps maybe might unsure unknown didn isn won doesn
+        postponed tentative tentatively perhaps maybe might unsure unknown didn isn doesn
         pas jamais reporté reportée incertain quizá quizás nunca pospuesto aplazado
         nicht nie abgesagt verschoben vielleicht",
-    ) || text.contains(['?', '？'])
+    ) || super::question::whole_phrase(text, "won't")
+        || super::question::whole_phrase(text, "won’t")
+        || text.contains(['?', '？'])
 }
 
 fn deadline(question: &str, title: &str, body: &str, multilingual: bool) -> bool {

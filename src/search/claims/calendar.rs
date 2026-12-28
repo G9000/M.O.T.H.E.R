@@ -169,17 +169,21 @@ pub(super) fn revised(text: &str) -> bool {
 
 struct Week {
     matcher: AhoCorasick,
-    positions: Vec<Position>,
+    positions: Vec<(Position, u8)>,
 }
 
 static WEEK: LazyLock<Option<Week>> = LazyLock::new(|| {
     let mut labels = Vec::new();
     let mut positions = Vec::new();
     for &(_, _, days, position) in CALENDARS {
-        for day in days.split('|') {
+        // The Portuguese weekend takes a different article. Chinese has
+        // two forms of Sunday. All other rows run from Monday to Sunday.
+        let offset = if days == "sábado|domingo" { 5 } else { 0 };
+        for (index, day) in days.split('|').enumerate() {
+            let mask = 1 << (index + offset).min(6);
             let mut add = |word: String| {
                 labels.push(word);
-                positions.push(position);
+                positions.push((position, mask));
             };
             match position {
                 Japanese => add(format!("{day}曜日")),
@@ -202,6 +206,7 @@ static WEEK: LazyLock<Option<Week>> = LazyLock::new(|| {
 /// A time can be followed by a short place phrase. Consume the entire
 /// adjunct so a condition, another action or an invalid clock cannot hide.
 fn clock_and_place(mut tail: &str) -> bool {
+    tail = prefix(tail, " morning| afternoon| evening| night").unwrap_or(tail);
     if let Some(time) = prefix(tail, " at | a las | à | um | às | pada pukul | pukul ") {
         let end = time.find(' ').unwrap_or(time.len());
         let (clock, rest) = time.split_at(end);
@@ -367,7 +372,7 @@ pub(super) fn clause(text: &str) -> Day<'_> {
     let mut day = None;
     let mut found = None;
     for m in week.matcher.find_overlapping_iter(text) {
-        let position = week.positions[m.pattern().as_usize()];
+        let (position, _) = week.positions[m.pattern().as_usize()];
         let left = &text[..m.start()];
         let right = &text[m.end()..];
         if matches!(position, After(_))
@@ -393,4 +398,49 @@ pub(super) fn clause(text: &str) -> Day<'_> {
     } else {
         found.map_or(Day::Unclear, Day::Dated)
     }
+}
+
+/// A different weekday can disprove a proposed match. Its presence alone
+/// cannot establish what happened or who was involved.
+pub(in crate::search) fn weekdays(text: &str) -> u8 {
+    let Some(week) = WEEK.as_ref() else { return 0 };
+    let mut result = 0;
+    for m in week.matcher.find_overlapping_iter(text) {
+        let (position, mask) = week.positions[m.pattern().as_usize()];
+        if matches!(position, After(_)) {
+            let tail = &text[m.end()..];
+            if text[..m.start()].ends_with(char::is_alphabetic)
+                || tail
+                    .strip_prefix('s')
+                    .unwrap_or(tail)
+                    .starts_with(char::is_alphabetic)
+            {
+                continue;
+            }
+        }
+        result |= mask;
+    }
+    result
+}
+
+#[test]
+fn weekday_labels_align_across_scripts_and_preserve_boundaries() {
+    for (i, variants) in [
+        "monday|segunda-feira|星期一",
+        "tuesday|mardi|martes",
+        "wednesday|水曜日",
+        "thursday|목요일|donnerstag",
+        "friday|sexta-feira|vendredi",
+        "saturday|sábado|samedi",
+        "sunday|domingo|星期天|星期日|日曜日",
+    ]
+    .iter()
+    .enumerate()
+    {
+        for day in variants.split('|') {
+            assert_eq!(weekdays(day), 1 << i, "{day}");
+        }
+    }
+    assert_eq!(weekdays("mondays and tuesdays"), 3);
+    assert_eq!(weekdays("sundayland amontag"), 0);
 }

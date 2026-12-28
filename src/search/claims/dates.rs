@@ -8,11 +8,17 @@ use super::{
     qualified, term_row,
 };
 
+mod rescheduled;
 #[cfg(test)]
 mod tests;
 mod value;
 
+pub(super) fn valid_date(text: &str) -> bool {
+    value::valid(text)
+}
+
 pub(super) fn question(q: &str) -> Option<(Owner<&str>, &str, Field)> {
+    let start = |text| suffix(text, " start| begin| take place");
     let when = prefix(
         q,
         concat!(
@@ -21,6 +27,7 @@ pub(super) fn question(q: &str) -> Option<(Owner<&str>, &str, Field)> {
             "bila |bilakah "
         ),
     )
+    .or_else(|| start(q.strip_prefix("when does ")?))
     .or_else(|| {
         suffix(
             q,
@@ -30,7 +37,9 @@ pub(super) fn question(q: &str) -> Option<(Owner<&str>, &str, Field)> {
             ),
         )
     });
-    let (phrase, field) = if let Some(text) = when {
+    let (phrase, field) = if let Some(text) = rescheduled::question(q) {
+        (text, Field::RescheduledDate)
+    } else if let Some(text) = when {
         (text, Field::When)
     } else if let Some(text) = prefix(
         q,
@@ -39,6 +48,7 @@ pub(super) fn question(q: &str) -> Option<(Owner<&str>, &str, Field)> {
             "um wie viel uhr ist |a que horas é |pukul berapa "
         ),
     )
+    .or_else(|| start(prefix(q, "what time does |at what time does ")?))
     .or_else(|| suffix(q, "は何時ですか|是几点|是幾點|는 몇 시야|은 몇 시야|กี่โมง"))
     {
         (text, Field::EventTime)
@@ -81,11 +91,22 @@ pub(super) fn question(q: &str) -> Option<(Owner<&str>, &str, Field)> {
             | "trip"
             | "reservation"
             | "doctor's appointment"
+            | "dentist appointment"
     )
     .then_some((owner, object, field))
 }
 
 fn answer(rest: &str, field: Field) -> Option<&'static str> {
+    if let Some(value) = with_venue(rest) {
+        return (field == Field::When || field == value).then_some(value.label());
+    }
+    if date_and_time(rest) {
+        return Some(if field == Field::EventTime {
+            Field::EventTime.label()
+        } else {
+            Field::EventDate.label()
+        });
+    }
     if field != Field::EventTime && dated(rest) {
         return Some(Field::EventDate.label());
     }
@@ -95,6 +116,19 @@ fn answer(rest: &str, field: Field) -> Option<&'static str> {
     if field == Field::When && calendar::weekday(rest) {
         return Some(Field::Weekday.label());
     }
+    if rest
+        .split_once(" at ")
+        .is_some_and(|(day, time)| calendar::weekday(day) && super::interval::time(time))
+        || rest.split_once(" on ").is_some_and(|(time, day)| {
+            time_only(time) && (calendar::weekday(&format!(" is on {day}")) || valid_date(day))
+        })
+    {
+        return Some(Field::EventTime.label());
+    }
+    time_only(rest).then_some(Field::EventTime.label())
+}
+
+fn time_only(rest: &str) -> bool {
     [
         (concat!(" is at | starts at | begins at | es a las | es a la | empieza a las | comienza a las |",
             " est à | a lieu à | commence à | é às | começa às | ist um | beginnt um |",
@@ -104,7 +138,92 @@ fn answer(rest: &str, field: Field) -> Option<&'static str> {
         ("는 |은 ", "입니다|에 시작합니다|에 시작해요"),
     ].into_iter().any(|(head, tail)| {
         prefix(rest, head).and_then(|s| suffix(s, tail)).is_some_and(super::interval::time)
-    }).then_some(Field::EventTime.label())
+    })
+}
+
+/// When the place and time are both given, require a complete event
+/// predicate plus a single location. Keep the entire sentence as evidence.
+pub(super) fn with_venue(rest: &str) -> Option<Field> {
+    if rest.len() > 256 {
+        return None;
+    }
+    for (at, _) in rest.match_indices(' ').skip(1) {
+        let (first, second) = rest.split_at(at);
+        if prefix(second, " at | in | en | à | au | em | di ").is_some_and(super::schedule::place)
+        {
+            if dated(first) {
+                return Some(Field::EventDate);
+            }
+            if time_only(first) {
+                return Some(Field::EventTime);
+            }
+            if calendar::weekday(first) {
+                return Some(Field::Weekday);
+            }
+        }
+        if let Some(day) = prefix(second, " on | el | le | am | pada ")
+            && valid_date(day)
+            && super::schedule::plain_venue(first)
+        {
+            return Some(Field::EventDate);
+        }
+    }
+    None
+}
+
+// Validate both values even when only one was requested. A conjunction or
+// second event must never supply a clock for the first event's date.
+fn date_and_time(rest: &str) -> bool {
+    const FORMS: &[(&str, &str, &str)] = &[
+        (
+            " is on | will be on | takes place on | begins on | starts on | is set for ",
+            " at ",
+            "",
+        ),
+        (
+            " es el | será el | tendrá lugar el | se celebra el | empieza el | comienza el ",
+            " a las | a la ",
+            "",
+        ),
+        (
+            " a lieu le | aura lieu le | est le | est prévu le | est prévue le | commence le ",
+            " à ",
+            "",
+        ),
+        (" findet am ", " um ", " statt"),
+        (" ist am | beginnt am ", " um ", ""),
+        (
+            " é em | será em | é no dia | será no dia | começa em ",
+            " às ",
+            "",
+        ),
+        (" pada | diadakan pada | bermula pada ", " pukul ", ""),
+        ("จัดวันที่|จัดขึ้นวันที่|ตรงกับวันที่|คือวันที่|วันที่", "เวลา", ""),
+        ("は", "日", "に始まります|に始まる|です|からです"),
+        (
+            "在|是在|是|定于|定於|将于|將於",
+            "日",
+            "开始|開始|举行|舉行|",
+        ),
+        ("은 |는 ", "일", "입니다|에 시작합니다|에 시작해요"),
+    ];
+    FORMS.iter().any(|&(before, joins, after)| {
+        let Some(values) = prefix(rest, before).and_then(|s| suffix(s, after)) else {
+            return false;
+        };
+        joins.split('|').any(|join| {
+            let Some((at, _)) = values.split_once(join) else {
+                return false;
+            };
+            let end = at.len() + join.len();
+            let date = if matches!(join, "日" | "일") {
+                &values[..end]
+            } else {
+                at
+            };
+            valid_date(date) && super::interval::time(&values[end..])
+        })
+    })
 }
 
 fn dated(rest: &str) -> bool {
@@ -161,7 +280,7 @@ fn dated(rest: &str) -> bool {
     .any(|(before, after)| {
         prefix(date, before)
             .and_then(|s| suffix(s, after))
-            .is_some_and(value::valid)
+            .is_some_and(valid_date)
     })
 }
 
@@ -180,14 +299,7 @@ fn introduces(text: &str, owner: Owner<&str>, entry: &str) -> bool {
     let Some(tail) = text.strip_prefix(who) else {
         return false;
     };
-    if let Some(noun) = prefix(
-        tail,
-        concat!(
-            " has a | has an | tiene un | tiene una | a un | a une | hat ein | hat eine |",
-            " tem um | tem uma | ada | mempunyai |有|将有|將有|มี"
-        ),
-    ) && entry.split(['\t', '|']).any(|term| term == noun)
-    {
+    if super::phrasing::has_item(tail, entry).is_some_and(|(_, rest)| rest.is_empty()) {
         return true;
     }
     if let Some(noun) = prefix(tail, "は|には|는 |은 ")
@@ -215,6 +327,26 @@ fn introduces(text: &str, owner: Owner<&str>, entry: &str) -> bool {
         ),
         _ => false,
     }
+}
+
+fn scheduled(text: &str, owner: Owner<&str>, entry: &str, field: Field) -> Option<&'static str> {
+    let Owner::Named(actor) = owner else {
+        return None;
+    };
+    let tail = text.strip_prefix(actor)?;
+    let (predicate, rest) = super::phrasing::has_item(tail, entry).or_else(|| {
+        let topic = entry.split(['\t', '|']).next()?;
+        let forms = match topic {
+            "wedding" => [" is getting married", " se casa", " se marie"],
+            "move" => [" is moving house", " se muda", " déménage"],
+            _ => return None,
+        };
+        forms
+            .into_iter()
+            .zip([" is", " es", " a lieu"])
+            .find_map(|(verb, p)| Some((p, tail.strip_prefix(verb)?)))
+    })?;
+    answer(&format!("{predicate}{rest}"), field)
 }
 
 fn moving(tail: &str) -> bool {
@@ -273,6 +405,16 @@ pub(super) fn locate(body: &str, owner: Owner<&str>, entry: &str, field: Field) 
 }
 
 fn collect(body: &str, owner: Owner<&str>, entry: &str, field: Field, links: bool) -> Claim {
+    if matches!(
+        field,
+        Field::RescheduledDate | Field::When | Field::EventDate
+    ) && let Some(claim) = rescheduled::locate(body, owner, entry, links)
+    {
+        return claim;
+    }
+    if field == Field::RescheduledDate {
+        return Claim::Review("missing_attribute");
+    }
     account::inspect(body, sentences, |text| {
         let subject = detail(text, owner, entry);
         let reference = unowned(text, entry);
@@ -288,7 +430,10 @@ fn collect(body: &str, owner: Owner<&str>, entry: &str, field: Field, links: boo
         };
         if marked {
             Statement::Disputed
-        } else if let Some(kind) = subject.and_then(|s| answer(s, field)) {
+        } else if let Some(kind) = subject
+            .and_then(|s| answer(s, field))
+            .or_else(|| scheduled(text, owner, entry, field))
+        {
             Statement::Direct(kind)
         } else if let Some(kind) = reference.and_then(|s| answer(s, field)) {
             Statement::Refers(kind)

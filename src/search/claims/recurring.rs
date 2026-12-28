@@ -1,9 +1,12 @@
 //! Weekday questions about an activity. Parse the two roles separately:
 //! a person who studies a subject and a named group that rehearses.
-//! The question, local heading and dated statement must all agree.
+//! A generic journal heading requires the exact actor in the dated clause.
 use super::{
-    Claim, Owner, SENTENCE_END, Subject, calendar, heading, narrative,
+    Claim, Owner, SENTENCE_END, Subject,
+    account::explicit_actor,
+    calendar, heading, narrative,
     phrasing::{prefix, suffix, without_article},
+    qualification::supersedes,
     qualified, schedule, withdrawal,
 };
 
@@ -43,7 +46,7 @@ fn learner(text: &str, asking: bool) -> Option<(&str, &str)> {
     ];
     const QUESTIONS: &[(&str, &str, &str)] = &[
         ("does ", " take | have | attend ", " lessons| classes"),
-        ("does ", " learn | study ", ""),
+        ("does ", " learn to play | study | learn ", ""),
         (
             "",
             " suit-il ses cours de | suit-elle ses cours de | prend-il des cours de | prend-elle des cours de ",
@@ -62,7 +65,11 @@ fn learner(text: &str, asking: bool) -> Option<(&str, &str)> {
         ),
     ];
     const STATEMENTS: &[(&str, &str, &str)] = &[
-        ("", " takes | has | attends ", " lessons| classes"),
+        (
+            "",
+            " takes | has | attends | goes to ",
+            " lessons| classes| lesson| class",
+        ),
         ("", " learns | studies | lernt | studiert ", ""),
         (
             "",
@@ -79,6 +86,11 @@ fn learner(text: &str, asking: bool) -> Option<(&str, &str)> {
     forms.iter().chain(COMMON).find_map(|(start, verb, end)| {
         let text = suffix(prefix(text, start)?, end)?;
         let (name, topic) = between(text, verb)?;
+        let topic = prefix(
+            topic,
+            "the |les |a beginner |an advanced |a weekly |a regular ",
+        )
+        .unwrap_or(topic);
         (!name.is_empty() && !topic.is_empty()).then_some((name, without_article(topic)))
     })
 }
@@ -186,17 +198,42 @@ pub(super) fn locate(
     title: &str,
     body: &str,
 ) -> Option<Claim> {
-    if !entry.split(['\t', '|']).any(|term| title.contains(term)) {
+    let (mut end, story) = narrative(body);
+    let standalone = !entry.split(['\t', '|']).any(|term| title.contains(term));
+    let class_heading = role == Role::Learner
+        && heading(title).is_some_and(|(owner, topic)| {
+            matches!(owner, Owner::Named(name) if name == requested.literal())
+                && matches!(
+                    topic,
+                    "cours"
+                        | "clase"
+                        | "clases"
+                        | "aula"
+                        | "aulas"
+                        | "class"
+                        | "lesson"
+                        | "lessons"
+                        | "unterricht"
+                )
+        });
+    if standalone
+        && (!entry.contains(['\t', '|'])
+            || !class_heading && (heading(title).is_some() || schedule::lesson(title).is_some())
+            || !explicit_actor(requested.literal())
+            || !super::canonical(story).contains(requested.literal()))
+    {
         return None;
     }
-    let (mut end, story) = narrative(body);
     let mut found = None;
     let mut disputed = false;
     for sentence in story.split_inclusive(SENTENCE_END) {
         end += sentence.len();
         let raw = sentence.trim().trim_end_matches(['.', '。', '!', '！']);
         let text = super::canonical(raw);
-        disputed |= qualified(&text) || withdrawal(&text) || calendar::revised(&text);
+        disputed |= qualified(&text)
+            || withdrawal(&text)
+            || calendar::revised(&text)
+            || standalone && found.is_some() && supersedes(&text);
         let clause = match calendar::clause(&text) {
             calendar::Day::Absent => continue,
             calendar::Day::Unclear => {
@@ -213,9 +250,15 @@ pub(super) fn locate(
             disputed = true;
             continue;
         }
-        let label = heading_name(role, title, entry, actor, topic)?;
-        let Some(spelling) = requested.participant(actor, label, title) else {
-            return Some(Claim::Review("missing_name"));
+        let name_match = if standalone {
+            (actor == requested.literal()).then_some(())?;
+            None
+        } else {
+            let label = heading_name(role, title, entry, actor, topic)?;
+            let Some(spelling) = requested.participant(actor, label, title) else {
+                return Some(Claim::Review("missing_name"));
+            };
+            spelling.reason
         };
         if found.is_some() {
             return Some(Claim::Review("uncertain_account"));
@@ -224,7 +267,7 @@ pub(super) fn locate(
             start: end - sentence.trim_start().len(),
             end,
             kind: "weekday",
-            name_match: spelling.reason,
+            name_match,
         });
     }
     found.map(|claim| {
@@ -239,6 +282,32 @@ pub(super) fn locate(
 #[cfg(test)]
 mod tests {
     use super::super::{Claim, TERMS, locate, normalize_question, property};
+
+    #[test]
+    fn a_general_class_heading_still_needs_the_exact_student_and_subject() {
+        let ask = |title, note| {
+            super::super::check(
+                TERMS,
+                "What day does Nina learn to play the violin?",
+                title,
+                note,
+            )
+        };
+        let note = "Nina apprend le violon chaque vendredi.";
+        assert!(ask("Le cours de Nina", note).is_some());
+        assert!(ask("Le cours de Lola", note).is_none());
+        assert!(ask("Le cours de Nina", "Lola apprend le violon le vendredi.").is_none());
+        assert!(ask("Le cours de Nina", "Nina apprend la danse chaque vendredi.").is_none());
+        assert!(
+            super::super::check(
+                TERMS,
+                "Which day does Lena study chess?",
+                "Le cours de Lena",
+                "Lena apprend les échecs chaque lundi."
+            )
+            .is_some()
+        );
+    }
 
     #[test]
     fn questions_and_statements_can_vary_independently() {
@@ -364,6 +433,11 @@ mod tests {
                     Some(Claim::Direct{start:0,end,kind:"weekday",..}) if end==statement.len()),
                     "{q} / {title} / {statement}"
                 );
+                assert!(
+                    matches!(locate(&request, "Diary", statement),
+                        Some(Claim::Direct{start:0,end,kind:"weekday",name_match:None}) if end==statement.len()),
+                    "{q} / Diary / {statement}"
+                );
                 for other in [
                     statement.replace(who, different),
                     format!("{statement}\nThat was cancelled."),
@@ -372,8 +446,54 @@ mod tests {
                         !matches!(locate(&request, title, &other), Some(Claim::Direct { .. })),
                         "{q} / {other}"
                     );
+                    assert!(
+                        !matches!(
+                            locate(&request, "Diary", &other),
+                            Some(Claim::Direct { .. })
+                        ),
+                        "{q} / Diary / {other}"
+                    );
                 }
             }
         }
+    }
+
+    #[test]
+    fn recurring_journal_claims_cannot_infer_an_actor_from_other_clues() {
+        let question = "What day does Elena take guitar lessons?";
+        let fact = "Elena toma clases de guitarra cada miércoles.";
+        let ask = |q, title, body| super::super::check(TERMS, q, title, body);
+        let prefix = "🗓️ Notes.\n";
+        let story = format!("{prefix}{fact}");
+        assert_eq!(
+            ask(question, "Diary", &story),
+            Some((prefix.len(), story.len(), "weekday"))
+        );
+        for title in [
+            "Elena's violin class",
+            "Carla's guitar class",
+            "Violin class",
+        ] {
+            assert!(ask(question, title, fact).is_none(), "{title}");
+        }
+        for body in [
+            "Elena called. She takes guitar lessons on Wednesdays.",
+            "Elena Garcia takes guitar lessons on Wednesdays.",
+            "Elena teaches guitar lessons on Wednesdays.",
+            "Elena takes guitar lessons on Wednesdays. Now the schedule has changed.",
+            "Elena takes guitar lessons on Wednesdays. Elena studies guitar every Thursday.",
+            "Elena takes violin lessons on Wednesdays.",
+            "Elenaは水曜日にギターを習っていますか？",
+        ] {
+            assert!(ask(question, "Diary", body).is_none(), "{body}");
+        }
+        assert!(
+            ask(
+                "What day does she learn guitar?",
+                "Diary",
+                "She learns guitar on Fridays."
+            )
+            .is_none()
+        );
     }
 }

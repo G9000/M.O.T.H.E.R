@@ -1,4 +1,4 @@
-//! Two independent, pinned local heads. Scores are logits, never probabilities.
+//! Pinned local readers. Scores are logits, never probabilities.
 //! Relevance alone cannot promote a passage. The reader must extract a span
 //! from the second sequence that beats its own no-answer score.
 use crate::embedding::{Asset, read_asset};
@@ -19,6 +19,9 @@ const MAX_RANK_TOKENS: usize = 384;
 const MIN_RELEVANCE: f32 = 8.0;
 const WITH_TOPIC_PAIR: f32 = 5.0;
 const MIN_MARGIN: f32 = 3.0;
+// The single head has no independent ranker. A weaker prediction can
+// still signal ambiguity, but must never support an answer by itself.
+const COMPACT_MARGIN: f32 = 13.0;
 
 const RANKER: [Asset; 3] = [
     Asset {
@@ -35,6 +38,23 @@ const RANKER: [Asset; 3] = [
         name: "model.safetensors",
         size: 1_191_588_280,
         sha256: "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b",
+    },
+];
+const COMPACT: [Asset; 3] = [
+    Asset {
+        name: "config.json",
+        size: 767,
+        sha256: "757c1cbde49074d71e2039c8ecbf87fb6fbbe48aec2f8e6b9f2b5838c8d0529c",
+    },
+    Asset {
+        name: "tokenizer.json",
+        size: 9_081_351,
+        sha256: "2a0d7366dd7780ea36cc42431dd74cd79289b783ab01acd33013fcc96865a8e9",
+    },
+    Asset {
+        name: "model.safetensors",
+        size: 1_109_846_632,
+        sha256: "167806fd25d372590fb5247e27205182a270ddd7be2499b8894beb4fe916b8e8",
     },
 ];
 const QA: [Asset; 3] = [
@@ -72,7 +92,7 @@ fn load(dir: &Path, assets: &[Asset; 3]) -> Result<(Value, VarBuilder<'static>, 
 }
 
 pub(super) struct Models {
-    ranker: Ranker,
+    ranker: Option<Ranker>,
     reader: XLMRobertaModel,
     qa_tokens: Tokenizer,
     output: Linear,
@@ -80,16 +100,42 @@ pub(super) struct Models {
 
 #[derive(Default)]
 pub(super) struct Assessment {
+    pub(super) provisional: bool,
     pub(super) relevance: Option<f32>,
     pub(super) answer: Option<Range<usize>>,
 }
 
+fn compact_assessment(
+    question: &str,
+    passage: &str,
+    span: Option<(Range<usize>, f32)>,
+) -> Assessment {
+    let provisional = span.as_ref().is_some_and(|(_, m)| *m < COMPACT_MARGIN);
+    let answer = span.and_then(|(range, margin)| {
+        let value = &passage[range.clone()];
+        (margin >= MIN_MARGIN
+            && value.contains(char::is_alphanumeric)
+            && value != passage.trim()
+            && !question.to_lowercase().contains(&value.to_lowercase()))
+        .then_some(range)
+    });
+    Assessment {
+        provisional,
+        relevance: None,
+        answer,
+    }
+}
+
 impl Models {
-    pub(super) fn new(root: &Path) -> Result<Self> {
+    pub(super) fn new(root: &Path, compact: bool) -> Result<Self> {
         if !root.is_absolute() || !std::fs::symlink_metadata(root)?.is_dir() {
             return Err("Invalid reader directory".into());
         }
-        let (mut config, weights, qa_tokens) = load(&root.join("large"), &QA)?;
+        let (mut config, weights, qa_tokens) = if compact {
+            load(root, &COMPACT)?
+        } else {
+            load(&root.join("large"), &QA)?
+        };
         // The QA config predates the explicit XLM-R position setting.
         config["position_embedding_type"] = json!("absolute");
         let config: Config = serde_json::from_value(config)?;
@@ -97,7 +143,11 @@ impl Models {
         let output = linear(config.hidden_size, 2, weights.pp("qa_outputs"))?;
         drop(weights);
         Ok(Self {
-            ranker: Ranker::new(&root.join("qwen"))?,
+            ranker: if compact {
+                None
+            } else {
+                Some(Ranker::new(&root.join("qwen"))?)
+            },
             reader,
             qa_tokens,
             output,
@@ -118,7 +168,11 @@ impl Models {
         if encoded.len() > MAX_TOKENS {
             return Ok(Assessment::default());
         }
-        let relevance = self.ranker.score(question, passage)?;
+        let Some(ranker) = &self.ranker else {
+            let span = self.locate(passage, &encoded)?;
+            return Ok(compact_assessment(question, passage, span));
+        };
+        let relevance = ranker.score(question, passage)?;
         let threshold = if topic_pair {
             WITH_TOPIC_PAIR
         } else {
@@ -128,6 +182,7 @@ impl Models {
             return Ok(Assessment {
                 relevance,
                 answer: None,
+                provisional: false,
             });
         }
         let span = self.locate(passage, &encoded)?;
@@ -136,13 +191,17 @@ impl Models {
                 if margin >= MIN_MARGIN
                     && passage[range.clone()].contains(char::is_alphanumeric)
                     && passage[range.clone()] != *passage.trim()
-                    && self.unique_answer(question, passage, &range, threshold)? =>
+                    && self.unique_answer(ranker, question, passage, &range, threshold)? =>
             {
                 Some(range)
             }
             _ => None,
         };
-        Ok(Assessment { relevance, answer })
+        Ok(Assessment {
+            relevance,
+            answer,
+            provisional: false,
+        })
     }
 
     fn locate(&self, passage: &str, encoded: &Encoding) -> Result<Option<(Range<usize>, f32)>> {
@@ -169,6 +228,7 @@ impl Models {
     // pass both checks. Never cite the modified text.
     fn unique_answer(
         &self,
+        ranker: &Ranker,
         question: &str,
         passage: &str,
         answer: &Range<usize>,
@@ -191,12 +251,10 @@ impl Models {
         if margin < MIN_MARGIN || without_other.original(candidate).as_ref() != Some(answer) {
             return Ok(false);
         }
-        Ok(self
-            .ranker
+        Ok(ranker
             .score(question, &hidden.text)?
             .is_some_and(|s| s < threshold)
-            && self
-                .ranker
+            && ranker
                 .score(question, &without_other.text)?
                 .is_some_and(|s| s >= threshold))
     }
@@ -383,6 +441,19 @@ mod tests {
             assert!(reserved(text));
         }
         assert!(!reserved("Dr. 河野 finished the draft < 5 min ago."));
+    }
+
+    #[test]
+    fn compact_spans_must_beat_the_higher_margin_and_add_new_text() {
+        let check = |m| compact_assessment("Who drove?", "Lian drove.", Some((0..4, m)));
+        assert!(check(MIN_MARGIN - 0.1).answer.is_none());
+        let weak = check(MIN_MARGIN);
+        assert!(weak.provisional && weak.answer.is_some());
+        let strong = check(COMPACT_MARGIN);
+        assert!(!strong.provisional);
+        assert_eq!(strong.answer, Some(0..4));
+        let echo = compact_assessment("Where did LIAN go?", "Lian drove.", Some((0..4, 20.0)));
+        assert!(echo.answer.is_none());
     }
 
     #[test]

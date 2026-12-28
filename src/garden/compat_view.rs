@@ -180,7 +180,10 @@ struct Search<'a> {
 }
 
 /// Lowercasing can change byte lengths. Recover the original boundary before slicing.
-fn match_excerpt(text: &str, at: usize) -> String {
+pub(super) fn match_excerpt(text: &str, at: usize, limit: usize) -> String {
+    if text.encode_utf16().take(limit + 1).count() <= limit {
+        return text.to_owned();
+    }
     let mut lower_offset = 0;
     let original = text
         .char_indices()
@@ -197,8 +200,12 @@ fn match_excerpt(text: &str, at: usize) -> String {
         .rev()
         .nth(51)
         .map_or(0, |(i, _)| i);
-    let mut snippet = excerpt(&text[start..], 440);
+    let budget = limit - usize::from(start > 0);
+    let mut snippet = excerpt(&text[start..], budget);
     if start + snippet.len() < text.len() {
+        if snippet.encode_utf16().count() == budget {
+            snippet.pop();
+        }
         snippet.push('…');
     }
     if start > 0 {
@@ -301,9 +308,8 @@ impl<'a> Search<'a> {
 
         records.retain(|r| self.privacy.matches(settings, r));
         let phrase = self.clue.trim().to_lowercase();
-        let normalized = super::settings::words(&phrase);
         let mut seen = HashSet::new();
-        let terms: Vec<_> = super::moments::clue_terms(&normalized)
+        let terms: Vec<_> = super::moments::clue_terms(&phrase)
             .filter(|t| seen.insert(*t))
             .map(Term::new)
             .collect();
@@ -327,14 +333,11 @@ impl<'a> Search<'a> {
             let mut first = None;
             let mut matched = Vec::with_capacity(terms.len());
             for term in &terms {
-                let Some((found, heading)) = locate(term, &title, &content) else {
+                let Some(found) = locate(term, &title, &content) else {
                     break;
                 };
-                if heading {
-                    in_title += 1;
-                } else {
-                    first.get_or_insert(found.at);
-                }
+                in_title += usize::from(found.in_title);
+                first = first.or(found.body_at);
                 spelled += usize::from(found.exact);
                 matched.push(json!(found.text));
             }
@@ -368,7 +371,7 @@ impl<'a> Search<'a> {
                 record["matchedWords"] = json!([]);
             }
             let text = crate::capture::search_content(string(&record, "content")?);
-            record["matchExcerpt"] = json!(match_excerpt(&text, at.unwrap_or(0)));
+            record["matchExcerpt"] = json!(match_excerpt(&text, at.unwrap_or(0), 440));
             page.push(record);
         }
         Ok((total, page))

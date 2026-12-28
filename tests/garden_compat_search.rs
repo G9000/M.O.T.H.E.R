@@ -957,7 +957,7 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
         words["records"][0]["recallReason"],
         json!({"lexical":{"queryWords":["kai","lisbon"]},"semantic":false})
     );
-    assert_eq!(words["search"]["lexicalRanking"], "bm25-v5");
+    assert_eq!(words["search"]["lexicalRanking"], "bm25-v6");
     assert_eq!(words["search"]["minimumMatchedUnits"], 2);
     assert_eq!(
         literal("moved to Lisbon")["records"][0]["recallReason"]["lexical"],
@@ -968,14 +968,22 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
     assert_eq!(ids(&hybrid), [trip]);
 }
 
+#[path = "garden_compat_search/citation_audit.rs"]
+mod citation_audit;
 #[path = "garden_compat_search/conversational.rs"]
 mod conversational;
+#[path = "garden_compat_search/evidence_selection.rs"]
+mod evidence_selection;
 #[path = "garden_compat_search/grounding.rs"]
 mod grounding;
 #[path = "garden_compat_search/multilingual.rs"]
 mod multilingual;
 #[path = "garden_compat_search/pairs.rs"]
 mod pairs;
+#[path = "garden_compat_search/translated_events.rs"]
+mod translated_events;
+#[path = "garden_compat_search/verifier.rs"]
+mod verifier;
 #[path = "garden_compat_search/working.rs"]
 mod working;
 
@@ -1211,9 +1219,9 @@ fn clues_find_other_word_forms_and_unspaced_text_after_exact_spellings() {
         ] {
             let page = found(&search, &store, &auth, clue, mode);
             assert_eq!(ids(&page), [first.clone(), second.clone()], "{mode} {clue}");
-            // "ticket" is already a phrase inside "tickets". The reverse needs a word form.
-            if mode == "hybrid" && clue == "tickets" {
+            if mode == "hybrid" {
                 assert_eq!(page["search"]["answerEvidence"]["ids"], json!([first]));
+                assert_eq!(page["records"][1]["leadOnly"], "word_form");
             }
         }
         assert!(ids(&found(&search, &store, &auth, "newest", mode)).is_empty());
@@ -1226,5 +1234,110 @@ fn clues_find_other_word_forms_and_unspaced_text_after_exact_spellings() {
     assert_eq!(ids(&garden("news")), [news]);
     for clue in ["柠檬树", "外婆的花园里种了什么？"] {
         assert_eq!(ids(&moment(clue)), std::slice::from_ref(&tree), "{clue}");
+    }
+}
+
+#[test]
+fn hybrid_search_keeps_legacy_fragments_as_leads_after_whole_words() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("missing-local-model"));
+    let right = write(&store, &auth, &template, "Visit", "We kept a red ticket.");
+    let related = write(&store, &auth, &template, "Drawer", "Two red tickets.");
+    let partial = write(
+        &store,
+        &auth,
+        &template,
+        "Departure",
+        "Prepared ticketless travel.",
+    );
+    for query in ["red", "red ticket", "ticket"] {
+        let reply = found(&search, &store, &auth, query, "hybrid");
+        assert_eq!(reply["pagination"]["matchingRecords"], 3, "{query}");
+        assert_eq!(reply["records"][2]["id"], partial, "{query}");
+        assert_eq!(reply["records"][2]["leadOnly"], "fragment_only");
+        assert_eq!(
+            reply["records"][2]["recallReason"]["lexical"],
+            "query fragment"
+        );
+        let context = store
+            .v1_context(&auth, json!({"query":query}), &Default::default())
+            .unwrap();
+        for legacy in [context, found(&search, &store, &auth, query, "literal")] {
+            assert_eq!(ids(&legacy).len(), 3, "{query}");
+            assert!(ids(&legacy).contains(&partial));
+        }
+        if query == "red" {
+            assert_eq!(
+                reply["search"]["answerEvidence"]["ids"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+        } else {
+            assert_eq!(reply["records"][0]["id"], right);
+            assert_eq!(reply["records"][1]["id"], related);
+            assert_eq!(reply["search"]["answerEvidence"]["ids"], json!([right]));
+            assert_eq!(reply["records"][1]["leadOnly"], "word_form");
+        }
+    }
+    let page = search
+        .search_with(
+            &store,
+            &auth,
+            json!({"query":"ticket","mode":"hybrid"}),
+            &Synthetic::default(),
+        )
+        .unwrap();
+    assert_eq!(page["search"]["semanticUsed"], true);
+    assert_eq!(page["search"]["answerEvidence"]["ids"], json!([right]));
+    assert_eq!(page["records"][0]["id"], right);
+}
+
+#[test]
+fn moments_show_a_late_match_in_the_original_text() {
+    let (_dir, store, auth, template) = fixture();
+    let story = format!(
+        "{} The blue ticket was still in my pocket. {}",
+        "İ🌱 ".repeat(260),
+        "Afterwards. ".repeat(80)
+    );
+    write(&store, &auth, &template, "Boarding", &story);
+    let reply = store
+        .v1_call(&auth, "mother_find_moment", json!({"clue":"tickets"}))
+        .unwrap();
+    let excerpt = reply["records"][0]["excerpt"].as_str().unwrap();
+    assert!(excerpt.contains("blue ticket was still in my pocket"));
+    assert!(excerpt.starts_with('…') && excerpt.ends_with('…'));
+    assert!(excerpt.encode_utf16().count() <= 180);
+    assert!(story.contains(excerpt.trim_matches('…')));
+}
+
+#[test]
+fn garden_clues_keep_combining_marks_with_their_letters() {
+    let (_dir, store, auth, template) = fixture();
+    let tree = write(&store, &auth, &template, "Garden", "เราปลูกต้นมะนาวในสวน");
+    let coffee = write(&store, &auth, &template, "Lunch", "A cafe\u{301} table.");
+    for (clue, expected) in [
+        ("ต้นมะนาว", vec![tree]),
+        ("ต้นไม้", vec![]),
+        ("cafe\u{301}", vec![coffee]),
+        ("cafe", vec![]),
+    ] {
+        let page = store
+            .v1_garden_search(json!({"clue":clue,"area":"all","includeKeepsakes":false,"offset":0}))
+            .unwrap();
+        let moments = store
+            .v1_call(&auth, "mother_find_moment", json!({"clue":clue}))
+            .unwrap();
+        assert_eq!(ids(&page), expected, "{clue}");
+        assert_eq!(ids(&moments), expected, "{clue}");
+        if !expected.is_empty() {
+            assert_eq!(page["records"][0]["matchedWords"], json!([clue]));
+            assert_eq!(
+                moments["records"][0]["recallReason"]["matchedWords"],
+                json!([clue])
+            );
+        }
     }
 }

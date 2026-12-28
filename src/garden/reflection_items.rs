@@ -64,10 +64,10 @@ pub(super) fn retain_topic(
     let names = settings
         .map(|s| s.names(&normalized))
         .filter(|n| (2..=32).contains(&n.len()));
-    let terms = super::super::moments::clue_terms(&normalized)
+    let literal = topic.to_lowercase();
+    let terms = super::super::moments::clue_terms(&literal)
         .map(Term::new)
         .collect::<Vec<_>>();
-    let literal = topic.to_lowercase();
     records.retain(|r| {
         let mut tags = r["tags"]
             .as_array()
@@ -455,14 +455,12 @@ pub(super) fn suggest(
     }
     let returning = anniversaries(&mut cards, &rows, day);
     let mut memories = rows.iter().filter(|r| r.narrative).collect::<Vec<_>>();
-    if memories.iter().any(|a| !returning.contains(&a.id)) {
-        memories.retain(|a| !returning.contains(&a.id));
-    }
     let index = day.num_days_from_ce().unsigned_abs() as usize;
     if client.is_none() {
         let unseen = memories
             .iter()
             .copied()
+            .filter(|r| !returning.contains(&r.id))
             .filter(|r| !recently_read.iter().any(|id| id == r.id))
             .collect::<Vec<_>>();
         if let Some(story) = daily(&unseen, index) {
@@ -476,6 +474,9 @@ pub(super) fn suggest(
                 memories.retain(|a| a.id != story.id);
             }
         }
+    }
+    if memories.iter().any(|a| !returning.contains(&a.id)) {
+        memories.retain(|a| !returning.contains(&a.id));
     }
     if let Some(pick) = daily(&memories, index) {
         let prompts = [

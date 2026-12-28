@@ -1,0 +1,362 @@
+[
+  {
+    "id": "cafe-repairs",
+    "lang": "en",
+    "records": [
+      [
+        "Back on the road",
+        "Tess thought the clunk on her cargo bike came from a loose mudguard.",
+        "The mudguard was tight. Tess found a cracked pedal on her cargo bike and replaced it before her café shift.",
+        "a cracked pedal"
+      ],
+      [
+        "The other bike",
+        "Vin spotted a frayed cable on his folding bike and expected to need a new one.",
+        "The cable on Vin’s folding bike just needed adjusting. What he actually replaced was the rear tyre.",
+        "the rear tyre"
+      ]
+    ],
+    "distractor": [
+      "Tools on the counter",
+      "Vin dropped off a tyre lever for Tess. She used it on a customer’s bike after closing the café."
+    ],
+    "questions": [
+      "What did Tess replace on her cargo bike before work?",
+      "Which part did Vin replace on his folding bike?",
+      "Qu’est-ce que Tess a remplacé sur son vélo cargo avant de travailler au café ?",
+      "What parts did Tess and Vin replace on their own bikes?",
+      "How much did Tess pay for the replacement part on her cargo bike?",
+      "Who sold Vin his folding bike?"
+    ]
+  },
+  {
+    "id": "quiz-night",
+    "lang": "en",
+    "records": [
+      [
+        "Final scores",
+        "Pavel reckoned the winning team at the pub quiz was The Lost Keys.",
+        "The Lost Keys won the music round. Once Pavel had added up the scores, he announced that Lantern Club had won the whole quiz.",
+        "Lantern Club"
+      ],
+      [
+        "Sorting out the prize",
+        "Pavel had put aside a restaurant voucher for the quiz winners.",
+        "The pub used the voucher for the raffle. Pavel gave the overall quiz winners a pair of cinema passes instead.",
+        "a pair of cinema passes"
+      ]
+    ],
+    "distractor": [
+      "The music round",
+      "Alba scored the music round at the pub quiz. The Lost Keys took home a box of chocolates for that round."
+    ],
+    "questions": [
+      "Which team won the pub quiz overall?",
+      "What did Pavel give the overall quiz winners?",
+      "¿Qué equipo ganó el concurso de preguntas del bar en la clasificación general?",
+      "Who won the pub quiz overall and what prize did Pavel give them?",
+      "How many points did the winning team score in the pub quiz?",
+      "Who won the voucher in the pub raffle?"
+    ]
+  },
+  {
+    "id": "creek-samples",
+    "lang": "en",
+    "records": [
+      [
+        "Above the footbridge",
+        "Kiran marked the upstream water sample with a blue sticker in her sketch of the creek.",
+        "Kiran had drawn the labels the wrong way round. On the jar from upstream of the footbridge she used a striped sticker.",
+        "a striped sticker"
+      ],
+      [
+        "Below the footbridge",
+        "Kiran planned to hand the downstream water sample to Shane at lunchtime.",
+        "Shane collected the empty jars at lunch. Kiran gave the water sample from downstream of the footbridge to Amina Hassan at the end of the day.",
+        "Amina Hassan"
+      ]
+    ],
+    "distractor": [
+      "Soil samples",
+      "Shane gave Kiran a sample of soil from upstream of the footbridge. The jar had a square yellow label."
+    ],
+    "questions": [
+      "How did Kiran label the jar of water from upstream of the footbridge?",
+      "Who received the downstream water sample from Kiran?",
+      "Wie hat Kiran das Glas mit der Wasserprobe von oberhalb der Fußgängerbrücke gekennzeichnet?",
+      "What sticker did Kiran use for the upstream water sample and who got the downstream one?",
+      "Who received the upstream water sample from Kiran?",
+      "What colour was the sticker on Kiran’s downstream water sample?"
+    ]
+  },
+  {
+    "id": "ensayo-coros",
+    "lang": "es",
+    "records": [
+      [
+        "Para los mayores",
+        "Renata pensaba ensayar con el coro de adultos en la biblioteca.",
+        "En la biblioteca había una charla. Renata acabó ensayando con el coro de adultos en el patio del colegio.",
+        "el patio del colegio"
+      ],
+      [
+        "Con los pequeños",
+        "Renata había reservado el comedor para el ensayo del coro infantil.",
+        "Al final el comedor se usó para la merienda. El coro infantil ensayó con Renata en la sala de música.",
+        "la sala de música"
+      ]
+    ],
+    "distractor": [
+      "Las partituras",
+      "Renata dejó las partituras del coro infantil en la biblioteca. Las del coro de adultos se quedaron en la entrada del comedor."
+    ],
+    "questions": [
+      "¿Dónde ensayó Renata con el coro de adultos?",
+      "¿Dónde fue el ensayo del coro infantil con Renata?",
+      "Where did Renata rehearse with the adult choir?",
+      "¿Dónde ensayó Renata con el coro de adultos y dónde con el infantil?",
+      "¿Cuánto duró el ensayo de Renata con el coro de adultos?",
+      "¿Qué canción ensayó Renata con el coro infantil?"
+    ]
+  },
+  {
+    "id": "vide-grenier",
+    "lang": "fr",
+    "records": [
+      [
+        "Le meuble de l’entrée",
+        "Clémence comptait vendre son banc au vide-grenier pour quarante euros.",
+        "On lui en a proposé quinze. Au vide-grenier, Clémence a fini par vendre son banc vingt-huit euros à un couple du quartier.",
+        "vingt-huit euros"
+      ],
+      [
+        "Une place dans le coffre",
+        "Clémence voulait rapporter une lampe du vide-grenier.",
+        "La lampe était trop grande pour le coffre. En faisant un dernier tour au vide-grenier, Clémence a acheté une petite horloge en cuivre.",
+        "une petite horloge en cuivre"
+      ]
+    ],
+    "distractor": [
+      "Les trouvailles de Luc",
+      "Luc a acheté une lampe pour dix euros au vide-grenier. Clémence l’a aidé à la charger dans sa voiture."
+    ],
+    "questions": [
+      "Combien Clémence a-t-elle tiré de son banc au vide-grenier ?",
+      "Qu’est-ce que Clémence a acheté au vide-grenier ?",
+      "How much did Clémence sell her bench for at the flea market?",
+      "À quel prix Clémence a-t-elle vendu son banc et qu’a-t-elle acheté au vide-grenier ?",
+      "Combien Clémence a-t-elle payé pour son achat au vide-grenier ?",
+      "À qui Clémence avait-elle acheté son banc à l’origine ?"
+    ]
+  },
+  {
+    "id": "schwimmkurse",
+    "lang": "de",
+    "records": [
+      [
+        "Für Anfänger",
+        "Hannes hatte den Schwimmkurs für Anfänger am Dienstag im Kalender stehen.",
+        "Dienstags betreut Hannes die Schwimmgruppe für Fortgeschrittene. Seinen Schwimmkurs für Anfänger gibt er jetzt jeden Donnerstag.",
+        "Donnerstag"
+      ],
+      [
+        "Am Beckenrand",
+        "Die Fortgeschrittenen sollten sich bei Hannes am Sprungturm treffen.",
+        "Am Sprungturm trainiert die Jugendmannschaft. Hannes trifft sich mit den Fortgeschrittenen an der großen Uhr neben dem Sportbecken.",
+        "an der großen Uhr neben dem Sportbecken"
+      ]
+    ],
+    "distractor": [
+      "Im Freibad",
+      "Miriam trifft ihre Anfänger jeden Samstag vor der Umkleide. Hannes hilft ihr manchmal beim Aufräumen."
+    ],
+    "questions": [
+      "An welchem Wochentag gibt Hannes seinen Schwimmkurs für Anfänger?",
+      "Wo trifft sich Hannes mit der Schwimmgruppe für Fortgeschrittene?",
+      "Which day of the week does Hannes teach beginners to swim?",
+      "Wann unterrichtet Hannes die Anfänger und wo trifft er die Fortgeschrittenen?",
+      "Wo trifft sich Hannes mit den Anfängern vor dem Schwimmkurs?",
+      "Wie viele Fortgeschrittene sind in Hannes’ Schwimmgruppe?"
+    ]
+  },
+  {
+    "id": "ravioli-orders",
+    "lang": "it",
+    "records": [
+      [
+        "Per il pranzo",
+        "Alessia voleva ordinare i ravioli di zucca per il pranzo di domenica.",
+        "Quelli di zucca erano finiti. Per il pranzo di domenica Alessia ha ordinato i ravioli ripieni di carciofi.",
+        "ripieni di carciofi"
+      ],
+      [
+        "Il ritiro",
+        "Domenica mattina doveva passare Alessia a ritirare i ravioli.",
+        "Alessia ha ritirato soltanto il pane. A prendere i ravioli per il pranzo di domenica è andato suo cugino Elio.",
+        "suo cugino Elio"
+      ]
+    ],
+    "distractor": [
+      "La cena di sabato",
+      "Sabato sera Elio ha portato ad Alessia dei ravioli di ricotta, fatti da sua madre. Alessia li ha conditi con il burro."
+    ],
+    "questions": [
+      "Che ripieno avevano i ravioli ordinati da Alessia per il pranzo di domenica?",
+      "Chi ha ritirato i ravioli per il pranzo di domenica di Alessia?",
+      "What filling did Alessia order for the ravioli for Sunday lunch?",
+      "Che ripieno ha scelto Alessia per i ravioli di domenica e chi è andato a ritirarli?",
+      "Quanto ha speso Alessia per i ravioli di domenica?",
+      "Come ha condito Alessia i ravioli per il pranzo di domenica?"
+    ]
+  },
+  {
+    "id": "torneio-praia",
+    "lang": "pt",
+    "records": [
+      [
+        "A dupla de Cíntia",
+        "Cíntia tinha combinado de disputar o torneio de vôlei de praia com a Rosa.",
+        "Rosa ajudou a montar as redes, mas estava com o pulso doendo. No torneio de vôlei de praia, Cíntia fez dupla com a Débora.",
+        "Débora"
+      ],
+      [
+        "Depois da final",
+        "Cíntia queria levar a equipe para comer no quiosque do Zeca depois da final.",
+        "O quiosque já estava fechado. Depois da final de vôlei de praia, Cíntia levou a equipe para jantar na pizzaria do cais.",
+        "pizzaria do cais"
+      ]
+    ],
+    "distractor": [
+      "Na véspera",
+      "Na noite anterior ao torneio de vôlei de praia, Rosa jantou com Cíntia no restaurante da pousada. De manhã as duas aqueceram juntas."
+    ],
+    "questions": [
+      "Com quem Cíntia fez dupla no torneio de vôlei de praia?",
+      "Onde Cíntia levou a equipe para jantar depois da final de vôlei de praia?",
+      "Who partnered with Cíntia in the beach volleyball tournament?",
+      "Quem jogou em dupla com a Cíntia no torneio de vôlei de praia e onde a equipe jantou depois da final?",
+      "Qual foi a colocação da dupla da Cíntia no torneio de vôlei de praia?",
+      "Quem pagou o jantar da equipe da Cíntia depois da final?"
+    ]
+  },
+  {
+    "id": "bengkel-layang",
+    "lang": "ms",
+    "records": [
+      [
+        "Bahan untuk rangka",
+        "Farhana bercadang nak guna dawai untuk rangka wau semasa bengkel di balai raya.",
+        "Dawai itu Farhana guna untuk menggantung contoh wau. Semasa bengkel di balai raya, dia buat rangka waunya daripada buluh yang diraut nipis.",
+        "buluh yang diraut nipis"
+      ],
+      [
+        "Sebelum balik",
+        "Farhana nak bawa balik wau yang dibuatnya di bengkel itu untuk anak buahnya.",
+        "Anak buah Farhana dah ada wau sendiri. Sebelum balik dari bengkel, Farhana hadiahkan wau buatannya kepada Cikgu Fauzi.",
+        "Cikgu Fauzi"
+      ]
+    ],
+    "distractor": [
+      "Di padang",
+      "Imran ajar anak buah Farhana cara menerbangkan wau di padang. Wau buatan Imran berangka rotan."
+    ],
+    "questions": [
+      "Farhana guna bahan apa untuk buat rangka waunya semasa bengkel di balai raya?",
+      "Siapa yang dapat wau buatan Farhana sebagai hadiah selepas bengkel?",
+      "What did Farhana use to make the frame of her kite at the community hall workshop?",
+      "Farhana buat rangka wau daripada apa di bengkel itu dan siapa yang dapat wau tersebut sebagai hadiah?",
+      "Berapa lama Farhana ambil masa untuk buat rangka wau di bengkel?",
+      "Siapa yang ajar Farhana buat wau di bengkel itu?"
+    ]
+  },
+  {
+    "id": "ferry-photo",
+    "lang": "zh",
+    "records": [
+      [
+        "过江前",
+        "陆遥打算在上船之前拍一张码头的照片送给外婆。",
+        "刚到码头，陆遥就发现相机没电了。上船前她用手机给外婆拍了一张江边的老钟楼。",
+        "江边的老钟楼"
+      ],
+      [
+        "下船以后",
+        "陆遥本来想下船后去河西路的照相馆冲印照片。",
+        "河西路的照相馆要等三天才能取件。下了渡轮，陆遥去了杏花巷的自助打印店，把给外婆拍的照片打了出来。",
+        "杏花巷的自助打印店"
+      ]
+    ],
+    "distractor": [
+      "外婆的相册",
+      "外婆翻出一张舅舅拍的老照片，上面是江边的渡轮。陆遥把这张照片带到河西路的照相馆问了问修复的价格。"
+    ],
+    "questions": [
+      "陆遥上船前给外婆拍的是什么？",
+      "陆遥下了渡轮以后在哪儿打印了给外婆拍的照片？",
+      "What did Lu Yao (陆遥) photograph for her grandmother before boarding the ferry?",
+      "陆遥上船前给外婆拍了什么，下船后又去哪里打印了照片？",
+      "陆遥给外婆的照片一共打印了几张？",
+      "陆遥给外婆拍照时用的手机是什么牌子的？"
+    ]
+  },
+  {
+    "id": "bakery-training",
+    "lang": "ja",
+    "records": [
+      [
+        "朝の仕込み",
+        "パン教室で、真帆はくるみパンの生地に牛乳を使うつもりだった。",
+        "牛乳はクリームパン用に取っておいた。真帆がパン教室でくるみパンの生地に入れたのは無調整豆乳だった。",
+        "無調整豆乳"
+      ],
+      [
+        "焼き上がり",
+        "真帆はパン教室で焼いたくるみパンを妹にあげる予定だった。",
+        "妹が欲しがったのはクリームパンのほうだった。パン教室で焼いたくるみパンは、真帆が隣の家の佐伯さんに届けた。",
+        "隣の家の佐伯さん"
+      ]
+    ],
+    "distractor": [
+      "来月の試作",
+      "先生が真帆に来月のパン教室の試作品をくれた。ライ麦パンの生地にはヨーグルトを使ったそうだ。"
+    ],
+    "questions": [
+      "パン教室で真帆はくるみパンの生地に牛乳の代わりに何を入れた？",
+      "真帆がパン教室で焼いたくるみパンを届けた相手は誰？",
+      "What did Maho (真帆) use instead of milk in her walnut bread dough at the baking class?",
+      "真帆はパン教室でくるみパンの生地に牛乳の代わりに何を入れて、焼けたくるみパンを誰に届けた？",
+      "真帆はパン教室でくるみパンを何分焼いた？",
+      "真帆がパン教室でくるみパンに使った粉の種類は？"
+    ]
+  },
+  {
+    "id": "boat-race",
+    "lang": "ko",
+    "records": [
+      [
+        "출발 전에",
+        "지호는 동네 용선 대회에서 북을 맡기로 했다.",
+        "지호는 연습 때만 북을 쳤다. 동네 용선 대회 당일에는 지호가 배 뒤에서 키를 잡았다.",
+        "키를 잡았다"
+      ],
+      [
+        "끝나고 나서",
+        "지호는 용선 대회가 끝나면 팀원들과 강변 분식집에서 만나려고 했다.",
+        "강변 분식집에는 자리가 없었다. 용선 대회가 끝난 뒤 지호와 팀원들은 시장 입구 국숫집에서 만났다.",
+        "시장 입구 국숫집"
+      ]
+    ],
+    "distractor": [
+      "응원하러 온 동생",
+      "지호의 동생은 용선 대회에서 형을 응원하고 나서 친구들과 강변 분식집에서 떡볶이를 먹었다."
+    ],
+    "questions": [
+      "지호는 동네 용선 대회 당일에 배에서 무슨 역할을 했어?",
+      "용선 대회가 끝난 뒤 지호는 어디에서 팀원들과 만났어?",
+      "What did Jiho (지호) do on the boat during the local dragon boat race?",
+      "지호는 용선 대회 당일에 배에서 무슨 일을 했고 대회가 끝나고 나서는 어디서 팀원들과 만났어?",
+      "용선 대회 당일에 지호 대신 북을 친 사람은 누구야?",
+      "지호네 팀은 동네 용선 대회에서 몇 등을 했어?"
+    ]
+  }
+]

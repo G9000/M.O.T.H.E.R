@@ -108,7 +108,7 @@ def main():
     arg.add_argument("candidate", type=Path)
     arg.add_argument(
         "--set", default="contrasts",
-        choices=["development", "contrasts", "profiles", "reverse", "narratives", "journals"],
+        choices=["development", "contrasts", "profiles", "reverse", "narratives", "journals", "routines"],
     )
     arg.add_argument("--model", choices=["mini", "e5"])
     arg.add_argument("--model-dir", type=Path)

@@ -32,6 +32,12 @@ struct Options {
     /// Check hybrid leads using the pinned offline models in MOTHER_EVAL_READER_DIR.
     #[arg(long,requires="splits",conflicts_with_all=["scale","candidate_depth"])]
     reader: bool,
+    /// Verify ranked leads with the single pinned model in MOTHER_EVAL_COMPACT_READER_DIR.
+    #[arg(long,requires="splits",conflicts_with_all=["reader","scale","candidate_depth"])]
+    compact_reader: bool,
+    /// Verify ordinary accepted citations without changing the ranked results.
+    #[arg(long, requires="splits", conflicts_with_all=["reader","compact_reader","scale","candidate_depth"])]
+    audit_citations: bool,
 }
 fn main() -> ExitCode {
     let options = Options::parse();
@@ -56,10 +62,26 @@ fn main() -> ExitCode {
             }
         } else {
             let splits: Vec<&str> = options.splits.iter().map(String::as_str).collect();
-            if options.reader {
+            if options.audit_citations {
+                evaluation::run_with_evidence(assets, &splits, Some(evaluation::Evidence::Audit))?
+            } else if options.compact_reader {
+                let root = std::env::var_os("MOTHER_EVAL_COMPACT_READER_DIR")
+                    .ok_or("--compact-reader requires MOTHER_EVAL_COMPACT_READER_DIR")?;
+                evaluation::run_with_evidence(
+                    assets,
+                    &splits,
+                    Some(evaluation::Evidence::Compact(std::path::Path::new(&root))),
+                )?
+            } else if options.reader {
                 let root = std::env::var_os("MOTHER_EVAL_READER_DIR")
                     .ok_or("--reader requires MOTHER_EVAL_READER_DIR")?;
-                evaluation::run_with_reader(assets, &splits, Some(std::path::Path::new(&root)))?
+                evaluation::run_with_evidence(
+                    assets,
+                    &splits,
+                    Some(evaluation::Evidence::Extractive(std::path::Path::new(
+                        &root,
+                    ))),
+                )?
             } else {
                 evaluation::run_profile(assets, &splits)?
             }

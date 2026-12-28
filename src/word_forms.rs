@@ -214,17 +214,11 @@ impl Term {
             .get(..self.prefix)
             .filter(|s| !s.is_empty())?;
         lower.match_indices(start).find_map(|(at, _)| {
-            if lower[..at]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
-            {
+            if lower[..at].chars().next_back().is_some_and(word_char) {
                 return None;
             }
             let rest = &lower[at..];
-            let end = rest
-                .find(|c: char| !c.is_alphanumeric())
-                .unwrap_or(rest.len());
+            let end = rest.find(|c| !word_char(c)).unwrap_or(rest.len());
             self.variants
                 .iter()
                 .any(|v| v == &rest[..end])
@@ -237,18 +231,34 @@ impl Term {
     }
 }
 
-/// Look in a title and its text. The spelling in the clue wins wherever it occurs.
-/// The flag records whether the title has the word in any form.
-pub(crate) fn locate<'a>(term: &Term, title: &'a str, body: &'a str) -> Option<(Found<'a>, bool)> {
+pub(crate) struct Located<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) exact: bool,
+    pub(crate) in_title: bool,
+    pub(crate) body_at: Option<usize>,
+}
+
+/// Keep a title boost for a variant even when the exact spelling is in the body.
+pub(crate) fn locate<'a>(term: &Term, title: &'a str, body: &'a str) -> Option<Located<'a>> {
     let heading = term.find(title);
-    if heading.as_ref().is_some_and(|f| f.exact) {
-        return heading.map(|f| (f, true));
-    }
     let in_title = heading.is_some();
-    match term.find(body) {
-        Some(found) if found.exact || !in_title => Some((found, in_title)),
-        _ => heading.map(|f| (f, true)),
-    }
+    let body_hit = if heading.as_ref().is_some_and(|f| f.exact) {
+        None
+    } else {
+        term.find(body).filter(|f| f.exact || !in_title)
+    };
+    let body_at = body_hit.as_ref().map(|f| f.at);
+    let found = body_hit.or(heading)?;
+    Some(Located {
+        text: found.text,
+        exact: found.exact,
+        in_title,
+        body_at,
+    })
+}
+
+pub(crate) fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || (!c.is_ascii() && unicode_normalization::char::is_combining_mark(c))
 }
 
 /// Byte position in the lowercased text. Avoid accidental matches such as "red" in
@@ -260,8 +270,7 @@ pub(crate) fn position(lower: &str, word: &str) -> Option<usize> {
     lower.match_indices(word).find_map(|(at, _)| {
         let before = lower[..at].chars().next_back();
         let after = lower[at + word.len()..].chars().next();
-        (!before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric))
-            .then_some(at)
+        (!before.is_some_and(word_char) && !after.is_some_and(word_char)).then_some(at)
     })
 }
 
