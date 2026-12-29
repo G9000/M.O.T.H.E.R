@@ -8,7 +8,7 @@ use std::{
         ffi::{OsStrExt, OsStringExt},
         io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle},
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
     ptr,
 };
 use windows_sys::Win32::{
@@ -16,7 +16,7 @@ use windows_sys::Win32::{
     System::{
         SystemInformation::GetSystemDirectoryW,
         Threading::{
-            CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS,
+            CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS,
             DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
             INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
             PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
@@ -101,6 +101,40 @@ pub fn spawn_detached(
     arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
     stdio: [BorrowedHandle<'_>; 3],
 ) -> io::Result<Child> {
+    spawn(program, arguments, stdio, None, false)
+}
+
+/// Launch a background watcher with only NUL handles, even under a piped parent.
+pub fn spawn_watcher(
+    program: &OsStr,
+    arguments: &[&str],
+    directory: &Path,
+    independent: bool,
+) -> io::Result<Child> {
+    use std::{fs::File, os::windows::io::AsHandle};
+    let input = File::open("NUL")?;
+    let output = File::options().write(true).open("NUL")?;
+    spawn(
+        program,
+        arguments,
+        [input.as_handle(), output.as_handle(), output.as_handle()],
+        Some(directory),
+        independent,
+    )
+}
+
+fn spawn(
+    program: &OsStr,
+    arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    stdio: [BorrowedHandle<'_>; 3],
+    directory: Option<&Path>,
+    independent: bool,
+) -> io::Result<Child> {
+    let directory = directory.map(|p| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>());
+    let mut flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT;
+    if independent {
+        flags |= CREATE_BREAKAWAY_FROM_JOB;
+    }
     let mut command_line = Vec::new();
     append_arg(&mut command_line, program)?;
     let application: Vec<_> = program.encode_wide().chain([0]).collect();
@@ -152,9 +186,9 @@ pub fn spawn_detached(
             ptr::null(),
             ptr::null(),
             1,
-            DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT,
+            flags,
             ptr::null(),
-            ptr::null(),
+            directory.as_ref().map_or(ptr::null(), |dir| dir.as_ptr()),
             &startup.StartupInfo,
             &mut process,
         )

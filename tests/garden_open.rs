@@ -1,6 +1,9 @@
 //! Launch the real CLI against owner-private synthetic stores, with no browser invocation.
 #[path = "garden_open/database_viewer.rs"]
 mod database_viewer;
+#[cfg(windows)]
+#[path = "garden_open/recovery.rs"]
+mod recovery;
 
 use mother::{config::read_json, garden::store::GardenStore};
 use serde_json::Value;
@@ -395,6 +398,8 @@ fn first_launch_starts_the_explorer_for_the_existing_store() {
     let (output, owner) = fixture.launch_with_pipes();
     let url = live_url(output);
     assert!(owner.is_some());
+    #[cfg(windows)]
+    fixture.stop_recovery();
     assert_explorer_responds(&url);
     let descriptor = fixture.descriptor();
     assert_eq!(descriptor["workspaceId"], fixture.workspace);
@@ -421,6 +426,8 @@ fn simultaneous_launches_replace_a_stopped_owner_once() {
     let url = live_url(first);
     assert_eq!(live_url(second), url);
     assert_eq!(owners.len(), 1);
+    #[cfg(windows)]
+    fixture.stop_recovery();
     assert_explorer_responds(&url);
     let descriptor = fixture.descriptor();
     assert_ne!(descriptor["serviceId"], previous_descriptor["serviceId"]);

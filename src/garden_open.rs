@@ -19,6 +19,10 @@ use std::{
 };
 
 #[cfg(windows)]
+pub(crate) mod recovery;
+#[cfg(windows)]
+pub(crate) mod startup;
+#[cfg(windows)]
 use mother_windows_stdio::Child;
 #[cfg(unix)]
 use std::process::{Child, Stdio};
@@ -40,6 +44,14 @@ pub(crate) struct OpenGarden {
     /// Print the private local URL without opening a browser.
     #[arg(long)]
     no_open: bool,
+    /// Skip starting recovery for this launch. Use garden recovery pause for maintenance.
+    #[cfg(windows)]
+    #[arg(long)]
+    no_recovery: bool,
+    /// Disable automatic Windows sign-in for this installation. Recovery stays active.
+    #[cfg(windows)]
+    #[arg(long)]
+    no_startup: bool,
 }
 
 pub(crate) fn run(args: OpenGarden) -> Result<()> {
@@ -78,6 +90,10 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
         create_private_directory(endpoint_dir)?;
     }
     if let Some(address) = running_garden(&database, &endpoint, default_layout)? {
+        #[cfg(windows)]
+        if default_layout && !args.no_recovery {
+            recovery::attach(endpoint_dir, None, None, args.no_startup);
+        }
         return address.announce(!args.no_open, None);
     }
     let mut recall_profiles = args.recall_profiles;
@@ -95,6 +111,15 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
         recall_profiles.as_deref(),
         default_layout,
     )?;
+    #[cfg(windows)]
+    if default_layout && !args.no_recovery {
+        recovery::attach(
+            endpoint_dir,
+            pid,
+            recall_profiles.as_deref(),
+            args.no_startup,
+        );
+    }
     address.announce(!args.no_open, pid)
 }
 

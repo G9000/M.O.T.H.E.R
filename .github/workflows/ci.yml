@@ -63,6 +63,6 @@ jobs:
         run: cargo test --workspace --locked
       - name: Release build
         run: cargo build --release --locked
-      - name: Build optional Windows recovery tools
+      - name: Build standalone Windows recovery tools
         if: runner.os == 'Windows'
         run: cargo build --release --locked -p mother-supervisor --bins

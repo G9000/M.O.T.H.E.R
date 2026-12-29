@@ -1,18 +1,16 @@
 use crate::policy::{Action, Policy, State};
-use crate::runtime::{Installation, Observation};
+use crate::runtime::{Garden, Installation, Observation};
 use crate::windows;
 use serde_json::{Value, json};
 use std::{
     env, fs,
     fs::{File, OpenOptions},
     io::{self, Write},
-    os::windows::process::CommandExt,
     path::Path,
-    process::{self, Command, ExitCode, Stdio},
+    process::{self, ExitCode},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use windows_sys::Win32::System::Threading::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW};
 
 const PAUSE: &str = "supervisor.paused";
 const STOP: &str = "supervisor.stop";
@@ -70,6 +68,7 @@ fn paused(dir: &Path) -> bool {
 
 #[derive(Default)]
 struct Monitor {
+    session_bound: bool,
     policy: Policy,
     cached: Option<(Instant, Observation)>,
     last: Option<Value>,
@@ -87,7 +86,10 @@ impl Monitor {
         {
             return;
         }
-        let snapshot = json!({"updatedAtUnix":now(),"supervisorPid":process::id(),"status":state});
+        let snapshot = json!({
+            "updatedAtUnix": now(), "supervisorPid": process::id(),
+            "sessionBound": self.session_bound, "status": state
+        });
         if changed {
             let _ = log(dir, &snapshot);
         }
@@ -143,7 +145,13 @@ impl Monitor {
             }
             Action::None => Ok("observed"),
         };
-        self.publish(dir,json!({"mode":"watching","owner":owner,"tunnel":tunnel,"event":result.unwrap_or_else(|e|e)}));
+        self.publish(
+            dir,
+            json!({
+                "mode": "watching", "owner": owner, "tunnel": tunnel,
+                "event": result.unwrap_or_else(|e| e)
+            }),
+        );
     }
 }
 
@@ -157,7 +165,8 @@ fn watch(app: &Installation, mode: Lifetime) -> io::Result<()> {
     let Some(_instance) = singleton(dir)? else {
         return Ok(());
     };
-    if matches!(mode, Lifetime::Independent) && windows::session_bound()? {
+    let session_bound = windows::session_bound()?;
+    if matches!(mode, Lifetime::Independent) && session_bound && app.garden.is_none() {
         let _ = log(
             dir,
             &json!({"updatedAtUnix":now(),"event":"session-bound-launch-refused"}),
@@ -166,7 +175,10 @@ fn watch(app: &Installation, mode: Lifetime) -> io::Result<()> {
     }
     clear(&dir.join(STOP))?;
     fs::write(dir.join("supervisor.pid"), process::id().to_string())?;
-    let mut monitor = Monitor::default();
+    let mut monitor = Monitor {
+        session_bound,
+        ..Monitor::default()
+    };
     loop {
         if dir.join(STOP).exists() {
             break;
@@ -183,26 +195,37 @@ fn watch(app: &Installation, mode: Lifetime) -> io::Result<()> {
     clear(&dir.join(STOP))
 }
 
-fn start(dir: &Path) -> io::Result<()> {
+fn start(app: &Installation) -> io::Result<()> {
+    let dir = &app.dir;
     if singleton(dir)?.is_none() {
         return Ok(());
     }
-    let mut flags = CREATE_NO_WINDOW;
-    if windows::session_bound()? {
-        flags |= CREATE_BREAKAWAY_FROM_JOB;
-    }
-    let mut child = Command::new(env::current_exe()?)
-        .arg("run")
-        .current_dir(dir)
-        .creation_flags(flags)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+    let exe = env::current_exe()?;
+    let args: &[&str] = if app.garden.is_some() {
+        &["garden", "recovery", "run"]
+    } else {
+        &["run"]
+    };
+    let spawn =
+        |independent| mother_windows_stdio::spawn_watcher(exe.as_os_str(), args, dir, independent);
+    let bound = windows::session_bound()?;
+    let child = match spawn(bound) {
+        Err(error)
+            if app.garden.is_some() && bound && error.kind() == io::ErrorKind::PermissionDenied =>
+        {
+            // A restricted parent can still supervise its own Garden for the lifetime of the job.
+            let child = spawn(false)?;
+            eprintln!(
+                "Windows limited Garden recovery to the current job. Open the installed Garden from the desktop for independent recovery."
+            );
+            child
+        }
+        result => result?,
+    };
     for _ in 0..100 {
         thread::sleep(Duration::from_millis(75));
-        if let Some(status) = child.try_wait()? {
-            if status.success() && singleton(dir)?.is_none() {
+        if child.try_wait()?.is_some() {
+            if singleton(dir)?.is_none() {
                 return Ok(());
             }
             break;
@@ -224,7 +247,7 @@ fn snapshot(dir: &Path) -> Value {
 fn control(app: &Installation, verb: &str) -> io::Result<Value> {
     let dir = &app.dir;
     match verb {
-        "start" => start(dir)?,
+        "start" => start(app)?,
         "pause" | "stop" => {
             let pause = verb == "pause";
             if pause || singleton(dir)?.is_none() {
@@ -252,8 +275,8 @@ fn control(app: &Installation, verb: &str) -> io::Result<Value> {
             }
         }
         "resume" => {
+            start(app)?;
             clear(&dir.join(PAUSE))?;
-            start(dir)?;
         }
         "preflight" => {
             app.preflight().map_err(io::Error::other)?;
@@ -267,6 +290,21 @@ fn control(app: &Installation, verb: &str) -> io::Result<Value> {
         }
     }
     Ok(json!({"running":singleton(dir)?.is_none(),"paused":paused(dir),"last":snapshot(dir)}))
+}
+
+/// Control the same per-home watcher from the native Garden launcher.
+pub fn garden(dir: &Path, action: &str, restart: fn(&Path) -> io::Result<()>) -> io::Result<Value> {
+    let mut app = Installation::at(dir.to_owned()).map_err(io::Error::other)?;
+    app.garden = Some(Garden {
+        executable: env::current_exe()?,
+        restart,
+    });
+    if action == "run" {
+        windows::isolate_stdio();
+        watch(&app, Lifetime::Independent)?;
+        return Ok(Value::Null);
+    }
+    control(&app, action)
 }
 
 fn entry() -> io::Result<()> {

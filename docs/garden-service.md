@@ -68,7 +68,7 @@ The service configuration requires `version: 3`, `backend: "garden_service"`, `e
 
 ### Startup and owner restarts
 
-On Windows the optional [recovery supervisor](windows-supervisor.md) can restart an existing owner and reconnect a configured ChatGPT runtime. Pause recovery and wait for acknowledgment before deliberately stopping either process for maintenance. Resume it after checking the upgraded owner.
+On Windows, [automatic recovery](windows-supervisor.md) is on by default for owners launched by `garden open` in the standard layout. An installed copy also registers sign-in unless you opt out. A direct `garden service` stays in the foreground under its own manager. Pause recovery before stopping a managed owner and stop the watcher before replacing its executable. Resume after verifying the upgraded owner.
 
 When a host starts first, its stdio bridge gives the initial capability read a three-second retry window for a missing endpoint descriptor, an unavailable or busy owner, or an owner restart. In-flight IPC deadlines still apply. Invalid credentials, malformed descriptors and workspace or generation mismatches fail immediately.
 

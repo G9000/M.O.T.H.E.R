@@ -43,6 +43,25 @@ impl clap::Subcommand for DeferredGardenCommand {
 pub(crate) enum GardenCommand {
     /// Open the live Garden for the configured native workspace.
     Open(crate::garden_open::OpenGarden),
+    /// Inspect, pause, resume or stop automatic Windows Garden recovery.
+    #[cfg(windows)]
+    Recovery {
+        #[arg(default_value = "status", value_parser = [
+            clap::builder::PossibleValue::new("status"),
+            clap::builder::PossibleValue::new("pause"),
+            clap::builder::PossibleValue::new("resume"),
+            clap::builder::PossibleValue::new("stop"),
+            clap::builder::PossibleValue::new("run").hide(true),
+            clap::builder::PossibleValue::new("sign-in").hide(true),
+        ])]
+        action: String,
+    },
+    /// Check or change automatic sign-in for the installed Windows Garden.
+    #[cfg(windows)]
+    Startup {
+        #[arg(value_enum, default_value = "status")]
+        action: crate::garden_open::startup::Action,
+    },
     /// Register an explicit former name for a project.
     ProjectAlias {
         #[arg(long)]
@@ -419,6 +438,10 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
     }
     match command {
         GardenCommand::Open(args) => crate::garden_open::run(args),
+        #[cfg(windows)]
+        GardenCommand::Recovery { action } => crate::garden_open::recovery::control(&action),
+        #[cfg(windows)]
+        GardenCommand::Startup { action } => crate::garden_open::recovery::startup(action),
         GardenCommand::ProjectAlias {
             db,
             project,

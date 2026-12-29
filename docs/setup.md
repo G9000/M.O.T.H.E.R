@@ -14,6 +14,8 @@ This opens your existing Garden in the default browser. Run it again to reopen i
 
 The shortcut looks for `garden.redb` and `native-runtime/service.json` under your M.O.T.H.E.R data directory. On Windows this defaults to `%LOCALAPPDATA%\MOTHER`. For another layout, pass both paths with `cargo garden --db <database> --endpoint <endpoint>`. If your owner uses a custom recall policy, supply its existing `--recall-profiles <file>` when starting it. For a first-time setup, follow the initialization instructions below.
 
+On Windows a normal open automatically recovers the owner it starts. [Install the Windows build](windows-supervisor.md#install-and-open) in your private home to start at sign-in by default. Use `garden open --no-startup` on the first installed launch to opt out, or `garden startup disable` later. A development build never registers itself for sign-in.
+
 For records, revisions and physical tables, use the separate [database viewer](database-viewer.md). Start your existing owner with `--viewer` and run `mother db` or `cargo db`.
 
 ## Build
@@ -32,6 +34,8 @@ Cargo embeds the checked-in Garden page. Only [rebuild the page](garden-explorer
 When running two test suites in one checkout on Windows, give the second run its own output directory with `cargo test --locked --target-dir target/second-run`. This keeps the linker from trying to replace a test executable the first run still has open. The first build in that directory compiles a separate copy of the dependencies.
 
 ## Initialize a new native workspace
+
+For automatic Windows recovery, use `%LOCALAPPDATA%\MOTHER` as the private home below. After provisioning, use the [installed Garden launcher](windows-supervisor.md#install-and-open) in place of the last foreground service command. The example below shows a manually managed owner with custom paths.
 
 Create an owner-private directory on a local disk and write your own nonblank UTF-8 `SOUL.md`; [the neutral example](../examples/SOUL.md) is a starting point. Keep endpoint and credential paths private as described in [service operation](garden-service.md). Initialization is only for a new store:
 

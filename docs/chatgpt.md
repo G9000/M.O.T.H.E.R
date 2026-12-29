@@ -1,6 +1,6 @@
 # ChatGPT connection boundary
 
-The current Mother executable serves native redb storage through local MCP stdio and an authenticated local owner service. It does not provide a managed ChatGPT tunnel, HTTP bridge, runtime-key store, sign-in startup or connection dashboard. The former `connect chatgpt` workflow was removed with the legacy app.
+The current Mother executable serves native redb storage through local MCP stdio and an authenticated local owner service. It does not create a ChatGPT registration, issue runtime keys or expose the service over HTTP. The former `connect chatgpt` workflow was removed with the legacy app.
 
 A ChatGPT integration requires a separately supported transport that can reach the local stdio bridge and preserve its authentication boundary. This repository's current owner CLI does not configure or qualify that remote transport. Do not expose the owner service endpoint or bearer credentials over a public listener. Follow [native setup](setup.md) and [service operation](garden-service.md) for the supported local boundary.
 
@@ -8,7 +8,7 @@ An existing ChatGPT connection is not upgraded or verified by rebuilding Mother.
 
 ## Recover an existing cloud connection
 
-Windows owners with a working registration can opt into the separate [recovery supervisor](windows-supervisor.md). It uses the existing tunnel client, profile and grant. A build of `mother` alone leaves startup and recovery unchanged.
+Windows [Garden recovery](windows-supervisor.md#optional-chatgpt-recovery) is enabled by default. Reconnecting ChatGPT additionally requires a working registration, the existing tunnel client, an approved profile, a protected runtime key and an owner-issued grant.
 
 1. Leave the owner running and check its ChatGPT credential with `mother garden connections` or `mother garden connection-check --config <chatgpt-service-file>`. Resolve any local error first.
 2. If the probe succeeds but no new host request arrives, check the existing tunnel client, its selected workspace and the bridge executable. Use the same stable executable and private configuration for that credential. Avoid creating a duplicate server or grant.

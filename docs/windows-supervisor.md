@@ -1,43 +1,53 @@
 # Windows automatic recovery
 
-The optional `mother-supervisor` package watches one **existing** Garden owner in the signed-in user's session. It can also reconnect an existing ChatGPT tunnel. It never provisions a Garden, changes a grant, registers a tunnel, installs startup entries or terminates a running service. Building `mother` alone leaves this feature off.
+On Windows, `mother garden open` and `cargo garden` start recovery automatically when they launch an owner in the standard layout. The watcher is built into `mother.exe`. It restarts the Garden reader using the existing database, endpoint and recall policy. It leaves the separate database viewer off.
 
-## Before enabling recovery
+A foreground `garden service`, an externally managed owner, and an explicit `--db` and `--endpoint` pair keep their own launch behavior. A build, an MCP connection or a read never registers startup. ChatGPT recovery requires a separately configured connection.
 
-Use a dedicated [owner-private home](garden-service.md#build-and-private-paths) on a local drive outside the checkout. Protect the entire tree, including executables, configuration, logs and their parent directories. The example below uses `%LOCALAPPDATA%\MOTHER`. The helpers derive the home from their own location. Do not put the helpers in a shared or user-writable search path.
+## Install and open
+
+Use the [native setup guide](setup.md) and keep the entire installation in an [owner-private directory](garden-service.md#build-and-private-paths) outside the checkout. The standard Windows installation uses the following paths under `%LOCALAPPDATA%\MOTHER`.
 
 ```text
-MOTHER\
-  bin\mother.exe
-  garden.redb
-  native-runtime\
-    service.json
-    mother-supervisor.exe
-    owner-start.exe
-    Recovery.cmd
-    RECOVERY.md
+bin\mother.exe
+garden.redb
+native-runtime\service.json
 ```
 
-This launcher uses `garden service --db <home>\garden.redb --endpoint <home>\native-runtime\service.json --explore --viewer`. Opt in only if you want **both** the loopback Garden reader and the database viewer. Check that your owner works with these paths and flags first. Keep credentials, the store and any recovery journal in place. Use only one startup manager for these processes.
-
-## Build and stage
-
-From the repository root on Windows, build the helpers and run the isolated tests.
+For a **first install** with a provisioned Garden, run these commands from the repository root. Use the maintenance steps below if an owner or watcher is already running. Adjust the build source if you set a custom Cargo target directory.
 
 ```powershell
-cargo test --locked -p mother-supervisor
-cargo build --release --locked -p mother-supervisor --bins
+cargo build --release --locked
+$garden = Join-Path $env:LOCALAPPDATA 'MOTHER'
+$bin = Join-Path $garden 'bin'
+New-Item -ItemType Directory -Path $bin -Force | Out-Null
+Copy-Item -LiteralPath 'target\release\mother.exe' -Destination $bin
+& "$bin\mother.exe" garden open
 ```
 
-For a first install, copy the files into the existing private runtime directory. For upgrades, follow the maintenance steps below first. Adjust the build path if using a custom Cargo target directory.
+The first successful managed open from this installed executable registers one [current-user Windows sign-in command](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys). To skip sign-in and keep crash recovery, use `garden open --no-startup` for the last command. Use `garden open --no-recovery` to skip starting the watcher for one launch. Neither closing the browser nor a single unsupervised launch stops an existing watcher.
 
-```powershell
-$runtime = Join-Path $env:LOCALAPPDATA 'MOTHER\native-runtime'
-Copy-Item -LiteralPath 'target\release\mother-supervisor.exe','target\release\owner-start.exe','crates\windows-supervisor\Recovery.cmd' -Destination $runtime
-Copy-Item -LiteralPath 'docs\windows-supervisor.md' -Destination (Join-Path $runtime 'RECOVERY.md')
-```
+The startup entry calls `garden recovery sign-in`. It honors a maintenance pause and opens no browser. A private `native-runtime\startup.configured` marker keeps later opens from undoing an opt-out or recreating a manually removed entry. Existing matching standalone startup entries are preserved. An unrelated command using the same entry name is left alone.
 
-For **owner-only** recovery, leave out the tunnel files and start the supervisor. The owner can recover independently. The combined check in the menu will report incomplete tunnel setup.
+A checkout build, an executable in a different folder, or an alternate `MOTHER_HOME` does not register itself at sign-in. The normal background launcher still recovers a Garden in the standard layout under its data directory. A restricted Windows job can limit the watcher to that job's lifetime. In that case, the launcher warns and the watcher reports `sessionBound`. Use the installed copy from the desktop for independent operation.
+
+## Controls
+
+Use the installed executable for the following commands. Sign-in settings and the running watcher are independent.
+
+| Command | Effect |
+| --- | --- |
+| `mother garden startup` | Report whether a matching Windows sign-in entry is registered. |
+| `mother garden startup disable` | Remove the recognized entry and remember the opt-out. |
+| `mother garden startup enable` | Restore sign-in for the installed Garden after its first managed open. |
+| `mother garden recovery` | Show the watcher lock, persistent pause and last observation. |
+| `mother garden recovery pause` | Wait for acknowledgment. Suppress restarts across opens and sign-ins. |
+| `mother garden recovery resume` | Clear the pause and start the watcher if needed. |
+| `mother garden recovery stop` | Exit the watcher only. A later managed open or sign-in can start it again. |
+
+The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. Healthy tunnel status can be cached for up to a minute while the PID matches. A live or ambiguous process is left alone. The private `garden-owner.json` records the service identity and recall policy path. A missing required policy blocks recovery. Inspect `supervisor-status.json` and the rotating `supervisor.log` under `native-runtime` for errors.
+
+After a real sign-in, check recovery status and verify an authorized read through each host. Sleep, sign-out, lost connectivity, an expired grant or a stopped watcher can still interrupt service. The watcher never replays writes. Reconcile the original operation ID before retrying an interrupted write.
 
 ## Optional ChatGPT recovery
 
@@ -63,36 +73,25 @@ $profilePath = Read-Host 'Absolute path to the reviewed profile'
 4. Reuse the existing Windows user-protected runtime key. If you need to save it for the first time, run the following once as the account that will supervise the tunnel. It prompts without echo and refuses to overwrite an existing file. The helper expects the hex-encoded Windows DPAPI representation of the UTF-16 key.
 
 ```powershell
+$runtime = Join-Path $env:LOCALAPPDATA 'MOTHER\native-runtime'
 $keyFile = Join-Path $runtime 'mother-chatgpt-runtime-key.dpapi'
 Read-Host 'Existing runtime key' -AsSecureString |
     ConvertFrom-SecureString |
     Out-File -LiteralPath $keyFile -Encoding ascii -NoClobber
 ```
 
-The helper supplies the key to the tunnel client through its child environment only when reconnecting. It checks the pinned profile, probes the local MCP bridge with `initialize` and rechecks that the registered runtime is stopped before decrypting the key. A changed profile requires another review. Never update the pin just to suppress a failure.
+The watcher supplies the key to the tunnel client through its child environment only when reconnecting. It checks the pinned profile, probes the local MCP bridge with `initialize` and rechecks that the registered runtime is stopped before decrypting the key. A changed profile requires another review. Never update the pin just to suppress a failure.
 
-## Operate and verify
+## Existing standalone installations
 
-Double-click `Recovery.cmd` to check, pause or resume. From a terminal in the private `native-runtime` folder, use the following commands.
+The standalone `mother-supervisor.exe` and `owner-start.exe` remain available for installations that already use them. Build both with `cargo build --release --locked -p mother-supervisor --bins`. The standalone launcher uses `garden service --explore --viewer` and expects both helpers under `native-runtime`. It uses the same watcher lock and maintenance pause as the built-in version. Keep a single startup manager.
 
-| Command | Effect |
-| --- | --- |
-| `.\mother-supervisor.exe start` | Start one independent watcher. Preserve a maintenance pause. |
-| `.\mother-supervisor.exe status` | Report the watcher lock, persistent pause and last observation. |
-| `.\mother-supervisor.exe preflight` | Validate the tunnel setup, probe the bridge and report current owner and client observations. |
-| `.\Recovery.cmd status` | Show the combined local check and return failure if either service is unready. |
-| `.\mother-supervisor.exe pause` | Wait for acknowledgment. Keep services running and suppress restarts across sign-ins. |
-| `.\mother-supervisor.exe resume` | Clear the pause and start the watcher if needed. |
-| `.\mother-supervisor.exe stop` | Exit the watcher only. A later startup can launch it again. |
-
-For automatic sign-in, create **one** shortcut in your own Windows Startup folder (`shell:startup`) targeting the absolute path of `mother-supervisor.exe` with the argument `start`. Keep the old startup instructions for rollback and disable duplicate launchers. Use the signed-in desktop for this step. A terminal or build job that terminates its children can prevent independent launch. The `foreground` mode is for scoped testing.
-
-The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. A healthy tunnel status can be cached for up to a minute while its PID still matches. An ambiguous or reconnecting process is left alone. Inspect `supervisor-status.json` and the rotating `supervisor.log` for observations. Treat the owner output logs as private.
-
-After sign-in, check the menu, then verify an authorized read through each actual host. A local check cannot prove remote access. Sleep, sign-out, lost connectivity, an expired grant or a stopped watcher can still interrupt service. The supervisor never replays an interrupted write. Reconcile the original operation ID before trying again.
+The standalone [recovery menu](../crates/windows-supervisor/Recovery.cmd) belongs beside those helpers. Copy this guide there as `RECOVERY.md`. Its combined status check expects both a local owner and a configured tunnel. With owner-only recovery, use the watcher's `status` command. The standalone `start`, `pause`, `resume`, `stop` and `preflight` commands remain available. Keep the standalone launcher if you need its viewer settings.
 
 ## Maintenance and rollback
 
-Pause and wait for acknowledgment **before** stopping either service or performing [owner maintenance](garden-service.md#upgrade-an-existing-owner-and-verify-recall). Stop the watcher too before replacing a helper. Keep the previous executables. Verify the owner and profile after the upgrade, then resume and check the hosts.
+1. Run `mother garden recovery pause` and wait for acknowledgment before deliberately stopping a service. For a standalone installation, use its recovery menu or `mother-supervisor.exe pause`.
+2. Stop the watcher before replacing its executable. Stop the owner separately for [upgrades or database administration](garden-service.md#upgrade-an-existing-owner-and-verify-recall). Keep the previous executable and launch settings available.
+3. Start the upgraded owner with the same settings. Resume recovery with the launcher that manages it. Check the host connections and workspace identity.
 
-To roll back, remove only the startup shortcut you added, pause and stop the watcher, and restore your prior startup method. Keep the existing store, generation, grants, credentials and registration. If the launcher reports missing files or rejects a profile, correct the installation instead of initializing another workspace.
+To leave automatic startup and recovery off, disable sign-in, pause recovery and stop the watcher. Remove a manually created Startup shortcut separately if you added one. Keep the existing store, generation, grants, private settings and registration intact. Resolve a missing file or changed policy before resuming.

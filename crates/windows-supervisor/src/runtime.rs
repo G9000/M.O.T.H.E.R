@@ -152,7 +152,13 @@ fn launch(cmd: &mut Command, seconds: u64) -> Check<()> {
     }
 }
 
+pub struct Garden {
+    pub executable: PathBuf,
+    pub restart: fn(&Path) -> io::Result<()>,
+}
+
 pub struct Installation {
+    pub garden: Option<Garden>,
     pub dir: PathBuf,
     home: PathBuf,
 }
@@ -163,7 +169,11 @@ impl Installation {
         if !dir.is_absolute() || dir.file_name() != Some("native-runtime".as_ref()) {
             return Err("wrong-directory");
         }
-        Ok(Self { dir, home })
+        Ok(Self {
+            dir,
+            home,
+            garden: None,
+        })
     }
 
     fn mother(&self) -> PathBuf {
@@ -236,8 +246,12 @@ impl Installation {
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             Err(_) => return Err("descriptor-unavailable"),
         };
+        let owner_binary = self
+            .garden
+            .as_ref()
+            .map_or_else(|| self.mother(), |g| g.executable.clone());
         let running = pid
-            .map(|p| windows::running(p, &self.mother()))
+            .map(|p| windows::running(p, &owner_binary))
             .transpose()
             .map_err(|_| "owner-identity-unknown")?
             .unwrap_or(false);
@@ -248,8 +262,8 @@ impl Installation {
             return Err("owner-starting");
         }
         if !self.home.join("garden.redb").is_file()
-            || !self.mother().is_file()
-            || !self.dir.join("owner-start.exe").is_file()
+            || !owner_binary.is_file()
+            || (self.garden.is_none() && !self.dir.join("owner-start.exe").is_file())
         {
             return Err("owner-files-missing");
         }
@@ -259,6 +273,9 @@ impl Installation {
     pub fn start_owner(&self) -> Check<()> {
         if self.owner().state != State::Gone {
             return Err("owner-state-changed");
+        }
+        if let Some(garden) = &self.garden {
+            return (garden.restart)(&self.dir).map_err(|_| "garden-restart-failed");
         }
         launch(
             self.command(&self.dir.join("owner-start.exe"))

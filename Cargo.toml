@@ -55,8 +55,10 @@ jsonschema = { version = "0.60", default-features = false }
 ra-ap-rustc_lexer = "=0.170.1"
 
 [target.'cfg(windows)'.dependencies]
+mother-supervisor = { path = "crates/windows-supervisor" }
 mother-windows-stdio = { path = "crates/windows-stdio" }
 winapi-util = "=0.1.11"
+winreg = "=0.56.0"
 windows-permissions = "=0.2.4"
 
 [lints.rust]
