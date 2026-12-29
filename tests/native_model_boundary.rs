@@ -81,6 +81,8 @@ fn native_source_boundaries() {
         "build.rs",
         "src",
         "crates/windows-stdio/src",
+        "crates/windows-supervisor/src",
+        "crates/windows-supervisor/tests",
         "tests",
         "examples",
     ] {

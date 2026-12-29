@@ -68,6 +68,8 @@ The service configuration requires `version: 3`, `backend: "garden_service"`, `e
 
 ### Startup and owner restarts
 
+On Windows the optional [recovery supervisor](windows-supervisor.md) can restart an existing owner and reconnect a configured ChatGPT runtime. Pause recovery and wait for acknowledgment before deliberately stopping either process for maintenance. Resume it after checking the upgraded owner.
+
 When a host starts first, its stdio bridge gives the initial capability read a three-second retry window for a missing endpoint descriptor, an unavailable or busy owner, or an owner restart. In-flight IPC deadlines still apply. Invalid credentials, malformed descriptors and workspace or generation mismatches fail immediately.
 
 A running bridge checks the owner identity before handling a request. If the owner has restarted in the same workspace and generation, the bridge authenticates again with the existing credential and rebuilds its tool list. A change during a request can still interrupt it. No host request is replayed. Reconcile uncertain writes with the original operation UUID. Refresh cached tools in the host after a catalog change. Use [connection checks](health.md) to compare local reads with observed host requests.

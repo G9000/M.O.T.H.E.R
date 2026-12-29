@@ -8,6 +8,8 @@ An existing ChatGPT connection is not upgraded or verified by rebuilding Mother.
 
 ## Recover an existing cloud connection
 
+Windows owners with a working registration can opt into the separate [recovery supervisor](windows-supervisor.md). It uses the existing tunnel client, profile and grant. A build of `mother` alone leaves startup and recovery unchanged.
+
 1. Leave the owner running and check its ChatGPT credential with `mother garden connections` or `mother garden connection-check --config <chatgpt-service-file>`. Resolve any local error first.
 2. If the probe succeeds but no new host request arrives, check the existing tunnel client, its selected workspace and the bridge executable. Use the same stable executable and private configuration for that credential. Avoid creating a duplicate server or grant.
 3. In [ChatGPT Plugins](https://chatgpt.com/plugins), open the existing custom plugin, select **Settings**, then **Refresh tools**. Inspect its list for `mother_get_context`, `mother_get_record` and the tools supported by the owner. [OpenAI's connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt) describes the refresh flow.

@@ -12,5 +12,9 @@ node_modules/
 private/
 exports/
 *.private.json
+native-runtime/
+*.dpapi
+supervisor.json
+supervisor-status.json
 coverage/
 /target/

@@ -8,11 +8,13 @@ Run the native checks from the repository root. They use the locked Cargo worksp
 cargo fmt --all -- --check
 cargo typecheck
 cargo lint
-cargo test --locked
+cargo test --workspace --locked
 cargo build --release --locked
 ```
 
 `cargo typecheck` covers all workspace targets and features. `cargo lint` runs Clippy with warnings as errors. Runtime code must handle failed lookups and use `GardenStore::open_active`. The few raw opens for recovery and backup validation have local, reasoned lint expectations. The tests check the resolved dependency tree and the HTTP client boundary.
+
+The workspace tests include the [Windows supervisor](windows-supervisor.md). On Windows, `cargo build --release --locked -p mother-supervisor --bins` builds both optional helpers. The recovery test uses temporary stand-ins for Mother and the tunnel client. It cannot verify a real sign-in or ChatGPT read.
 
 For Garden changes, use the Node version in `web/garden/.node-version` and run these commands from `web/garden`.
 

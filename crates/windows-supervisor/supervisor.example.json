@@ -1,0 +1,8 @@
+{
+  "alias": "mother-fixture",
+  "tunnel_id": "tunnel_local_fixture",
+  "organization": "org-test",
+  "version": "1.2.3",
+  "profile_sha256": "replace-with-the-reviewed-profile-sha256-in-lowercase-hex",
+  "local_channel": null
+}
