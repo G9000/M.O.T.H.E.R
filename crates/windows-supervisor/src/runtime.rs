@@ -163,6 +163,13 @@ pub struct Installation {
     home: PathBuf,
 }
 
+#[derive(PartialEq, Eq)]
+pub(crate) struct Owner {
+    pub pid: u32,
+    pub image: PathBuf,
+    pub pipe: String,
+}
+
 impl Installation {
     pub fn at(dir: PathBuf) -> Check<Self> {
         let home = dir.parent().ok_or("missing-home")?.to_path_buf();
@@ -227,29 +234,66 @@ impl Installation {
         self.inspect_owner().unwrap_or_else(Observation::uncertain)
     }
 
-    fn inspect_owner(&self) -> Check<Observation> {
-        let pid = fs::read_to_string(self.dir.join("owner.pid"))
-            .ok()
-            .and_then(|s| s.trim().parse().ok());
-        let available = match json_file(&self.dir.join("service.json")) {
-            Ok(v) => {
-                let id = v["serviceId"]
-                    .as_str()
-                    .filter(|v| segment(v))
-                    .ok_or("invalid-owner-id")?;
-                let address = format!("mother-garden-{id}");
-                if v["version"] != 1 || v["address"] != address {
-                    return Err("unknown-endpoint");
-                }
-                windows::pipe_available(&address).map_err(|_| "owner-busy")?
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+    fn owner_pid(&self) -> Option<u32> {
+        let bytes = small(&self.dir.join("owner.pid")).ok()?;
+        std::str::from_utf8(&bytes).ok()?.trim().parse().ok()
+    }
+
+    fn owner_image(&self) -> PathBuf {
+        self.garden
+            .as_ref()
+            .map_or_else(|| self.mother(), |g| g.executable.clone())
+    }
+
+    fn service_id(&self) -> Check<Option<String>> {
+        let v = match json_file(&self.dir.join("service.json")) {
+            Ok(v) => v,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(_) => return Err("descriptor-unavailable"),
         };
-        let owner_binary = self
-            .garden
-            .as_ref()
-            .map_or_else(|| self.mother(), |g| g.executable.clone());
+        let id = v["serviceId"]
+            .as_str()
+            .filter(|v| segment(v))
+            .ok_or("invalid-owner-id")?;
+        if v["version"] != 1 || v["address"] != format!("mother-garden-{id}") {
+            return Err("unknown-endpoint");
+        }
+        Ok(Some(id.to_owned()))
+    }
+
+    pub(crate) fn managed_owner(&self) -> Option<Owner> {
+        let pid = self.owner_pid()?;
+        let id = self.service_id().ok()??;
+        let image = self.owner_image();
+        if !image.is_file() || !self.home.join("garden.redb").is_file() {
+            return None;
+        }
+        if self.garden.is_some() {
+            let launch = json_file(&self.dir.join("garden-owner.json")).ok()?;
+            let policy_available = match launch.get("recallProfiles")? {
+                Value::Null => true,
+                Value::String(p) => Path::new(p).is_absolute() && Path::new(p).is_file(),
+                _ => false,
+            };
+            if launch["serviceId"] != id || !policy_available {
+                return None;
+            }
+        } else if !self.dir.join("owner-start.exe").is_file() {
+            return None;
+        }
+        let pipe = crate::heartbeat::pipe_name(&self.dir.join("service.json"), &id).ok()?;
+        Some(Owner { pid, image, pipe })
+    }
+
+    fn inspect_owner(&self) -> Check<Observation> {
+        let pid = self.owner_pid();
+        let available = match self.service_id()? {
+            Some(id) => {
+                windows::pipe_available(&format!("mother-garden-{id}")).map_err(|_| "owner-busy")?
+            }
+            None => false,
+        };
+        let owner_binary = self.owner_image();
         let running = pid
             .map(|p| windows::running(p, &owner_binary))
             .transpose()

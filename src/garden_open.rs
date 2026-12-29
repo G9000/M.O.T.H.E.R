@@ -105,11 +105,15 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
             Err(error) => return Err(error.into()),
         }
     }
+    #[cfg(windows)]
+    let supervised = default_layout && !args.no_recovery;
     let (address, pid) = start_owner(
         &database,
         &endpoint,
         recall_profiles.as_deref(),
         default_layout,
+        #[cfg(windows)]
+        supervised,
     )?;
     #[cfg(windows)]
     if default_layout && !args.no_recovery {
@@ -191,6 +195,7 @@ fn start_owner(
     endpoint: &Path,
     recall_profiles: Option<&Path>,
     allow_legacy_binding: bool,
+    #[cfg(windows)] supervised: bool,
 ) -> Result<(LiveAddress, Option<u32>)> {
     let mut log = tempfile::tempfile()?;
     let mut command = Command::new(std::env::current_exe()?);
@@ -201,6 +206,10 @@ fn start_owner(
         .arg(endpoint);
     if let Some(path) = recall_profiles {
         command.arg("--recall-profiles").arg(path);
+    }
+    #[cfg(windows)]
+    if supervised {
+        command.arg("--supervised");
     }
     #[cfg(unix)]
     let (mut child, stdout) = {

@@ -515,6 +515,8 @@ fn open_owner_executable() -> io::Result<File> {
 /// One local process retaining the native database and an exclusive owner lease.
 #[derive(Debug)]
 pub struct LocalService {
+    #[cfg(windows)]
+    supervised: bool,
     bridge_activity: Arc<BridgeActivity>,
     store: Arc<GardenStore>,
     listener: Listener,
@@ -644,6 +646,8 @@ impl LocalService {
         file.persist_noclobber(endpoint_path)
             .map_err(|_| unavailable())?;
         Ok(Self {
+            #[cfg(windows)]
+            supervised: false,
             bridge_activity: Arc::new(BridgeActivity {
                 workspace_id: info.workspace_id.clone(),
                 recall_profiles,
@@ -657,6 +661,13 @@ impl LocalService {
             _owner_lease: owner_lease,
             search: Arc::new(NativeSearch::from_environment()),
         })
+    }
+    /// Enable progress reporting only for a Windows owner launched under recovery.
+    #[cfg(windows)]
+    #[must_use]
+    pub fn supervised(mut self) -> Self {
+        self.supervised = true;
+        self
     }
     /// Return the public descriptor, including native v1 availability.
     pub fn info(&self) -> &ServiceInfo {
@@ -752,13 +763,23 @@ impl LocalService {
     fn accept_until(&self, stopped: &AtomicBool, root: &Path) -> Result<()> {
         let (sender, receiver) = mpsc::sync_channel::<(Connection, Hello)>(READ_WORKERS * 2);
         let receiver = Mutex::new(receiver);
+        #[cfg(windows)]
+        let completed = std::sync::atomic::AtomicUsize::new(0);
+        #[cfg(windows)]
+        let mut heartbeat = self.supervised.then(|| {
+            mother_supervisor::OwnerHeartbeat::new(&self.endpoint_path, &self.info.service_id)
+        });
         thread::scope(|scope| {
             for _ in 0..READ_WORKERS {
                 scope.spawn(|| {
                     loop {
                         let next = receiver.lock().unwrap_or_else(|e| e.into_inner()).recv();
                         match next {
-                            Ok((stream, hello)) => self.answer(stream, hello),
+                            Ok((stream, hello)) => {
+                                self.answer(stream, hello);
+                                #[cfg(windows)]
+                                completed.fetch_add(1, Ordering::Relaxed);
+                            }
                             Err(_) => break,
                         }
                     }
@@ -767,6 +788,10 @@ impl LocalService {
             let served = (|| {
                 let mut last_sweep = std::time::Instant::now();
                 while !stopped.load(Ordering::Acquire) {
+                    #[cfg(windows)]
+                    if let Some(h) = &mut heartbeat {
+                        h.poll(&completed, READ_WORKERS);
+                    }
                     if last_sweep.elapsed() >= std::time::Duration::from_secs(60) {
                         if let Err(error) = super::attachment::sweep(&self.store, root) {
                             eprintln!("Attachment staging cleanup failed ({})", error.code());
@@ -779,7 +804,13 @@ impl LocalService {
                                 continue;
                             };
                             match sender.try_send(greeted) {
-                                Ok(()) => {}
+                                Ok(()) =>
+                                {
+                                    #[cfg(windows)]
+                                    if let Some(h) = &mut heartbeat {
+                                        h.dispatched();
+                                    }
+                                }
                                 Err(mpsc::TrySendError::Full((stream, _))) => {
                                     Self::refuse_busy(stream)
                                 }

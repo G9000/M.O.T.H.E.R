@@ -58,7 +58,11 @@ fn default_open_recovers_the_owner_and_preserves_pause() {
         String::from_utf8_lossy(&launched.stderr)
     );
     let report = f.endpoint.with_file_name("supervisor-status.json");
-    wait_for(|| read_json(&report, 16_384).is_ok_and(|s| s["status"]["owner"]["pid"] == first.0));
+    wait_for(|| {
+        read_json(&report, 16_384).is_ok_and(|s| {
+            s["status"]["owner"]["pid"] == first.0 && s["status"]["watchdog"] == "healthy"
+        })
+    });
     let prior_pid = first.0;
     drop(first);
     wait_for(|| {
@@ -79,6 +83,7 @@ fn default_open_recovers_the_owner_and_preserves_pause() {
         if p != prior_pid
             && s["status"]["owner"]["pid"] == p
             && s["status"]["owner"]["detail"] == "ready"
+            && s["status"]["watchdog"] == "healthy"
         {
             second = Some(DetachedOwner(p));
         }

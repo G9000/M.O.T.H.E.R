@@ -120,7 +120,7 @@ fn recover(dir: &Path) -> Result<()> {
         }
     }
     let profiles = launch.recall_profiles.as_deref();
-    let (_, pid) = start_owner(&db, &endpoint, profiles, true)?;
+    let (_, pid) = start_owner(&db, &endpoint, profiles, true, true)?;
     if let Some(pid) = pid {
         remember(dir, active(dir)?, pid, profiles)?;
     }

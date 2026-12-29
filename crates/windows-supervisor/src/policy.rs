@@ -14,6 +14,55 @@ pub enum Action {
     StartTunnel,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pulse {
+    Progress,
+    Busy,
+    Missing,
+}
+
+struct Stall {
+    since: Instant,
+    last: Instant,
+    pulse: Pulse,
+}
+
+#[derive(Default)]
+pub(crate) struct Health {
+    stall: Option<Stall>,
+}
+
+impl Health {
+    pub fn observe(&mut self, now: Instant, pulse: Pulse) -> bool {
+        let limit = match pulse {
+            Pulse::Progress => {
+                self.stall = None;
+                return false;
+            }
+            Pulse::Busy => Duration::from_secs(300),
+            Pulse::Missing => Duration::from_secs(90),
+        };
+        let s = self.stall.get_or_insert(Stall {
+            since: now,
+            last: now,
+            pulse,
+        });
+        // Suspend/resume or a blocked watcher cannot count as continuous observation.
+        if s.pulse != pulse || now.saturating_duration_since(s.last) > Duration::from_secs(20) {
+            s.since = now;
+            s.pulse = pulse;
+        }
+        s.last = now;
+        now.saturating_duration_since(s.since) >= limit
+    }
+
+    pub fn stalled(&self) -> bool {
+        self.stall
+            .as_ref()
+            .is_some_and(|s| s.last.saturating_duration_since(s.since) >= Duration::from_secs(12))
+    }
+}
+
 #[derive(Default)]
 struct Backoff {
     failures: u8,
@@ -68,6 +117,41 @@ impl Policy {
 mod tests {
     use super::*;
     use State::{Gone, Ready, Uncertain};
+
+    #[test]
+    fn a_stall_needs_sustained_evidence_and_the_last_pulse_wins() {
+        let mut health = Health::default();
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        for sec in (0..90).step_by(3) {
+            assert!(!health.observe(at(sec), Pulse::Missing));
+        }
+        assert!(health.stalled());
+        assert!(!health.observe(at(90), Pulse::Progress));
+        assert!(!health.stalled());
+        for sec in (93..183).step_by(3) {
+            assert!(!health.observe(at(sec), Pulse::Missing));
+        }
+        assert!(health.observe(at(183), Pulse::Missing));
+        assert!(!health.observe(at(183), Pulse::Progress));
+    }
+
+    #[test]
+    fn sleep_and_recovered_workers_reset_the_freeze_window() {
+        let start = Instant::now();
+        let mut health = Health::default();
+        let mut check = |s, pulse| health.observe(start + Duration::from_secs(s), pulse);
+        assert!(!check(0, Pulse::Missing));
+        assert!(!check(3600, Pulse::Missing));
+        for sec in (3603..3903).step_by(3) {
+            assert!(!check(sec, Pulse::Busy));
+        }
+        assert!(!check(3903, Pulse::Progress));
+        for sec in (3906..4206).step_by(3) {
+            assert!(!check(sec, Pulse::Busy));
+        }
+        assert!(check(4206, Pulse::Busy));
+    }
 
     #[test]
     fn cold_start_waits_for_verified_owner_before_connecting() {

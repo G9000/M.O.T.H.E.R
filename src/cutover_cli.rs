@@ -47,6 +47,7 @@ pub fn service(
     explore: bool,
     viewer: bool,
     open: bool,
+    #[cfg(windows)] supervised: bool,
 ) -> Result<()> {
     let profiles = recall_profiles
         .as_deref()
@@ -55,6 +56,12 @@ pub fn service(
         .unwrap_or_default();
     let endpoint = absolute(&endpoint)?;
     let service = LocalService::bind_with_recall_profiles(&absolute(&db)?, &endpoint, profiles)?;
+    #[cfg(windows)]
+    let service = if supervised {
+        service.supervised()
+    } else {
+        service
+    };
     let explorer = explore
         .then(|| crate::explorer::start_live(&service, &endpoint))
         .transpose()?;

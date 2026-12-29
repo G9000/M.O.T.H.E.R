@@ -106,8 +106,8 @@ fn child(exe: &Path, mode: &str, dir: &Path) -> u32 {
 }
 
 fn serve(dir: &Path, kind: &str) {
+    let id = format!("fake-{}", process::id());
     let _pipe = if kind == "owner" {
-        let id = format!("fake-{}", process::id());
         let address = format!("mother-garden-{id}");
         let pipe = create_pipe(&address);
         fs::write(
@@ -123,8 +123,13 @@ fn serve(dir: &Path, kind: &str) {
     fs::write(&marker, process::id().to_string()).expect("mark live");
     record(dir, kind);
     let stop = dir.join(format!("{kind}.exit"));
-    let deadline = Instant::now() + Duration::from_secs(120);
+    let deadline = Instant::now() + Duration::from_secs(240);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let mut heartbeat = mother_supervisor::OwnerHeartbeat::new(&dir.join("service.json"), &id);
     while !stop.exists() && dir.join("fixture").is_file() && Instant::now() < deadline {
+        if kind == "owner" && pid(dir, "frozen") != Some(process::id()) {
+            heartbeat.poll(&done, 4);
+        }
         thread::sleep(Duration::from_millis(50));
     }
     let _ = fs::remove_file(stop);
@@ -145,12 +150,12 @@ fn fake(exe: &Path, name: &str) {
     );
     match name {
         "mother.exe" if args[0] == "garden" => {
-            assert_eq!(args.len(), 8);
+            assert_eq!(args.len(), 9);
             assert_eq!(&args[..3], ["garden", "service", "--db"]);
             assert_eq!(Path::new(&args[3]), home.join("garden.redb"));
             assert_eq!(args[4], "--endpoint");
             assert_eq!(Path::new(&args[5]), dir.join("service.json"));
-            assert_eq!(&args[6..], ["--explore", "--viewer"]);
+            assert_eq!(&args[6..], ["--explore", "--viewer", "--supervised"]);
             assert_eq!(
                 env::var_os("MOTHER_HOME").as_deref(),
                 Some(home.as_os_str())
@@ -429,7 +434,9 @@ impl Fixture {
     }
     fn ready(&self) -> bool {
         let s = self.status();
-        s["status"]["owner"]["detail"] == "ready" && s["status"]["tunnel"]["detail"] == "ready"
+        s["status"]["owner"]["detail"] == "ready"
+            && s["status"]["tunnel"]["detail"] == "ready"
+            && s["status"]["watchdog"] == "healthy"
     }
 }
 
@@ -607,12 +614,57 @@ fn exercise() {
     println!("passed duplicate prevention, pause, clean status and stop");
 }
 
+fn exercise_freeze() {
+    let f = Fixture::new();
+    f.start();
+    f.wait_for("initial owner heartbeat", || f.ready());
+    let first = pid(&f.dir, "owner").expect("initial owner");
+    let tunnel = pid(&f.dir, "tunnel");
+    let frozen = f.dir.join("frozen.live");
+    fs::write(&frozen, first.to_string()).expect("halt only synthetic owner progress");
+    f.wait_for("live process with stalled listener", || {
+        f.status()["status"]["owner"]["detail"] == "heartbeat-missing"
+    });
+    fs::remove_file(&frozen).expect("restore owner progress");
+    f.wait_for("temporary stall clears without a restart", || f.ready());
+    assert_eq!(pid(&f.dir, "owner"), Some(first));
+    fs::write(&frozen, first.to_string()).expect("stall the synthetic owner again");
+    let start = Instant::now();
+    while pid(&f.dir, "owner").is_none_or(|p| p == first) {
+        assert!(
+            start.elapsed() < Duration::from_secs(120),
+            "frozen owner did not recover: {}",
+            f.status()
+        );
+        thread::sleep(Duration::from_millis(250));
+    }
+    assert!(start.elapsed() >= Duration::from_secs(90));
+    f.wait_for("replacement owner heartbeat", || f.ready());
+    assert_eq!(tunnel, pid(&f.dir, "tunnel"));
+    assert_eq!(
+        f.events().lines().collect::<Vec<_>>(),
+        ["owner", "tunnel", "owner"]
+    );
+    assert!(
+        fs::read_to_string(f.dir.join("supervisor.log"))
+            .expect("log")
+            .contains("frozen-owner-stopped")
+    );
+    f.control("stop");
+    println!("passed sustained freeze recovery without replacing the tunnel");
+}
+
 pub fn run() {
     let exe = env::current_exe().expect("current program");
     let name = exe.file_name().expect("program name").to_string_lossy();
     if matches!(name.as_ref(), "mother.exe" | "tunnel-client.exe") {
         fake(&exe, &name)
+    } else if env::args().any(|a| a == "--freeze") {
+        exercise_freeze()
     } else {
-        exercise()
+        thread::scope(|s| {
+            s.spawn(exercise_freeze);
+            exercise();
+        });
     }
 }

@@ -1,5 +1,5 @@
-use crate::policy::{Action, Policy, State};
-use crate::runtime::{Garden, Installation, Observation};
+use crate::policy::{Action, Health, Policy, Pulse, State};
+use crate::runtime::{Garden, Installation, Observation, Owner};
 use crate::windows;
 use serde_json::{Value, json};
 use std::{
@@ -66,6 +66,66 @@ fn paused(dir: &Path) -> bool {
     dir.join(PAUSE).try_exists().unwrap_or(true)
 }
 
+fn interrupted(dir: &Path) -> bool {
+    paused(dir) || dir.join(STOP).try_exists().unwrap_or(true)
+}
+
+struct Watchdog {
+    owner: Owner,
+    pipe: windows::OwnerPipe,
+    health: Health,
+}
+
+impl Watchdog {
+    fn attach(owner: Owner) -> io::Result<Self> {
+        let pipe = windows::OwnerPipe::connect(owner.pid, &owner.image, &owner.pipe)?;
+        Ok(Self {
+            owner,
+            pipe,
+            health: Health::default(),
+        })
+    }
+
+    fn check(&mut self, app: &Installation, owner: &mut Observation) -> io::Result<&'static str> {
+        let pulse = self.pipe.pulse()?;
+        let expired = self.health.observe(Instant::now(), pulse);
+        if !self.health.stalled() {
+            return Ok(if pulse == Pulse::Progress {
+                "healthy"
+            } else {
+                "checking"
+            });
+        }
+        *owner = Observation {
+            state: State::Uncertain,
+            detail: if pulse == Pulse::Busy {
+                "workers-stalled"
+            } else {
+                "heartbeat-missing"
+            },
+            pid: Some(self.owner.pid),
+        };
+        if !expired {
+            return Ok("waiting-for-progress");
+        }
+        let cancelled =
+            || app.managed_owner().as_ref() != Some(&self.owner) || interrupted(&app.dir);
+        if cancelled() {
+            self.health = Health::default();
+            return Ok("cancelled");
+        }
+        let stopped = self
+            .pipe
+            .stop_if_stalled(&self.owner.image, pulse, cancelled)?;
+        self.health = Health::default();
+        Ok(if stopped {
+            "frozen-owner-stopped"
+        } else {
+            "cancelled"
+        })
+    }
+}
+
 #[derive(Default)]
 struct Monitor {
     session_bound: bool,
@@ -73,6 +133,7 @@ struct Monitor {
     cached: Option<(Instant, Observation)>,
     last: Option<Value>,
     written: Option<Instant>,
+    watchdog: Option<Watchdog>,
 }
 
 impl Monitor {
@@ -116,15 +177,37 @@ impl Monitor {
         obs
     }
 
+    fn progress(&mut self, app: &Installation, owner: &mut Observation) -> &'static str {
+        let Some(target) = app.managed_owner() else {
+            self.watchdog = None;
+            return "unavailable";
+        };
+        if self.watchdog.as_ref().is_none_or(|w| w.owner != target) {
+            self.watchdog = Watchdog::attach(target).ok();
+        }
+        let Some(watchdog) = &mut self.watchdog else {
+            return "unavailable";
+        };
+        match watchdog.check(app, owner) {
+            Ok(state) => state,
+            Err(_) => {
+                self.watchdog = None;
+                "probe-failed"
+            }
+        }
+    }
+
     fn tick(&mut self, app: &Installation) {
         let dir = &app.dir;
         if paused(dir) {
             self.cached = None;
+            self.watchdog = None;
             self.policy = Policy::default();
             self.publish(dir, json!({"mode":"paused"}));
             return;
         }
-        let owner = app.owner();
+        let mut owner = app.owner();
+        let watchdog = self.progress(app, &mut owner);
         let tunnel = if owner.state == State::Ready {
             self.tunnel(app, Instant::now())
         } else {
@@ -134,7 +217,7 @@ impl Monitor {
         let action = self
             .policy
             .decide(Instant::now(), owner.state, tunnel.state);
-        if paused(dir) || dir.join(STOP).exists() {
+        if interrupted(dir) {
             return;
         }
         let result = match action {
@@ -148,7 +231,7 @@ impl Monitor {
         self.publish(
             dir,
             json!({
-                "mode": "watching", "owner": owner, "tunnel": tunnel,
+                "mode": "watching", "owner": owner, "tunnel": tunnel, "watchdog": watchdog,
                 "event": result.unwrap_or_else(|e| e)
             }),
         );

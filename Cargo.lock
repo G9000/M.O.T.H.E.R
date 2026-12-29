@@ -1689,6 +1689,7 @@ name = "mother-supervisor"
 version = "1.0.0"
 dependencies = [
  "hex",
+ "interprocess",
  "mother-windows-stdio",
  "serde",
  "serde_json",

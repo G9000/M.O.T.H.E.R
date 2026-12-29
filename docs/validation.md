@@ -14,7 +14,7 @@ cargo build --release --locked
 
 `cargo typecheck` covers all workspace targets and features. `cargo lint` runs Clippy with warnings as errors. Runtime code must handle failed lookups and use `GardenStore::open_active`. The few raw opens for recovery and backup validation have local, reasoned lint expectations. The tests check the resolved dependency tree and the HTTP client boundary.
 
-The [Windows supervisor](windows-supervisor.md) is built into the Windows `mother` binary. The workspace tests check real owner recovery in temporary Gardens, startup settings in a simulated registry and tunnel recovery using a stand-in client. Verify a real sign-in and ChatGPT read separately. On Windows, `cargo build --release --locked -p mother-supervisor --bins` builds the standalone helpers.
+The [Windows supervisor](windows-supervisor.md) is built into the Windows `mother` binary. The workspace tests check real owner recovery in temporary Gardens, startup settings in a simulated registry and tunnel recovery using a stand-in client. The closed Windows fixture also exercises a brief stall and a sustained freeze with a live process and an available service pipe. Allow about two minutes for this test. Run it separately with `cargo test --locked -p mother-supervisor --test recovery -- --freeze`. Verify a real sign-in and ChatGPT read separately. On Windows, `cargo build --release --locked -p mother-supervisor --bins` builds the standalone helpers.
 
 For Garden changes, use the Node version in `web/garden/.node-version` and run these commands from `web/garden`.
 

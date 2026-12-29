@@ -42,7 +42,7 @@ fn launch() -> std::io::Result<()> {
         .arg(database)
         .arg("--endpoint")
         .arg(endpoint)
-        .args(["--explore", "--viewer"])
+        .args(["--explore", "--viewer", "--supervised"])
         .current_dir(runtime)
         .env("MOTHER_HOME", home)
         .env_remove("MOTHER_TUNNEL_RUNTIME_KEY")

@@ -1,6 +1,9 @@
+use crate::policy::Pulse;
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::{mem, ptr, slice};
@@ -11,6 +14,7 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Security::Cryptography::{
     CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData,
 };
+use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
 use windows_sys::Win32::System::Console::{
     GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
 };
@@ -18,10 +22,12 @@ use windows_sys::Win32::System::JobObjects::{
     IsProcessInJob, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectExtendedLimitInformation, QueryInformationJobObject,
 };
-use windows_sys::Win32::System::Pipes::{NMPWAIT_NOWAIT, WaitNamedPipeW};
+use windows_sys::Win32::System::Pipes::{
+    GetNamedPipeServerProcessId, NMPWAIT_NOWAIT, PeekNamedPipe, WaitNamedPipeW,
+};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    QueryFullProcessImageNameW, WaitForSingleObject,
+    PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 use zeroize::{Zeroize, Zeroizing};
 
@@ -64,13 +70,17 @@ pub fn session_bound() -> io::Result<bool> {
 }
 
 pub fn running(pid: u32, image: &Path) -> io::Result<bool> {
+    Ok(process_handle(pid, image, 0)?.is_some())
+}
+
+fn process_handle(pid: u32, image: &Path, extra: u32) -> io::Result<Option<OwnedHandle>> {
     if pid == 0 {
-        return Ok(false);
+        return Ok(None);
     }
-    // SAFETY: A numeric process ID is validated by Windows. No write or termination access is requested.
+    // SAFETY: Windows validates the process ID and requested rights. The handle is not inheritable.
     let raw = unsafe {
         OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE | extra,
             0,
             pid,
         )
@@ -78,7 +88,7 @@ pub fn running(pid: u32, image: &Path) -> io::Result<bool> {
     if raw.is_null() {
         let e = io::Error::last_os_error();
         return if e.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
-            Ok(false)
+            Ok(None)
         } else {
             Err(e)
         };
@@ -95,13 +105,104 @@ pub fn running(pid: u32, image: &Path) -> io::Result<bool> {
     }
     let actual = OsString::from_wide(&buf[..len as usize]);
     if !actual.eq_ignore_ascii_case(image.as_os_str()) {
-        return Ok(false);
+        return Ok(None);
     }
+    Ok(alive(&handle)?.then_some(handle))
+}
+
+fn alive(handle: &OwnedHandle) -> io::Result<bool> {
     // SAFETY: The handle grants SYNCHRONIZE and is owned until the wait returns.
     match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
         WAIT_TIMEOUT => Ok(true),
         WAIT_OBJECT_0 => Ok(false),
         _ => Err(io::Error::last_os_error()),
+    }
+}
+
+pub(crate) struct OwnerPipe {
+    pid: u32,
+    process: OwnedHandle,
+    pipe: File,
+}
+
+impl OwnerPipe {
+    pub fn connect(pid: u32, image: &Path, name: &str) -> io::Result<Self> {
+        let process = process_handle(pid, image, 0)?.ok_or(io::ErrorKind::NotFound)?;
+        let pipe = OpenOptions::new()
+            .read(true)
+            .security_qos_flags(SECURITY_IDENTIFICATION)
+            .open(name)?;
+        let owner = Self { pid, process, pipe };
+        owner.verify()?;
+        Ok(owner)
+    }
+
+    fn verify(&self) -> io::Result<()> {
+        let mut server = 0;
+        // SAFETY: The live read handle is the client end. The output is one writable DWORD.
+        if unsafe { GetNamedPipeServerProcessId(self.pipe.as_raw_handle(), &mut server) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if server != self.pid || !alive(&self.process)? {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(())
+    }
+
+    pub fn pulse(&mut self) -> io::Result<Pulse> {
+        self.verify()?;
+        let mut available = 0;
+        // SAFETY: Only the available count is requested. The pipe has one reader, owned here.
+        if unsafe {
+            PeekNamedPipe(
+                self.pipe.as_raw_handle(),
+                ptr::null_mut(),
+                0,
+                ptr::null_mut(),
+                &mut available,
+                ptr::null_mut(),
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        let mut bytes = [0_u8; 1024];
+        let n = available as usize;
+        if n > bytes.len() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        if n > 0 {
+            self.pipe.read_exact(&mut bytes[..n])?;
+        }
+        crate::heartbeat::decode(&bytes[..n])
+    }
+
+    pub fn stop_if_stalled(
+        &mut self,
+        image: &Path,
+        reason: Pulse,
+        interrupted: impl FnOnce() -> bool,
+    ) -> io::Result<bool> {
+        let target =
+            process_handle(self.pid, image, PROCESS_TERMINATE)?.ok_or(io::ErrorKind::NotFound)?;
+        // The original process must still be alive after opening the final handle, even if its PID was reused.
+        let last = self.pulse()?;
+        if last == Pulse::Progress
+            || (last == Pulse::Busy && reason != Pulse::Busy)
+            || interrupted()
+        {
+            return Ok(false);
+        }
+        // SAFETY: Both handles identify the same live process. Only the verified target grants termination.
+        if unsafe { TerminateProcess(target.as_raw_handle(), 1) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: The target remains open with SYNCHRONIZE through this bounded wait.
+        match unsafe { WaitForSingleObject(target.as_raw_handle(), 5000) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Err(io::ErrorKind::TimedOut.into()),
+            _ => Err(io::Error::last_os_error()),
+        }
     }
 }
 

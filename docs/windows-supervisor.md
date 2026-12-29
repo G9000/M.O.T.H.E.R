@@ -45,11 +45,26 @@ Use the installed executable for the following commands. Sign-in settings and th
 | `mother garden recovery resume` | Clear the pause and start the watcher if needed. |
 | `mother garden recovery stop` | Exit the watcher only. A later managed open or sign-in can start it again. |
 
-The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. Healthy tunnel status can be cached for up to a minute while the PID matches. A live or ambiguous process is left alone. The private `garden-owner.json` records the service identity and recall policy path. A missing required policy blocks recovery. Inspect `supervisor-status.json` and the rotating `supervisor.log` under `native-runtime` for errors.
+The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. The private `garden-owner.json` records the service identity and recall policy path. A missing required policy blocks recovery. Inspect `supervisor-status.json` and the rotating `supervisor.log` under `native-runtime` for errors.
 
-After a real sign-in, check recovery status and verify an authorized read through each host. Sleep, sign-out, lost connectivity, an expired grant or a stopped watcher can still interrupt service. The watcher never replays writes. Reconcile the original operation ID before retrying an interrupted write.
+## Frozen owners
+
+Both Windows launchers enable freeze recovery for managed owners. The owner's request loop sends a one-byte progress signal over a local, one-way Windows pipe about once a second. The signal contains no credentials or record contents. In `mother garden recovery status`, look for `last.status.watchdog` to become `healthy` after startup. An older owner without the signal retains crash recovery. Upgrade the owner and its launcher together to enable freeze recovery.
+
+| Observed condition | Action |
+| --- | --- |
+| A managed owner exits | Start a replacement after confirming the old owner is gone. |
+| The verified owner stops sending signals | Wait for 90 seconds of continuous silence before stopping it. Detection, process exit and relaunch take additional time. |
+| All request workers are occupied and no request finishes | Allow five minutes. A completion or free worker clears the timer. |
+| Identity changes, a probe fails or the watcher loses its connection | Discard the timer. A missing or broken pipe by itself never authorizes a forced stop. |
+
+After about 12 seconds without progress, the watcher reports `waiting-for-progress`. Maintenance pauses and long gaps between checks reset the timer. Before forcing an exit, the watcher rechecks the signal, the Windows process behind the pipe, the executable, launch files and maintenance controls. It records `frozen-owner-stopped` on success. The usual restart checks then apply. A forced exit can interrupt a request. Use its original operation ID to check the receipt before retrying it.
+
+After a real sign-in, check recovery status and verify an authorized read through each host. Sleep, sign-out, lost connectivity, an expired grant or a stopped watcher can still interrupt service. The watcher never replays writes.
 
 ## Optional ChatGPT recovery
+
+The watcher can reconnect a stopped, registered tunnel. It can cache healthy status for up to a minute while the PID matches. A network outage or an unresponsive third-party tunnel client never authorizes a forced process stop.
 
 Start with a [working cloud connection](chatgpt.md#recover-an-existing-cloud-connection) for the same Windows account. The following files belong in the private home. Never commit them or paste a runtime key into a command, profile or settings file.
 
