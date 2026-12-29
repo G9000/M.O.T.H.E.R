@@ -8,8 +8,12 @@ The viewer has its own browser address and session. The half-circle button switc
 
 1. Select a collection in the sidebar. **All records** includes archived and working records. **All objects** opens the graph. A graph-only workspace starts there.
 2. Press `/` to search text or an ID in that collection. **Filters** narrows results by writer and status. Select a column heading to sort. Use the arrows at the bottom to change pages.
-3. Select a row for the full ID, attribution, content and links. The detail panel shows your position in the filtered results. Use its up and down buttons or the ↑ and ↓ keys to move between rows, even across pages. Follow a reference or choose **Find rows that reference this one**. The back arrow restores the previous list and selection.
+3. Select a row for the full ID, attribution, content and links. The detail panel shows your position in the filtered results. Use its up and down buttons or the ↑ and ↓ keys to move between rows, even across pages. Follow a reference or choose **Find rows that reference this one**.
 4. **JSON** shows the stored value with a copy button. **History** shows retained revisions of a record or graph object. Select a revision to read it and **View latest** to return. When more than 100 revisions exist, use the revision number field to open an older snapshot.
+
+Choose **Back to previous results** to restore your search, filters, page, selected row, tab and scroll position. On narrow screens the back arrow is also in the detail panel.
+
+If you were reading an older revision, you can go back, refresh the data or resize the window without losing that revision. If the row has moved off the page, the viewer leaves the panel closed and tells you to select a row.
 
 Click **Refresh data** or press `R` outside a text field to see new commits. Each request uses a fresh read transaction on the owner's existing database handle. The viewer never opens the file itself. Page counts can change between reads.
 

@@ -74,6 +74,11 @@ body:has(#ask:not([hidden])) {overflow:hidden;}
 #ask-status:empty,.ask-scroll #ask-info:empty {display:none;}
 #ask-info:not(:empty),#ask-start p,.ask-scroll .ask-split p {color:var(--soft);font-size:13px;margin:10px 0;}
 #ask-info details {padding:6px 0;}
+#ask .ask-parts summary {cursor:pointer;color:var(--ink);padding:5px 0;}
+#ask .ask-parts button {width:100%;text-align:left;justify-content:space-between;overflow-wrap:anywhere;padding:7px 10px;color:var(--ink);}
+#ask .ask-parts button::after {content:"↗";color:var(--soft);}
+.ask-words {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;}
+#ask .ask-words button {border:1px solid var(--line);color:var(--ink);padding:4px 10px;overflow-wrap:anywhere;max-width:100%;}
 .ask-entry {display:flex;align-items:stretch;border-bottom:1px solid var(--line);}
 #ask button.ask-row {flex:1;min-width:0;text-align:left;padding:15px 4px 15px 0;align-items:flex-start;gap:13px;}
 .ask-body {min-width:0;display:grid;gap:4px;}

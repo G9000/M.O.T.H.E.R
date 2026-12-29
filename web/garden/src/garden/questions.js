@@ -7,15 +7,51 @@ import { storyPreview } from './story.js';
 const questionWords = new Set('what which why who how have has had were our your their its there did does would should about could tell some any us they she he'.split(' '));
 const inside = (date, range) => date >= range.since && date < range.before;
 
-function supportingSentence(record) {
-  const clue = record.recallReason?.corroboration;
-  const passage = record.passage;
-  if (record.leadOnly || !record.excerpt || clue?.source !== 'content') return '';
-  const {startByte, endByte} = clue;
+const interrogative = /^¿?(?:what|who|when|where|which|why|how|cuánto|qué|quién|cómo|dónde|cuándo|qui|où|quel|quelle|combien|comment|de quelle|wie|wo|wer|welche|quanto|de que|onde|quem|como|apa|siapa|di mana)(?:\s|$)/iu;
+const startsQuestion = part => interrogative.test(part) && /\s+\S/u.test(part);
+const conjunction = /,?\s+(?:and|y|et|und|e|dan)\s+/iu;
+
+export function shorterQueries(text) {
+  if (!/\s/u.test(text) || /[@/:_#\d]/u.test(text)) return [];
+  const terms = new Set(clueWords(text));
+  const choices = [];
+  for (const word of text.match(/[\p{L}\p{M}]+/gu) ?? []) {
+    const lower = word.toLowerCase();
+    if (!terms.delete(lower) || questionWords.has(lower) || word.length < 3 || word.length > 32 ||
+        interrogative.test(lower) || ['much', 'many'].includes(lower)) continue;
+    choices.push(word);
+    if (choices.length === 4) break;
+  }
+  return choices;
+}
+
+// Offer explicit follow-ups. Keep the submitted question intact for returning to both parts.
+export function separateQuestions(text) {
+  const question = text.trim();
+  if (question.length > 200 || question.includes('://')) return [];
+  const pair = question.match(/^([^?？]+[?？])\s*([^?？]+[?？])$/u);
+  let first, second;
+  if (pair) {
+    [, first, second] = pair;
+    if ([first, second].some(q => q.split(conjunction).slice(1).some(startsQuestion))) return [];
+  } else {
+    const parts = question.replace(/[?？]$/u, '').split(conjunction);
+    if (parts.length !== 2 || parts.some(part => /[?？]/u.test(part) || !startsQuestion(part))) return [];
+    first = parts[0] + '?';
+    second = parts[1].replace(/^./u, c => c.toUpperCase()) + '?';
+    if (first.startsWith('¿') && !second.startsWith('¿')) second = '¿' + second;
+  }
+  const item = first.match(/^what colou?r is (my [a-z-]+(?: [a-z-]+)?)\?$/iu)?.[1];
+  if (item && /^how much did i (?:pay for|spend on) it\?$/iu.test(second))
+    second = second.replace(/it\?$/iu, item + '?');
+  else if (/\b(?:it|its|him|them|they|he|she|there|that|these|those)\b/iu.test(second)) return [];
+  return first === second ? [] : [first, second];
+}
+
+function quote(bytes, clipped, {startByte, endByte}, passage) {
   if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte) || startByte < 0 || endByte <= startByte) return '';
-  const bytes = new TextEncoder().encode(record.excerpt);
   if (endByte > bytes.length) {
-    if (record.truncated && passage?.text && passage.source === 'content' &&
+    if (clipped && passage?.text && passage.source === 'content' &&
         passage.startByte === startByte && passage.endByte === endByte)
       return passage.text + (passage.truncated ? '…' : '');
     return '';
@@ -25,6 +61,22 @@ function supportingSentence(record) {
   } catch {
     return '';
   }
+}
+
+function supportingSentence(record) {
+  const clue = record.recallReason?.corroboration;
+  if (record.leadOnly || !record.excerpt || clue?.source !== 'content') return '';
+  const bytes = new TextEncoder().encode(record.excerpt);
+  if (clue.kind !== 'multiple_properties' || !Array.isArray(clue.parts))
+    return quote(bytes, record.truncated, clue, record.passage);
+  if (clue.parts.length !== 2) return '';
+  const passages = Array.isArray(record.passages) ? record.passages : [];
+  return clue.parts.map((part, i) => {
+    if (part?.questionPart !== i + 1 || part.startByte < clue.startByte || part.endByte > clue.endByte) return '';
+    const matching = passages.find(p => p?.questionPart === part.questionPart);
+    const text = quote(bytes, record.truncated, part, matching);
+    return text ? (i + 1) + '. ' + text : '';
+  }).filter(Boolean).join('\n');
 }
 
 export function questionPassage(record) {

@@ -120,7 +120,18 @@ fn bound_revisions(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-/// A record preview reduced to navigation metadata; the full record is one get away.
+fn visit_previews(record: &mut Value, mut visit: impl FnMut(&mut Value)) {
+    for key in ["match", "passage"] {
+        if let Some(part) = record.get_mut(key) {
+            visit(part);
+        }
+    }
+    if let Some(parts) = record.get_mut("passages").and_then(Value::as_array_mut) {
+        parts.iter_mut().for_each(visit);
+    }
+}
+
+/// A record preview reduced to navigation metadata. The full record is one get away.
 fn compact_record(record: &mut Value) {
     if record["compact"] == true {
         return;
@@ -128,12 +139,12 @@ fn compact_record(record: &mut Value) {
     record["excerpt"] = json!("");
     record["truncated"] = json!(true);
     record["compact"] = json!(true);
-    for key in ["match", "passage"] {
-        if let Some(m) = record.get_mut(key).and_then(Value::as_object_mut) {
+    visit_previews(record, |preview| {
+        if let Some(m) = preview.as_object_mut() {
             m.remove("text");
             m.insert("truncated".into(), json!(true));
         }
-    }
+    });
 }
 
 #[test]
@@ -143,6 +154,22 @@ fn compact_work_records_keep_field_coordinates_without_the_step_text() {
     assert!(record["passage"].get("text").is_none());
     assert_eq!(record["passage"]["completedIndex"], 1);
     assert_eq!(record["passage"]["truncated"], true);
+}
+
+#[test]
+fn compact_records_keep_both_coordinates_without_the_quoted_text() {
+    let mut record = json!({"excerpt":"Intro","passages":[
+        {"questionPart":1,"startByte":820,"endByte":850,"text":"First answer."},
+        {"questionPart":2,"startByte":450,"endByte":473,"text":"Second answer."}
+    ]});
+    compact_record(&mut record);
+    for (i, start) in [820, 450].into_iter().enumerate() {
+        let quote = &record["passages"][i];
+        assert!(quote.get("text").is_none());
+        assert_eq!(quote["truncated"], true);
+        assert_eq!(quote["startByte"], start);
+        assert_eq!(quote["questionPart"], i + 1);
+    }
 }
 
 /// Fit as many page records as possible: keep every record by compacting from the tail

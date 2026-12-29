@@ -9,7 +9,7 @@ use super::{
 };
 
 pub(super) struct Request<'a> {
-    owner: &'a str,
+    owner: Owner<&'a str>,
     item: &'static str,
     past: bool,
 }
@@ -30,6 +30,15 @@ fn property(q: &str, past: bool) -> Option<&str> {
 }
 
 pub(super) fn request(q: &str) -> Option<Request<'_>> {
+    let request = clause(q)?;
+    let Owner::Named(name) = request.owner else {
+        return None;
+    };
+    Subject::new(name)?;
+    Some(request)
+}
+
+pub(super) fn clause(q: &str) -> Option<Request<'_>> {
     let q = q
         .trim_start_matches('¿')
         .trim_end_matches(['?', '？'])
@@ -37,37 +46,37 @@ pub(super) fn request(q: &str) -> Option<Request<'_>> {
     let (subject, past) = [true, false]
         .into_iter()
         .find_map(|past| Some((property(q, past)?, past)))?;
-    let (Owner::Named(owner), noun) = heading(subject)? else {
-        return None;
-    };
-    Subject::new(owner)?;
-    if owner.split_whitespace().any(|w| {
-        !account::explicit_actor(w)
-            || matches!(
-                w,
-                "my" | "your"
-                    | "i"
-                    | "me"
-                    | "his"
-                    | "and"
-                    | "or"
-                    | "y"
-                    | "et"
-                    | "und"
-                    | "e"
-                    | "dan"
-                    | "yo"
-                    | "moi"
-                    | "ich"
-                    | "mir"
-                    | "eu"
-                    | "saya"
-                    | "우리"
-                    | "我们"
-                    | "我們"
-            )
-    }) {
-        return None;
+    let (owner, noun) = heading(subject)?;
+    if let Owner::Named(name) = owner {
+        Subject::possessive(name)?;
+        if name.split_whitespace().any(|w| {
+            !account::explicit_actor(w)
+                || matches!(
+                    w,
+                    "my" | "your"
+                        | "i"
+                        | "me"
+                        | "his"
+                        | "and"
+                        | "or"
+                        | "y"
+                        | "et"
+                        | "und"
+                        | "e"
+                        | "dan"
+                        | "yo"
+                        | "moi"
+                        | "ich"
+                        | "mir"
+                        | "eu"
+                        | "saya"
+                        | "우리"
+                        | "我们"
+                        | "我們"
+                )
+        }) {
+            return None;
+        }
     }
     let item = term_row(TERMS, noun).or_else(|| vocabulary::lookup(noun))?;
     // The shared vocabulary also contains people and activities. Match a
@@ -173,15 +182,26 @@ fn value(tail: &str, past: bool) -> Option<&str> {
 }
 
 impl Request<'_> {
+    pub(super) fn writers_item(&self) -> Option<&'static str> {
+        matches!(self.owner, Owner::Writer).then_some(self.item)
+    }
+
     pub(super) fn locate(&self, body: &str) -> Option<Claim> {
-        if !canonical(narrative(body).1).contains(self.owner) {
+        let story = canonical(narrative(body).1);
+        if matches!(self.owner, Owner::Named(name) if !story.contains(name))
+            || self.writers_item().is_some()
+                && !self
+                    .item
+                    .split(['\t', '|'])
+                    .any(|item| story.contains(item))
+        {
             return None;
         }
         let result = account::inspect(
             body,
             |s| s.split_inclusive(SENTENCE_END),
             |text| {
-                let Some(tail) = detail(text, Owner::Named(self.owner), self.item) else {
+                let Some(tail) = detail(text, self.owner, self.item) else {
                     return Statement::Other;
                 };
                 if qualified(text) {
@@ -285,10 +305,40 @@ mod tests {
             Some(Claim::Direct { .. })
         ));
         assert!(request("what color is my bike?").is_none());
+        assert!(request("what color is your bike?").is_none());
         assert!(request("what colour is ivo's job interview?").is_none());
         assert!(!has_colour("Fred ordered blueberries."));
         assert!(has_colour("밝은 초록색을 선택했다."));
         assert!(has_colour("하늘색으로 정했어."));
         assert!(!has_colour("검색을 시작했다."));
+    }
+
+    #[test]
+    fn writer_possession_stays_separate_from_a_name() {
+        for q in [
+            "what color is my bike?",
+            "私の自転車は何色ですか？",
+            "quelle couleur a mon vélo ?",
+        ] {
+            let request = clause(q).unwrap();
+            assert!(request.writers_item().is_some());
+            for text in [
+                "My bicycle is red.",
+                "Mi bicicleta es roja.",
+                "私の自転車は赤色です。",
+            ] {
+                assert!(
+                    matches!(request.locate(text), Some(Claim::Direct { .. })),
+                    "{text}"
+                );
+            }
+            for text in [
+                "My friend's bike is red.",
+                "My bike helmet is red.",
+                "Ena's bike is red.",
+            ] {
+                assert!(!matches!(request.locate(text), Some(Claim::Direct { .. })));
+            }
+        }
     }
 }

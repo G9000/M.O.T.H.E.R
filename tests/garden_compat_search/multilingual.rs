@@ -1,6 +1,163 @@
 use super::*;
 
 #[test]
+fn short_possessives_must_match_the_entire_name_and_right_object() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let add = |body| write(&store, &auth, &template, "日記", body);
+    let pet = add("蓮の猫の名前はユキです。");
+    let colour = add("桜の自転車は赤色です。");
+    add("桜と蓮は猫を見ました。");
+    add("小蓮の猫の名前はクロです。");
+    add("夜桜の自転車は黄色です。");
+    let lookup = |q: &str| found(&search, &store, &auth, q, "hybrid");
+    let pair = lookup("蓮の猫の名前は何ですか？桜の自転車は何色ですか？");
+    assert_eq!(pair["records"].as_array().unwrap().len(), 5);
+    for r in pair["records"].as_array().unwrap() {
+        let expected = if r["id"] == pet {
+            json!(1)
+        } else if r["id"] == colour {
+            json!(2)
+        } else {
+            Value::Null
+        };
+        assert_eq!(r["recallReason"]["corroboration"]["questionPart"], expected);
+    }
+    let reversed = lookup("桜の猫の名前は何ですか？蓮の自転車は何色ですか？");
+    assert!(
+        reversed["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["recallReason"]["corroboration"]["questionPart"].is_null())
+    );
+}
+
+#[test]
+fn a_confirmed_price_or_colour_does_not_label_shared_words_as_a_match() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let add = |body| write(&store, &auth, &template, "Gestern", body);
+    let colour = add("Die Kamera von Lara ist blau.");
+    let price = add("Silvia hat 72 Euro für das Fahrrad bezahlt.");
+    add("Silvia hat die Kamera von Lara im Laden gesehen.");
+    let lookup = |q: &str| found(&search, &store, &auth, q, "hybrid");
+    let page = lookup(
+        "Welche Farbe hat die Kamera von Lara und wie viel hat Silvia für das Fahrrad bezahlt?",
+    );
+    let hits = page["records"].as_array().unwrap();
+    assert_eq!(hits.len(), 3);
+    for r in hits {
+        let expected = if r["id"] == colour {
+            json!(1)
+        } else if r["id"] == price {
+            json!(2)
+        } else {
+            Value::Null
+        };
+        assert_eq!(
+            r["recallReason"]["corroboration"]["questionPart"], expected,
+            "{page}"
+        );
+    }
+}
+
+#[test]
+fn verified_late_sentences_get_a_bounded_original_passage() {
+    let (dir, store, auth, template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let first = "🌿 Après la pluie. ".repeat(130);
+    let sentence = "Le chien de Marc s’appelle Brûlé.";
+    let story = format!("{first}{sentence}");
+    let id = write(&store, &auth, &template, "Carnet", &story);
+    for limit in [0, 13, 64] {
+        let page = search
+            .search(
+                &store,
+                &auth,
+                json!({
+                    "query":"What is Marc's dog called?", "previewMaxChars":limit
+                }),
+            )
+            .unwrap();
+        assert_eq!(evidence(&page), &json!([id]), "{page}");
+        let hit = &page["records"][0];
+        if limit == 0 {
+            assert!(hit.get("passage").is_none());
+            continue;
+        }
+        let passage = &hit["passage"];
+        assert_eq!(passage["source"], "content");
+        assert_eq!(passage["startByte"], first.len());
+        assert_eq!(passage["endByte"], story.len());
+        assert_eq!(
+            passage["text"],
+            sentence.chars().take(limit).collect::<String>()
+        );
+        assert_eq!(passage["truncated"], limit < sentence.chars().count());
+    }
+}
+
+#[test]
+fn an_unrecognized_journal_sentence_does_not_veto_an_independent_match() {
+    let prefix = "A walk under a cloudy sky. ".repeat(103);
+    let paragraph = "down the path, past the bridge, ".repeat(85) + "and up the hill. ";
+    for (query, text, intro) in [
+        (
+            "Where did Reina put the binoculars?",
+            "Reina put the binoculars atop the highest shelf.",
+            &prefix,
+        ),
+        (
+            "How did Edwin get to the museum?",
+            "On a wet day Edwin got to the museum by taking the subway.",
+            &paragraph,
+        ),
+    ] {
+        let (dir, store, auth, template) = fixture();
+        let search = NativeSearch::new(dir.path().join("absent"));
+        let id = write(
+            &store,
+            &auth,
+            &template,
+            "Journal",
+            &format!("{intro}{text}"),
+        );
+        let page = found(&search, &store, &auth, query, "hybrid");
+        assert_eq!(evidence(&page), &json!([id]), "{page}");
+        assert!(page["records"][0]["recallReason"]["corroboration"].is_null());
+    }
+}
+
+#[test]
+fn a_first_person_journal_quote_still_needs_the_writers_own_statement() {
+    let (dir, store, auth, mut template) = fixture();
+    let search = NativeSearch::new(dir.path().join("absent"));
+    let question = "Where did I put the camera and how much did Silvia pay for the bike?";
+    let text = "The water shimmered. ".repeat(130)
+        + "Silvia brought a bike. I put the camera on the shelf.";
+    let lookup = || found(&search, &store, &auth, question, "hybrid");
+    let other = write(&store, &auth, &template, "Journal", &text);
+    template["record"]["basis"] = json!("owner_statement");
+    let mine = write(&store, &auth, &template, "Diary", &text);
+    let page = lookup();
+    let hits = page["records"].as_array().unwrap();
+    assert!(
+        hits.iter()
+            .filter(|r| r["id"] == other)
+            .all(|r| r["recallReason"]["corroboration"]["questionPart"].is_null())
+    );
+    let hit = hits
+        .iter()
+        .find(|r| r["id"] == mine)
+        .unwrap_or_else(|| panic!("{page}"));
+    assert_eq!(
+        hit["recallReason"]["corroboration"]["questionPart"], 1,
+        "{page}"
+    );
+}
+
+#[test]
 fn a_price_must_not_come_from_the_source_credit_or_details() {
     let (dir, store, auth, template) = fixture();
     let search = NativeSearch::new(dir.path().join("absent"));
@@ -1314,10 +1471,6 @@ fn venues_bind_people_to_their_own_activity() {
             "venue"
         );
     }
-}
-
-fn evidence(page: &Value) -> &Value {
-    &page["search"]["answerEvidence"]["ids"]
 }
 
 #[test]

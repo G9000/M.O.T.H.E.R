@@ -1,0 +1,182 @@
+[
+  {
+    "id": "station-locker", "lang": "en",
+    "records": [
+      ["Journey", "Meena walks to the station.", "Meena takes the tram to the station.", "tram"],
+      ["Packing list", "Yann left the camera in the hall.", "Yann left the camera in the top drawer.", "top drawer"]
+    ],
+    "distractor": ["Going out", "Yann walked to the station with a broken camera."],
+    "questions": [
+      "How does Meena get to the station?", "Where did Yann leave the camera?",
+      "¿Cómo va Meena a la estación?",
+      "How does Meena get to the station, and where did Yann leave the camera?",
+      "How did Meena get to the airport and where did Yann hide the camera?",
+      "How does Yann get to the school? Where did Meena leave the camera?"
+    ]
+  },
+  {
+    "id": "river-crossing", "lang": "es",
+    "records": [
+      ["El paseo", "Gloria pagó 18 euros por la bicicleta.", "Gloria pagó 63 euros por la bicicleta.", "63 euros"],
+      ["La vuelta", "Raúl dejó la mochila en el hotel.", "Raúl dejó la mochila bajo el puente.", "el puente"]
+    ],
+    "distractor": ["La bicicleta", "Raúl pagó 13 euros por la bicicleta de su vecino."],
+    "questions": [
+      "¿Cuánto pagó Gloria por la bicicleta?", "¿Dónde dejó Raúl la mochila?",
+      "How much did Gloria pay for the bike?",
+      "¿Cuánto pagó Gloria por la bicicleta y dónde dejó Raúl la mochila?",
+      "¿Cuánto pagó Raúl por la mochila y dónde dejó Gloria la bicicleta?",
+      "Where did Raúl put the wallet and how much did Gloria pay for the backpack?"
+    ]
+  },
+  {
+    "id": "blue-hour", "lang": "fr",
+    "records": [
+      ["Après le dîner", "Camille a prêté le vélo à Bruno.", "Maud a prêté le vélo à Bruno.", "Maud"],
+      ["Vestiaire", "Le parapluie de Gaël est noir.", "Le parapluie de Gaël est vert.", "vert"]
+    ],
+    "distractor": ["Le trajet", "Bruno a prêté le vélo à Gaël."],
+    "questions": [
+      "Qui a prêté le vélo à Bruno ?", "De quelle couleur est le parapluie de Gaël ?",
+      "Who lent the bike to Bruno?",
+      "Qui a prêté le vélo à Bruno et de quelle couleur est le parapluie de Gaël ?",
+      "Qui a donné le vélo à Bruno et de quelle couleur est le vélo de Gaël ?",
+      "Who sent the wallet to Gaël and what color is Bruno’s umbrella?"
+    ]
+  },
+  {
+    "id": "lost-and-found", "lang": "de",
+    "records": [
+      ["Fundbüro", "Der Rucksack von Oskar ist blau.", "Der Rucksack von Oskar ist grün.", "grün"],
+      ["Kassenbon", "Greta hat 45 Euro für die Kamera bezahlt.", "Greta hat 79 Euro für die Kamera bezahlt.", "79 Euro"]
+    ],
+    "distractor": ["Im Geschäft", "Greta hat den Rucksack von Oskar in der Stadt gesehen."],
+    "questions": [
+      "Welche Farbe hat der Rucksack von Oskar?", "Wie viel hat Greta für die Kamera bezahlt?",
+      "What colour is Oskar's backpack?",
+      "Welche Farbe hat der Rucksack von Oskar und wie viel hat Greta für die Kamera bezahlt?",
+      "Welche Farbe hat die Kamera von Greta und wie viel hat Oskar für den Rucksack bezahlt?",
+      "How much did Greta pay for the umbrella and what colour is Oskar's bicycle?"
+    ]
+  },
+  {
+    "id": "balcony", "lang": "pt",
+    "records": [
+      ["Chuva", "O guarda-chuva de Bruna é preto.", "O guarda-chuva de Bruna é roxo.", "roxo"],
+      ["Feira", "Caio pagou 26 reais pela carteira.", "Caio pagou 34 reais pela carteira.", "34 reais"]
+    ],
+    "distractor": ["O vizinho", "Caio guardou o guarda-chuva de Bruna na varanda."],
+    "questions": [
+      "De que cor é o guarda-chuva de Bruna?", "Quanto Caio pagou pela carteira?",
+      "What color is Bruna’s umbrella?",
+      "De que cor é o guarda-chuva de Bruna e quanto Caio pagou pela carteira?",
+      "Quanto Caio pagou pelo guarda-chuva e de que cor é a carteira de Bruna?",
+      "Who sent the wallet to Bruna and what color is Caio’s backpack?"
+    ]
+  },
+  {
+    "id": "rescue-day", "lang": "ja",
+    "records": [
+      ["里親", "明の犬の名前はモモです。", "明の犬の名前はハルです。", "ハル"],
+      ["駅前", "葵の傘は黄色です。", "葵の傘は青色です。", "青色"]
+    ],
+    "distractor": ["公園", "葵と明は犬と公園に行きました。"],
+    "questions": [
+      "明の犬の名前は何ですか？", "葵の傘は何色ですか？",
+      "What is 明's dog called?",
+      "明の犬の名前は何ですか？葵の傘は何色ですか？",
+      "葵の犬の名前は何ですか？明の傘は何色ですか？",
+      "What color is 葵's backpack? What is 明's cat called?"
+    ]
+  },
+  {
+    "id": "music-lesson", "lang": "zh",
+    "records": [
+      ["排练", "叶茜的吉他是黄色的。", "叶茜的吉他是白色的。", "白色"],
+      ["宠物", "方舟的猫叫小白。", "方舟的猫叫糯米。", "糯米"]
+    ],
+    "distractor": ["照片", "方舟抱着吉他，叶茜在给猫拍照。"],
+    "questions": [
+      "叶茜的吉他是什么颜色？", "方舟的猫叫什么？",
+      "What colour is 叶茜's guitar?",
+      "叶茜的吉他是什么颜色？方舟的猫叫什么？",
+      "方舟的吉他是什么颜色？叶茜的猫叫什么？",
+      "What color is 叶茜's camera and what is 方舟's dog called?"
+    ]
+  },
+  {
+    "id": "dinner-prep", "lang": "ms",
+    "records": [
+      ["Di dapur", "Payung milik Aisyah berwarna merah.", "Payung milik Aisyah berwarna kuning.", "kuning"],
+      ["Kucing", "Kucing milik Farid bernama Tom.", "Kucing milik Farid bernama Koko.", "Koko"]
+    ],
+    "distractor": ["Sebelum hujan", "Farid mengangkat payung untuk Aisyah."],
+    "questions": [
+      "Apa warna payung milik Aisyah?", "Apa nama kucing milik Farid?",
+      "What color is Aisyah's umbrella?",
+      "Apa warna payung milik Aisyah dan apa nama kucing milik Farid?",
+      "Apa warna payung milik Farid dan apa nama kucing milik Aisyah?",
+      "What is Farid's dog called and what colour is Aisyah's guitar?"
+    ]
+  },
+  {
+    "id": "last-train", "lang": "en",
+    "records": [
+      ["Walking home", "Uma put her spare key in the bag.", "Uma put her spare key under the flowerpot.", "flowerpot"],
+      ["Borrowed things", "Alba borrowed a bike from Gus.", "Alba borrowed a bike from Finley.", "Finley"]
+    ],
+    "distractor": ["Spare key", "Uma left her key at noon. Alba lent a bike to Gus."],
+    "questions": [
+      "Where did Uma put her spare key?", "Who did Alba borrow the bike from?",
+      "¿Dónde guardó Uma su llave de repuesto?",
+      "Where did Uma put her spare key? Who lent the bicycle to Alba?",
+      "Where did Alba hide the camera and who sent the bike to Uma?",
+      "Who lent the camera to Alba and where did Uma leave the guitar?"
+    ]
+  },
+  {
+    "id": "canteen", "lang": "es",
+    "records": [
+      ["El mensajero", "Olga le envió la cámara a Inés.", "Renata le envió la cámara a Inés.", "Renata"],
+      ["Regreso", "Hugo fue en taxi a la biblioteca.", "Hugo fue en tren a la biblioteca.", "tren"]
+    ],
+    "distractor": ["Otra tarde", "Inés le envió la cámara a Hugo."],
+    "questions": [
+      "¿Quién le envió la cámara a Inés?", "¿Cómo fue Hugo a la biblioteca?",
+      "Who sent the camera to Inés?",
+      "¿Quién le envió la cámara a Inés y cómo fue Hugo a la biblioteca?",
+      "¿Quién le prestó la cámara a Inés y cómo fue Hugo a la estación?",
+      "Who gave the bicycle to Hugo and how did Inés get to the library?"
+    ]
+  },
+  {
+    "id": "shared-studio", "reversed": true, "lang": "fr",
+    "records": [
+      ["Au studio", "Le chat de Rémi s’appelle Prince.", "Le chat de Rémi s’appelle Biscuit.", "Biscuit"],
+      ["La brocante", "Jeanne a payé 27 euros pour le vélo.", "Jeanne a payé 55 euros pour le vélo.", "55 euros"]
+    ],
+    "distractor": ["Souvenir", "Jeanne a pris le chat de Rémi en photo."],
+    "questions": [
+      "Comment s’appelle le chat de Rémi ?", "Combien Jeanne a-t-elle payé pour le vélo ?",
+      "What is Rémi's cat called?",
+      "Combien Jeanne a-t-elle payé pour le vélo et comment s’appelle le chat de Rémi ?",
+      "Combien Rémi a-t-il payé pour le vélo et comment s’appelle le chat de Jeanne ?",
+      "How much did Jeanne pay for the guitar and what is Rémi's dog called?"
+    ]
+  },
+  {
+    "id": "trail-map", "reversed": true, "lang": "en",
+    "records": [
+      ["The trail", "Soraya's bicycle is orange.", "Soraya's bicycle is teal.", "teal"],
+      ["Key exchange", "Delia gave the wallet to Vijay.", "Delia gave the wallet to Mateo.", "Mateo"]
+    ],
+    "distractor": ["Cycling", "Soraya and Delia are looking for a new bicycle."],
+    "questions": [
+      "What color is Soraya's bicycle?", "Who did Delia give the wallet to?",
+      "¿De qué color es la bicicleta de Soraya?",
+      "Who did Delia give the wallet to and what colour is Soraya's bike?",
+      "Who did Soraya give the wallet to and what color is Delia’s bicycle?",
+      "Who did Delia lend the wallet to? What color is Soraya’s umbrella?"
+    ]
+  }
+]

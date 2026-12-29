@@ -107,7 +107,7 @@ async function launch() {
       return { ...fromSnapshot(row, all()), partial: false, attachments, length: row.content.length };
     }
     const info = await fetchReading(id, listing, !!snapshot.liveRevision);
-    if (!info || info.filtered) return info;
+    if (!info || info.filtered || info.expired) return info;
     if (document.documentElement.hasAttribute('data-readonly')) delete info.curation;
     const current = readingInArea(info, questions.hidden ? scope() : questionScope(), new Set(all().map(r => r.id)));
     return current || { filtered: true };

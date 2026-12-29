@@ -20,6 +20,8 @@ mother garden explore --endpoint <service.json> --open
 
 Omit `--open` to print the private link. Use it on the same machine. The browser gets the frontend embedded in the running executable. Rebuilding the checkout leaves a running service unchanged.
 
+Use each launch link once. You can refresh an open Garden while its session is valid. Opening a new link in that tab replaces the earlier session. If the link has expired, get a fresh one from the running owner. A refused live reading replaces the preview with a message and discards attachments still loading for the expired session.
+
 ### Offline snapshot
 
 With the owner stopped, run `mother garden explore --db <garden.redb>`. The command reads the snapshot, releases the database and serves the page until you press Ctrl+C. Open the printed link once or add `--open`. Repeat the command for a new snapshot. Use `--limit <1-2000>` to change the default 500-record limit.
@@ -66,15 +68,23 @@ The live Garden sends the topic, date, filters and visible recent IDs to the run
 
 Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses while the panel is open. **Recent memories** shows up to 24 eligible records in the current view, newest save first. **Try a question** offers examples.
 
-For a live hybrid search, **Suggested source** marks a passage worth verifying. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
+For a live hybrid search, Ask counts **Suggested sources** across the pages you have loaded. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
 
-When a complete supporting sentence fits in the preview, Ask shows those exact words. Open it to read the surrounding story. For some name and location questions, Ask flags conflicting or tentative details and assistant interpretations. If several visible accounts give the detail, compare the originals. Changing **Area** or a privacy filter also changes which accounts take part in the comparison.
+Try “What colour is my bike and how much did I pay for it?” For some two-part questions, a suggested source can show which part it covers. If two distinct passages come from one memory, Ask numbers them in question order, even if they appear in reverse order or late in the story.
+
+When **Ask separately** appears, open it and choose either question to search with the same filters. You can switch to the other part or choose **Both questions** to run your original search again.
+
+If nothing matches, **Try a word** offers up to four words from your question. For instance, choose **bike** to find accounts that use different phrasing. The search keeps your filters. You can return to the original question. Ask only runs a follow-up when you choose it.
+
+**Check the original** flags possible mismatches. A timetable might describe the outbound journey when you asked about the return, or a note might mention a date without a clear amount. These warnings leave the suggested sources in place. A missing warning does not establish that a source answers the question.
+
+Ask flags conflicting or tentative details and assistant interpretations. If several visible accounts give the detail, compare the originals. Changing **Area** or a privacy filter also changes which accounts take part in the comparison.
 
 Enter a question or phrase and press **Enter**. Select a passage to read its account and sources. Close the reader to return to your results, or choose **Visit in the Garden** next to a result to go directly to its flower. **Escape** closes filters first, then the panel. Use `?view=ask` for a direct link to the panel or `?view=read` for the Reading room.
 
 - Change **All areas** to narrow the search. Ask always excludes keepsakes. Under **Filters**, use **My accounts** for the owner's perspective when searching memories. **Words only** turns off local similarity matching.
-- Under **Filters**, change **Any time** to **Date range** or **Compare periods**. The displayed start and end dates are inclusive. A record needs an event date to appear in either window. The date it was saved cannot establish when an event happened.
-- Search again after changing filters. **Show more** continues the current ranking. If the Garden changes between pages, run the search again.
+- Under **Filters**, change **Any time** to **Date range** or **Compare periods**. The displayed start and end dates are inclusive. A record needs an event date to appear in either window. Ask checks each date against its column and keeps the counts consistent across pages. The date it was saved cannot establish when an event happened.
+- **Show more** continues the current ranking. If the connection drops, **Try loading more** retries the same page and keeps earlier results visible. Search again if you change filters or the Garden changes between pages. If access expires, Ask clears the results and recent titles. Open a fresh link.
 
 The [question engine](memory-query.md) finds relevant accounts. A match alone cannot establish a fact or explain what changed. Questions go to the running owner through an authenticated, same-origin `POST /api/garden/query`. They stay out of the address bar. Offline snapshots and the standalone sample search the available preview text for matching words in this tab. They may miss passages outside the snapshot.
 

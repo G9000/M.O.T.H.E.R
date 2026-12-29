@@ -180,6 +180,18 @@ travel questions in English and Spanish, one statement needs to give
 the person, travel mode and destination. A conflicting weekday or day
 part can rule out a short memory. A clock reading cannot supply a price.
 
+For a short question about a journey, a time or an amount,
+`recallReason.caution` can flag a possible mismatch in a suggested
+source. These hints leave the ranking, evidence IDs and lead reasons
+unchanged. They apply to short, plain-text accounts and can miss unusual
+phrasing. Open the original to check.
+
+| Hint | What to check |
+| --- | --- |
+| `different_direction` | Does the account give the other direction or a departure instead of an arrival? |
+| `missing_time` | Does the account describe a different time of day? |
+| `missing_amount` | Does the account give a price or amount for the requested item? |
+
 For some questions about a colour or a payment, Garden checks that the
 person, item and answer appear together in the original statement.
 For example, if Ana chose a bicycle and Tom paid €30 for a helmet, the
@@ -253,8 +265,12 @@ regional expressions and implied corrections. A harmless reference back
 to a date can also trigger review.
 
 The result cites the original passage with an inclusive `startByte` and
-exclusive `endByte` in the current revision's UTF-8 content. Read that
-revision before quoting it.
+exclusive `endByte` in the current revision's UTF-8 content. If the
+supporting text extends beyond the excerpt, a separate `passage` can
+show the original words. Its text is limited to the smaller of
+`previewMaxChars` and 400 UTF-16 units. A zero preview omits it.
+When `passage.truncated` is true the offsets still describe the full
+span. Read that revision before quoting it.
 
 For a recurring activity, check the participant's role. “Which day does
 Inés take dance lessons?” can use “Inés aprende danza cada viernes.”
@@ -281,12 +297,44 @@ several readings and different people can share a spelling. Check the
 identity in the original. When the question leaves several supporting
 accounts, each is a lead even if only one fits on the current page.
 
+### Checking the parts of a question
+
 For two explicit questions such as “What is Emilia's dog called and
 where is Arun's bicycle?”, Garden checks each named property separately.
 If two records disagree about the dog, the bicycle location can still
 be cited. When one record supports both answers, `multiple_properties`
 marks the span covering both statements. Check each part of the question
 against the returned evidence. A single citation may answer only one part.
+
+Some other combinations can receive labels **after** the existing
+search and evidence checks. For example, ask “What colour is Inés's
+umbrella and how much did Émile pay for the bicycle?” The labels can
+also identify a name, location, transfer or trip. They do not promote a
+lead, add sources or remove competing suggestions.
+
+A part needs a direct statement in one eligible account. If two accounts
+give a price, neither gets the new price label. The colour can still have
+one. Give the person and item in each part. In “What colour is my bike
+and how much did I pay for it?”, the first part supplies the item. A
+first-person colour, payment or storage label requires an owner
+statement. A single Han character in a possessive name needs an exact
+match. The check skips structured captures, source credits and Details.
+It considers titles and questions up to 512 UTF-8 bytes, plain-text
+memories up to 32 KiB and sentences up to 2,048 bytes. Some properties
+require a shorter account.
+
+When a source matches one part, `recallReason.corroboration.questionPart`
+is 1 or 2 in question order. When one record matches both,
+`kind: "multiple_properties"` marks the span covering both statements.
+For distinct spans, `parts` gives each part's number and byte offsets
+in question order. The second answer can appear first in the original.
+Use those individual ranges to avoid quoting unrelated text between them.
+The card can include `passages` for the ranges outside the excerpt.
+Together they share the same additional allowance as one `passage`,
+at most 400 UTF-16 units and never more than `previewMaxChars`. With
+a zero preview the coordinates remain available without the text.
+
+### Checking values and longer accounts
 
 For some questions about price, count or clock time, Garden also checks
 whether a short narrative contains a plausible value. A note that someone

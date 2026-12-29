@@ -29,13 +29,11 @@ fn preview(source: &Value, bytes: usize) -> Value {
     if clip(&mut card, "excerpt", bytes) {
         card["truncated"] = json!(true);
     }
-    for key in ["match", "passage"] {
-        if let Some(m) = card.get_mut(key)
-            && clip(m, "text", bytes)
-        {
+    super::visit_previews(&mut card, |m| {
+        if clip(m, "text", bytes) {
             m["truncated"] = json!(true);
         }
-    }
+    });
     card
 }
 
@@ -47,6 +45,20 @@ fn short_work_previews_never_split_a_scalar_or_move_original_offsets() {
     assert_eq!(card["passage"]["truncated"], true);
     assert_eq!(card["passage"]["endByte"], 20);
     assert_eq!(full["passage"]["text"], "庭の作業");
+}
+
+#[test]
+fn short_question_previews_clip_every_quote() {
+    let full = json!({"passages":[
+        {"questionPart":1,"text":"茶色です。","startByte":180},
+        {"questionPart":2,"text":"📷 The camera.","startByte":425}
+    ]});
+    let card = preview(&full, 4);
+    assert_eq!(card["passages"][0]["text"], "茶");
+    assert_eq!(card["passages"][1]["text"], "📷");
+    for p in card["passages"].as_array().unwrap() {
+        assert_eq!(p["truncated"], true);
+    }
 }
 
 /// Build the header once per attempt. Field summaries describe any material

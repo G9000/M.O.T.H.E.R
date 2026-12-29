@@ -2,6 +2,9 @@
 
 ## 29 December 2026
 
+- [Two-part questions](benchmarks/compound-questions.md) can identify which part a suggested source addresses. Ask can show both passages from a long account, flag a possible mismatch and search either question separately with the same filters.
+- [Garden](garden-explorer.md) checks dates and source IDs on each page, keeps earlier results during a temporary outage and clears expired access. A fresh launch link replaces the previous session in that tab.
+- [Database viewer](database-viewer.md) navigation restores the selected revision, tab and scroll position. The detail panel also has a Back button on narrow screens.
 - Agent trust, Attachment review, the `--media` gallery and the [database viewer](database-viewer.md) now share the Garden's black and white look, with a light and dark switch. Their colors come from one file, `web/garden/public/theme.css`. Agent trust no longer scrolls sideways on a phone.
 - The [terminal screens](terminal.md) use the terminal's own text color, so they read on light and dark backgrounds. Green, yellow and red still mark connection results.
 

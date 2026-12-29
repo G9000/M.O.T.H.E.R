@@ -143,7 +143,7 @@ function closePanel(focus = false) {
 
 function dismissPanel() {
   panelOpen = false;
-  closePanel(true);
+  closePanel(document.activeElement !== $('search'));
   markSelected();
 }
 
@@ -209,7 +209,7 @@ function updateControls() {
   $('panel').hidden = inventory;
   $('panel').disabled = !page.rows.length;
   $('filters').classList.toggle('active', !!(query.actor || query.status));
-  $('back').hidden = !stack.length;
+  $('back').hidden = $('inspector-back').hidden = !stack.length;
   $('chips').replaceChildren();
   for (const [key, label] of filterFields) {
     const choices = filterChoices(page, key, query[key]);
@@ -341,12 +341,23 @@ async function loadCounts(signal) {
   }
 }
 
-async function load({ refresh = false, prefer = null, open = false, resetScroll = true, position = -1 } = {}) {
+function currentRow() {
+  if (!selected) return null;
+  return {
+    id: selected, open: !$('inspector').hidden, tab,
+    revision: detail?.historical ? detail.summary.revision : undefined,
+    bodyTop: $('body').scrollTop, panelTop: $('inspector').scrollTop,
+  };
+}
+
+/** @typedef {ReturnType<typeof currentRow>} RowView */
+/** @param {{refresh?:boolean, restore?:RowView, open?:boolean, resetScroll?:boolean, position?:number}} [options] */
+async function load({ refresh = false, restore = null, open = false, resetScroll = true, position = -1 } = {}) {
   const pending = searchTimer === undefined ? undefined : takeSearch();
   if (query && pending !== undefined && pending !== query.search) {
     query = { ...query, search: pending, offset: 0 };
     position = -1;
-    prefer = null;
+    restore = null;
     resetScroll = true;
   }
   listController?.abort();
@@ -387,10 +398,16 @@ async function load({ refresh = false, prefer = null, open = false, resetScroll 
     updateControls();
     renderTable(resetScroll);
     const row = stepping ? page.rows[Math.min(position - page.offset, page.rows.length - 1)]
-      : page.rows.find(r => r.id === prefer) ?? page.rows[0];
+      : restore ? page.rows.find(r => r.id === restore.id) : page.rows[0];
     selected = inventory ? null : row?.id;
-    if (selected && (open || (panelOpen && (wide.matches || stepping)))) {
-      select(selected, open);
+    if (restore && !row) {
+      $('warning').textContent = 'The previous row is no longer on this page. Select a row to inspect it.';
+      $('warning').hidden = false;
+      $('panel').disabled = true;
+      markSelected();
+    } else if (selected && (restore ? restore.open : open || (panelOpen && (wide.matches || stepping)))) {
+      if (restore) tab = restore.tab;
+      select(selected, open, restore?.revision, restore);
     } else {
       if (stepping) closePanel();
       markSelected();
@@ -430,8 +447,14 @@ function change(updates) {
 }
 
 function navigate(table, kind = '', options = {}, remember = false) {
+  const pending = searchTimer === undefined ? undefined : takeSearch();
   if (remember) {
-    stack.push({ query: { ...query }, selected, panelOpen, scroll: $('scroll').scrollTop });
+    const edited = pending !== undefined && pending !== query.search;
+    stack.push({
+      query: edited ? { ...query, search: pending, offset: 0 } : { ...query },
+      row: edited ? null : currentRow(), panelOpen,
+      scroll: edited ? 0 : $('scroll').scrollTop, left: $('scroll').scrollLeft,
+    });
     if (stack.length > 40) stack.shift();
   } else {
     stack.length = 0;
@@ -448,13 +471,18 @@ function navigate(table, kind = '', options = {}, remember = false) {
 async function goBack() {
   const previous = stack.pop();
   if (!previous) return;
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
   query = previous.query;
   tab = 'Details';
   panelOpen = previous.panelOpen;
   $('search').value = query.search;
   $('search').setCustomValidity('');
-  await load({ prefer: previous.selected, open: panelOpen && !!previous.selected });
-  if (session && query === previous.query) $('scroll').scrollTop = previous.scroll;
+  await load({ restore: previous.row });
+  if (session && query === previous.query) {
+    $('scroll').scrollTop = previous.scroll;
+    $('scroll').scrollLeft = previous.left;
+  }
 }
 
 function markSelected() {
@@ -470,9 +498,18 @@ function markSelected() {
   if (position >= 0) $('position').textContent = 'Row ' + num(position + 1) + ' of ' + num(page.total);
 }
 
-async function select(id, reveal = false, revision = undefined) {
+/** @param {RowView} restore */
+function restorePosition(restore) {
+  if (!restore) return;
+  $('body').scrollTop = restore.bodyTop;
+  $('inspector').scrollTop = restore.panelTop;
+}
+
+/** @param {RowView} [restore] */
+async function select(id, reveal = false, revision = undefined, restore = null) {
   if (!page || !id) return;
   if (reveal) panelOpen = true;
+  $('panel').disabled = false;
   selected = id;
   clearPanel();
   rowController = new AbortController();
@@ -495,20 +532,22 @@ async function select(id, reveal = false, revision = undefined) {
       $('body').replaceChildren();
       $('body').scrollTop = 0;
       rawJson($('body'), entry.valueJson);
+      restorePosition(restore);
       return;
     }
     const result = await read({ op: 'row', table: query.table, id, revision }, signal);
     if (signal.aborted) return;
     detail = result;
     heading(detail, () => select(id));
-    renderDetail();
+    renderDetail(restore);
   } catch (error) {
     if (signal.aborted || !session) return;
     $('body').replaceChildren(el('p', 'warning', message(error)), button(revision ? 'Return to current row' : 'Try again', 'link', () => select(id)));
   }
 }
 
-async function renderDetail() {
+/** @param {RowView} [restore] */
+async function renderDetail(restore = null) {
   rowController?.abort();
   rowController = new AbortController();
   const { signal } = rowController;
@@ -544,6 +583,7 @@ async function renderDetail() {
       related: () => navigate(table, '', { relatedTo: selected }, true),
     });
   }
+  if (!signal.aborted && session) restorePosition(restore);
 }
 
 function move(direction) {
@@ -586,7 +626,7 @@ function search() {
 }
 
 function refresh() {
-  if (session) load({ refresh: true, prefer: selected, resetScroll: false });
+  if (session) load({ refresh: true, restore: currentRow(), resetScroll: false });
 }
 
 $('search').addEventListener('input', event => {
@@ -600,7 +640,7 @@ $('size').onchange = () => change({ limit: Number($('size').value) });
 $('prev').onclick = () => change({ offset: Math.max(0, page.offset - query.limit) });
 $('next').onclick = () => change({ offset: page.offset + query.limit });
 $('refresh').onclick = refresh;
-$('back').onclick = goBack;
+$('back').onclick = $('inspector-back').onclick = goBack;
 $('up').onclick = () => move(-1);
 $('down').onclick = () => move(1);
 $('panel').onclick = () => $('inspector').hidden ? select(selected, true) : dismissPanel();
@@ -643,10 +683,13 @@ document.addEventListener('keydown', event => {
 });
 wide.addEventListener('change', () => {
   if (!session) return;
+  if (!wide.matches && document.activeElement === $('search')) return dismissPanel();
+  closeMenu();
   if (wide.matches) {
-    closeMenu();
-    if (panelOpen && selected) select(selected);
-  } else dismissPanel();
+    if (panelOpen && selected && $('inspector').hidden) select(selected);
+  } else if (!$('inspector').hidden && !$('inspector').contains(document.activeElement)) {
+    $('close').focus({ preventScroll: true });
+  }
 });
 narrow.addEventListener('change', () => { if (session) closeMenu(); });
 document.addEventListener('visibilitychange', () => {

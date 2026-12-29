@@ -1,6 +1,7 @@
-import { errorMessage } from '../../public/errors.js';
+import { errorMessage, hasErrorCode } from '../../public/errors.js';
 import { eligible, visible, inArea, inMemoryView, searchPages } from './browse.js';
-import { snapshotQuestion, questionPassage } from './questions.js';
+import { validDate } from './chapters.js';
+import { snapshotQuestion, questionPassage, separateQuestions, shorterQueries } from './questions.js';
 import { areaName, recordDate, readingTitle, kindName } from './identity.js';
 import { icon } from './reading-nav.js';
 import { queryGarden, searchGarden } from './session.js';
@@ -12,6 +13,8 @@ const leadReasons = new Map([
   ['name_only', 'The name matches, but the detail is unclear.'],
   ['missing_attribute', 'The requested detail is missing.'],
   ['missing_time', 'The timing is unclear.'],
+  ['missing_amount', 'The price or amount is unclear.'],
+  ['different_direction', 'This may describe a different leg of the trip.'],
   ['missing_topic', 'The topic may be different.'],
   ['question_only', 'The match is an unanswered question.'],
   ['fragment_only', 'The matching words may be unrelated.'],
@@ -21,22 +24,30 @@ const leadReasons = new Map([
   ['inferred_account', 'This detail comes from an assistant’s interpretation.'],
   ['unverified_speaker', 'The speaker uses “I” or “my”. Check whose words these are.'],
   ['translated_terms', 'The topic matches in translation. Check who and what the original describes.'],
+  ['missing_identifier', 'The exact code is missing.'],
+  ['meaning_only', 'The meaning is similar. Check the original for the detail.'],
 ]);
 
 export function evidenceLabel(record, evidence) {
   if (record.leadOnly || (Array.isArray(evidence?.ids) && !evidence.ids.includes(record.id)))
     return 'Possible lead · ' + (leadReasons.get(record.leadOnly) ?? 'Similar wording or meaning. Check the original.');
+  if (!Array.isArray(evidence?.ids)) return '';
+  const caution = leadReasons.get(record.recallReason?.caution);
+  if (caution) return 'Check the original · ' + caution;
   const proof = record.recallReason?.corroboration;
-  if (Array.isArray(evidence?.ids) && proof?.kind === 'extractive_passage')
+  if (proof?.kind === 'extractive_passage')
     return 'Suggested source · Check the name and detail in the original wording.';
-  if (Array.isArray(evidence?.ids) && record.recallReason?.lexical?.nameMatch)
-    return 'Suggested source · The name matched across scripts. Check the spelling in the original.';
-  if (Array.isArray(evidence?.ids)) return 'Suggested source · Read the original to verify.';
-  return '';
+  let label = 'Suggested source';
+  if (proof?.kind === 'multiple_properties') label += ' for both parts';
+  else if (proof?.questionPart === 1) label += ' for the first part';
+  else if (proof?.questionPart === 2) label += ' for the second part';
+  return label + (record.recallReason?.lexical?.nameMatch
+    ? ' · The name matched across scripts. Check the spelling in the original.'
+    : ' · Read the original to verify.');
 }
 
 function windowOf(from, through) {
-  if (!from || !through) throw Error('Choose both dates for each period.');
+  if (!validDate(from) || !validDate(through)) throw Error('Choose valid start and end dates for each period.');
   if (from > through) throw Error('The start date must be on or before the end date.');
   const end = new Date(through + 'T00:00:00Z');
   end.setUTCDate(end.getUTCDate() + 1);
@@ -65,40 +76,82 @@ export function buildQuery(values, area) {
   return args;
 }
 
+function matchesQuestion(r, args) {
+  if (typeof r?.id !== 'string' || !r.id || r.status !== 'active' || !eligible(r) ||
+      r.keepsake || r.keepsakeSafe === false || !inMemoryView(r) || r.kind !== (args.kind ?? 'memory')) return false;
+  if (args.basis && args.basis !== r.basis) return false;
+  if (args.area && args.area !== 'all' && (r.areaSafe === false || (r.area && r.area !== args.area))) return false;
+  if (args.compare ? !['earlier', 'later'].includes(r.period) : r.period != null) return false;
+  const {since, before} = args.compare?.[r.period] ?? {since:args.eventSince, before:args.eventBefore};
+  if (!since && !before) return true;
+  const event = r.eventDate?.value;
+  return validDate(event) && (!since || event >= since) && (!before || event < before);
+}
+
+function validComparison(comparison, total, earlier) {
+  return Number.isSafeInteger(comparison?.earlier) && Number.isSafeInteger(comparison?.later) &&
+    comparison.earlier >= 0 && comparison.later >= 0 && comparison.earlier + comparison.later === total &&
+    (earlier === undefined || comparison.earlier === earlier);
+}
+
 export function questionPages(request) {
-  let active;
+  let active, next;
   function cancel() {
     active?.abort();
-    active = null;
+    active = next = null;
+  }
+  function changed() {
+    cancel();
+    throw Error('The results changed. Search again for the latest memories.');
   }
   async function run(args, snapshot, offset = 0) {
-    cancel();
+    active?.abort();
+    const key = JSON.stringify([snapshot.workspaceId, snapshot.generation, {...args, cursor:undefined}]);
+    if (!offset) {
+      next = null;
+      if (args.cursor) changed();
+    } else if (next?.key !== key || next.ids.size !== offset || next.cursor !== args.cursor) changed();
     const current = active = new AbortController();
+    let value;
     try {
-      const value = await request(args, current.signal);
-      if (current !== active) return null;
-      const { workspace, access, records, pagination: p } = value;
-      const kind = args.kind ?? (args.memoryView ? undefined : 'memory');
-      if (!workspace?.id || workspace.id !== snapshot.workspaceId || workspace.generation !== snapshot.generation ||
-          access?.mode !== 'owner' || access.area !== (args.area ?? 'all') ||
-          access.memoryView !== args.memoryView ||
-          access.privacy?.visibility !== args.privacy?.visibility ||
-          access.privacy?.sensitivity !== args.privacy?.sensitivity ||
-          !Array.isArray(records) || records.length > args.limit || p?.offset !== offset ||
-          !Number.isSafeInteger(p.matchingRecords) || p.returnedRecords !== records.length ||
-          p.remainingAfterPage < 0 || p.remainingAfterPage !== p.matchingRecords - offset - records.length ||
-          p.hasMore !== (p.remainingAfterPage > 0) || (p.hasMore && (!p.nextCursor || !records.length)) ||
-          !records.every(r => r.id && r.status && eligible(r) && !r.keepsake && r.keepsakeSafe !== false &&
-            inMemoryView(r) && (!kind || r.kind === kind) && (!args.basis || args.basis === r.basis) &&
-            (args.area === 'all' || !r.area || (r.area === args.area && r.areaSafe !== false)) &&
-            (!args.compare || ['earlier', 'later'].includes(r.period)))) {
-        throw Error('The results changed. Reopen the Garden before continuing.');
-      }
-      return value;
+      value = await request(args, current.signal);
     } catch (error) {
       if (current !== active) return null;
       throw error;
     }
+    if (current !== active) return null;
+    const { workspace, access, records, pagination:p, comparison, search } = value ?? {};
+    if (!workspace?.id || workspace.id !== snapshot.workspaceId || workspace.generation !== snapshot.generation ||
+        access?.mode !== 'owner' || access.area !== (args.area ?? 'all') ||
+        access.memoryView !== args.memoryView ||
+        access.privacy?.visibility !== args.privacy?.visibility ||
+        access.privacy?.sensitivity !== args.privacy?.sensitivity) changed();
+    if (!Array.isArray(records) || records.length > args.limit || !records.every(r => matchesQuestion(r, args))) changed();
+    if (p?.offset !== offset ||
+        !Number.isSafeInteger(p.matchingRecords) || p.returnedRecords !== records.length ||
+        (next && p.matchingRecords !== next.total) ||
+        p.remainingAfterPage < 0 || p.remainingAfterPage !== p.matchingRecords - offset - records.length ||
+        p.hasMore !== (p.remainingAfterPage > 0) || (p.hasMore && (!records.length ||
+          typeof p.nextCursor !== 'string' || !p.nextCursor || p.nextCursor === args.cursor))) changed();
+    if (args.compare ? !validComparison(comparison, p.matchingRecords, next?.earlier) : comparison != null) changed();
+    let earlierShown = next?.earlierShown ?? 0;
+    if (comparison) {
+      earlierShown += records.filter(r => r.period === 'earlier').length;
+      if (earlierShown > comparison.earlier || offset + records.length - earlierShown > comparison.later) changed();
+    }
+    const evidence = search?.answerEvidence?.ids;
+    if (args.mode === 'hybrid' || evidence !== undefined) {
+      const sources = records.filter(r => !r.leadOnly);
+      if (!Array.isArray(evidence) || evidence.length !== sources.length ||
+          evidence.some((id, i) => id !== sources[i].id)) changed();
+    }
+    const ids = next?.ids ?? new Set();
+    for (const record of records) {
+      if (ids.has(record.id)) changed();
+      ids.add(record.id);
+    }
+    next = p.hasMore ? {key, ids, cursor:p.nextCursor, total:p.matchingRecords, earlier:comparison?.earlier, earlierShown} : null;
+    return value;
   }
   return { cancel, run };
 }
@@ -170,6 +223,19 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     examples.hidden = id !== examples.id;
   }
   for (const button of switches) button.onclick = () => selectList(button.getAttribute('aria-controls'));
+  function clearRecent() {
+    latest.cancel();
+    items = [];
+    list.replaceChildren();
+  }
+  function showError(error) {
+    if (hasErrorCode(error, 'SESSION_EXPIRED')) clearRecent();
+    clear();
+    searching = true;
+    start.hidden = true;
+    status.textContent = errorMessage(error);
+    reveal();
+  }
   async function recent() {
     const { area, memoryView } = scope();
     const basis = fields.basis.value;
@@ -183,7 +249,8 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       items = recentMemories(page.records, area, basis);
       list.replaceChildren(...items.map(r => entry(r, true)));
       if (!items.length) list.append(node('p','No recent memories in this view. Try a question or change the area.'));
-    } catch {
+    } catch (error) {
+      if (hasErrorCode(error, 'SESSION_EXPIRED')) return showError(error);
       list.replaceChildren(node('p','Could not load recent memories. Try a question above.'));
     }
   }
@@ -206,6 +273,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     columns = {};
     more.hidden = true;
     more.disabled = false;
+    more.textContent = 'Show more';
     start.hidden = fields.period.value !== 'all' || !!fields.person.value.trim();
     status.textContent = start.hidden ? 'Enter a question to search with these filters.' : '';
     info.replaceChildren();
@@ -218,7 +286,38 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     $('#ask-dates').hidden = !show || fields.period.value === 'all';
     toggle.setAttribute('aria-expanded',String(show));
   }
-  function renderInfo(value) {
+  function followUps(questions, empty) {
+    const [original, ...parts] = questions;
+    const together = request.question === original;
+    function action(text, label = text) {
+      const button = node('button', label);
+      button.type = 'button';
+      button.onclick = () => {
+        fields.question.value = text;
+        fields.question.focus();
+        if (form.reportValidity()) return run(false, questions);
+      };
+      return button;
+    }
+    if (parts.length === 2) {
+      const group = node('details', '', 'ask-parts');
+      group.open = empty || !together;
+      group.append(node('summary', together ? 'Ask separately' : 'Switch questions'));
+      if (!together) group.append(action(original, 'Both questions'));
+      for (const part of parts) if (part !== request.question) group.append(action(part));
+      info.append(group);
+    } else if (!together) {
+      info.append(action(original, 'Back to original question'));
+    }
+    if (empty) {
+      const words = shorterQueries(request.question);
+      if (!words.length) return;
+      const group = node('div', '', 'ask-words');
+      group.append(node('span', 'Try a word'), ...words.map(word => action(word)));
+      info.append(group);
+    }
+  }
+  function renderInfo(value, questions) {
     const { plan, search, dateCoverage, comparison } = value;
     const notes = [];
     if (search?.reason) notes.push(search.semanticUsed ?
@@ -227,6 +326,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
     if (dateCoverage?.undated) notes.push('Before matching, ' + dateCoverage.undated +
       (dateCoverage.undated === 1 ? ' record had' : ' records had') + ' no event date and could not be included.');
     info.textContent = notes.join(' ');
+    followUps(questions ?? [request.question, ...separateQuestions(request.question)], !value.records.length);
     if (plan?.focus && plan.focus !== request.question) {
       const details = node('details');
       details.append(node('summary','Search terms'),node('span','Also searched for “' + plan.focus + '”.'));
@@ -247,7 +347,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   function reveal() {
     pane.scrollTop = 0;
   }
-  async function run(append) {
+  async function run(append, questions = undefined) {
     if (!append) clear();
     try {
       if (!append) request = {...buildQuery(Object.fromEntries(new FormData(form)),scope().area), privacy:scope().privacy};
@@ -262,7 +362,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       if (!value) return;
       if (!append) {
         expand(false);
-        renderInfo(value);
+        renderInfo(value, questions);
       }
       const p = value.pagination;
       cursor = p.hasMore ? p.nextCursor : null;
@@ -278,17 +378,23 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
       const count = p.hasMore ? rows.length + ' of ' + p.matchingRecords : p.matchingRecords;
       status.textContent = !rows.length ? 'No matches. Try a different phrase or broaden your filters.' :
         count + (p.matchingRecords === 1 ? ' matching record' : ' matching records');
-      if (rows.length && rows.every(r => r.lead))
+      const sources = rows.filter(r => !r.lead).length;
+      if (rows.length && !sources)
         status.textContent += ' · Only possible leads so far. Try a name, date or more specific detail.';
+      else if (sources && Array.isArray(evidence?.ids))
+        status.textContent += ' · ' + sources + (sources === 1 ? ' suggested source' : ' suggested sources') +
+          (p.hasMore ? ' shown' : '');
       more.hidden = !p.hasMore;
+      more.textContent = 'Show more';
       if (append) first?.focus();
       else reveal();
     } catch (error) {
-      clear();
-      searching = true;
-      start.hidden = true;
-      status.textContent = error instanceof TypeError ? 'The Garden could not respond. Check the connection and try again.' : errorMessage(error);
-      reveal();
+      if (append && hasErrorCode(error, 'QUERY_UNAVAILABLE')) {
+        status.textContent = 'Could not load more memories. Your earlier results are still here.';
+        more.textContent = 'Try loading more';
+      } else {
+        showError(error);
+      }
     }
     root.removeAttribute('aria-busy');
     more.disabled = false;
@@ -359,9 +465,7 @@ export function createAsk(root, { snapshot, scope, read, walk, dismiss, canWalk 
   controls();
   return {
     clear() {
-      latest.cancel();
-      items = [];
-      list.replaceChildren();
+      clearRecent();
       controls();
       clear();
       if (!root.hidden) void recent();

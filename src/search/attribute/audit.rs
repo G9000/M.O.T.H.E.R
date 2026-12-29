@@ -6,6 +6,7 @@ use crate::search::{
 };
 mod request;
 use request::Request;
+pub(super) use request::{period, price};
 
 const COMPARISON_WINDOW: usize = 5;
 
@@ -14,7 +15,7 @@ pub(in crate::search) struct Audit<'a> {
     witnesses: Vec<Vec<&'a str>>,
 }
 
-fn story(record: &Record) -> Option<String> {
+pub(super) fn story(record: &Record) -> Option<String> {
     if record.value["kind"] != "memory"
         || record.value["status"] != "active"
         || !matches!(
@@ -47,7 +48,7 @@ fn terms<'a>(r: &'a Record, text: &str) -> Vec<&'a str> {
 }
 
 // Requests for several facts can legitimately need one source per clause.
-fn single(q: &str) -> bool {
+pub(super) fn single(q: &str) -> bool {
     const SEPARATORS: &str = "했고|하며|하고|각각|及び|および|それぞれ|分别|分別|どちらも|และ| en waar | en wat | en wie | en hoe | en welke | en wanneer ";
     const LISTS: &str = "both each all list either oder ou atau beide ambos";
     !value::compound(q)

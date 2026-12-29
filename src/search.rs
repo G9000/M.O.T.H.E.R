@@ -548,6 +548,7 @@ impl Snapshot {
         let start = crate::pagination::search_offset(&query.args, &binding, &stamp)?;
         let total = hits.len();
         let preview = query.view.preview_chars;
+        let parts = std::cell::OnceCell::new();
         let records = hits
             .into_iter()
             .skip(start)
@@ -579,7 +580,20 @@ impl Snapshot {
                             }
                         }
                     }
-                    r.preview_passage(&mut p, preview);
+                    let spans = if p.get("leadOnly").is_none() {
+                        if let Some(warning) =
+                            attribute::caution(r, dialogue::core_question(&query.text))
+                        {
+                            p["recallReason"]["caution"] = json!(warning);
+                        }
+                        parts
+                            .get_or_init(|| claims::Parts::resolve(query, &self.records))
+                            .as_ref()
+                            .and_then(|parts| parts.annotate(h.ordinal, &mut p["recallReason"]))
+                    } else {
+                        None
+                    };
+                    r.preview_passage(&mut p, preview, spans);
                 }
                 p
             })
@@ -605,42 +619,85 @@ impl Snapshot {
         Ok(self.base)
     }
 }
+fn preview_parts(card: &mut Value, body: &str, spans: &[std::ops::Range<usize>; 2], limit: usize) {
+    let prefix = card["excerpt"].as_str().unwrap_or_default().len();
+    let late = spans.each_ref().map(|span| {
+        if span.end <= prefix {
+            ""
+        } else {
+            body.get(span.clone()).unwrap_or_default()
+        }
+    });
+    let mut remaining = limit.min(400);
+    // Reserve half for the second quote and reuse any space it cannot fill.
+    let reserve = late[1].encode_utf16().take(remaining / 2).count();
+    let mut quotes = Vec::new();
+    for (i, text) in late.into_iter().enumerate() {
+        let budget = if i == 0 {
+            remaining - reserve
+        } else {
+            remaining
+        };
+        let quote = crate::pagination::excerpt(text, budget);
+        if !quote.is_empty() {
+            remaining -= quote.encode_utf16().count();
+            quotes.push(json!({"source":"content","questionPart":i + 1,
+                "startByte":spans[i].start,"endByte":spans[i].end,
+                "text":quote,"truncated":quote.len() < text.len()}));
+        }
+    }
+    if !quotes.is_empty() {
+        card["passages"] = Value::Array(quotes);
+    }
+}
+
 impl Record {
     /// A quoted sentence has its own original field, independent of the
     /// embedding match. Keep the summary and its truncation marker intact.
-    fn preview_passage(&self, card: &mut Value, limit: usize) {
+    fn preview_passage(
+        &self,
+        card: &mut Value,
+        limit: usize,
+        spans: Option<[std::ops::Range<usize>; 2]>,
+    ) {
         if limit == 0 {
             return;
         }
         let reason = &card["recallReason"];
         let proof = &reason["corroboration"];
-        let (source, field, index) =
-            if proof["kind"] == "extractive_passage" && proof["source"] == "content" {
-                let Some(body) = self.value["content"].as_str() else {
-                    return;
-                };
-                ("content", body, None)
-            } else {
-                if self.value["kind"] != "checkpoint"
-                    || (!proof.is_null() && proof["source"] != "completed")
-                {
-                    return;
-                }
-                let index = if proof.is_null() {
-                    reason["lexical"]["completedIndex"]
-                        .as_u64()
-                        .or_else(|| reason["readerStep"].as_u64())
-                } else {
-                    proof["completedIndex"].as_u64()
-                };
-                let Some(i) = index.and_then(|i| usize::try_from(i).ok()) else {
-                    return;
-                };
-                let Some(step) = self.value["completed"].get(i).and_then(Value::as_str) else {
-                    return;
-                };
-                ("completed", step, Some(i))
+        let (source, field, index) = if proof["source"] == "content" {
+            let Some(body) = self.value["content"].as_str() else {
+                return;
             };
+            if body.trim_start().starts_with(['{', '[']) {
+                return;
+            }
+            if let Some(parts) = spans {
+                preview_parts(card, body, &parts, limit);
+                return;
+            }
+            ("content", body, None)
+        } else {
+            if self.value["kind"] != "checkpoint"
+                || (!proof.is_null() && proof["source"] != "completed")
+            {
+                return;
+            }
+            let index = if proof.is_null() {
+                reason["lexical"]["completedIndex"]
+                    .as_u64()
+                    .or_else(|| reason["readerStep"].as_u64())
+            } else {
+                proof["completedIndex"].as_u64()
+            };
+            let Some(i) = index.and_then(|i| usize::try_from(i).ok()) else {
+                return;
+            };
+            let Some(step) = self.value["completed"].get(i).and_then(Value::as_str) else {
+                return;
+            };
+            ("completed", step, Some(i))
+        };
         let (start, end) = if proof.is_null() {
             (0, field.len())
         } else {

@@ -3,6 +3,8 @@
 
 mod audit;
 pub(super) use audit::Audit;
+mod caution;
+pub(super) use caution::caution;
 mod value;
 mod verifier;
 pub(super) use value::missing_value;

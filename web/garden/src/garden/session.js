@@ -1,22 +1,55 @@
 /** @type {string | null} */
 let session = null;
+
+function forgetSession() {
+  session = null;
+  try { sessionStorage.removeItem('garden-session'); } catch {}
+}
+
+function sessionExpired(message = 'This session expired. Open a fresh Garden link.') {
+  return Object.assign(Error(message), {code:'SESSION_EXPIRED'});
+}
+
+function currentSession(res, token) {
+  if (session !== token) return false;
+  if (res.status !== 401 && res.status !== 403) return true;
+  forgetSession();
+  return false;
+}
+
+async function readResponse(res, token) {
+  const data = await res.json();
+  if (session !== token) throw sessionExpired();
+  return data;
+}
+
+async function ownerRead(path, token) {
+  if (!token || session !== token) return null;
+  const res = await fetch(path, {mode:'same-origin',redirect:'error',headers:{Authorization:'Bearer ' + token}});
+  return currentSession(res, token) ? res : null;
+}
+
+function reopenOnLaunch() {
+  if (location.hash) location.reload();
+}
+
 export async function loadSnapshot() {
+  if (typeof window !== 'undefined') window.addEventListener('hashchange', reopenOnLaunch);
+  session = null;
   try {
     const launch = location.hash.slice(1);
-    try {
-      session = sessionStorage.getItem('garden-session');
-    } catch {}
     if (launch) {
+      forgetSession();
       history.replaceState(null, '', location.pathname + location.search);
-      const res = await fetch('./api/session', { method: 'POST', headers: { Authorization: `Bearer ${launch}` } });
-      if (res.ok) {
-        const token = (await res.json()).session;
-        if (typeof token !== 'string' || !token) return null;
-        session = token;
-        try {
-          sessionStorage.setItem('garden-session', token);
-        } catch {}
-      }
+      const res = await fetch('./api/session', { method: 'POST', redirect: 'error', mode: 'same-origin',
+        headers: { Authorization: `Bearer ${launch}` } });
+      if (!res.ok) return null;
+      const token = (await res.json()).session;
+      if (typeof token !== 'string' || !token.trim()) return null;
+      session = token;
+      try { sessionStorage.setItem('garden-session', token); } catch {}
+    } else {
+      session = sessionStorage.getItem('garden-session');
     }
     return await fetchSnapshot();
   } catch {
@@ -26,12 +59,15 @@ export async function loadSnapshot() {
 
 /** A live record can leave the selection. A missing offline reading still has a snapshot preview. */
 export async function fetchReading(id, media, live = false) {
-  if (!session) return null;
-  const res = await fetch(`./api/garden/records/${encodeURIComponent(id)}?memoryView=memories`, { headers: { Authorization: `Bearer ${session}` } });
+  const token = session;
+  const res = await ownerRead(`./api/garden/records/${encodeURIComponent(id)}?memoryView=memories`, token);
+  if (!res) return live ? {expired:true} : null;
   if (live && res.status === 404) return {filtered:true};
   if (!res.ok) return null;
   const reading = await res.json();
+  if (session !== token) return live ? {expired:true} : null;
   const listing = media ?? await attachmentListing();
+  if (session !== token) return live ? {expired:true} : null;
   reading.attachments = (listing.images ?? []).flatMap(item =>
     (item.memoryLinks ?? []).filter(link => link.memoryId === id).map(link => ({
       sha256: item.sha256, originalSha256: item.originalSha256, mediaType: item.mediaType,
@@ -42,41 +78,44 @@ export async function fetchReading(id, media, live = false) {
 }
 
 export async function attachmentListing() {
-  if (!session) return {};
+  const token = session;
   try {
-    const res = await fetch('./api/media', { headers: { Authorization: `Bearer ${session}` } });
-    return res.ok ? await res.json() : {};
+    const res = await ownerRead('./api/media', token);
+    return res?.ok ? await readResponse(res, token) : {};
   } catch { return {}; }
 }
 
 export async function attachmentBlob(sha) {
   if (!session || !/^[0-9a-f]{64}$/.test(sha)) return null;
-  const res = await fetch(`./api/media/${sha}`, { headers: { Authorization: `Bearer ${session}` } });
-  return res.ok ? res.blob() : null;
+  const token = session;
+  const res = await ownerRead(`./api/media/${sha}`, token);
+  const blob = res?.ok ? await res.blob() : null;
+  return session === token ? blob : null;
 }
 
 export async function fetchSnapshot(since) {
   if (!session) return null;
+  const token = session;
   const query = new URLSearchParams({ memoryView: 'memories' });
   if (since) query.set('since',since);
-  const path = './api/garden?' + query;
-  const res = await fetch(path, { headers: { Authorization: `Bearer ${session}` } });
-  if (!res.ok) return null;
+  const res = await ownerRead('./api/garden?' + query, token);
+  if (!res?.ok) return null;
   const next = await res.json();
-  return next.unchanged || next.memoryView === 'memories' ? next : null;
+  return session === token && (next.unchanged || next.memoryView === 'memories') ? next : null;
 }
 
 // Keep private search text out of URLs, history and referrers.
 export async function searchGarden({clue, tags, area, privacy, includeKeepsakes, offset, limit, actor, kind, basis, order, collection}, signal) {
-  if (!session) throw Error('Reopen the live Garden to search.');
-  const res = await fetch('./api/garden/search', {
-    method: 'POST', signal,
-    headers: {Authorization: 'Bearer ' + session, 'Content-Type':'application/json'},
-    body: JSON.stringify({clue,tags:tags?.length ? tags : undefined,area,memoryView:"memories",privacy,includeKeepsakes,offset,limit,actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order,collection}),
-  });
+  if (!session) throw sessionExpired('Reopen the live Garden to search.');
+  const token = session;
+  const res = await postQuery('./api/garden/search', {
+    clue,tags:tags?.length ? tags : undefined,area,memoryView:'memories',privacy,includeKeepsakes,offset,limit,
+    actor:actor || undefined,kind:kind || undefined,basis:basis || undefined,order,collection,
+  }, signal);
+  if (!currentSession(res, token)) throw sessionExpired();
   if (!res.ok) throw Error(res.status === 400 ? 'Use a shorter clue or check the filters.' :
     'Full search is unavailable. Check the connection to the running owner.');
-  return res.json();
+  return readResponse(res, token);
 }
 
 function postQuery(path, args, signal) {
@@ -91,24 +130,33 @@ function postQuery(path, args, signal) {
 
 /** Questions and cursor positions stay inside the authenticated request body. */
 export async function queryGarden(args, signal) {
-  if (!session) throw Error('Reopen the live Garden to ask a question.');
-  const res = await postQuery('./api/garden/query', args, signal);
+  if (!session) throw sessionExpired('Reopen the live Garden to ask a question.');
+  const token = session;
+  const unavailable = () => Object.assign(Error('The Garden could not respond. Check the connection and try again.'),
+    {code:'QUERY_UNAVAILABLE'});
+  const res = await postQuery('./api/garden/query', args, signal).catch(error => {
+    if (signal?.aborted) throw error;
+    if (session !== token) throw sessionExpired();
+    throw unavailable();
+  });
+  if (!currentSession(res, token)) throw sessionExpired();
   if (!res.ok) {
+    if (res.status >= 500) throw unavailable();
     if (res.status === 409) throw Error('The Garden changed. Search again for the latest results.');
     if (res.status === 400) throw Error('Check your question and filters, then try again.');
-    if (res.status === 401 || res.status === 403) throw Error('This session expired. Open a fresh Garden link.');
     throw Error('Could not reach the query engine. Reopen the live Garden and try again.');
   }
-  return res.json();
+  return readResponse(res, token);
 }
 
 export async function readToday(args, signal) {
-  if (!session) throw Error('Open a fresh Garden link to see Today.');
+  if (!session) throw sessionExpired('Open a fresh Garden link to see Today.');
+  const token = session;
   const res = await postQuery('./api/garden/today', args, signal);
-  if (res.status === 401 || res.status === 403) throw Error('This session expired. Open a fresh Garden link.');
+  if (!currentSession(res, token)) throw sessionExpired();
   if (res.status === 400) throw Error('Check the topic and filters, then try again.');
   if (!res.ok) throw Error('Today could not reach the Garden. Try again in a moment.');
-  return res.json();
+  return readResponse(res, token);
 }
 
 /** Explicit owner curation; no automatic retry after an uncertain outcome. */
@@ -123,18 +171,17 @@ export async function saveCuration(request) {
 /** The attached photos, recordings and videos of the same snapshot, each with its bytes: [{ item, blob }]. */
 export async function loadMedia() {
   if (!session) return [];
+  const token = session;
   try {
-    const auth = { headers: { Authorization: `Bearer ${session}` } };
-    const res = await fetch('./api/media', auth);
-    if (!res.ok) return [];
-    const { images = [] } = await res.json();
+    const { images = [] } = await attachmentListing();
+    if (session !== token) return [];
     const out = await Promise.all(
       images.map(async (item) => {
-        const r = await fetch(`./api/media/${item.sha256}`, auth).catch(() => null);
-        return r?.ok ? { item, blob: await r.blob() } : null;
+        const blob = await attachmentBlob(item.sha256).catch(() => null);
+        return blob ? { item, blob } : null;
       }),
     );
-    return out.filter(Boolean);
+    return session === token ? out.filter(Boolean) : [];
   } catch {
     return [];
   }

@@ -560,6 +560,10 @@ fn found(
         .search(store, auth, json!({"query":query,"mode":mode}))
         .unwrap()
 }
+fn evidence(page: &Value) -> &Value {
+    &page["search"]["answerEvidence"]["ids"]
+}
+
 fn ids(reply: &Value) -> Vec<String> {
     reply["records"]
         .as_array()
@@ -970,6 +974,8 @@ fn questions_rank_by_shared_words_and_unrelated_questions_stay_empty() {
 
 #[path = "garden_compat_search/citation_audit.rs"]
 mod citation_audit;
+#[path = "garden_compat_search/compound.rs"]
+mod compound;
 #[path = "garden_compat_search/conversational.rs"]
 mod conversational;
 #[path = "garden_compat_search/evidence_selection.rs"]

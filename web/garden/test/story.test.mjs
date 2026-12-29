@@ -35,6 +35,30 @@ test('Ask shows the supported passage in UTF-8 without slicing a character or gu
   assert.equal(questionPassage({...clipped,passage:{...clipped.passage,startByte:0}}), prefix+'…');
 });
 
+test('two quotes follow question order without unrelated text between them', () => {
+  const second = 'Le chat dort à Lyon.';
+  const intro = '☀️ Avant. ', gap = ' An unrelated story. ';
+  const first = 'El paraguas es azul.';
+  const start = Buffer.byteLength(intro);
+  const a = {questionPart:1,startByte:Buffer.byteLength(intro+second+gap),endByte:Buffer.byteLength(intro+second+gap+first)};
+  const b = {questionPart:2,startByte:start,endByte:start+Buffer.byteLength(second)};
+  const corroboration = {source:'content',kind:'multiple_properties',parts:[a,b],startByte:start,endByte:a.endByte};
+  const row = {kind:'memory',excerpt:intro+second+gap+first,recallReason:{corroboration}};
+  const expected = '1. '+first+'\n2. '+second;
+  assert.equal(questionPassage(row),expected);
+  const one = {...a,source:'content',text:first};
+  const two = {...b,source:'content',text:second};
+  const clipped = {...row,truncated:true,excerpt:intro+second,passages:[one]};
+  assert.equal(questionPassage(clipped),expected);
+  assert.equal(questionPassage({...clipped,excerpt:intro,passages:[one,two]}),expected);
+  assert.equal(questionPassage({...clipped,passages:[{...one,text:'El par',truncated:true}]}),'1. El par…\n2. '+second);
+  for (const bad of [{...one,source:'completed'}, {...one,questionPart:2}, {...one,endByte:5000}]) {
+    assert.doesNotMatch(questionPassage({...clipped,passages:[bad]}),/azul/);
+  }
+  assert.doesNotMatch(questionPassage({...clipped,leadOnly:'meaning_only'}),/azul/);
+  assert.equal(questionPassage({...clipped,memorySpace:'working'}),'');
+});
+
 test('short previews keep the story while original passages and calendar dates stay unchanged', () => {
   const content = 'We packed pears.\n\n## At the park\n\n- Two blankets\n- A basket\n\n' + block;
   const record = memory(content);

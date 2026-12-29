@@ -101,6 +101,12 @@ test('a dense saved account has reading breaks, a quiet title, attribution and a
 });
 
 
+test('an expired live reading replaces the cached preview with a fresh link prompt', async t => {
+  const view = await open(t, {...base,content:'Cached personal passage.'}, [], {expired:true});
+  assert.match(view.html(), /fresh Garden link/);
+  assert.doesNotMatch(view.html(), /Cached personal passage|The workshop/);
+});
+
 test('the reader refuses handoffs and working notes even from a stale snapshot', async t => {
   for (const change of [{kind:'checkpoint'}, {memorySpace:'working'}]) {
     const view = await open(t, {...base,...change,content:'The frame is ready.', nextStep:'Add paper.'});

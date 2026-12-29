@@ -712,6 +712,47 @@ fn check_cross_language_sources(client: &mut Client, workspace: &str, generation
 }
 
 #[test]
+fn paired_questions_quote_both_late_sentences_through_stdio_without_changing_the_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let mut client = Client::connect(&config);
+    let colour = "El paraguas de Alma es amarillo.";
+    let price = "Luc a payé 28 euros pour le vélo.";
+    let content = format!(
+        "{}{price} {}{colour}",
+        "🪴 Journal. ".repeat(200),
+        "A quiet hour. ".repeat(25)
+    );
+    let saved = client.call("mother_write_record", json!({
+        "workspaceId":workspace,"generation":generation,"expectedRevision":0,
+        "operationId":uuid::Uuid::new_v4().to_string(),
+        "record":{"kind":"memory","title":"Town square","content":content,"basis":"source","status":"active"}
+    }));
+    let id = &saved["record"]["id"];
+    let question = "What colour is Alma's umbrella and how much did Luc pay for the bike?";
+    for (tool, key) in [
+        ("mother_search_context", "query"),
+        ("mother_query", "question"),
+    ] {
+        let page = client.call(tool, json!({(key):question,"previewMaxChars":100}));
+        assert_eq!(
+            page["search"]["answerEvidence"]["ids"],
+            json!([id]),
+            "{tool}"
+        );
+        let row = &page["records"][0];
+        assert_eq!(row["passages"][0]["text"], colour);
+        assert_eq!(row["passages"][1]["text"], price);
+        let hidden = client.call(tool, json!({(key):question,"previewMaxChars":0}));
+        assert!(!hidden.to_string().contains("amarillo"));
+        assert!(!hidden.to_string().contains("28 euros"));
+    }
+    let current = client.call("mother_get_record", json!({"id":id}));
+    assert_eq!(current["content"], content);
+    assert_eq!(current["revision"], 1);
+}
+
+#[test]
 fn native_stdio_cites_original_cross_language_passages_without_an_encoder() {
     let dir = tempfile::tempdir().unwrap();
     let (config, workspace, generation) = configured(dir.path(), true, false);

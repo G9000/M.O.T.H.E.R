@@ -1,5 +1,10 @@
 # Memory evaluation
 
+The [two-part question comparison](benchmarks/compound-questions.md)
+separates finding a source from identifying which part it addresses.
+It includes checks for hidden records, reversed question order and
+incorrect citations on questions with no answer.
+
 The [source recovery comparison](benchmarks/source-recovery.md) measures
 candidate retrieval and unsupported citations separately. The independent
 run found no change in evidence recall or the number of questions with

@@ -540,12 +540,14 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (src) show({ ...fromSnapshot(src, all()), loading: true }, restore);
     const full = await fetchReading(id).catch(() => null);
     if (ask !== asked || root.hidden) return;
-    if (full?.filtered || (full && !inMemoryView(full)) || (!full && !src)) {
+    if (full?.expired || full?.filtered || (full && !inMemoryView(full)) || (!full && !src)) {
       onDisplay?.(null);
       clearMedia();
       current = null;
       const back = navigation([], -1, snapshotOf, trail).previous;
-      const message = full?.filtered ? 'This account is outside the current selection. Check the area, privacy and keepsake filters.' : 'This record could not be read.';
+      const message = full?.expired ? 'This session expired. Open a fresh Garden link.' :
+        full?.filtered ? 'This account is outside the current selection. Check the area, privacy and keepsake filters.' :
+        'This record could not be read.';
       root.innerHTML = `<div class="sheet"><div class="rbar">${back || '<span></span>'}<button data-close aria-label="Close the reader">${icon('close')}</button></div>
         <div class="rscroll"><div class="rpage"><h2 id="reader-title">Memory unavailable</h2><p role="status">${message}</p></div></div></div>`;
       root.querySelector('[data-close]').focus();

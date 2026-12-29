@@ -11,6 +11,29 @@ import qualify as q
 
 
 class Comparison(unittest.TestCase):
+    def test_each_named_development_set_runs_with_the_same_input_contract(self):
+        for flag, (stem, _) in comparison.STORIES.items():
+            with self.subTest(flag=flag):
+                data, key = comparison.sources(f"{stem}-questions.json")
+                self.assertEqual(set(data), {"records", "questions"})
+                self.assertEqual(len(data["records"]), 84)
+                self.assertEqual(len(data["questions"]), len(key))
+                self.assertEqual(sum(not row["gold"] for row in key), 24)
+                self.assertEqual(sum(len(row["gold"]) == 2 for row in key), 12)
+
+    def test_compound_questions_keep_independent_sources_and_negative_controls(self):
+        data, key = comparison.sources("compound-questions.json")
+        self.assertEqual(set(data), {"records", "questions"})
+        self.assertEqual((len(data["records"]), len(key)), (84, 72))
+        self.assertTrue(set(data["questions"]).isdisjoint(comparison.sources()[0]["questions"]))
+        for story in {q["story"] for q in key}:
+            rows = [q for q in key if q["story"] == story]
+            single = [q["gold"] for q in rows if "local" in q["tags"]]
+            both, = [q["gold"] for q in rows if "multiple" in q["tags"]]
+            self.assertEqual(both, single[0] | single[1])
+            self.assertEqual(len(both), 2)
+            self.assertEqual(sum(not q["gold"] for q in rows), 2)
+
     def test_translations_ask_about_the_same_sources_as_the_local_questions(self):
         data, key = comparison.sources("translated-questions.json")
         self.assertEqual((len(data["records"]), len(key)), (84, 96))

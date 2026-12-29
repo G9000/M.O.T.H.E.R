@@ -144,6 +144,9 @@ tr.selected td:first-child { box-shadow: inset 2px 0 var(--iris); }
 .inspector-top { display: flex; align-items: center; padding: 12px 14px 10px 22px; gap: 2px; }
 .inspector-top span { margin-right: auto; color: var(--ink); font-size: 13px; font-weight: 600; }
 .inspector-top svg { width: 16px; height: 16px; }
+@media (min-width: 1180px) {
+  #inspector-back { display: none; }
+}
 #record-heading { padding: 8px 22px 0; }
 .record-type { display: flex; align-items: center; gap: 14px; color: var(--soft); }
 #record-heading h2 { font-size: 20px; line-height: 1.32; letter-spacing: -.025em; font-weight: 650; margin: 10px 0 6px; max-height: 4em; overflow-y: auto; overflow-wrap: anywhere; }

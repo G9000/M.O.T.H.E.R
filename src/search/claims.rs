@@ -16,6 +16,7 @@ mod journey;
 mod long_form;
 mod names;
 mod pair;
+mod parts;
 mod payment;
 mod phrasing;
 mod pivot;
@@ -37,6 +38,7 @@ pub(super) use colour::has_colour;
 pub(super) use interval::small_number;
 use names::Subject;
 pub(super) use names::latin;
+pub(super) use parts::Parts;
 use phrasing::{Owner, canonical, detail, heading, normalize_question, parse};
 pub(super) use qualification::{qualified, withdrawal};
 
@@ -406,9 +408,20 @@ fn term_row<'a>(terms: &'a str, object: &str) -> Option<&'a str> {
 }
 
 fn property<'a>(terms: &'a str, query: &'a str) -> Option<Property<'a>> {
+    parse_property(terms, query, Subject::new)
+}
+
+fn parse_property<'a>(
+    terms: &'a str,
+    query: &'a str,
+    named: fn(&'a str) -> Option<Subject<'a>>,
+) -> Option<Property<'a>> {
     let (subject, object, field) = parse(query)?;
     let subject = match subject {
         Owner::Writer => Owner::Writer,
+        Owner::Named(name) if matches!(field, Field::Name | Field::Location) => {
+            Owner::Named(named(name)?)
+        }
         Owner::Named(name) => Owner::Named(Subject::new(name)?),
     };
     let (object, field) = match (field, schedule::lesson(object)) {

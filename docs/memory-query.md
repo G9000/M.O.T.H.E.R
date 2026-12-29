@@ -45,6 +45,10 @@ These comparisons use the current authorized accounts of past events. For what w
 
 For hybrid queries, start with `search.answerEvidence.ids` on each page. Records marked `leadOnly` can help refine the search. Check the [evidence rules](semantic-search.md#answer-evidence-on-a-hybrid-page) and verify the original sources before drawing conclusions.
 
+For two-part questions, look for `recallReason.corroboration.questionPart` on each suggested source. A value of 1 or 2 identifies the matching part. For `kind: "multiple_properties"`, the optional `parts` array gives the two original UTF-8 byte ranges in question order. If only one part has support, say which part remains open or ask it separately.
+
+Check `recallReason.caution` for a possible mismatch in the journey, time or amount. These hints leave the evidence list unchanged. Read the cited revision before quoting it.
+
 ## Narrow and verify results
 
 | Input | Use |

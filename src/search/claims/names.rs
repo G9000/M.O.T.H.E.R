@@ -215,6 +215,12 @@ impl<'a> Subject<'a> {
     /// Use a learned reading only in a claim that must independently repeat
     /// the local subject in its body. Never use it to expand aliases.
     pub(super) fn in_claim<'s>(&self, label: &'s str, title: &str) -> Option<Spelling<'s>> {
+        if character(self.text).is_some() {
+            return (label == self.text).then_some(Spelling {
+                owner: label,
+                reason: None,
+            });
+        }
         self.align(label).or_else(|| {
             if !valid(label) {
                 return None;
@@ -310,6 +316,20 @@ impl<'a> Subject<'a> {
         })
     }
 
+    /// In a possessive phrase a single Han name can be repeated exactly.
+    /// Keep initials, pronouns and inferred readings out of this exception.
+    pub(super) fn possessive(text: &'a str) -> Option<Self> {
+        Self::new(text).or_else(|| {
+            let c = character(text)?;
+            (script(c) == Some(Script::Han)
+                && !"我私僕俺你您妳他她它牠彼君誰谁何吾咱此其這这那".contains(c))
+            .then_some(Self {
+                text,
+                reading: None,
+            })
+        })
+    }
+
     pub(super) fn align<'s>(&self, source: &'s str) -> Option<Spelling<'s>> {
         let (owner, also) =
             alias(source).map_or((source, None), |(name, alias)| (name, Some(alias)));
@@ -344,6 +364,19 @@ impl<'a> Subject<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_single_han_possessive_is_literal_only() {
+        let name = Subject::possessive("雪").unwrap();
+        assert!(name.in_claim("雪", "雪の猫").is_some());
+        for other in ["小雪", "雪子", "ゆき", "yuki", "xue"] {
+            assert!(name.in_claim(other, "雪の猫").is_none());
+        }
+        for invalid in ["", "A", "私", "我", "他", "她", "彼", "誰", "你"] {
+            assert!(Subject::possessive(invalid).is_none());
+        }
+        assert!(Subject::new("雪").is_none());
+    }
 
     #[test]
     fn a_short_heading_needs_the_rest_of_the_name_in_the_sentence() {

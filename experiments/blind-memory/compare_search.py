@@ -11,6 +11,17 @@ import subprocess
 import qualify as q
 
 
+STORIES = {
+    "sources": ("source", "two-source development stories"),
+    "compound": ("compound", "two-part questions with separately verified sources"),
+    "roles": ("role", "stories with competing roles and events"),
+    "passages": ("passage", "multilingual passage verification stories"),
+    "translated": ("translated", "paired local and translated questions"),
+    "reader-cases": ("reader", "open questions from the compact reader experiment"),
+    "citation-cases": ("citation", "open questions from the citation audit experiment"),
+}
+
+
 def development(hide_answers=False):
     """Separate answer keys from the records sent to the adapter."""
     rows = []
@@ -156,14 +167,8 @@ def run(args):
         q.validate(data, key)
     else:
         q.check(not args.sha256)
-        if args.translated:
-            data, key = sources("translated-questions.json")
-        elif args.passages:
-            data, key = sources("passage-questions.json")
-        elif args.roles:
-            data, key = sources("role-questions.json")
-        else:
-            data, key = sources() if args.sources else development(args.hide_answers)
+        data, key = (sources(f"{args.stories}-questions.json") if args.stories
+                     else development(args.hide_answers))
     freeze = dict(builds={a: q.digest(path) for a, path in arms.items()},
                   adapter=q.digest(q.ADAPTER), grader=q.digest(Path(q.__file__)),
                   runner=q.digest(Path(__file__)), committed=args.sha256,
@@ -197,14 +202,9 @@ if __name__ == "__main__":
         parser.add_argument(arg, type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--independent", type=Path)
-    mode.add_argument("--sources", action="store_true",
-                      help="Run the two-source development stories")
-    mode.add_argument("--roles", action="store_true",
-                      help="Run the development stories with competing roles and events")
-    mode.add_argument("--passages", action="store_true",
-                      help="Run the multilingual passage verification development stories")
-    mode.add_argument("--translated", action="store_true",
-                      help="Run paired local and translated questions on the same development records")
+    for flag, (stem, description) in STORIES.items():
+        mode.add_argument(f"--{flag}", dest="stories", action="store_const", const=stem,
+                          help=f"Run the {description}")
     mode.add_argument("--hide-answers", action="store_true",
                       help="Withhold the current answers from the development search grant")
     parser.add_argument("--reader", type=Path,

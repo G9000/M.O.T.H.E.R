@@ -22,7 +22,7 @@ fn contains(text: &str, patterns: &str) -> bool {
     patterns.split('|').any(|s| text.contains(s))
 }
 
-fn price(q: &str) -> bool {
+pub(in crate::search::attribute) fn price(q: &str) -> bool {
     contains(
         q,
         "what was the cost|what did it cost|wie viel bezahlte |quanto pagou |quanto ha pagato |cuánto pagó |berapa harganya",
@@ -115,7 +115,7 @@ impl Required {
     }
 }
 
-fn period(text: &str) -> u8 {
+pub(in crate::search::attribute) fn period(text: &str) -> u8 {
     words(text).fold(value::day_parts(text), |mask, word| {
         mask | match word {
             "mattina" | "ochtend" => 1,
