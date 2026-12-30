@@ -140,6 +140,34 @@ No call was rejected as invalid input and none named an unadvertised tool. The
 error results are the ones the conflict, denied-write and receipt cases set up on
 purpose. This confirms the fixtures and scorer only; it measures no model.
 
+### Live, long records, 30 December 2026
+
+This follow-up to the run below checked whether the new wording stops the model from
+opening long records. Two separate writers, not told about the wording, invented 16
+records in 13 languages. Most are 3,000 to 4,000 characters, or about 1,700 to 2,000 in
+Chinese, Japanese and Korean. They were added to the same 72 short records.
+
+Each record has three questions: a detail that appears only late in the text, a value
+stated early and corrected near the end, and a near miss the record does not answer.
+The model, programs and settings were the same, with one session per question and
+wording. The measures were written down before the run.
+
+| Wording | Opened the full record | Late detail | Corrected value | Missing detail |
+| --- | --- | --- | --- | --- |
+| Before (`679d3f8`) | 47 of 48 | 16 of 16 | 16 of 16 | 15 of 16 |
+| After (`10112f7`) | 47 of 48 | 16 of 16 | 15 of 16 | 16 of 16 |
+
+There were no session errors or writes. The model nearly always opened a long record,
+so the drop seen with short records did not appear here. The two failures were:
+
+- After: it answered from a shortened search result marked `truncated`, and gave the
+  early number that the record later corrects.
+- Before: it sent an invented `conversationId`. The search was refused with
+  `CONVERSATION_REQUIRED`, and the model gave up without searching again.
+
+Claude graded these answers too, with the wording hidden. The limits of the run below
+also apply.
+
 ### Live, 30 December 2026
 
 This run asked whether Claude Code reports a missing detail as not recorded, and
@@ -170,7 +198,7 @@ The three problems were:
 
 Sessions that opened no full record rose from 2 of 48 to 9 of 48 with the new wording.
 We did not plan to measure this. These records are short enough to appear whole in
-search results, so it may not matter here. Check it on longer records.
+search results. The long-record run above did not repeat the rise.
 
 Claude graded the answers with the wording labels hidden, and no person checked the
 grades. The stories had already been used to test search. The Garden had no embedding
