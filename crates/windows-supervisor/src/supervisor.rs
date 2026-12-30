@@ -1,3 +1,4 @@
+use crate::heartbeat::{OWNER_PAUSE, pause_target};
 use crate::policy::{Action, Health, Policy, Pulse, State};
 use crate::runtime::{Garden, Installation, Observation, Owner};
 use crate::windows;
@@ -41,7 +42,7 @@ fn log(dir: &Path, value: &Value) -> io::Result<()> {
     writeln!(file, "{value}")
 }
 
-fn singleton(dir: &Path) -> io::Result<Option<File>> {
+pub(crate) fn singleton(dir: &Path) -> io::Result<Option<File>> {
     let f = OpenOptions::new()
         .create(true)
         .write(true)
@@ -262,6 +263,9 @@ fn watch(app: &Installation, mode: Lifetime) -> io::Result<()> {
         session_bound,
         ..Monitor::default()
     };
+    if matches!(mode, Lifetime::Independent) {
+        crate::tray::attach(app);
+    }
     loop {
         if dir.join(STOP).exists() {
             break;
@@ -320,17 +324,63 @@ fn start(app: &Installation) -> io::Result<()> {
     Err(io::Error::other("independent launch failed"))
 }
 
-fn snapshot(dir: &Path) -> Value {
-    fs::read(dir.join(REPORT))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(Value::Null)
+pub(crate) fn snapshot(dir: &Path) -> Value {
+    crate::runtime::json_file(&dir.join(REPORT)).unwrap_or(Value::Null)
 }
 
-fn control(app: &Installation, verb: &str) -> io::Result<Value> {
+fn pause_owner(app: &Installation) -> io::Result<()> {
+    let changed = || io::Error::other("cannot verify a managed owner");
+    let target = app.managed_owner().ok_or_else(changed)?;
+    let id = app
+        .service_id()
+        .map_err(io::Error::other)?
+        .ok_or_else(changed)?;
+    let endpoint = app.dir.join("service.json");
+    if app.owner().pid != Some(target.pid)
+        || crate::heartbeat::pipe_name(&endpoint, &id)? != target.pipe
+    {
+        return Err(changed());
+    }
+    let already_paused = app.dir.join(PAUSE).try_exists()?;
+    let result = control(app, "pause").and_then(|_| drain_owner(app, &target, &id));
+    if result.is_err() && !already_paused {
+        // A failed pause must not strand an otherwise supervised Garden.
+        clear(&app.dir.join(PAUSE))?;
+        let _ = clear(&app.dir.join(OWNER_PAUSE));
+    }
+    result
+}
+
+fn drain_owner(app: &Installation, target: &Owner, id: &str) -> io::Result<()> {
+    // Retain the verified kernel handle. Reopening a PID during teardown can fail or find a successor.
+    let process = windows::observe(target.pid, &target.image)?;
+    if app.managed_owner().as_ref() != Some(target) || !app.dir.join(PAUSE).is_file() {
+        return Err(io::Error::other("managed owner changed before pause"));
+    }
+    let path = app.dir.join(OWNER_PAUSE);
+    clear(&path)?;
+    let mut request = File::create_new(path)?;
+    request.write_all(pause_target(id, target.pid).as_bytes())?;
+    request.sync_all()?;
+    drop(request);
+    let deadline = Instant::now() + Duration::from_secs(45);
+    while windows::alive(&process)? {
+        if Instant::now() >= deadline || !app.dir.join(PAUSE).is_file() {
+            return Err(io::Error::other("owner shutdown was not confirmed"));
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    if app.dir.join("service.json").try_exists()? {
+        return Err(io::Error::other("owner shutdown could not be verified"));
+    }
+    Ok(())
+}
+
+pub(crate) fn control(app: &Installation, verb: &str) -> io::Result<Value> {
     let dir = &app.dir;
     match verb {
         "start" => start(app)?,
+        "pause-owner" => pause_owner(app)?,
         "pause" | "stop" => {
             let pause = verb == "pause";
             if pause || singleton(dir)?.is_none() {
@@ -359,6 +409,7 @@ fn control(app: &Installation, verb: &str) -> io::Result<Value> {
         }
         "resume" => {
             start(app)?;
+            clear(&dir.join(OWNER_PAUSE))?;
             clear(&dir.join(PAUSE))?;
         }
         "preflight" => {
@@ -368,7 +419,7 @@ fn control(app: &Installation, verb: &str) -> io::Result<Value> {
         "status" => {}
         _ => {
             return Err(io::Error::other(
-                "use start, run, foreground, pause, resume, status, stop or preflight",
+                "use start, run, foreground, pause, pause-owner, resume, status, stop or preflight",
             ));
         }
     }
@@ -382,6 +433,10 @@ pub fn garden(dir: &Path, action: &str, restart: fn(&Path) -> io::Result<()>) ->
         executable: env::current_exe()?,
         restart,
     });
+    if action == "tray" {
+        crate::tray::attach(&app);
+        return Ok(Value::Null);
+    }
     if action == "run" {
         windows::isolate_stdio();
         watch(&app, Lifetime::Independent)?;

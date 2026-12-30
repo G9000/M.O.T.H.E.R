@@ -144,7 +144,9 @@ pub(crate) fn control(action: &str) -> Result<()> {
     let dir = data_directory()?.join("native-runtime");
     check_private_output(&dir.join("supervisor.lock"))?;
     if action == "sign-in" {
-        if !dir.join("supervisor.paused").try_exists()? {
+        if dir.join("supervisor.paused").try_exists()? {
+            mother_supervisor::garden(&dir, "tray", restart)?;
+        } else {
             binding(&dir)?;
             mother_supervisor::garden(&dir, "start", restart)?;
         }

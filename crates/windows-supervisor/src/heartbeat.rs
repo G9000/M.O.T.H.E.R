@@ -15,6 +15,11 @@ use std::{
 
 const PROGRESS: u8 = 1;
 const BUSY: u8 = 2;
+pub(crate) const OWNER_PAUSE: &str = "owner.pause";
+
+pub(crate) fn pause_target(id: &str, pid: u32) -> String {
+    format!("{id} {pid}")
+}
 
 pub(crate) fn pipe_name(endpoint: &Path, service_id: &str) -> io::Result<String> {
     let path = fs::canonicalize(endpoint)?;
@@ -47,6 +52,7 @@ pub struct OwnerHeartbeat {
     next: Instant,
     dispatched: usize,
     completed: usize,
+    pause_requested: bool,
 }
 
 impl OwnerHeartbeat {
@@ -60,12 +66,18 @@ impl OwnerHeartbeat {
             next: Instant::now(),
             dispatched: 0,
             completed: 0,
+            pause_requested: false,
         }
     }
 
     /// Count a request admitted to the worker pool, excluding refused or unauthenticated peers.
     pub fn dispatched(&mut self) {
         self.dispatched = self.dispatched.wrapping_add(1);
+    }
+
+    /// Only a request addressed to this supervised instance can drain its workers.
+    pub fn pause_requested(&self) -> bool {
+        self.pause_requested
     }
 
     /// Call from the accept loop so a wedged listener cannot keep sending heartbeats.
@@ -75,6 +87,13 @@ impl OwnerHeartbeat {
             return;
         }
         self.next = now + Duration::from_secs(1);
+        if self.endpoint.with_file_name("supervisor.paused").is_file()
+            && crate::runtime::small(&self.endpoint.with_file_name(OWNER_PAUSE))
+                .is_ok_and(|b| b == pause_target(&self.service_id, std::process::id()).as_bytes())
+        {
+            self.pause_requested = true;
+            return;
+        }
         let done = completed.load(Ordering::Relaxed);
         let progress = done != self.completed || self.dispatched.wrapping_sub(done) < workers;
         self.completed = done;
@@ -114,6 +133,29 @@ mod tests {
     use super::*;
     use crate::windows::OwnerPipe;
     use std::{env, process};
+
+    #[test]
+    fn only_an_acknowledged_pause_for_this_instance_can_drain_the_owner() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let endpoint = dir.path().join("service.json");
+        let request = dir.path().join(OWNER_PAUSE);
+        let target = pause_target("current", process::id());
+        let check = || {
+            let mut heartbeat = OwnerHeartbeat::new(&endpoint, "current");
+            heartbeat.poll(&AtomicUsize::new(0), 4);
+            heartbeat.pause_requested()
+        };
+        fs::write(&request, &target)?;
+        assert!(!check());
+        fs::write(dir.path().join("supervisor.paused"), b"requested")?;
+        fs::write(&request, pause_target("previous", process::id()))?;
+        assert!(!check());
+        fs::write(&request, pause_target("current", 0))?;
+        assert!(!check());
+        fs::write(&request, target)?;
+        assert!(check());
+        Ok(())
+    }
 
     #[test]
     fn kernel_pipe_reports_worker_progress_and_accepts_a_new_watcher() {

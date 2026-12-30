@@ -85,7 +85,7 @@ fn local_channel(s: &str) -> bool {
             .is_some_and(|p| p > 0)
 }
 
-fn small(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn small(path: &Path) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)?.take(16_385).read_to_end(&mut bytes)?;
     if bytes.len() > 16_384 {
@@ -94,7 +94,7 @@ fn small(path: &Path) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn json_file(path: &Path) -> io::Result<Value> {
+pub(crate) fn json_file(path: &Path) -> io::Result<Value> {
     serde_json::from_slice(&small(path)?).map_err(Into::into)
 }
 
@@ -115,6 +115,10 @@ fn wait(mut child: Child, timeout: Duration) -> Check<ExitStatus> {
 }
 
 fn query(cmd: &mut Command, input: Option<&[u8]>) -> Check<Value> {
+    query_status(cmd, input).map(|(_, value)| value)
+}
+
+pub(crate) fn query_status(cmd: &mut Command, input: Option<&[u8]>) -> Check<(ExitStatus, Value)> {
     if input.is_some() {
         cmd.stdin(Stdio::piped());
     }
@@ -135,14 +139,15 @@ fn query(cmd: &mut Command, input: Option<&[u8]>) -> Check<Value> {
             let _ = tx.send(bytes);
         }
     });
-    let _exit = wait(child, COMMAND_TIMEOUT)?;
+    let exit = wait(child, COMMAND_TIMEOUT)?;
     let bytes = rx
         .recv_timeout(Duration::from_secs(1))
         .map_err(|_| "missing-reply")?;
-    serde_json::from_slice(&bytes).map_err(|_| "invalid-reply")
+    let value = serde_json::from_slice(&bytes).map_err(|_| "invalid-reply")?;
+    Ok((exit, value))
 }
 
-fn launch(cmd: &mut Command, seconds: u64) -> Check<()> {
+pub(crate) fn launch(cmd: &mut Command, seconds: u64) -> Check<()> {
     let child = cmd.spawn().map_err(|_| "launch-failed")?;
     cmd.env_remove("MOTHER_TUNNEL_RUNTIME_KEY");
     if wait(child, Duration::from_secs(seconds))?.success() {
@@ -183,13 +188,13 @@ impl Installation {
         })
     }
 
-    fn mother(&self) -> PathBuf {
+    pub(crate) fn mother(&self) -> PathBuf {
         self.home.join("bin").join("mother.exe")
     }
     fn credential(&self) -> PathBuf {
         self.home.join("clients").join("chatgpt.private.json")
     }
-    fn command(&self, bin: &Path) -> Command {
+    pub(crate) fn command(&self, bin: &Path) -> Command {
         let mut cmd = Command::new(bin);
         cmd.current_dir(&self.dir)
             .creation_flags(CREATE_NO_WINDOW)
@@ -245,7 +250,7 @@ impl Installation {
             .map_or_else(|| self.mother(), |g| g.executable.clone())
     }
 
-    fn service_id(&self) -> Check<Option<String>> {
+    pub(crate) fn service_id(&self) -> Check<Option<String>> {
         let v = match json_file(&self.dir.join("service.json")) {
             Ok(v) => v,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),

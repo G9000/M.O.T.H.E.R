@@ -32,6 +32,10 @@ mod tui;
 const CLI_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 fn main() {
+    #[cfg(windows)]
+    if mother_supervisor::identify_component("mother.exe") {
+        return;
+    }
     let worker = std::thread::Builder::new()
         .name("mother-cli".into())
         .stack_size(CLI_STACK_BYTES)

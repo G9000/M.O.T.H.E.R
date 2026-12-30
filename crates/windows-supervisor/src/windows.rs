@@ -73,6 +73,10 @@ pub fn running(pid: u32, image: &Path) -> io::Result<bool> {
     Ok(process_handle(pid, image, 0)?.is_some())
 }
 
+pub(crate) fn observe(pid: u32, image: &Path) -> io::Result<OwnedHandle> {
+    process_handle(pid, image, 0)?.ok_or(io::ErrorKind::NotFound.into())
+}
+
 fn process_handle(pid: u32, image: &Path, extra: u32) -> io::Result<Option<OwnedHandle>> {
     if pid == 0 {
         return Ok(None);
@@ -110,7 +114,7 @@ fn process_handle(pid: u32, image: &Path, extra: u32) -> io::Result<Option<Owned
     Ok(alive(&handle)?.then_some(handle))
 }
 
-fn alive(handle: &OwnedHandle) -> io::Result<bool> {
+pub(crate) fn alive(handle: &OwnedHandle) -> io::Result<bool> {
     // SAFETY: The handle grants SYNCHRONIZE and is owned until the wait returns.
     match unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) } {
         WAIT_TIMEOUT => Ok(true),
@@ -127,7 +131,7 @@ pub(crate) struct OwnerPipe {
 
 impl OwnerPipe {
     pub fn connect(pid: u32, image: &Path, name: &str) -> io::Result<Self> {
-        let process = process_handle(pid, image, 0)?.ok_or(io::ErrorKind::NotFound)?;
+        let process = observe(pid, image)?;
         let pipe = OpenOptions::new()
             .read(true)
             .security_qos_flags(SECURITY_IDENTIFICATION)

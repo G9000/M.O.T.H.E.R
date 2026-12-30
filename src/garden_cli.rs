@@ -49,6 +49,7 @@ pub(crate) enum GardenCommand {
         #[arg(default_value = "status", value_parser = [
             clap::builder::PossibleValue::new("status"),
             clap::builder::PossibleValue::new("pause"),
+            clap::builder::PossibleValue::new("pause-owner"),
             clap::builder::PossibleValue::new("resume"),
             clap::builder::PossibleValue::new("stop"),
             clap::builder::PossibleValue::new("run").hide(true),

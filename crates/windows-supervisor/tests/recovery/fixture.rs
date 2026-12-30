@@ -129,6 +129,10 @@ fn serve(dir: &Path, kind: &str) {
     while !stop.exists() && dir.join("fixture").is_file() && Instant::now() < deadline {
         if kind == "owner" && pid(dir, "frozen") != Some(process::id()) {
             heartbeat.poll(&done, 4);
+            if heartbeat.pause_requested() {
+                fs::remove_file(dir.join("service.json")).expect("retire fixture endpoint");
+                break;
+            }
         }
         thread::sleep(Duration::from_millis(50));
     }
@@ -582,6 +586,23 @@ fn exercise() {
     fs::write(&f.profile, &initial).expect("restore profile");
     f.wait_for("resume and recover both", || f.ready());
     let keep = pid(&f.dir, "tunnel");
+    let request = f.dir.join("owner.pause");
+    fs::create_dir(&request).expect("simulate unavailable pause marker");
+    let refused = Command::new(&f.exe)
+        .arg("pause-owner")
+        .output()
+        .expect("pause attempt");
+    assert!(!refused.status.success());
+    assert!(!f.dir.join("supervisor.paused").exists());
+    fs::remove_dir(request).expect("remove fixture obstruction");
+    f.wait_for("a failed pause leaves recovery enabled", || f.ready());
+    assert_eq!(f.control("pause-owner")["paused"], true);
+    assert!(pid(&f.dir, "owner").is_none());
+    assert!(!f.dir.join("service.json").exists());
+    assert_eq!(pid(&f.dir, "tunnel"), keep);
+    f.control("resume");
+    f.wait_for("tray resume retains the existing tunnel", || f.ready());
+    assert_eq!(pid(&f.dir, "tunnel"), keep);
     f.change("bad-status");
     f.control("stop");
     f.start();
@@ -599,7 +620,9 @@ fn exercise() {
     assert_eq!(keep, pid(&f.dir, "tunnel"));
     assert_eq!(
         f.events().lines().collect::<Vec<_>>(),
-        ["owner", "tunnel", "owner", "tunnel", "owner", "tunnel"]
+        [
+            "owner", "tunnel", "owner", "tunnel", "owner", "tunnel", "owner"
+        ]
     );
     for file in ["supervisor.log", "supervisor-status.json"] {
         assert!(

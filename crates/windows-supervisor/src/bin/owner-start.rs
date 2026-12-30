@@ -56,6 +56,9 @@ fn launch() -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
+    if mother_supervisor::identify_component("owner-start.exe") {
+        return Ok(());
+    }
     launch()
 }
 

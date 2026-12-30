@@ -5,7 +5,7 @@ impl Fixture {
         let result = self.run(self.cli().args(["recovery", action]));
         assert!(
             result.status.success(),
-            "{}",
+            "recovery {action} failed. {}",
             String::from_utf8_lossy(&result.stderr)
         );
         serde_json::from_slice(&result.stdout).unwrap()
@@ -114,6 +114,141 @@ fn default_open_recovers_the_owner_and_preserves_pause() {
     assert_eq!(paused["running"], false);
     assert_eq!(f.recovery("resume")["running"], true);
     f.stop_recovery();
+}
+
+#[test]
+fn tray_pause_drains_the_managed_owner_until_resume() {
+    let f = Fixture::new();
+    f.provision(true);
+    assert_explorer_responds(&live_url(f.launch()));
+    let before = f.descriptor();
+    let report = f.endpoint.with_file_name("supervisor-status.json");
+    wait_for(|| read_json(&report, 16_384).is_ok_and(|s| s["status"]["watchdog"] == "healthy"));
+    let state = f.recovery("pause-owner");
+    assert_eq!(state["paused"], true);
+    assert!(
+        !f.endpoint.exists(),
+        "a clean shutdown retires the descriptor"
+    );
+    assert!(
+        !f.launch().status.success(),
+        "opening must respect a tray pause"
+    );
+    f.stop_recovery();
+    assert!(
+        f.run(f.cli().args(["recovery", "sign-in"]))
+            .status
+            .success()
+    );
+    assert!(!f.endpoint.exists());
+    assert_eq!(f.recovery("resume")["paused"], false);
+    wait_for(|| read_json(&report, 16_384).is_ok_and(|s| s["status"]["watchdog"] == "healthy"));
+    let after = f.descriptor();
+    assert_ne!(before["serviceId"], after["serviceId"]);
+    assert_eq!(after["workspaceId"], f.workspace);
+    assert_eq!(after["generation"], f.generation);
+    assert_explorer_responds(&live_url(f.launch()));
+}
+
+#[test]
+fn local_build_update_preflights_rolls_back_and_preserves_the_garden() {
+    use mother_supervisor::{Launcher, install_local_build};
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+
+    let f = Fixture::new();
+    f.provision(true);
+    let canonical = f.home.path().to_str().unwrap();
+    let home = Path::new(canonical.strip_prefix(r"\\?\").unwrap_or(canonical));
+    let dir = home.join("native-runtime");
+    let release = home.join("local build");
+    let installed = home.join("bin/mother.exe");
+    let candidate = release.join("mother.exe");
+    for folder in [&dir, &release, &home.join("bin")] {
+        fs::create_dir(folder).unwrap();
+    }
+    fs::copy(env!("CARGO_BIN_EXE_mother"), &installed).unwrap();
+    fs::copy(&installed, &candidate).unwrap();
+    // A harmless PE overlay makes the candidate distinguishable without modifying any real build.
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&candidate)
+        .unwrap()
+        .write_all(b"synthetic build")
+        .unwrap();
+    let original_size = installed.metadata().unwrap().len();
+    let update = || install_local_build(&dir, Launcher::Garden, &candidate);
+    let mut launch = Command::new(&installed);
+    launch
+        .env("MOTHER_HOME", home)
+        .env("MOTHER_SEMANTIC_INDEX", "off")
+        .args(["garden", "open", "--no-open", "--no-startup"]);
+    assert_explorer_responds(&live_url(f.run(&mut launch)));
+    let before = f.descriptor();
+    let report = dir.join("supervisor-status.json");
+    wait_for(|| read_json(&report, 16_384).is_ok_and(|s| s["status"]["watchdog"] == "healthy"));
+    // The test harness rejects --garden immediately. It never creates a desktop icon.
+    let tray = dir.join("mother-tray.exe");
+    fs::copy(std::env::current_exe().unwrap(), &tray).unwrap();
+    assert!(
+        update()
+            .unwrap_err()
+            .to_string()
+            .contains("mother-tray.exe")
+    );
+    assert_eq!(before, f.descriptor());
+    assert_eq!(f.recovery("status")["paused"], false);
+    fs::copy(&tray, release.join("mother-tray.exe")).unwrap();
+    let locked = fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&installed)
+        .unwrap();
+    let failed = update().unwrap_err();
+    assert!(
+        failed
+            .to_string()
+            .contains("previous build is running again"),
+        "{failed}"
+    );
+    drop(locked);
+    assert_eq!(installed.metadata().unwrap().len(), original_size);
+    assert_eq!(f.descriptor()["generation"], f.generation);
+    assert_eq!(f.recovery("status")["paused"], false);
+    let backup = update().unwrap().unwrap();
+    assert_eq!(
+        backup.join("mother.exe").metadata().unwrap().len(),
+        original_size
+    );
+    assert_eq!(
+        installed.metadata().unwrap().len(),
+        candidate.metadata().unwrap().len()
+    );
+    let after = f.descriptor();
+    assert_ne!(after["serviceId"], before["serviceId"]);
+    assert_eq!(after["workspaceId"], f.workspace);
+    assert_eq!(after["generation"], f.generation);
+    assert!(
+        update().unwrap().is_none(),
+        "identical build must not restart"
+    );
+    assert_eq!(after, f.descriptor());
+    assert_explorer_responds(&live_url(f.run(&mut launch)));
+}
+
+#[test]
+fn tray_pause_refuses_a_foreground_owner() {
+    let f = Fixture::new();
+    f.provision(true);
+    let _owner = f.start_owner(true);
+    let before = f.descriptor();
+    assert!(
+        !f.run(f.cli().args(["recovery", "pause-owner"]))
+            .status
+            .success()
+    );
+    assert_eq!(before, f.descriptor());
+    assert!(!f.endpoint.with_file_name("supervisor.paused").exists());
+    assert_explorer_responds(&live_url(f.launch()));
 }
 
 #[test]

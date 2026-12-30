@@ -86,6 +86,15 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
     }
     let launch_lock = database.with_added_extension("garden-launch.lock");
     let _lock = lock_launch(&launch_lock)?;
+    #[cfg(windows)]
+    if endpoint_dir.join("supervisor.paused").try_exists()?
+        && endpoint_dir.join("owner.pause").try_exists()?
+    {
+        return Err(Error::domain(
+            "STORE_UNAVAILABLE",
+            "M.O.T.H.E.R is paused. Resume from the tray or run mother garden recovery resume.",
+        ));
+    }
     if default_layout && !endpoint_dir.try_exists()? {
         create_private_directory(endpoint_dir)?;
     }

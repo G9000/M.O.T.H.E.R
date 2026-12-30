@@ -791,6 +791,9 @@ impl LocalService {
                     #[cfg(windows)]
                     if let Some(h) = &mut heartbeat {
                         h.poll(&completed, READ_WORKERS);
+                        if h.pause_requested() {
+                            break;
+                        }
                     }
                     if last_sweep.elapsed() >= std::time::Duration::from_secs(60) {
                         if let Err(error) = super::attachment::sweep(&self.store, root) {

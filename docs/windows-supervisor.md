@@ -11,17 +11,21 @@ Use the [native setup guide](setup.md) and keep the entire installation in an [o
 ```text
 bin\mother.exe
 garden.redb
+native-runtime\mother-tray.exe
 native-runtime\service.json
 ```
 
 For a **first install** with a provisioned Garden, run these commands from the repository root. Use the maintenance steps below if an owner or watcher is already running. Adjust the build source if you set a custom Cargo target directory.
 
 ```powershell
-cargo build --release --locked
+cargo build --release --locked --workspace --bins
 $garden = Join-Path $env:LOCALAPPDATA 'MOTHER'
 $bin = Join-Path $garden 'bin'
+$runtime = Join-Path $garden 'native-runtime'
 New-Item -ItemType Directory -Path $bin -Force | Out-Null
+New-Item -ItemType Directory -Path $runtime -Force | Out-Null
 Copy-Item -LiteralPath 'target\release\mother.exe' -Destination $bin
+Copy-Item -LiteralPath 'target\release\mother-tray.exe' -Destination $runtime
 & "$bin\mother.exe" garden open
 ```
 
@@ -30,6 +34,29 @@ The first successful managed open from this installed executable registers one [
 The startup entry calls `garden recovery sign-in`. It honors a maintenance pause and opens no browser. A private `native-runtime\startup.configured` marker keeps later opens from undoing an opt-out or recreating a manually removed entry. Existing matching standalone startup entries are preserved. An unrelated command using the same entry name is left alone.
 
 A checkout build, an executable in a different folder, or an alternate `MOTHER_HOME` does not register itself at sign-in. The normal background launcher still recovers a Garden in the standard layout under its data directory. A restricted Windows job can limit the watcher to that job's lifetime. In that case, the launcher warns and the watcher reports `sessionBound`. Use the installed copy from the desktop for independent operation.
+
+## Windows notification area
+
+Click the M.O.T.H.E.R icon beside the clock or in the hidden icons menu. Both mouse buttons open the menu. The tooltip and menu show the local owner's status. A configured ChatGPT tunnel has its own status, which can take a minute to refresh. A connected tunnel alone cannot confirm a particular app's access.
+
+| Menu item | Effect |
+| --- | --- |
+| Open Garden | Ask the running owner for its current read-only Garden and open it in the default browser. |
+| Pause M.O.T.H.E.R | Confirm, pause recovery, finish admitted requests and stop the managed owner. All clients lose access. The existing tunnel process is left alone. |
+| Start or Resume M.O.T.H.E.R | Restore the owner and watchdog with their existing settings. A pause persists across sign-ins until you resume. |
+| Resume recovery | Turn monitoring back on when an owner is already running. |
+| Install local update | Select a trusted local Windows build while the owner is healthy. |
+| Exit tray | Close the icon only. The owner, recovery and sign-in settings stay as they were. |
+
+The installed watcher starts one tray per Garden, using the existing sign-in entry. Run `%LOCALAPPDATA%\MOTHER\native-runtime\mother-tray.exe` to reopen it. If the watcher unexpectedly exits while monitoring, the tray attempts to restart it. An explicit stop or pause suppresses that recovery. Without the tray executable, the watcher still works. If Windows closes both processes, start the tray manually or sign in again.
+
+### Install a local update
+
+Build a trusted revision with `cargo build --release --locked --workspace --bins`. Choose **Install local update** and select `target\release\mother.exe`. The same folder must contain `mother-tray.exe`. Standalone installations also need `owner-start.exe` and `mother-supervisor.exe`. Review the folder and confirm only if you trust every executable. The updater runs local programs to check their identities. It does not download releases or authenticate publishers.
+
+The updater stages changed files in the private home, verifies their hashes and checks the running Garden before pausing it. Identical files need no restart. During an update the owner drains and the watcher stops. The updater takes the owner lease, replaces the changed programs and verifies a healthy owner with the same workspace and generation. It leaves the database, grants, credentials and sign-in settings in place. Reopen the Garden after a restart to get a fresh link.
+
+If a replacement or startup fails, the updater attempts to restore the previous programs and restart them. A private `rollback-tray-*` folder holds the replaced files. After a power loss or an unconfirmed recovery, use the [maintenance steps](#maintenance-and-rollback) and the matching folder to restore the executables. Restore `mother.exe` under `bin` and the helpers under `native-runtime`. Never restore the contents of `incoming` over the previous build.
 
 ## Controls
 
@@ -42,6 +69,7 @@ Use the installed executable for the following commands. Sign-in settings and th
 | `mother garden startup enable` | Restore sign-in for the installed Garden after its first managed open. |
 | `mother garden recovery` | Show the watcher lock, persistent pause and last observation. |
 | `mother garden recovery pause` | Wait for acknowledgment. Suppress restarts across opens and sign-ins. |
+| `mother garden recovery pause-owner` | Pause recovery and gracefully stop this managed owner, as in the tray. |
 | `mother garden recovery resume` | Clear the pause and start the watcher if needed. |
 | `mother garden recovery stop` | Exit the watcher only. A later managed open or sign-in can start it again. |
 
@@ -99,7 +127,7 @@ The watcher supplies the key to the tunnel client through its child environment 
 
 ## Existing standalone installations
 
-The standalone `mother-supervisor.exe` and `owner-start.exe` remain available for installations that already use them. Build both with `cargo build --release --locked -p mother-supervisor --bins`. The standalone launcher uses `garden service --explore --viewer` and expects both helpers under `native-runtime`. It uses the same watcher lock and maintenance pause as the built-in version. Keep a single startup manager.
+The standalone `mother-supervisor.exe` and `owner-start.exe` remain available for installations that already use them. Build both and the tray with `cargo build --release --locked -p mother-supervisor --bins`. The standalone launcher uses `garden service --explore --viewer` and expects both helpers under `native-runtime`. Place `mother-tray.exe` beside them and keep `mother.exe` in `bin`. It uses the same watcher lock and maintenance pause as the built-in version. Keep a single startup manager.
 
 The standalone [recovery menu](../crates/windows-supervisor/Recovery.cmd) belongs beside those helpers. Copy this guide there as `RECOVERY.md`. Its combined status check expects both a local owner and a configured tunnel. With owner-only recovery, use the watcher's `status` command. The standalone `start`, `pause`, `resume`, `stop` and `preflight` commands remain available. Keep the standalone launcher if you need its viewer settings.
 
