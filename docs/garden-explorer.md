@@ -68,7 +68,7 @@ The live Garden sends the topic, date, filters and visible recent IDs to the run
 
 Choose **Ask** or press **Q**. In the walk, **/** works too. The walk pauses while the panel is open. **Recent memories** shows up to 24 eligible records in the current view, newest save first. **Try a question** offers examples.
 
-For a live hybrid search, Ask counts **Suggested sources** across the pages you have loaded. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it.
+For a live hybrid search, Ask counts **Suggested sources** across the pages you have loaded. **Possible lead** explains what is missing, such as a name, time or exact code. If the page offers only leads, open a likely original or try a different question before relying on it. A suggested source that only shares words with your question says so. It may not hold the answer.
 
 Try “What colour is my bike and how much did I pay for it?” For some two-part questions, a suggested source can show which part it covers. If two distinct passages come from one memory, Ask numbers them in question order, even if they appear in reverse order or late in the story.
 

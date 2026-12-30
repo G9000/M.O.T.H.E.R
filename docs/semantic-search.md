@@ -117,6 +117,8 @@ relevant project aliases or the ranking policy invalidates old cursors.
 
 Every request for hybrid search, including a fallback to literal retrieval, returns the original ranked `records` and a narrower `search.answerEvidence.ids` list in the same order. Resolve each listed ID with `mother_get_record` and verify the detail against its current revision. The check uses local text clues. It cannot establish truth, identity or entailment.
 
+**A listed ID may not contain the answer.** Most are listed because they share words with the question. On [144 separately written questions](benchmarks/evidence-signals.md), 69 of 132 listed sources were wrong, and 36 of 48 questions with no recorded answer still had one. Read the full record. If it does not state the requested detail, say it is not recorded.
+
 An empty list carries `abstainedAt` equal to `retrieval` for an empty page or `evidence_check` when every hit is a lead. Otherwise the field is null. Pagination and MCP byte limits apply to both lists. A later page can still have evidence. Explicit literal and semantic requests return ordinary search results without the extra check.
 
 | `records[].leadOnly` | Why the source needs a follow-up |

@@ -108,7 +108,8 @@ test('a denied live reading clears the session and discards pending media', asyn
 
 test('Ask distinguishes suggested sources from leads on each live page', () => {
   const evidence = {ids:['a']};
-  assert.match(ask.evidenceLabel({id:'a'}, evidence), /^Suggested source/);
+  assert.match(ask.evidenceLabel({id:'a'}, evidence), /^Suggested source.*may not answer/);
+  assert.doesNotMatch(ask.evidenceLabel({id:'a',recallReason:{corroboration:{kind:'colour',source:'content'}}}, evidence), /may not answer/);
   assert.match(ask.evidenceLabel({id:'b'}, evidence), /^Possible lead/);
   assert.match(ask.evidenceLabel({id:'a',leadOnly:'missing_time'},evidence), /timing/);
   for (const [caution, hint] of [['different_direction', /different leg/], ['missing_amount', /amount/], ['missing_time', /timing/]]) {

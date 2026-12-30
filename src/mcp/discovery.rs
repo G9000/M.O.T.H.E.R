@@ -122,6 +122,13 @@ mod tests {
                 } else {
                     assert!(!description.contains("## Details"), "{}", tool.name);
                 }
+                // Shared words are not an answer. A list of sources must
+                // never read as permission to answer without checking them.
+                if description.contains("answerEvidence.ids") {
+                    for hint in ["only share words", "say it is not recorded"] {
+                        assert!(description.contains(hint), "{} lacks {hint}", tool.name);
+                    }
+                }
             }
         }
     }

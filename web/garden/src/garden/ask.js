@@ -43,7 +43,7 @@ export function evidenceLabel(record, evidence) {
   else if (proof?.questionPart === 2) label += ' for the second part';
   return label + (record.recallReason?.lexical?.nameMatch
     ? ' · The name matched across scripts. Check the spelling in the original.'
-    : ' · Read the original to verify.');
+    : proof ? ' · Read the original to verify.' : ' · It shares words with your question but may not answer it.');
 }
 
 function windowOf(from, through) {
