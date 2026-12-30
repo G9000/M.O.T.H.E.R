@@ -33,7 +33,7 @@ const CLI_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 fn main() {
     #[cfg(windows)]
-    if mother_supervisor::identify_component("mother.exe") {
+    if mother_supervisor::identify_component("mother.exe", Some(env!("MOTHER_BUILD_REVISION"))) {
         return;
     }
     let worker = std::thread::Builder::new()

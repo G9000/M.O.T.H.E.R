@@ -3,7 +3,7 @@
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {
-    if mother_supervisor::identify_component("mother-tray.exe") {
+    if mother_supervisor::identify_component("mother-tray.exe", None) {
         return Ok(());
     }
     mother_supervisor::run_tray()

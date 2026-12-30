@@ -1,4 +1,4 @@
-//! An explicit, local Windows build upgrade. Never fetch or run an unattended download.
+//! Install a Windows build that the owner selected and confirmed, with automatic rollback.
 use super::{Controller, Health, Launcher, PAUSED, STANDALONE, TRAY};
 use crate::{runtime, supervisor};
 use sha2::{Digest, Sha256};
@@ -10,7 +10,7 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
-const CORE: &str = "mother.exe";
+pub(super) const CORE: &str = "mother.exe";
 const STARTER: &str = "owner-start.exe";
 
 fn hash(file: &Path) -> io::Result<[u8; 32]> {
@@ -35,6 +35,14 @@ pub(super) fn components(mode: Launcher) -> &'static [&'static str] {
         Launcher::Standalone => &[CORE, STARTER, STANDALONE, TRAY],
         Launcher::Garden => &[CORE, TRAY],
     }
+}
+
+/// The commit recorded in the installed owner, if that build reports one.
+pub(super) fn revision(c: &Controller) -> Option<String> {
+    let mut command = c.app.command(&c.app.mother());
+    let (exit, reply) = runtime::query_status(command.arg("--tray-component"), None).ok()?;
+    let revision = reply["revision"].as_str()?;
+    exit.success().then(|| revision.to_owned())
 }
 
 struct Replacement {

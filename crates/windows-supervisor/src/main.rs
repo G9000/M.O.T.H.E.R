@@ -3,7 +3,7 @@
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
-    if mother_supervisor::identify_component("mother-supervisor.exe") {
+    if mother_supervisor::identify_component("mother-supervisor.exe", None) {
         return std::process::ExitCode::SUCCESS;
     }
     mother_supervisor::standalone()

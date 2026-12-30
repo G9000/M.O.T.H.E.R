@@ -1,5 +1,8 @@
 //! The notification menu and its two confirmations. All dialogs are owned by the tray window.
-use super::{Action, Health, Launcher, Status};
+use super::{
+    Action, Health, Launcher, Status,
+    github::{Relation, Release},
+};
 use std::{ffi::OsString, io, os::windows::ffi::OsStringExt, path::PathBuf, ptr};
 use windows_sys::{
     Win32::{
@@ -14,6 +17,7 @@ const PAUSE: usize = 2;
 const RESUME: usize = 3;
 const UPDATE: usize = 4;
 const QUIT: usize = 5;
+const CHECK: usize = 6;
 
 pub(super) enum Choice {
     Exit,
@@ -45,6 +49,25 @@ fn confirm(hwnd: HWND, body: &str) -> bool {
         body,
         win::MB_YESNO | win::MB_ICONWARNING | win::MB_DEFBUTTON2,
     ) == win::IDYES
+}
+
+/// Ask before downloading or running anything from a published release.
+pub(super) fn accept(hwnd: HWND, release: &Release, relation: Relation) -> bool {
+    let summary = match relation {
+        Relation::Newer(1) => "It is 1 change ahead of your installed build.".to_owned(),
+        Relation::Newer(commits) => {
+            format!("It is {commits} changes ahead of your installed build.")
+        }
+        _ => "Your installed build could not be matched to GitHub. Any local changes in it will be replaced.".to_owned(),
+    };
+    confirm(
+        hwnd,
+        &format!(
+            "Install {} from GitHub?\n\n{summary}\nCommit {}\n\nM.O.T.H.E.R will download it from G9000/M.O.T.H.E.R and check each file against GitHub's SHA-256. The programs are not signed by a Windows publisher. The Garden will briefly go offline. The previous build will be kept for rollback.",
+            release.tag,
+            &release.revision[..7]
+        ),
+    )
 }
 
 fn select_build(hwnd: HWND, mode: Launcher) -> io::Result<Choice> {
@@ -171,11 +194,9 @@ fn build(status: Status, busy: Option<&str>) -> io::Result<Menu> {
         Health::Maintenance | Health::RecoveryOff => menu.add("&Resume recovery", RESUME, idle)?,
         Health::Starting | Health::Stalled => menu.add("&Pause M.O.T.H.E.R…", PAUSE, false)?,
     }
-    menu.add(
-        "Install local &update…",
-        UPDATE,
-        idle && health == Health::Online,
-    )?;
+    let ready = idle && health == Health::Online;
+    menu.add("Check for &updates…", CHECK, ready)?;
+    menu.add("Install local &build…", UPDATE, ready)?;
     menu.add("", 0, false)?;
     menu.add("E&xit tray", QUIT, idle)?;
     Ok(menu)
@@ -199,6 +220,7 @@ pub(super) fn show(
             Choice::Run(Action::Pause)
         }
         RESUME => Choice::Run(Action::Resume),
+        CHECK => Choice::Run(Action::Check),
         UPDATE => return select_build(hwnd, mode),
         QUIT => Choice::Exit,
         _ => Choice::Dismiss,
@@ -217,15 +239,15 @@ mod tests {
 
     #[test]
     fn native_menu_offers_only_actions_valid_for_the_current_owner() -> io::Result<()> {
-        let commands = [OPEN, PAUSE, RESUME, UPDATE, QUIT];
+        let commands = [OPEN, PAUSE, RESUME, CHECK, UPDATE, QUIT];
         for (health, expected) in [
-            (Health::Online, [true, true, false, true, true]),
-            (Health::Maintenance, [true, false, true, false, true]),
-            (Health::RecoveryOff, [true, false, true, false, true]),
-            (Health::Paused, [false, false, true, false, true]),
-            (Health::Stopped, [false, false, true, false, true]),
-            (Health::Starting, [false, false, false, false, true]),
-            (Health::Stalled, [false, false, false, false, true]),
+            (Health::Online, [true, true, false, true, true, true]),
+            (Health::Maintenance, [true, false, true, false, false, true]),
+            (Health::RecoveryOff, [true, false, true, false, false, true]),
+            (Health::Paused, [false, false, true, false, false, true]),
+            (Health::Stopped, [false, false, true, false, false, true]),
+            (Health::Starting, [false, false, false, false, false, true]),
+            (Health::Stalled, [false, false, false, false, false, true]),
         ] {
             let status = Status {
                 health,

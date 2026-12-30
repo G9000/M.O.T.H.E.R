@@ -169,6 +169,12 @@ impl Drop for Tray {
     }
 }
 
+enum Next {
+    Wait,
+    Run(Action),
+    Exit,
+}
+
 struct Work {
     label: &'static str,
     automatic: bool,
@@ -181,6 +187,8 @@ impl Work {
             Action::Open => "Opening Garden…",
             Action::Resume => "Starting up…",
             Action::Pause => "Pausing…",
+            Action::Check => "Checking GitHub…",
+            Action::Download(_) => "Downloading update…",
             Action::Update(_) => "Installing update…",
             Action::Recover => "Restoring recovery…",
         };
@@ -194,14 +202,19 @@ impl Work {
         })
     }
 
-    fn finish(self, hwnd: HWND, c: &Controller) -> bool {
+    fn finish(self, hwnd: HWND, c: &Controller) -> Next {
         let result = self
             .task
             .join()
             .unwrap_or_else(|_| Err(io::Error::other("The tray operation was interrupted.")));
         match result {
             Err(error) if !self.automatic => menu::error(hwnd, &error.to_string()),
-            Ok(Outcome::Unchanged) => menu::info(hwnd, "This build is already installed."),
+            Ok(Outcome::Current(text)) => menu::info(hwnd, text),
+            Ok(Outcome::Available(release, relation)) => {
+                if menu::accept(hwnd, &release, relation) {
+                    return Next::Run(Action::Download(release));
+                }
+            }
             Ok(Outcome::Updated(path)) => {
                 menu::info(
                     hwnd,
@@ -216,7 +229,7 @@ impl Work {
                     .spawn()
                     .is_ok()
                 {
-                    return true;
+                    return Next::Exit;
                 }
                 menu::error(
                     hwnd,
@@ -225,7 +238,7 @@ impl Work {
             }
             _ => {}
         }
-        false
+        Next::Wait
     }
 }
 
@@ -238,9 +251,12 @@ pub(super) fn run(controller: Controller) -> io::Result<()> {
     loop {
         if work.as_ref().is_some_and(|w| w.task.is_finished())
             && let Some(done) = work.take()
-            && done.finish(hwnd, &c)
         {
-            return Ok(());
+            match done.finish(hwnd, &c) {
+                Next::Wait => {}
+                Next::Run(action) => work = Some(Work::start(&c, action)?),
+                Next::Exit => return Ok(()),
+            }
         }
         let status = c.status().unwrap_or(Status {
             health: Health::Stalled,
@@ -263,7 +279,9 @@ pub(super) fn run(controller: Controller) -> io::Result<()> {
         match msg.message {
             SHOW => {
                 let choice = menu::show(hwnd, c.mode, status, busy);
-                tray.notify(shell::NIM_SETFOCUS, &tray.data());
+                if !matches!(choice, Ok(menu::Choice::Run(_))) {
+                    tray.notify(shell::NIM_SETFOCUS, &tray.data());
+                }
                 match choice {
                     Ok(menu::Choice::Exit) => return Ok(()),
                     Ok(menu::Choice::Run(action)) if work.is_none() => {

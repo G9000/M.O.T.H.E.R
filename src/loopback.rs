@@ -145,22 +145,7 @@ pub(crate) fn write_response(
 
 pub(crate) fn open_browser(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]
-    let result = {
-        use std::os::windows::io::AsHandle;
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open("NUL")
-            .and_then(|null| {
-                let executable = mother_windows_stdio::system_directory()?.join("rundll32.exe");
-                mother_windows_stdio::spawn_detached(
-                    executable.as_os_str(),
-                    ["url.dll,FileProtocolHandler", url],
-                    [null.as_handle(); 3],
-                )
-            })
-            .map(drop)
-    };
+    let result = mother_windows_stdio::open_url(url);
     #[cfg(unix)]
     let result = std::process::Command::new(if cfg!(target_os = "macos") {
         "open"

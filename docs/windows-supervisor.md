@@ -45,14 +45,23 @@ Click the M.O.T.H.E.R icon beside the clock or in the hidden icons menu. Both mo
 | Pause M.O.T.H.E.R | Confirm, pause recovery, finish admitted requests and stop the managed owner. All clients lose access. The existing tunnel process is left alone. |
 | Start or Resume M.O.T.H.E.R | Restore the owner and watchdog with their existing settings. A pause persists across sign-ins until you resume. |
 | Resume recovery | Turn monitoring back on when an owner is already running. |
-| Install local update | Select a trusted local Windows build while the owner is healthy. |
+| Check for updates | Look for a newer build on GitHub, then ask before downloading and installing it. |
+| Install local build | Select a trusted local Windows build while the owner is healthy. |
 | Exit tray | Close the icon only. The owner, recovery and sign-in settings stay as they were. |
 
 The installed watcher starts one tray per Garden, using the existing sign-in entry. Run `%LOCALAPPDATA%\MOTHER\native-runtime\mother-tray.exe` to reopen it. If the watcher unexpectedly exits while monitoring, the tray attempts to restart it. An explicit stop or pause suppresses that recovery. Without the tray executable, the watcher still works. If Windows closes both processes, start the tray manually or sign in again.
 
-### Install a local update
+### Update from GitHub
 
-Build a trusted revision with `cargo build --release --locked --workspace --bins`. Choose **Install local update** and select `target\release\mother.exe`. The same folder must contain `mother-tray.exe`. Standalone installations also need `owner-start.exe` and `mother-supervisor.exe`. Review the folder and confirm only if you trust every executable. The updater runs local programs to check their identities. It does not download releases or authenticate publishers.
+Choose **Check for updates** while the owner is healthy. The tray contacts GitHub only when you choose it. It reads the latest [published Windows build](https://github.com/G9000/M.O.T.H.E.R/releases) and compares its commit with the one recorded in your installed `mother.exe`. It offers a newer build and leaves the same or a later installed build alone. If GitHub does not know your installed commit, the prompt says so because the release replaces any local changes.
+
+After you confirm, the tray downloads the programs into a private folder in the Garden home. It follows redirects only within GitHub and checks every file against the SHA-256 that GitHub publishes. A failed or altered download changes nothing. The rest of the update works like a [local build](#install-a-local-build), including the rollback.
+
+The checksum shows that the file matches the one GitHub holds. The programs carry no publisher signature, so trust rests on the repository and its maintainers. Each push to `main` that changes more than documentation publishes a build after the Windows, Linux and Garden checks pass.
+
+### Install a local build
+
+Build a trusted revision with `cargo build --release --locked --workspace --bins`. Choose **Install local build** and select `target\release\mother.exe`. The same folder must contain `mother-tray.exe`. Standalone installations also need `owner-start.exe` and `mother-supervisor.exe`. Review the folder and confirm only if you trust every executable. The updater runs local programs to check their identities. A local build has no published checksum to compare, so the tray cannot authenticate it.
 
 The updater stages changed files in the private home, verifies their hashes and checks the running Garden before pausing it. Identical files need no restart. During an update the owner drains and the watcher stops. The updater takes the owner lease, replaces the changed programs and verifies a healthy owner with the same workspace and generation. It leaves the database, grants, credentials and sign-in settings in place. Reopen the Garden after a restart to get a fresh link.
 

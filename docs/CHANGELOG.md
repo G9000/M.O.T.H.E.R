@@ -1,5 +1,10 @@
 # Documentation changes
 
+## 30 December 2026
+
+- The [Windows tray](windows-supervisor.md#update-from-github) can check GitHub for a newer build, verify its published checksums and install it with the same rollback as a local build. Pushes to `main` publish the Windows programs after their checks pass.
+- Commands that open a browser on Windows now start it. The earlier launch reported success without opening a page.
+
 ## 29 December 2026
 
 - [Two-part questions](benchmarks/compound-questions.md) can identify which part a suggested source addresses. Ask can show both passages from a long account, flag a possible mismatch and search either question separately with the same filters.

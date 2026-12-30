@@ -19,6 +19,12 @@ fn native_install_is_unavailable_without_touching_the_destination() {
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
+/// The attachment download and the tray's owner-confirmed update are the only HTTP clients.
+const HTTP_CLIENTS: [&str; 2] = [
+    "src/service/host_file.rs",
+    "crates/windows-supervisor/src/tray/github.rs",
+];
+
 fn violations(source: &str, allow_http: bool) -> Vec<(usize, &'static str)> {
     let mut errors = Vec::new();
     let mut rest = &source[strip_shebang(source).unwrap_or(0)..];
@@ -40,7 +46,10 @@ fn violations(source: &str, allow_http: bool) -> Vec<(usize, &'static str)> {
                     && matches!(token.kind, TokenKind::Ident | TokenKind::RawIdent)
                     && matches!(text, "ureq" | "r#ureq")
                 {
-                    errors.push((start, "Keep HTTP access in src/service/host_file.rs"));
+                    errors.push((
+                        start,
+                        "Keep HTTP access in the files listed in HTTP_CLIENTS",
+                    ));
                 }
                 block = None;
                 continue;
@@ -67,7 +76,8 @@ fn check_source(path: &Path, errors: &mut Vec<String>) {
         }
     } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "rs") {
         let source = fs::read_to_string(path).unwrap();
-        let allow_http = path.starts_with("tests") || path == Path::new("src/service/host_file.rs");
+        let allow_http = path.starts_with("tests")
+            || HTTP_CLIENTS.iter().any(|client| path == Path::new(client));
         for (line, reason) in violations(&source, allow_http) {
             errors.push(format!("{}:{line}: {reason}", path.display()));
         }
@@ -123,12 +133,16 @@ let sample = br#"ureq
 
 #[test]
 fn the_download_client_uses_only_explicit_features() {
-    let manifest = include_str!("../Cargo.toml");
-    let runtime = manifest.split("[dev-dependencies]").next().unwrap();
-    let declared: Vec<_> = runtime
-        .lines()
-        .filter(|line| line.trim_start().starts_with("ureq ="))
-        .collect();
-    assert_eq!(declared.len(), 1);
-    assert!(declared[0].contains("default-features = false"));
+    for manifest in [
+        include_str!("../Cargo.toml"),
+        include_str!("../crates/windows-supervisor/Cargo.toml"),
+    ] {
+        let runtime = manifest.split("[dev-dependencies]").next().unwrap();
+        let declared: Vec<_> = runtime
+            .lines()
+            .filter(|line| line.trim_start().starts_with("ureq ="))
+            .collect();
+        assert_eq!(declared.len(), 1);
+        assert!(declared[0].contains("default-features = false"));
+    }
 }

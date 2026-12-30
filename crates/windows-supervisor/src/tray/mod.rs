@@ -1,10 +1,11 @@
 //! The tray is a client of the installed launcher. It owns neither the store nor the tunnel.
+mod github;
 mod icon;
 mod menu;
 mod ui;
 mod update;
 
-use crate::runtime::{Installation, launch};
+use crate::runtime::{Installation, launch, query_status};
 use crate::supervisor;
 use std::{
     env, fs, io,
@@ -116,13 +117,51 @@ impl Controller {
     fn open(&self) -> io::Result<()> {
         let mut cmd = self.app.command(&self.app.mother());
         cmd.args(["garden", "explore", "--endpoint"])
-            .arg(self.app.dir.join("service.json"))
-            .arg("--open");
-        launch(&mut cmd, 20).map_err(|_| {
-            io::Error::other(
-                "The live Garden could not be opened. Check that the owner is running.",
-            )
+            .arg(self.app.dir.join("service.json"));
+        let url = query_status(&mut cmd, None)
+            .ok()
+            .filter(|(exit, _)| exit.success())
+            .and_then(|(_, reply)| reply["url"].as_str().map(str::to_owned))
+            .ok_or_else(|| {
+                io::Error::other(
+                    "The live Garden could not be opened. Check that the owner is running.",
+                )
+            })?;
+        // The tray holds the click, so Windows lets a browser it starts come to the front.
+        mother_windows_stdio::open_url(&url).map_err(|error| {
+            io::Error::other(format!(
+                "Windows could not open your default browser.\n\n{error}"
+            ))
         })
+    }
+
+    fn check(&self) -> io::Result<Outcome> {
+        let names = update::components(self.mode);
+        let installed = update::revision(self);
+        let (release, relation) = github::latest(installed.as_deref(), names)?;
+        Ok(match relation {
+            github::Relation::Same => Outcome::Current("M.O.T.H.E.R is up to date."),
+            github::Relation::Older => {
+                Outcome::Current("Your installed build is newer than the latest GitHub release.")
+            }
+            _ => Outcome::Available(release, relation),
+        })
+    }
+
+    fn install(&self, source: &Path) -> io::Result<Outcome> {
+        Ok(match update::install(self, source)? {
+            Some(path) => Outcome::Updated(path),
+            None => Outcome::Current("This build is already installed."),
+        })
+    }
+
+    fn download(&self, release: &github::Release) -> io::Result<Outcome> {
+        let home = self.app.dir.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let folder = tempfile::Builder::new()
+            .prefix("download-tray-")
+            .tempdir_in(home)?;
+        github::download(release, folder.path())?;
+        self.install(&folder.path().join(update::CORE))
     }
 
     fn status(&self) -> io::Result<Status> {
@@ -219,14 +258,9 @@ impl Controller {
                 self.wait_online()?;
             }
             Action::Pause => self.command("pause-owner")?,
-            Action::Update(source) => {
-                return Ok(
-                    match install_local_build(&self.app.dir, self.mode, &source)? {
-                        Some(path) => Outcome::Updated(path),
-                        None => Outcome::Unchanged,
-                    },
-                );
-            }
+            Action::Check => return self.check(),
+            Action::Download(release) => return self.download(&release),
+            Action::Update(source) => return self.install(&source),
             Action::Recover => self.restart_missing_watcher()?,
         }
         Ok(Outcome::Done)
@@ -237,13 +271,16 @@ enum Action {
     Open,
     Resume,
     Pause,
+    Check,
+    Download(github::Release),
     Update(PathBuf),
     Recover,
 }
 
 enum Outcome {
     Done,
-    Unchanged,
+    Current(&'static str),
+    Available(github::Release, github::Relation),
     Updated(PathBuf),
 }
 
