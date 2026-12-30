@@ -1,5 +1,9 @@
 # Documentation changes
 
+## 31 December 2026
+
+- Tools now tell assistants to leave out `conversationId` unless the owner gave them one. If an assistant invents an ID, the [error](memory-controls.md) says to retry without it. An assistant had given up on memory after this refusal in a [live test](tool-use-evaluation.md#live-long-records-30-december-2026). With the new error it [recovered in 6 of 6 sessions](tool-use-evaluation.md#live-refused-conversation-id-31-december-2026), up from 0 of 6. Access rules are unchanged.
+
 ## 30 December 2026
 
 - The [Windows tray](windows-supervisor.md#update-from-github) can check GitHub for a newer build, verify its published checksums and install it with the same rollback as a local build. Pushes to `main` publish the Windows programs after their checks pass.

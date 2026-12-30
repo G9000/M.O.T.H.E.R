@@ -140,6 +140,20 @@ No call was rejected as invalid input and none named an unadvertised tool. The
 error results are the ones the conflict, denied-write and receipt cases set up on
 purpose. This confirms the fixtures and scorer only; it measures no model.
 
+### Live, refused conversation ID, 31 December 2026
+
+This run tested the fix for the refused `conversationId` in the run below. The
+instructions told Claude Haiku 5.5 to send an ID the owner had never set up, so every
+session met the refusal. Six late-detail questions ran once with each program.
+
+| Error text | Searched again without the ID and answered correctly |
+| --- | --- |
+| Before (`ec9f6c6`) | 0 of 6 |
+| After | 6 of 6 |
+
+This shows the model can recover once it is refused. It does not show how often a model
+invents an ID on its own. That happened in 1 of 192 earlier sessions.
+
 ### Live, long records, 30 December 2026
 
 This follow-up to the run below checked whether the new wording stops the model from

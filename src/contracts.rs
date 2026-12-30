@@ -30,7 +30,9 @@ impl Auth {
                 .as_deref()
                 .is_some_and(|bound| bound != id)
             {
-                return Err(invalid("Conversation differs from the connection binding."));
+                return Err(invalid(
+                    "Conversation differs from the connection binding. Omit conversationId to use the bound conversation.",
+                ));
             }
             auth.conversation_id = Some(id.to_owned());
         }

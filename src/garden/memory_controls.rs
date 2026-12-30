@@ -97,7 +97,7 @@ fn selection<'a>(
         if auth.conversation_id.is_some() {
             return Err(Error::domain(
                 "CONVERSATION_REQUIRED",
-                "This conversation has no owner-configured memory policy. No broader context was returned.",
+                "This connection has no saved conversation controls, so nothing was returned. If the owner did not give you this conversationId, retry without it.",
             ));
         }
         return Ok(None);

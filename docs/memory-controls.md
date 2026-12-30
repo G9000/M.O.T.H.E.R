@@ -73,6 +73,11 @@ explicit controls, a missing, inactive or unknown conversation produces
 `CONVERSATION_REQUIRED`; it never falls back to unrestricted context. Confirm the
 effective values with `mother_get_memory_controls`.
 
+An assistant should leave `conversationId` out unless the owner gave it the exact
+ID. If an app has no saved controls, an invented ID is refused and the error says to
+retry without it. That retry gets only what the app's grant already allows. If the
+app has saved controls, leaving the ID out is refused too.
+
 The current runtime advertises these envelope inputs through its tool catalogue.
 An older owner cannot enforce them; the bridge rejects unsupported scoped requests
 rather than silently stripping the restriction. The connected app may cache older

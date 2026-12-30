@@ -312,6 +312,30 @@ mod tests {
     }
 
     #[test]
+    fn every_conversation_id_tells_the_assistant_not_to_invent_one() {
+        fn check(value: &Value, found: &mut usize) {
+            if let Some(field) = value.pointer("/properties/conversationId") {
+                let text = field["description"].as_str().unwrap_or_default();
+                assert!(text.contains("Omit unless the owner gave you"), "{text:?}");
+                *found += 1;
+            }
+            match value {
+                Value::Object(map) => map.values().for_each(|v| check(v, found)),
+                Value::Array(items) => items.iter().for_each(|v| check(v, found)),
+                _ => {}
+            }
+        }
+        let mut found = 0;
+        for tool in crate::mcp::garden::advertised_tools(true).unwrap() {
+            check(
+                &serde_json::to_value(&tool.input_schema).unwrap(),
+                &mut found,
+            );
+        }
+        assert!(found > 20, "{found}");
+    }
+
+    #[test]
     fn an_oversized_descriptor_fails_closed_and_an_empty_catalog_terminates() {
         let mut tools = crate::mcp::garden::advertised_tools(true).unwrap();
         tools.last_mut().unwrap().description = Some("x".repeat(PAGE_BYTES).into());

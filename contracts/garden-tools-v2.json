@@ -81,7 +81,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -1127,7 +1127,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -2372,7 +2372,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -4341,7 +4341,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -5271,7 +5271,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -6509,7 +6509,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [
@@ -7727,7 +7727,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9_.:-]+$",
-                "description": "Host conversation identifier. Required after the owner configures conversation memory controls; it selects saved policy and never expands the current grant."
+                "description": "Omit unless the owner gave you this exact ID; never invent one. Selects saved controls; never expands the grant."
               }
             },
             "required": [

@@ -387,6 +387,50 @@ fn both_never_expands_a_grant_and_unknown_bindings_do_not_fallback() {
 }
 
 #[test]
+fn an_invented_conversation_is_refused_with_a_way_back() {
+    let f = Fixture::new();
+    f.write("Shared record", "VISIBLE_WITHOUT_AN_ID");
+    let mut plain = f.reader.clone();
+    plain.conversation_id = None;
+    let invented = json!({"query":"Shared record","conversationId":"claude-code-session"});
+    let error = f
+        .store
+        .v1_call(&plain, "mother_search_context", invented.clone())
+        .unwrap_err();
+    assert_eq!(error.code(), "CONVERSATION_REQUIRED");
+    assert!(error.to_string().contains("retry without it"), "{error}");
+    let retry = json!({"query":"Shared record"});
+    let found = f
+        .store
+        .v1_call(&plain, "mother_search_context", retry.clone())
+        .unwrap();
+    assert!(found.to_string().contains("VISIBLE_WITHOUT_AN_ID"));
+
+    // With saved controls, leaving the ID out opens nothing.
+    f.choose("work", "off");
+    for args in [invented, retry] {
+        let error = f
+            .store
+            .v1_call(&plain, "mother_search_context", args)
+            .unwrap_err();
+        assert_eq!(error.code(), "CONVERSATION_REQUIRED");
+        assert!(!error.to_string().contains("retry without it"), "{error}");
+    }
+
+    // A bound connection refuses another ID and keeps its own without one.
+    let bound = Auth {
+        conversation_id: Some("conversation:one".into()),
+        ..plain
+    };
+    let mut args = json!({"conversationId":"claude-code-session"});
+    let error = bound.with_conversation(&mut args).unwrap_err();
+    assert_eq!(error.code(), "INVALID_INPUT");
+    assert!(error.to_string().contains("Omit conversationId"), "{error}");
+    let kept = bound.with_conversation(&mut json!({})).unwrap();
+    assert_eq!(kept.conversation_id, bound.conversation_id);
+}
+
+#[test]
 fn caller_cannot_switch_to_a_more_permissive_saved_conversation() {
     let f = Fixture::new();
     let original = f.write("Personal record", "DO_NOT_INJECT");
