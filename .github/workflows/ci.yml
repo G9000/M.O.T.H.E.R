@@ -46,8 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
+        os: [ubuntu-latest, windows-latest]
+    steps: &checks
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -66,3 +66,64 @@ jobs:
       - name: Build standalone Windows recovery tools
         if: runner.os == 'Windows'
         run: cargo build --release --locked -p mother-supervisor --bins
+      - name: Check that the Windows build reports this commit
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          revision=$(target/release/mother.exe --tray-component | jq -r .revision)
+          test "$revision" = "$(git rev-parse HEAD)"
+      - name: Keep the tested Windows build for publishing
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            target/release/mother.exe
+            target/release/mother-tray.exe
+            target/release/mother-supervisor.exe
+            target/release/owner-start.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  # Separate from the matrix so a shortage of macOS runners cannot hold back a Windows build.
+  macos:
+    name: macos-latest
+    runs-on: macos-latest
+    steps: *checks
+
+  release:
+    name: Publish Windows build
+    needs: [frontend, check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: windows
+      - name: Publish unless only documentation changed
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on. Its own run publishes the next build."
+            exit 0
+          fi
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq \
+            '[.[] | select((.draft or .prerelease) | not)][0].target_commitish // empty')
+          if [ -n "$previous" ] && git diff --quiet "$previous" HEAD -- . ':!docs' ':!*.md' ':!.github'; then
+            echo "Nothing in the Windows build has changed since $previous."
+            exit 0
+          fi
+          {
+            echo "Windows x64 build of $GITHUB_SHA. Install it from the tray with **Check for updates**."
+            echo
+            git log --no-merges --max-count=30 --format='- %s' "${previous:+$previous..}HEAD"
+          } > notes.md
+          gh release create "windows-$GITHUB_RUN_NUMBER" windows/*.exe --latest \
+            --target "$GITHUB_SHA" --title "Windows build $GITHUB_RUN_NUMBER" --notes-file notes.md
