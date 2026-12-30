@@ -140,12 +140,7 @@ impl Drop for Menu {
     }
 }
 
-pub(super) fn show(
-    hwnd: HWND,
-    mode: Launcher,
-    status: Status,
-    busy: Option<&str>,
-) -> io::Result<Choice> {
+fn build(status: Status, busy: Option<&str>) -> io::Result<Menu> {
     // SAFETY: creates a new thread-owned menu with no parameters.
     let raw = unsafe { win::CreatePopupMenu() };
     if raw.is_null() {
@@ -183,6 +178,16 @@ pub(super) fn show(
     )?;
     menu.add("", 0, false)?;
     menu.add("E&xit tray", QUIT, idle)?;
+    Ok(menu)
+}
+
+pub(super) fn show(
+    hwnd: HWND,
+    mode: Launcher,
+    status: Status,
+    busy: Option<&str>,
+) -> io::Result<Choice> {
+    let menu = build(status, busy)?;
     Ok(match menu.select(hwnd) {
         OPEN => Choice::Run(Action::Open),
         PAUSE
@@ -198,4 +203,44 @@ pub(super) fn show(
         QUIT => Choice::Exit,
         _ => Choice::Dismiss,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn enabled(menu: &Menu, command: usize) -> bool {
+        // SAFETY: the menu remains owned by this thread and the query never invokes the command.
+        let flags = unsafe { win::GetMenuState(menu.0, command as u32, win::MF_BYCOMMAND) };
+        flags != u32::MAX && flags & (win::MF_GRAYED | win::MF_DISABLED) == 0
+    }
+
+    #[test]
+    fn native_menu_offers_only_actions_valid_for_the_current_owner() -> io::Result<()> {
+        let commands = [OPEN, PAUSE, RESUME, UPDATE, QUIT];
+        for (health, expected) in [
+            (Health::Online, [true, true, false, true, true]),
+            (Health::Maintenance, [true, false, true, false, true]),
+            (Health::RecoveryOff, [true, false, true, false, true]),
+            (Health::Paused, [false, false, true, false, true]),
+            (Health::Stopped, [false, false, true, false, true]),
+            (Health::Starting, [false, false, false, false, true]),
+            (Health::Stalled, [false, false, false, false, true]),
+        ] {
+            let status = Status {
+                health,
+                tunnel: Some("ChatGPT · connected"),
+                rearm: false,
+            };
+            let menu = build(status, None)?;
+            assert_eq!(
+                commands.map(|id| enabled(&menu, id)),
+                expected,
+                "{health:?}"
+            );
+            let busy = build(status, Some("Installing update…"))?;
+            assert!(!commands.iter().any(|&id| enabled(&busy, id)));
+        }
+        Ok(())
+    }
 }

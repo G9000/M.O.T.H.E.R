@@ -18,13 +18,14 @@ fn pixels(health: Health) -> Vec<u32> {
         Health::Starting => 0xff60a5fa,
         _ => 0xfffbbf24,
     };
-    for (i, pixel) in LOGO.chunks_exact(4).enumerate() {
+    let (pixels, _) = LOGO.as_chunks::<4>();
+    for (i, &[red, green, blue, alpha]) in pixels.iter().enumerate() {
         let (x, y) = (i % SIZE, i / SIZE);
         let d = x.abs_diff(51).pow(2) + y.abs_diff(51).pow(2);
         let color = match d {
             0..=81 => dot,
             82..=144 => 0xff182028,
-            _ => u32::from_le_bytes([pixel[2], pixel[1], pixel[0], pixel[3]]),
+            _ => u32::from_le_bytes([blue, green, red, alpha]),
         };
         dib[10 + (SIZE - y - 1) * SIZE + x] = color;
     }
