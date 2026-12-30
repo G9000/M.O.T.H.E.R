@@ -5,6 +5,7 @@
 - The [Windows tray](windows-supervisor.md#update-from-github) can check GitHub for a newer build, verify its published checksums and install it with the same rollback as a local build. Pushes to `main` publish the Windows programs after their checks pass.
 - Commands that open a browser on Windows now start it. The earlier launch reported success without opening a page.
 - Search tools and Ask now say when a suggested source may only share words with the question. Tool descriptions tell assistants to report a missing detail as not recorded. A [test on separate stories](benchmarks/evidence-signals.md) shows why stricter filtering was rejected. Search results are unchanged.
+- The first [live assistant run](tool-use-evaluation.md#live-30-december-2026) is recorded. Claude Haiku 5.5 reported a missing detail correctly on 23 of 24 questions with both the old and new tool wording.
 
 ## 29 December 2026
 

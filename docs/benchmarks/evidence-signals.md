@@ -42,9 +42,10 @@ a source, and it lost 11 of 63 correct ones.
 ## What to try next
 
 Deciding whether a record states the requested detail needs a model that
-reads both. The connected assistant can do this. We have not measured whether
-the new wording changes its answers. The
-[live tool-use lane](../tool-use-evaluation.md#live-lane-opt-in) can test that.
+reads both. The connected assistant can do this. In a
+[small live run](../tool-use-evaluation.md#live-30-december-2026), Claude Haiku
+5.5 handled 23 of 24 near misses correctly with either wording. The new wording
+made no measurable difference. Other assistants have not been tested.
 Do not add more word rules without a gain on new stories.
 
 The stories are retired and stay outside Git. These are the SHA-256 digests

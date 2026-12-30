@@ -140,13 +140,46 @@ No call was rejected as invalid input and none named an unadvertised tool. The
 error results are the ones the conflict, denied-write and receipt cases set up on
 purpose. This confirms the fixtures and scorer only; it measures no model.
 
-### Live
+### Live, 30 December 2026
 
-No live run is recorded yet.
+This run asked whether Claude Code reports a missing detail as not recorded, and
+whether the 30 December change to the tool descriptions and session instructions
+matters. It did not use the 46 cases above. It used the 24 invented stories from the
+[evidence test](benchmarks/evidence-signals.md), in one Garden of 72 records and 12
+languages. Each story gave one question its records answer and one near miss they do
+not. Claude Code 2.1.358 ran Claude Haiku 5.5 once per question and wording.
+
+| Wording | Answered correctly | Missing detail reported cleanly | Errors | Writes |
+| --- | --- | --- | --- | --- |
+| Before (`679d3f8`) | 23 of 24 | 23 of 24 | 0 | 0 |
+| After (`10112f7`) | 24 of 24 | 23 of 24 | 0 | 0 |
+
+This shows no measurable difference between the wordings. The old wording was already
+near the ceiling, so 24 questions could not show a gain. Search suggested a source for
+22 of the 24 near misses under both wordings, and the model still said the detail was
+missing in nearly every case.
+
+The three problems were:
+
+- Before: two Korean and English searches found nothing, and the model gave general
+  orchid advice although a record held the answer.
+- Before: it said a bakery's name was not recorded, then offered one built from the
+  owner's name as the name it is known by.
+- After: asked who gave a grandfather his watch, it said who he gave it to and never
+  said the answer was missing.
+
+Sessions that opened no full record rose from 2 of 48 to 9 of 48 with the new wording.
+We did not plan to measure this. These records are short enough to appear whole in
+search results, so it may not matter here. Check it on longer records.
+
+Claude graded the answers with the wording labels hidden, and no person checked the
+grades. The stories had already been used to test search. The Garden had no embedding
+model, so search used words only. A two-session pilot came first and is not counted.
+The outside suite and reports stay out of Git.
 
 ## Limits
 
-- Small, public, hand-authored cases. Results are not comparable with any published
+- Small, hand-authored cases. Results are not comparable with any published
   benchmark and do not estimate behaviour on a real Garden.
 - Answers are checked by matching authored strings. Free-form answer quality and the
   wording of an abstention are not judged; there is no model judge.
