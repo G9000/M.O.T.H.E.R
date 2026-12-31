@@ -245,6 +245,7 @@
   padding:14px;
 }
 .rcuration-fields :is(label,p) {flex-basis:100%;}
+.rdates {flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;}
 .rcuration-fields input {max-width:100%;margin-left:4px;}
 .rcuration-fields :is(input,button),.reader :is(.rcopy,.chip) {
   color:var(--ink);

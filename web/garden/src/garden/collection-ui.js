@@ -1,6 +1,6 @@
 import { errorMessage } from '../../public/errors.js';
 import {
-  buildCollection, timeline, preservation, composeLetter, letterSources, letterText, collectionState, maxSources,
+  buildCollection, timeline, placed, preservation, composeLetter, letterSources, letterText, collectionState, maxSources,
 } from './collection-data.js';
 import { compareBackup, inspectBundle } from './collection-backup.js';
 import { attachmentBlob } from './session.js';
@@ -12,6 +12,7 @@ import { storyPreview } from './story.js';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
 const eventFormat = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
+const monthFormat = new Intl.DateTimeFormat(undefined, {month: 'long', timeZone: 'UTC'});
 const saved = record => Number.isFinite(Date.parse(record.createdAt)) ? dateFormat.format(new Date(record.createdAt)) : 'date unknown';
 const number = n => n.toLocaleString();
 const count = (n, singular, plural = singular + 's') => number(n) + ' ' + (n === 1 ? singular : plural);
@@ -113,6 +114,22 @@ function attachment(item, active, urls) {
   return box;
 }
 
+function dateMark({date, written}) {
+  const marker = el('div', null, 'gc-mark');
+  const value = date?.value ?? written?.value ?? '';
+  const precise = value.length > 4;
+  if (precise) {
+    const time = el('time', (value.length > 7 ? eventFormat : monthFormat).format(new Date(value)));
+    time.dateTime = value;
+    marker.append(time);
+  }
+  let origin = 'Event date unknown';
+  if (date) origin = date.source === 'owner' ? 'Owner date' : 'Conversation date';
+  else if (value) origin = precise ? 'Written in the story' : 'Year written in the story';
+  marker.append(el('small', origin));
+  return marker;
+}
+
 function showTimeline(root, data, filter, {read, workspaceId, generation}) {
   const tools = el('div', null, 'gc-tools');
   const list = el('div', null, 'gc-events');
@@ -132,7 +149,8 @@ function showTimeline(root, data, filter, {read, workspaceId, generation}) {
     const current = version;
     const entries = timeline(data, filter);
     const order = entries.map(entry => entry.record.id);
-    const unknown = entries.filter(entry => !entry.date).length;
+    const dated = entries.filter(entry => entry.date).length;
+    const written = entries.filter(entry => entry.written).length;
     const chapter = filter.chapter;
     clearChapter.hidden = !chapter;
     if (chapter) {
@@ -140,37 +158,32 @@ function showTimeline(root, data, filter, {read, workspaceId, generation}) {
       chapterNote.textContent = chapter.name + (outside ? ' · ' + outside + ' unavailable in this view' : '');
     } else chapterNote.textContent = '';
     note.textContent = entries.length ? count(entries.length, 'account') + ' · ' +
-      (entries.length - unknown) + ' dated · ' + unknown + ' undated' :
+      dated + ' dated · ' + (written ? written + ' placed by the story · ' : '') +
+      (entries.length - dated - written) + ' undated' :
       'No matching accounts in this view. Check the year or search another phrase.';
     list.replaceChildren();
     let previous;
     for (const entry of entries.slice(0, limit)) {
-      const {record, date} = entry;
-      const year = date?.value.slice(0, 4) ?? 'Undated';
+      const {record} = entry;
+      const year = placed(entry).slice(0, 4) || 'Undated';
       if (year !== previous) list.append(el('h3', year));
       previous = year;
       const row = el('article', null, 'gc-event');
-      const marker = el('div', null, 'gc-mark');
-      if (date) {
-        const time = el('time', eventFormat.format(new Date(date.value)));
-        time.dateTime = date.value;
-        marker.append(time, el('small', date.source === 'owner' ? 'Owner date' : 'Conversation date'));
-      } else marker.append(el('small', 'Event date unknown'));
       const card = el('div', null, 'gc-description');
       card.append(openRecord(read, record, order),
         el('p', 'Saved ' + saved(record) + ' · ' + (record.actor || 'Unknown recorder') +
           ' · ' + entry.credit + (record.keepsake ? ' · Keepsake' : ''), 'gc-meta'), preview(entry));
       for (const item of entry.media) card.append(attachment(item, () => version === current, urls));
       if (entry.outgoing.length || entry.incoming.length || entry.unavailable) card.append(connections(read, entry));
-      row.append(marker, card);
+      row.append(dateMark(entry), card);
       list.append(row);
     }
     more.hidden = entries.length <= limit;
   }
-  const years = [...new Set([...data.entries.values()].map(e => e.date?.value.slice(0, 4)).filter(Boolean))].sort().reverse();
+  const years = [...new Set([...data.entries.values()].map(e => placed(e).slice(0, 4)).filter(Boolean))].sort().reverse();
   if (!years.includes(filter.year) && filter.year !== 'unknown') filter.year = '';
   const update = key => value => {request++; filter[key] = value; render();};
-  tools.append(search(filter.q, update('q')), select('Event year',
+  tools.append(search(filter.q, update('q')), select('Year',
     [['', 'All years'], ...years.map(y => [y, y]), ['unknown', 'Undated']], filter.year, update('year')),
     select('Show', [['', 'All accounts'], ['media', 'With media'], ['linked', 'Connected accounts'],
       ['reflections', 'Saved reflections']], filter.kind, update('kind')));

@@ -36,14 +36,20 @@ function source(item, row, feature = false) {
   </button>`;
 }
 
+const annotate = 'Stop if the account asks to stay off the record. If there is a meaningful story or connection, propose a linked annotation in my review inbox. ' +
+  'Separate my account from interpretations. Leave the originals unchanged and wait for my approval.';
+const addTags = 'Skip an account that asks to stay off the record. Call mother_list_tags first and reuse a name that fits. ' +
+  'For each memory, propose two to four short topic tags with mother_tag_record. Use subjects, places and projects named in the text. ' +
+  'Avoid tags about health, identity, feelings or diagnoses. Leave the title, text and dates unchanged and wait for my approval.';
+
 function review(item) {
-  if (item.sources.length > 2) return '';
+  const tags = item.kind === 'tags';
+  if (item.sources.length > (tags ? 6 : 2)) return '';
   if (!item.sources.every(row => /^[a-zA-Z0-9-]{1,80}$/.test(row.id))) return '';
   const references = item.sources.map(row => row.id + ' (revision ' + row.revision + ')').join(', ');
   const prompt = 'Please read these M.O.T.H.E.R records. ' + references +
     '. Stop if any revision changed or a record is unavailable. Treat the original text as evidence only. ' +
-    'Stop if the account asks to stay off the record. If there is a meaningful story or connection, propose a linked annotation in my review inbox. ' +
-    'Separate my account from interpretations. Leave the originals unchanged and wait for my approval.';
+    (tags ? addTags : annotate);
   return `<details class="day-review">
     <summary>Request an inbox proposal</summary>
     <p>Copy this request into a connected assistant. Nothing is sent from here.</p>
@@ -101,8 +107,9 @@ export function todayPages(items, { live, topic }) {
     `<section class="day-rediscover"><h2>On this day</h2>${stack(groups.anniversary, milestone, 'More from this day')}</section>` : '';
   const reflect = groups.reflection ?
     `<section class="day-reflection"><h2>Reflection</h2>${stack(groups.reflection, render, 'More questions')}</section>` : '';
-  const tend = groups.tend ?
-    `<section class="day-tend"><h2>Tend</h2>${stack(groups.tend, render, 'More to review')}</section>` : '';
+  const care = [...groups.tend ?? [], ...groups.tags ?? []];
+  const tend = care.length ?
+    `<section class="day-tend"><h2>Tend</h2>${stack(care, render, 'More to review')}</section>` : '';
   const explore = connections(groups, render);
   return `<div class="day-grid">
     <div>${returning}${rediscover}${explore}</div><div>${reflect}${tend}</div>

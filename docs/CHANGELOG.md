@@ -1,5 +1,11 @@
 # Documentation changes
 
+## 1 January 2027
+
+- The [Timeline](garden-explorer.md#timeline) places a memory without an event date under the first date written in its story, and labels it that way. Ask, On this day and comparisons still use event dates only.
+- [Memory settings](garden-explorer.md#curate-an-account-while-reading) offers full dates found in the story when a memory has no event date. You still choose and save.
+- Today's **Tend** and `mother_reflect` with `{"focus":"tags"}` list memories without [tags](memory-tags.md), so any connected assistant can propose some for your review. The default mix of suggestions is unchanged.
+
 ## 31 December 2026
 
 - Tools now tell assistants to leave out `conversationId` unless the owner gave them one. If an assistant invents an ID, the [error](memory-controls.md) says to retry without it. An assistant had given up on memory after this refusal in a [live test](tool-use-evaluation.md#live-long-records-30-december-2026). With the new error it [recovered in 6 of 6 sessions](tool-use-evaluation.md#live-refused-conversation-id-31-december-2026), up from 0 of 6. Access rules are unchanged.

@@ -403,6 +403,37 @@ fn anniversaries<'a>(
     found.into_iter().map(|(_, a)| a.id).collect()
 }
 
+/// Tags drive themes and connections, so offer a few untagged accounts at a time.
+/// Clients ask for these by name. They stay out of the default mix.
+fn untagged(cards: &mut Cards<'_>, rows: &[Account<'_>]) {
+    if cards
+        .client
+        .is_some_and(|r| r.focus.as_deref() != Some("tags"))
+    {
+        return;
+    }
+    let missing = rows
+        .iter()
+        .filter(|a| a.narrative && a.record["kind"] == "memory")
+        .filter(|a| a.record["tags"].as_array().is_none_or(Vec::is_empty))
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        return;
+    }
+    let (title, count) = match missing.len() {
+        1 => ("A memory without tags", "One memory here has".to_owned()),
+        n => ("Memories without tags", format!("{n} memories here have")),
+    };
+    cards.add(
+        "tags",
+        title,
+        &format!(
+            "{count} no tags. A shared topic tag links related stories and makes them easier to find."
+        ),
+        &missing[..missing.len().min(6)],
+    );
+}
+
 pub(super) fn suggest(
     records: &[Value],
     topic: Option<&str>,
@@ -453,6 +484,7 @@ pub(super) fn suggest(
             );
         }
     }
+    untagged(&mut cards, &rows);
     let returning = anniversaries(&mut cards, &rows, day);
     let mut memories = rows.iter().filter(|r| r.narrative).collect::<Vec<_>>();
     let index = day.num_days_from_ce().unsigned_abs() as usize;

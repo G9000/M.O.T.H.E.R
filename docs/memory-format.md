@@ -59,7 +59,7 @@ The final `## Details` block is optional. Keep the labels as shown, in any order
 | A calendar event | Use the owner's **Keepsake & event date** control or the dedicated event date in a [selected conversation](claude-code-capture.md). |
 | Save and revision times | The service supplies them. The reader shows the timestamp in UTC, separately from the story's period. |
 
-The reader displays a recorded event date first. Otherwise **Dated** marks a period supplied by the writer or taken from a clear date prefix in an older title. **Saved** gives the recording date. A written period never sets a calendar event or changes date filters. Open **Source & timing** to inspect the details and copy a source address. The Garden does not open that address.
+The reader displays a recorded event date first. Otherwise **Dated** marks a period supplied by the writer or taken from a clear date prefix in an older title. **Saved** gives the recording date. A written period never sets a calendar event. It can place an undated memory in the [Timeline](garden-explorer.md#timeline), where it is labeled as written in the story. Date filters in Ask still need an event date. Open **Source & timing** to inspect the details and copy a source address. The Garden does not open that address.
 
 ## How connected writers get this format
 

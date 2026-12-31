@@ -4,9 +4,11 @@ import { attachmentBlob, saveCuration } from './session.js';
 import { archived, inMemoryView } from './browse.js';
 import { archiveChange, archiveControls, archiveNotice } from './archival.js';
 import { createCuration } from './curation.js';
+import { chapterEventDate } from './chapters.js';
 import { areaName, kindName, letterTitle, readingDate, readingTitle, recordDate, reflection, titlePeriod } from './identity.js';
 import { storyHtml } from './prose.js';
 import { story } from './story.js';
+import { storyDays } from './story-dates.js';
 import { connections, esc, fitChoices, icon, navigation } from './reading-nav.js';
 import { keep, readingStyle, recall } from './reading-style.js';
 import { conversation, conversationHtml } from './conversation.js';
@@ -36,6 +38,16 @@ function stamp(t) {
 const writer = (w) => (w ? (w === 'chatgpt' ? 'ChatGPT' : esc(w)) : 'a writer not recorded here');
 
 export { readingTitle };
+
+/** Offer full dates from the story. Choosing one fills the field. Saving stays a separate step. */
+export function dateChoices(r, disabled = '') {
+  const days = chapterEventDate(r) ? [] : storyDays(r);
+  if (!days.length) return '';
+  return `<div class="rdates" role="group" aria-label="Dates written in this story">
+        <p>Written in this story. Choose the day it happened, then save.</p>
+        ${days.map(value => `<button type="button" data-story-date="${value}" ${disabled}>${utcDay.format(new Date(value))}</button>`).join('')}
+      </div>`;
+}
 
 // Older letters sometimes carry this exact dateline in the body. Keep its privacy
 // marking visible and preserve the literal text in the source disclosure.
@@ -224,6 +236,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       <p class="rmeta">${archived(r) ? 'Archived · Excluded from ordinary recall' : r.keepsake ? 'Keepsake · Set aside from ordinary recall' : 'No keepsake restriction'}</p>
       <button data-curate="keepsake" ${disabled}>${r.keepsake ? 'Release keepsake' : 'Mark as keepsake'}</button>
       <label>Event date <input type="date" data-curation-date value="${esc(r.eventDate?.value || '')}" ${disabled}></label>
+      ${dateChoices(r, disabled)}
       <button data-curate="date" ${disabled}>Save event date</button>
       <button data-curate="clear" ${disabled || (!r.eventDate?.value ? 'disabled' : '')}>Clear event date</button>
       ${curation.pending ? `<button data-curate="check" ${curation.busy ? 'disabled' : ''}>Check save</button>` : ''}
@@ -632,6 +645,9 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       const controls = t.closest('details');
       controls.open = false;
       controls.querySelector('summary').focus();
+    } else if (t.dataset.storyDate) {
+      root.querySelector('[data-curation-date]').value = t.dataset.storyDate;
+      root.querySelector('[data-curate="date"]').focus();
     } else if (t.dataset.curate) void curate(t.dataset.curate);
     else if (t.dataset.attachment !== undefined) void openAttachment(t);
     else if (t.dataset.close !== undefined) close();

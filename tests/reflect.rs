@@ -533,3 +533,37 @@ fn on_this_day_uses_past_event_dates_and_leaves_the_default_mix_alone() {
     assert_eq!(named["items"][0]["sources"][0]["id"], undated);
     assert_eq!(named["items"][0]["title"], "4 years ago");
 }
+
+#[test]
+fn untagged_memories_are_offered_by_name_without_changing_the_default_mix() {
+    let f = Fixture::new();
+    let mut tagged = story("The kiln", "It arrived on a cart.");
+    tagged["tags"] = json!(["ceramics"]);
+    let tagged = f.save(tagged);
+    let mut guess = story("A guess", "Perhaps it hummed.");
+    guess["basis"] = json!("model_inference");
+    let guess = f.save(guess);
+    let declined = f.save(story("The glaze", "Off the record, it cracked."));
+    assert_eq!(f.recall(json!({"focus":"tags"}))["items"], json!([]));
+    assert!(items(&f.today("memories"), "tags").is_empty());
+
+    let first = f.save(story("The wheel", "It needed new belts."));
+    let one = f.recall(json!({"focus":"tags"}));
+    assert_eq!(one["items"][0]["title"], "A memory without tags");
+    assert_eq!(one["items"][0]["sources"][0]["id"], first);
+    assert_eq!(one["items"][0]["sources"][0]["revision"], 1);
+    for n in 0..7 {
+        f.save(story(&format!("Shelf {n}"), "It holds bowls."));
+    }
+    for page in [f.recall(json!({"focus":"tags"})), f.today("memories")] {
+        let card = &items(&page, "tags")[0];
+        assert!(card["reason"].as_str().unwrap().starts_with("8 memories"));
+        assert_eq!(card["sources"].as_array().unwrap().len(), 6);
+        for id in [&tagged, &guess, &declined] {
+            assert!(!card.to_string().contains(id));
+        }
+    }
+    assert!(items(&f.recall(json!({})), "tags").is_empty());
+    assert!(items(&f.recall(json!({"focus":"tend"})), "tags").is_empty());
+    assert_eq!(f.store.v1_inbox_list().unwrap()["proposals"], json!([]));
+}

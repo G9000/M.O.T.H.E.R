@@ -24,9 +24,10 @@ Ask “How has my approach to ceramics changed?” or “What commitments did I 
 | What keeps coming up? | `{"focus":"theme","limit":3}` |
 | Which commitments might I want to revisit? | `{"focus":"promise"}` |
 | Which accounts are dated on this calendar day in earlier years? | `{"focus":"anniversary"}` |
+| Which memories have no tags yet? | `{"focus":"tags"}` |
 | Is there a personal story in an active handoff? | `{"focus":"tend","includeWorking":true}` |
 
-All fields are optional. Choose a topic of up to 120 characters, a tag with `#`, or leave the topic out. An exact project name can include its registered aliases on a full-access connection. Shared clients use only the words and tag aliases in their granted records. The other focus options are `connection` and `reflection`. `anniversary` uses the owner service's current UTC date and appears only when you ask for it. Without a focus the service mixes the other categories, returning up to five prompts. Set `limit` from 1 to 6. It returns at most three per category.
+All fields are optional. Choose a topic of up to 120 characters, a tag with `#`, or leave the topic out. An exact project name can include its registered aliases on a full-access connection. Shared clients use only the words and tag aliases in their granted records. The other focus options are `connection` and `reflection`. `anniversary` uses the owner service's current UTC date and appears only when you ask for it. `tags` also appears only on request. It returns up to six untagged memories in one suggestion, with the total in `reason`. Propose tags for them with [`mother_tag_record`](memory-tags.md#reviewing-changes-to-existing-memories). Without a focus the service mixes the other categories, returning up to five prompts. Set `limit` from 1 to 6. It returns at most three per category.
 
 Open each `sources[].id` with `mother_get_record`, check the revision and cite the original before answering. A direct link can point to an assistant interpretation. For comparisons, the service needs two different event dates on accounts attributed to the owner or confirmed decisions. Read both before saying anything changed. A promise prompt comes from selected first-person wording in an owner's account. It cannot determine whether a commitment is still open. Keep the distinction between the original account and your reading of it.
 

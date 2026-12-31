@@ -58,7 +58,7 @@ Select **Today** in the walk toolbar (the calendar on small screens), use the ma
 - **Rediscover** offers a story for the local calendar day, favoring dated accounts, episodes, preferences and possible commitments. It skips the stories already shown in **On this day**. The page remembers up to 50 recently opened record IDs in this tab to give other stories a turn. Reloading forgets that list. Reflection uses a different account from Rediscover when one is available.
 - **Connections** brings related accounts together. Try **Over time** to compare accounts on different event dates. **Recurring themes** and **Commitments** offer other ways to explore when evidence is available. Select an account and use **Previous** or **Next** in the reader to compare the originals.
 - **Reflection** offers a question and its sources. A suggested connection or an open task alone cannot establish how you felt, what changed or whether you made a promise. The labels distinguish your account, saved sources and assistant interpretations. **Saved** marks a recording date.
-- **Tend** offers records to review in **Sources**. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. Today never submits proposals or rewrites records.
+- **Tend** offers records to review in **Sources**. In the live Garden, expand **Request an inbox proposal** on a suggestion with one or two sources to copy a request with its source IDs and revisions. You decide whether to give it to a connected assistant. [Review the proposal](living-memory.md) before approving anything. When memories in the view have no tags, Tend lists up to six of them with a request for topic tags. Each suggestion arrives in your inbox separately, and the next six appear once you approve some. Today never submits proposals or rewrites records.
 
 If you leave Today open overnight, it checks the local date each minute and when you return to the tab. It keeps your topic, filters and unfinished search text. It waits while you read a story, focus a suggestion or keep a review request open.
 
@@ -200,7 +200,11 @@ Use the left and right arrows to compare other connections. **Visit memory** fol
 
 ## Timeline
 
-The timeline groups active memories by explicit event date. An owner-set date takes precedence over a preserved selected conversation's date. Undated records stay in their own group. Filter by year, chapter file, linked media, saved reflections or labels supplied in the source. The page recognizes explicit Person, Place, Subject and Topic lines and named conversation speakers. It does not infer relationships. Open an account to check the exact source.
+The timeline groups active memories by year. An event date places a memory first, and an owner-set date takes precedence over a preserved selected conversation's date. Without one, the memory goes under the first date written in its story and says **Written in the story**. The rest stay under **Undated**.
+
+A written date can be a full day, a month or a year, such as “14 March 2024”, “June 2025” or “since 2023”. The **When** line in [Details](memory-format.md) comes first, then a dated title, then the story. The timeline reads English month names, ISO dates and Chinese or Japanese dates. It leaves out assistant interpretations, saved conversations and dates later than the last save. The first date in a story can belong to a side remark, so open the memory to check. A written date never counts as an event date in Ask, **On this day** or comparisons.
+
+Filter by year, chapter file, linked media, saved reflections or labels supplied in the source. The page recognizes explicit Person, Place, Subject and Topic lines and named conversation speakers. It does not infer relationships. Open an account to check the exact source.
 
 ## Letters
 
@@ -236,7 +240,7 @@ Backup status starts unknown. Where the browser supports folder selection and We
 
 ## Curate an account while reading
 
-In a live memory open **•••** and choose **Memory settings**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. Clearing an override leaves a source conversation's date intact.
+In a live memory open **•••** and choose **Memory settings**. **Mark as keepsake** sets an account aside from ordinary recall. **Release keepsake** makes it eligible again. A newly hidden account leaves the current selection. Enable **Include keepsakes** to find it again. Save or clear an event date separately. If the story contains full dates and has no event date, **Written in this story** offers up to three of them. Choosing one fills the field. Nothing changes until you select **Save event date**. Clearing an override leaves a source conversation's date intact.
 
 These owner settings preserve the original text, authorship, revision and timestamps. A stale save requires review of the current state. After a lost response, **Check save** resends the identical operation for its immutable receipt. Browser session storage is required for edits. A backup carries the settings. Restore starts fresh counters in a new generation. Offline snapshots remain read-only.
 

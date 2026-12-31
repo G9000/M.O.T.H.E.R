@@ -2,7 +2,7 @@ import { eligible, inArea, snapshotPage, splitClue } from './browse.js';
 import { chapterEventDate } from './chapters.js';
 import { readToday } from './session.js';
 
-const kinds = new Set(['rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend', 'anniversary']);
+const kinds = new Set(['rediscover', 'connection', 'change', 'theme', 'promise', 'reflection', 'tend', 'tags', 'anniversary']);
 
 function skipReflection(row) {
   if (row.truncated) return true;

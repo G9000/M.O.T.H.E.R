@@ -178,7 +178,14 @@ pub(super) fn reflect(
     if !matches!(
         request.focus.as_deref(),
         None | Some(
-            "theme" | "change" | "connection" | "promise" | "reflection" | "tend" | "anniversary"
+            "theme"
+                | "change"
+                | "connection"
+                | "promise"
+                | "reflection"
+                | "tend"
+                | "tags"
+                | "anniversary"
         )
     ) || !(1..=6).contains(&request.limit.unwrap_or(5))
     {

@@ -44,6 +44,8 @@ To browse by tags alone use `mother_get_context` with `{"tags":["community","wor
 
 ## Reviewing changes to existing memories
 
+To find memories without tags, call `mother_reflect` with `{"focus":"tags"}`, or open **Today** in the Garden and look under [Tend](garden-explorer.md#today). A memory stays on the list until its proposal is approved, so check for a pending one before proposing again.
+
 Read the full current record first. Each tool below takes one memory's `id`, `expectedRevision`, current `workspaceId` and `generation`, and a fresh `operationId` UUID. Supply conversation and destination fields when required by the owner's settings. The caller needs read access and proposal or memory write authority. Each tool submits one proposal to the Living Memory inbox.
 
 | Tool | Additional fields | Effect after approval |

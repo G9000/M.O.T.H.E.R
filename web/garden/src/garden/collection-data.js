@@ -4,6 +4,7 @@ import { accountLabels } from './labels.js';
 import { chapterEventDate } from './chapters.js';
 import { describe } from './media.js';
 import { eligible as current } from './browse.js';
+import { storyDates } from './story-dates.js';
 
 const review = record => record.sourceReview?.state === 'needs_review';
 const account = record => ['memory', 'artifact'].includes(record.kind) && record.status === 'active' && current(record);
@@ -39,7 +40,7 @@ export function buildCollection(records, listing = {}) {
       {value: record.capturedEventDate, source: 'selected conversation'} : null);
     const labels = accountLabels(record);
     entries.set(record.id, {
-      record, date, media: [], labels, text: passage(record, labels),
+      record, date, written: date ? undefined : storyDates(record)[0], media: [], labels, text: passage(record, labels),
       incoming: [], outgoing: [], unavailable: 0, credit: credit(record),
     });
   }
@@ -63,6 +64,9 @@ export function buildCollection(records, listing = {}) {
   return {records, entries, byId, listing};
 }
 
+/** An event date places an account first. Without one, a date written in its story does. */
+export const placed = entry => entry.date?.value ?? entry.written?.value ?? '';
+
 /** Saved timestamps order ties within a day or the undated group.
  * @param {ReturnType<typeof buildCollection>} data
  * @param {{q?: string, year?: string, kind?: string, label?: string, chapter?: {records: string[]} | null}} filters
@@ -74,12 +78,12 @@ export function timeline({entries}, filters = {}) {
   return [...entries.values()].filter(entry => {
     if (chapterIds && !chapterIds.has(entry.record.id)) return false;
     if (label && !entry.labels.has(label)) return false;
-    if (year && year !== (entry.date?.value.slice(0, 4) ?? 'unknown')) return false;
+    if (year && year !== (placed(entry).slice(0, 4) || 'unknown')) return false;
     if (kind === 'media' && !entry.media.length) return false;
     if (kind === 'linked' && !entry.incoming.length && !entry.outgoing.length) return false;
     if (kind === 'reflections' && !reflection(entry.record)) return false;
     return terms.every(term => entry.search.includes(term));
-  }).sort((a, b) => (b.date?.value ?? '').localeCompare(a.date?.value ?? '') ||
+  }).sort((a, b) => placed(b).localeCompare(placed(a)) ||
     (b.record.createdAt ?? '').localeCompare(a.record.createdAt ?? '') || a.record.id.localeCompare(b.record.id));
 }
 
