@@ -12,6 +12,9 @@ import { highlights, joystick } from './highlights.js';
 import { controls } from './controls.js';
 import { readingLabel, recordDate, readingTitle, markerDetail } from '../garden/identity.js';
 import { memoryLabel, revealCurrent } from '../garden/reading-nav.js';
+import { openingLine } from '../garden/prose.js';
+import { keep, recall } from '../garden/reading-style.js';
+import { walkSettings } from './settings.js';
 import { mountJournal } from './journal.js';
 import { journey, pathIndex } from './paths.js';
 import { createGreeting } from './statue.js';
@@ -239,6 +242,9 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     const placeName = active.cutting ? 'Garden entrance' : PLACES[place].name;
     here.textContent = placeName;
     ui('title').title = ui('title').textContent = readingTitle(record);
+    const opening = inspecting ? '' : openingLine(record);
+    ui('opening').hidden = !opening;
+    ui('opening').textContent = opening;
     ui('species').textContent = specimen;
     ui('site').textContent = partner ? 'Companion to ' + appearance.form :
       (active.cutting ? 'Cutting from ' : '') + PLACES[place].name;
@@ -518,6 +524,20 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     if(!options.tap || !options.marks)hideHint();
     world.configure(options);
   }
+  function saveSettings() {
+    const saved = { light:ui('light').value, named };
+    for (const name of ['turn','pace']) saved[name] = Number(ui(name).value);
+    for (const name of ['tap','marks','reverse']) saved[name] = ui(name).checked;
+    keep('garden-walk', JSON.stringify(saved));
+  }
+  function restoreSettings() {
+    const saved = walkSettings(recall('garden-walk', ''), LIGHTS);
+    for (const name of ['turn','pace']) if (saved[name]) ui(name).value = String(saved[name]);
+    for (const name of ['tap','marks','reverse']) if (name in saved) ui(name).checked = saved[name];
+    if (saved.named === false) labelMode(false);
+    configure();
+    if (saved.light) showLight(saved.light);
+  }
   function explore(){
     if(panel)openPanel();
     if(active || walk.length)deselect();
@@ -537,6 +557,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       labelMode(!named);
       if(panel)openPanel();
       if(active)deselect();
+      saveSettings();
       toCanvas();
     },
     ask: () => { openPanel(); onAsk(); },
@@ -557,6 +578,7 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
       for(const name of ['marks','tap','reverse'])ui(name).checked=ui(name).defaultChecked;
       labelMode(true);
       configure();
+      saveSettings();
     },
     exit: leaveForRoom, room: leaveForRoom,
     today: () => { world.keys.clear(); onToday?.(); },
@@ -596,7 +618,8 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
     world.showLight(light);
     sound.light();
   }
-  listeners(ui('light'), 'change', () => showLight(ui('light').value));
+  const pickLight = light => { showLight(light); saveSettings(); };
+  listeners(ui('light'), 'change', () => pickLight(ui('light').value));
   function journal(dialog) {
     if (!stage.hasAttribute('data-reading')) return;
     mountJournal(dialog, {
@@ -605,12 +628,12 @@ export function createWalk(root, { garden, records, onRead, onExit, onToday, onG
         motionPaused = value;
         world.pause(value);
       },
-      lights: LIGHTS, light: ui('light').value, showLight, adjust: world.adjust,
+      lights: LIGHTS, light: ui('light').value, showLight: pickLight, adjust: world.adjust,
     });
   }
-  configure();
+  restoreSettings();
   resetStick=joystick(ui('stick'),world,listeners,hideHint);
-  listeners(panels.help,'input',configure);
+  listeners(panels.help,'input',() => { configure(); saveSettings(); });
   listeners(ui('search'),'input',()=>{page=0;rebuild();});
   listeners(drawer, 'change', e => {
     if (filters?.contains(e.target)||e.target===ui('search')) return;

@@ -72,6 +72,22 @@ test('orbit uses the transformed close-up crown and clears the other light', t=>
   }
 });
 
+test('a selected plant replaces only its own pair in the bed and returns when released', t=>{
+  const {scene,glow,plot,stop}=setup(t);
+  const held=glow.material.uniforms.heldSlots.value;
+  const close=portrait(scene,glow.material,stop,true);
+  t.after(()=>drop(close.mesh));
+  glow.standIn(plot.mesh,close);
+  plot.mesh.onBeforeRender();
+  assert.deepEqual(held.toArray(),stop.crowns.map(c=>c.slot));
+  assert.ok(plot.mesh.visible && glow.material.uniformsNeedUpdate);
+  plot.mesh.onAfterRender();
+  assert.deepEqual(held.toArray(),[-1,-1]);
+  glow.standIn(plot.mesh,null);
+  plot.mesh.onBeforeRender();
+  assert.deepEqual(held.toArray(),[-1,-1]);
+});
+
 test('nearby idle glimmers yield both lights to the flower being read',t=>{
   const {scene,camera,plot,glow,air,stop}=setup(t);
   const visible=plot.cuttings.map((s,i)=>({stop:s,distance:i+2}));

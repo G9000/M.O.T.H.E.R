@@ -154,6 +154,7 @@ export const controls = `
       <div class="sg-identity">
         <div class="sg-kind"><span data-ui="kindLine"></span><span data-ui="dateLine"></span></div>
         <h2 data-ui="title" aria-live="polite"></h2>
+        <p class="sg-opening" data-ui="opening"></p>
         <div class="sg-botany"><span data-ui="species"></span> · <span data-ui="site"></span></div>
       </div>
       <button data-action="deselect" aria-label="Close memory">${close}</button>

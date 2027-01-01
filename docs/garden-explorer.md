@@ -94,14 +94,14 @@ In the [desktop Reading room](garden-room-desktop.png), the memory list and stor
 
 The row below search shows the result count and the source. A checkmark appears beside the open memory. If you see **50 of 83**, choose **Show more records** to load the next page.
 
-Press **/** to focus search. Enter distinctive words, move through the results with the arrow keys and press **Enter** on a result to focus the story. Choose **Open full record** for the full reader. The active record shows which words matched.
+Press **/** to focus search. Enter distinctive words, move through the results with the arrow keys and press **Enter** on a result to focus the story. The Reading room shows the whole story, up to the first 24,000 characters. Matched words are marked in the title and story. If the first one is below the fold, choose **Show in story**. Use the left and right arrow keys, or **Previous** and **Next** below the story, to move through the results. Choose **Open full record** for memory settings, sources and the larger reader.
 
 Open **Filters** to choose an area, visibility, sensitivity, keepsakes, writer or snapshot history. Switching snapshot history on or off keeps the current memory and reading tab when that memory appears in the refreshed results. **Reset filters** keeps your search words and tags.
 
 - **Live Garden** reads eligible current titles and full content from the owner. It applies the selected area, keepsakes and record filters before pagination. Each meaningful clue word must match. Regular English endings count, so “ferries” finds “ferry”, but the spelling you typed ranks first. Capital letters make no difference. Exact phrases, words in titles, pins and recency affect order. A blank clue browses all eligible records. A clue made only of ignored words returns no matches.
 - Search requests use an authenticated, same-origin `POST /api/garden/search` with a JSON body up to 4,096 bytes. Clues are limited to 320 UTF-8 bytes. The UI loads 50 results at a time. Each page reads the current store. Concurrent changes can shift page boundaries. Repeating the search refreshes the results.
 - **Show snapshot history** includes retired and review-needed rows in the selected snapshot. History and offline search use the same whole words, English endings and phrase ordering as the live reader. They search the available previews, which can omit a passage or a whole record. An incomplete conversation can still match by title. Older revision bodies stay out of search. Errors are labeled separately from empty results.
-- For a long story, look under **Matched** for the passage containing your clue when it falls outside the opening preview. Open the full record for the rest of the story.
+- When a clue matches text that is not in the story on screen, **Matched** quotes the passage. Browsers without the CSS Custom Highlight API still list the matched words and offer **Show in story**.
 - Each snapshot holds up to 500 pinned and recent records by default, the first 4,000 UTF-16 units of each account and up to 20 revisions. The timeline, library, letters and preservation views describe that selection. The walk can also include loaded search hits. The reader fetches the full saved reading and up to 100 revisions by ID. The offline snapshot has a 64 MiB budget for full readings. Missing readings fall back to an explicitly partial preview.
 - The visible reading room and walk check the live snapshot about every five seconds. Open questions, readers, media and editors keep their place. Save your files before reloading to pick up other changes.
 
@@ -137,6 +137,10 @@ The Reading room starts with light text on black. Use the half-circle button to 
 
 In the full reader, choose the current perspective at the top to switch between **My Memories**, **Mother’s Eyes** and **Sources**. With a perspective focused, use the arrow keys, Home or End. Use the expand button for full-screen reading. It hides the date, location and any open 3D view. Press it again to restore them without losing your place. **•••** opens memory settings, tags and available source details.
 
+Longer stories show a reading time beside the date and a thin progress line at the top. If you leave one partway, **Continue where you left off** takes you back to the same paragraph in either view. This tab remembers up to 50 places and forgets them when you reload. Reaching the end clears the place. The width of a line follows the text size.
+
+Approved pictures open below the story as you reach them. Recordings and videos wait for a click, and so do pictures on a memory marked **Sensitive**.
+
 The end of the story names the previous and next memories. Choose the page count to browse nearby titles. Escape dismisses an open menu first. Choose the back arrow or press Escape again to leave the reader. The Garden session stays in tab storage when available.
 
 ## Walking
@@ -151,7 +155,7 @@ Open **Beyond the gates** in the garden menu to visit the rose meadows, orchard,
 
 Click the six-winged M.O.T.H.E.R statue under the trees to walk to her, or choose **Statue court** from the garden menu. Face her from the front. When the prompt appears, hold **E** or press and hold the statue or the prompt for 0.8 seconds. The pearl lights up and the glow spreads across the wings. Release early or walk away to cancel. This greeting stays in the walk. It opens no conversation and saves nothing.
 
-Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. These settings last for the current walk. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to a bed, or open the reading room and gallery.
+Open **Controls** or press **?** to change walking speed and look sensitivity, invert vertical drag, or turn off click-to-walk and memory markers. The browser remembers these settings, the light and your choice of titles or markers when local storage is available. **Reset controls** restores the controls. The walk still starts in silence. On a touchscreen, slide the thumbstick to move and swipe the view to look around. **Escape** closes a panel or opens the garden menu, where you can change the light, jump to a bed, or open the reading room and gallery.
 
 Choose **Scenery only** in the menu or press **F** for an unobstructed view. The memory plants and controls disappear while you look around. You can still walk with **WASD**, turn and zoom. Tap the view or press **F** or **Escape** to bring the memories back.
 
@@ -177,7 +181,7 @@ Nearby titles start visible. A thin line points from each title to its flower. A
 
 Look toward a memory flower or its companion to light its petals and see drifting pollen. A pointer over a plant or keyboard focus on its marker takes priority. **E** chooses the glowing pair. The light works with markers turned off. You can select a plant directly even when nearby flowers crowd out its label.
 
-Choose **Read** to open the story. Choose **View in 3D** above the title to see the selected flower, then **Hide 3D view** to return to the text. The arrows below the story follow the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
+Selecting a flower shows its title and the opening words of the story. Memories marked **Sensitive** show only the title. Choose **Read** to open the story. Choose **View in 3D** above the title to see the selected flower, then **Hide 3D view** to return to the text. The arrows below the story follow the walk's filtered order, including across pages. Press left and right while reading to move between them. Linked accounts outside the filters open in the regular reader. **Escape** returns to the last selected plant.
 
 Hover over the flower, tap it or focus it with the keyboard to reveal its controls. Drag across the flower to turn the camera. Use the controls in the frame to zoom, reset the camera or pause and resume motion. For keyboard control, focus the flower, turn with the arrow keys, zoom with **+** or **−**, and press **Home** to reset the angle and distance. The light button cycles between daylight, sunset and moonrise without closing the reader. Your walking position stays put.
 

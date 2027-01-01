@@ -18,6 +18,7 @@
   --tint: #ffffff0e;
   --line: #282828;
   --chosen: #222;
+  --mark: #6b5410;
   --shadow: 0 12px 38px #0008;
   --glass: var(--shelf);
   --glass-strong: var(--wash);
@@ -42,6 +43,7 @@
   --tint: #00000009;
   --line: #e3e3e3;
   --chosen: #e6e6e6;
+  --mark: #ffe28a;
   --warn: #222;
   --bad: #962323;
   --shadow: 0 12px 38px #00000016;

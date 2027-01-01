@@ -1,18 +1,19 @@
 import { errorMessage, hasStatus } from '../../public/errors.js';
 import { companionAppearance, gardenAppearance } from './seed.js';
-import { attachmentBlob, saveCuration } from './session.js';
+import { saveCuration } from './session.js';
+import { createAttachments } from './attachments.js';
+import { leavePlace, placeIn, placeKey, returnToPlace } from './reading-place.js';
 import { archived, inMemoryView } from './browse.js';
 import { archiveChange, archiveControls, archiveNotice } from './archival.js';
 import { createCuration } from './curation.js';
 import { chapterEventDate } from './chapters.js';
 import { areaName, kindName, letterTitle, readingDate, readingTitle, recordDate, reflection, titlePeriod } from './identity.js';
-import { storyHtml } from './prose.js';
+import { readingTime, storyHtml } from './prose.js';
 import { story } from './story.js';
 import { storyDays } from './story-dates.js';
 import { connections, esc, fitChoices, icon, navigation } from './reading-nav.js';
 import { keep, readingStyle, recall } from './reading-style.js';
 import { conversation, conversationHtml } from './conversation.js';
-import { mediaElement } from './media.js';
 
 import { narrative, privacyFields, privacyPills } from './privacy.js';
 
@@ -202,10 +203,12 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const view = root.hasAttribute?.('data-flower')
       ? `<button data-portrait aria-controls="reader-portrait" aria-expanded="${root.hasAttribute('data-portrait')}">${portraitLabel()} ${icon('down')}</button>`
       : '';
+    const time = shown === 'owner' && !reflection(r) && !conversation(r) ? readingTime(note.text) : '';
     return `<header class="rhead">
-      <div class="rcaption"><span class="rplace">${esc(kindName(r))}</span>${view}<span>${esc(day || '')}</span></div>
+      <div class="rcaption"><span class="rplace">${esc(kindName(r))}</span>${view}<span>${esc([day, time].filter(Boolean).join(' · '))}</span></div>
       <h2 id="reader-title" tabindex="-1">${esc(shown === 'archive' ? r.title : readingTitle(r))}</h2>
       ${archiveNotice(r, stamp)}
+      ${placeIn(placeKey(r, shown)) ? `<button class="rresume" data-resume>Continue where you left off ${icon('down')}</button>` : ''}
       ${RETIRED[r.status] ? `<p class="rnote">${RETIRED[r.status]}, kept as history</p>` : ''}
       ${r.sourceReview?.state === 'needs_review' ? '<p class="rnote">Source review needed. This account is set aside from current recall until its references are verified.</p>' : ''}
     </header>`;
@@ -405,42 +408,16 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         .join('')}</ol>`;
   }
 
-  const objectUrls = new Set();
-  function clearMedia() {
-    for (const url of objectUrls) URL.revokeObjectURL(url);
-    objectUrls.clear();
-  }
-  function attachments(r) {
-    if (!r.attachments?.length && !r.mediaWithheld) return '';
-    const media = (r.attachments ?? []).map((a, i) => {
-      const name = esc(a.acquisition?.originalFilename || a.mediaType);
-      const details = shown === 'archive'
-        ? `<dl class="rfacts"><dt>Original SHA-256</dt><dd><code>${esc(a.originalSha256)}</code></dd><dt>Evidence</dt><dd>${esc(a.link.evidenceId)}</dd><dt>Source</dt><dd>${esc(a.acquisition?.source || 'Owner-selected file')}</dd><dt>Approved</dt><dd>${esc(a.link.approvedAt)}</dd><dt>Event date</dt><dd>${esc(a.acquisition?.eventTime?.at || 'Unknown')}</dd></dl>` : '';
-      return `<figure><button data-attachment="${i}">${icon(a.mediaType?.startsWith('image/') ? 'photo' : 'play')}<span>Open ${name}</span></button><figcaption>${esc(a.variant)} · ${a.sample ? 'Sample' : 'Owner-approved'}</figcaption>${details}</figure>`;
-    }).join('');
-    return `<section class="rmedia" aria-label="Moments captured">${shown === 'mother' && !reflection(r) ? `<h3>Attached to ${esc(readingTitle(r))}</h3>` : ''}${media}${r.mediaWithheld ? '<p>Media not available in this view.</p>' : ''}</section>`;
-  }
-  async function openAttachment(button) {
-    const a = current?.attachments?.[Number(button.dataset.attachment)];
-    if (!a) return;
-    button.disabled = true;
-    try {
-      const blob = a.blob ?? await attachmentBlob(a.sha256);
-      if (!button.isConnected) return;
-      if (!blob) throw Error();
-      const kind = a.mediaType.split('/')[0];
-      const url = URL.createObjectURL(blob);
-      objectUrls.add(url);
-      const media = mediaElement(kind, a.acquisition?.originalFilename || 'Attached image', url);
-      media.style.maxWidth = '100%';
-      media.style.maxHeight = '70vh';
-      button.after(media);
-      button.hidden = true;
-      media.tabIndex = 0;
-      media.focus();
-    } catch {
-      if (button.isConnected) { button.disabled = false; button.textContent = 'Media unavailable. Retry'; }
-    }
+  const attachments = createAttachments();
+  const mediaHtml = r => attachments.html(r, {
+    sources: shown === 'archive',
+    heading: shown === 'mother' && !reflection(r) ? 'Attached to ' + readingTitle(r) : '',
+  });
+  function leave() {
+    const pane = current && shown !== 'archive' && scroll();
+    if (!pane?.scrollTop) return;
+    const { top, bottom } = pane.getBoundingClientRect();
+    leavePlace(placeKey(current, shown), pane, top, bottom);
   }
 
   const scroll = () => root.querySelector('.rscroll');
@@ -464,7 +441,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     const r = current;
     if (!r) return;
     const offset = scroll()?.scrollTop || 0;
-    clearMedia();
+    attachments.clear();
     const active = shown;
     const ids = sequence ?? order();
     const at = ids.indexOf(r.recordId);
@@ -492,7 +469,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
             ${pages.previous}
             ${header(r, note)}
             ${r.loading ? '<p class="rnote" role="status">Reading the full record…</p>' : r.partial ? '<p class="rnote" role="status">Showing what this garden snapshot holds. The full record could not be read just now.</p>' : ''}
-            <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${attachments(r)}</div>
+            <div class="rpanel" id="reader-panel" role="tabpanel" aria-labelledby="lens-${active}" tabindex="0">${body}${mediaHtml(r)}</div>
             ${links ? `<details class="rfoot"><summary>Linked records ${icon('down')}</summary>${links}</details>` : ''}
             <div class="rpages" role="group" aria-label="Browse memories">
               ${pages.position}
@@ -504,12 +481,14 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
         </div>
       </div>`;
     const pane = scroll();
+    if (active !== 'archive' && r.attachments?.length) attachments.reveal(root, r);
     onRender?.(root);
     pane.scrollTop = focusTab ? 0 : offset;
     if (focusTab) root.querySelector('.rlens summary')?.focus({preventScroll:true});
   }
 
   function pick(key) {
+    leave();
     lens = shown = key;
     pickedFor = current?.recordId ?? null;
     keep('garden-reader-lens', lens);
@@ -517,6 +496,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
 
   function show(reading, restore) {
     const changed = reading.recordId !== current?.recordId;
+    if (changed) leave();
     if (changed) onDisplay?.(reading.recordId);
     if (pickedFor !== reading.recordId) {
       shown = root.hasAttribute?.('data-flower') ? (reflection(reading) ? 'mother' : 'owner') : lensFor(reading);
@@ -555,7 +535,7 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
     if (ask !== asked || root.hidden) return;
     if (full?.expired || full?.filtered || (full && !inMemoryView(full)) || (!full && !src)) {
       onDisplay?.(null);
-      clearMedia();
+      attachments.forget();
       current = null;
       const back = navigation([], -1, snapshotOf, trail).previous;
       const message = full?.expired ? 'This session expired. Open a fresh Garden link.' :
@@ -604,7 +584,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
   function close() {
     if (root.hidden) return;
     asked++;
-    clearMedia();
+    leave();
+    attachments.forget();
     root.hidden = true;
     root.innerHTML = '';
     current = null;
@@ -649,7 +630,8 @@ export function createReader(root, { fetchReading, snapshotOf, all, order, walk,
       root.querySelector('[data-curation-date]').value = t.dataset.storyDate;
       root.querySelector('[data-curate="date"]').focus();
     } else if (t.dataset.curate) void curate(t.dataset.curate);
-    else if (t.dataset.attachment !== undefined) void openAttachment(t);
+    else if (t.dataset.attachment !== undefined) void attachments.open(t, current);
+    else if (t.dataset.resume !== undefined && current) returnToPlace(placeKey(current, shown), root);
     else if (t.dataset.close !== undefined) close();
     else if (t.dataset.lens || t.dataset.perspective) {
       pick(t.dataset.lens || t.dataset.perspective);
