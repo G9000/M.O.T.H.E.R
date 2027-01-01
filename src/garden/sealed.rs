@@ -173,14 +173,14 @@ impl<B: StorageBackend> SealedBackend<B> {
         let mut sealed = vec![0; count * SEALED];
         self.inner.read(block_at(first), &mut sealed)?;
         let mut plain = Vec::with_capacity(count * BLOCK);
-        for (block, sealed) in (first..).zip(sealed.chunks_exact(SEALED)) {
+        for (block, sealed) in (first..).zip(sealed.as_chunks::<SEALED>().0) {
             plain.extend(self.open_block(block, sealed)?);
         }
         Ok(plain)
     }
     fn write_blocks(&self, first: u64, plain: &[u8]) -> io::Result<()> {
         let mut sealed = Vec::with_capacity(plain.len() / BLOCK * SEALED);
-        for (block, plain) in (first..).zip(plain.chunks_exact(BLOCK)) {
+        for (block, plain) in (first..).zip(plain.as_chunks::<BLOCK>().0) {
             sealed.extend(self.cipher.seal(&block_label(block), plain)?);
         }
         self.inner.write(block_at(first), &sealed)
