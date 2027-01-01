@@ -20,7 +20,8 @@ fn uuid() -> String {
 
 impl Fixture {
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        let dir =
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let (workspace, generation) = (uuid(), uuid());
         let store = GardenStore::initialize(dir.path().join("query.redb"), &workspace, &generation)
             .unwrap();
