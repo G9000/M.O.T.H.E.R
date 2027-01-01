@@ -312,6 +312,12 @@ pub(crate) enum GardenCommand {
     /// The running owner service already indexes in the background; stop it before using
     /// this command, which opens the database directly.
     SemanticIndex(SemanticIndexArgs),
+    /// Shrink the database file by returning its free space to the disk. Stop the owner
+    /// service first; memories, history, receipts and grants are unchanged.
+    Compact {
+        #[arg(long)]
+        db: PathBuf,
+    },
     /// Open the read-only memory garden from the running owner or an offline snapshot.
     Explore {
         /// Read an offline snapshot directly from a database.
@@ -507,6 +513,7 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
         GardenCommand::Media(args) => crate::media_cli::run(args),
         GardenCommand::Tend(args) => crate::tending::run(args),
         GardenCommand::Compare(args) => crate::tending::compare::run(args),
+        GardenCommand::Compact { db } => compact(&absolute(&db)?),
         GardenCommand::SemanticIndex(args) => semantic_index(&args.db, args.build, args.repair),
         GardenCommand::Review { db, request, graph } => {
             let store = GardenStore::open_active(absolute(&db)?)?;
@@ -760,6 +767,14 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
         }
         GardenCommand::Mcp { .. } => unreachable!("Graph MCP is dispatched asynchronously"),
     }
+}
+
+fn compact(db: &Path) -> Result<()> {
+    let before = fs::metadata(db)?.len();
+    let mut store = mother::garden::store::GardenStore::open_active(db)?;
+    mother::garden::v1_search::compact(&mut store)?;
+    drop(store);
+    print_json(json!({"bytesBefore":before,"bytesAfter":fs::metadata(db)?.len()}))
 }
 
 /// Owner semantic-index status, rebuild or reset (kept out of the dispatcher's frame).

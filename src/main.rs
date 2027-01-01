@@ -29,8 +29,11 @@ mod tui;
 
 /// Clap's generated parser for the full command tree needs more than the 1 MiB Windows
 /// main-thread stack in unoptimized builds, so the CLI runs on a thread with an explicit
-/// stack. Behaviour is otherwise identical to `#[tokio::main]`.
+/// stack.
 const CLI_STACK_BYTES: usize = 8 * 1024 * 1024;
+/// Async workers only move messages; blocking work has its own threads. Every harness keeps
+/// its own bridge process, so one worker per processor core would add up.
+const ASYNC_WORKERS: usize = 2;
 
 fn main() {
     #[cfg(windows)]
@@ -42,6 +45,7 @@ fn main() {
         .stack_size(CLI_STACK_BYTES)
         .spawn(|| {
             let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(ASYNC_WORKERS)
                 .enable_all()
                 .build()?;
             runtime.block_on(cli::run())

@@ -220,6 +220,10 @@ fn an_existing_garden_moves_to_encryption_with_its_connections() {
     }
     // The owner was killed rather than stopped; the next start must still recover the file.
     home.run(Some("words"), "inbox --db @garden.redb");
+    home.refuse(None, "compact --db @garden.redb");
+    home.run(Some("words"), "compact --db @garden.redb");
+    assert!(!readable(&home.path("garden.redb")));
+    home.run(Some("words"), "inbox --db @garden.redb");
 }
 
 #[test]

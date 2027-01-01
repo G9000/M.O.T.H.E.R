@@ -193,11 +193,13 @@ fn survive_power_cuts(sealed: bool, seed: u64) {
     let disk = Disk::holding(start.clone());
     let mut finished = Vec::new();
     for session in 0..3 {
-        let db = open(&disk, sealed).unwrap();
+        let mut db = open(&disk, sealed).unwrap();
         for round in 0..5 {
             commit(&db, session * 5 + round + 1);
             finished.push(disk.events());
         }
+        // Compaction moves pages and shortens the file without changing any row.
+        db.compact().unwrap();
     }
     let mut random = StdRng::seed_from_u64(seed);
     for _ in 0..cuts() {

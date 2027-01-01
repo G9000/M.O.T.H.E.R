@@ -291,3 +291,62 @@ fn graph_allowlists_are_typed_files_and_full_write_is_an_explicit_companion_choi
     );
     assert!(!rejected.exists());
 }
+
+#[test]
+fn compact_returns_free_space_and_keeps_every_record() {
+    use mother::{access::ClientAccess, garden::store::GardenStore};
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("garden.redb");
+    let (ws, generation) = (
+        uuid::Uuid::new_v4().to_string(),
+        uuid::Uuid::new_v4().to_string(),
+    );
+    let store = GardenStore::initialize(&db, &ws, &generation).unwrap();
+    store.v1_initialize("Synthetic persona").unwrap();
+    let auth = store
+        .v1_grant(
+            "compacting",
+            &["read".into(), "memory:write".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    for i in 0..5 {
+        store.v1_call(&auth, "mother_write_record", json!({"workspaceId":ws,"generation":generation,
+            "operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,"record":{"kind":"memory",
+            "title":format!("Story {i}"),"content":"A synthetic harbor walk.","status":"active","basis":"owner_statement"}})).unwrap();
+    }
+    let args = ["garden", "compact", "--db", db.to_str().unwrap()];
+    assert!(
+        !run(dir.path(), &args).status.success(),
+        "an open store is refused"
+    );
+    let export = store.v1_export().unwrap();
+    drop(store);
+    {
+        // Superseded vectors: the space an upgraded Garden is left holding.
+        let raw = redb::Database::open(&db).unwrap();
+        let tx = raw.begin_write().unwrap();
+        tx.open_table(redb::TableDefinition::<(&str, &str), &[u8]>::new(
+            "garden_v1_vectors_v1",
+        ))
+        .unwrap()
+        .insert(("old", "row"), vec![7u8; 24 * 1024 * 1024].as_slice())
+        .unwrap();
+        tx.commit().unwrap();
+    }
+    let report = success(dir.path(), &args);
+    let (before, after) = (
+        report["bytesBefore"].as_u64().unwrap(),
+        report["bytesAfter"].as_u64().unwrap(),
+    );
+    assert!(before > 24 * 1024 * 1024 && after < before / 4, "{report}");
+    assert_eq!(after, fs::metadata(&db).unwrap().len());
+    let store = GardenStore::open_active(&db).unwrap();
+    let mut kept = store.v1_export().unwrap();
+    // The export stamps its own time.
+    if export.get("exportedAt").is_some() {
+        kept["exportedAt"] = export["exportedAt"].clone();
+    }
+    assert_eq!(kept, export);
+}

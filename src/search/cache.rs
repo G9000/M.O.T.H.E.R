@@ -81,12 +81,17 @@ pub(crate) fn encode(revision: u64, digest: &str, entry: &Entry) -> crate::error
     Ok(bytes)
 }
 
-/// A row's revision, hex digest and vectors. Refuses a wrong magic, format, length or
-/// width; a row without passages may carry any width.
-pub(crate) fn decode(
-    bytes: &[u8],
-    dimensions: usize,
-) -> crate::error::Result<(u64, String, Entry)> {
+/// What a row says about itself, read without decoding its vectors.
+pub(crate) struct Header {
+    pub revision: u64,
+    pub digest: String,
+    pub partial: bool,
+    pub passages: usize,
+}
+
+/// A row's header. Refuses a wrong magic, format, length or width; a row without
+/// passages may carry any width.
+pub(crate) fn header(bytes: &[u8], dimensions: usize) -> crate::error::Result<Header> {
     if bytes.len() < HEADER || &bytes[..2] != MAGIC || bytes[2] != FORMAT {
         return Err(damaged());
     }
@@ -110,12 +115,31 @@ pub(crate) fn decode(
     {
         return Err(damaged());
     }
+    Ok(Header {
+        revision,
+        digest,
+        partial,
+        passages: count,
+    })
+}
+
+/// A row's revision, hex digest and vectors, refusing whatever [`header`] refuses.
+pub(crate) fn decode(
+    bytes: &[u8],
+    dimensions: usize,
+) -> crate::error::Result<(u64, String, Entry)> {
+    let Header {
+        revision,
+        digest,
+        partial,
+        passages,
+    } = header(bytes, dimensions)?;
     let word = |at: &[u8]| u32::from_le_bytes([at[0], at[1], at[2], at[3]]);
-    let vectors = if count == 0 {
+    let vectors = if passages == 0 {
         Vec::new()
     } else {
         bytes[HEADER..]
-            .chunks_exact(8 + width * 4)
+            .chunks_exact(8 + dimensions * 4)
             .map(|passage| Vector {
                 start: word(&passage[0..4]) as usize,
                 end: word(&passage[4..8]) as usize,

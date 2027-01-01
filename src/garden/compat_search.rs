@@ -49,6 +49,8 @@ const LEGACY_VECTORS: TableDefinition<(&str, &str), &[u8]> =
 const INDEX_STATE: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_v1_index_state");
 /// A failed record is retried after this long, or at once when its revision changes.
 const RETRY_FAILED_AFTER: chrono::Duration = chrono::Duration::hours(6);
+/// An idle indexing pass refreshes its recorded run time this often, not on every check.
+const IDLE_STATE_REFRESH: chrono::Duration = chrono::Duration::minutes(10);
 const MODEL_WAIT: Duration = Duration::from_secs(5);
 /// Longest a failed model wait and load may take before a literal fallback reads the
 /// records again instead of answering from the snapshot taken before them.
@@ -153,6 +155,10 @@ pub struct NativeSearch {
     model_dir: Option<PathBuf>,
     gate: Mutex<()>,
     model: Mutex<Option<LocalEmbedder>>,
+    /// When a search or the indexer last needed the model.
+    model_used: Mutex<Instant>,
+    /// Set once the installed assets have loaded, so later idle checks need no model.
+    model_verified: AtomicBool,
     /// Set while an owner service runs the background indexer.
     background: AtomicBool,
     /// Last model load failure, reported by index status without retrying the load.
@@ -247,6 +253,8 @@ impl NativeSearch {
             model_dir,
             gate: Mutex::new(()),
             model: Mutex::new(None),
+            model_used: Mutex::new(Instant::now()),
+            model_verified: AtomicBool::new(false),
             background: AtomicBool::new(false),
             model_error: Mutex::new(None),
             terms: Terms::default(),
@@ -372,6 +380,7 @@ impl NativeSearch {
     }
     /// Load the pinned local model from installed assets only; never downloads.
     fn load(&self, model: &mut Option<LocalEmbedder>) -> Result<()> {
+        *self.model_used.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
         if model.is_some() {
             return Ok(());
         }
@@ -393,6 +402,7 @@ impl NativeSearch {
             Ok(loaded) => {
                 *model = Some(loaded);
                 *error = None;
+                self.model_verified.store(true, Ordering::Release);
                 Ok(())
             }
             Err(e) => {
@@ -405,19 +415,43 @@ impl NativeSearch {
     pub fn set_background(&self, running: bool) {
         self.background.store(running, Ordering::Release);
     }
-    /// Index at most one pending record with the installed local model, releasing the
+    /// Free the model and the vectors held for it once neither searches nor the indexer
+    /// have needed them for `idle`. The next use loads the same verified assets again.
+    /// Returns whether a loaded model was released.
+    pub fn release_idle(&self, idle: Duration) -> bool {
+        let used = *self.model_used.lock().unwrap_or_else(|e| e.into_inner());
+        if used.elapsed() < idle {
+            return false;
+        }
+        let Ok(mut model) = self.model.try_lock() else {
+            return false;
+        };
+        if model.take().is_none() {
+            return false;
+        }
+        *self.vectors.lock().unwrap_or_else(|e| e.into_inner()) = VectorCache::default();
+        true
+    }
+    /// Index at most one pending record with the installed local model, unlocking the
     /// model afterwards so searches can use it. Returns `None` when the model is busy.
+    /// Once the assets have loaded, a pass with nothing to embed does not load them again.
     /// # Errors
     /// `MODEL_UNAVAILABLE` when no verified local model is installed; storage failures.
     pub fn index_next(&self, store: &GardenStore) -> Result<Option<IndexReport>> {
         let Some(mut model) = self.wait_model(Duration::from_millis(200)) else {
             return Ok(None);
         };
-        self.load(&mut model)?;
-        let encoder = model
-            .as_ref()
-            .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local model unavailable"))?;
-        index_with(store, encoder, 1).map(Some)
+        if !self.model_verified.load(Ordering::Acquire) {
+            self.load(&mut model)?;
+        }
+        let slot = &mut *model;
+        index_pass(store, &self.choice.profile(), 1, || {
+            self.load(slot)?;
+            slot.as_ref()
+                .map(|encoder| encoder as &dyn Encoder)
+                .ok_or_else(|| Error::domain("MODEL_UNAVAILABLE", "Local model unavailable"))
+        })
+        .map(Some)
     }
     /// Index status over the records `auth` may read (all eligible records for `None`).
     /// # Errors
@@ -490,7 +524,6 @@ impl NativeSearch {
 
 /// One decoded vector row.
 struct Row {
-    bytes: usize,
     revision: u64,
     digest: String,
     entry: Entry,
@@ -498,11 +531,16 @@ struct Row {
 fn decode_row(bytes: &[u8], dimensions: usize) -> Result<Row> {
     let (revision, digest, entry) = cache::decode(bytes, dimensions)?;
     Ok(Row {
-        bytes: bytes.len(),
         revision,
         digest,
         entry,
     })
+}
+
+/// A row's size and header, enough to tell whether it is current.
+struct RowHead {
+    bytes: usize,
+    header: cache::Header,
 }
 
 /// Vectors of recently searched records for one embedding profile, reused only for
@@ -1262,13 +1300,13 @@ fn write_state(
     Ok(())
 }
 
-/// The scope's rows by record ID; `None` for a row that does not decode, which the
+/// The scope's row headers by record ID; `None` for a row that does not decode, which the
 /// indexer treats as stale.
 fn cached_rows(
     tx: &redb::ReadTransaction,
     scope: &str,
     dimensions: usize,
-) -> Result<HashMap<String, Option<Row>>> {
+) -> Result<HashMap<String, Option<RowHead>>> {
     let table = match tx.open_table(VECTORS) {
         Ok(t) => t,
         Err(redb::TableError::TableDoesNotExist(_)) => return Ok(HashMap::new()),
@@ -1281,13 +1319,20 @@ fn cached_rows(
         if row_scope != scope {
             break;
         }
-        rows.insert(id.to_owned(), decode_row(value.value(), dimensions).ok());
+        let head = cache::header(value.value(), dimensions).ok();
+        rows.insert(
+            id.to_owned(),
+            head.map(|header| RowHead {
+                bytes: value.value().len(),
+                header,
+            }),
+        );
     }
     Ok(rows)
 }
 /// True when a row exists, decodes and matches the record's revision and digest.
-fn row_matches(row: Option<&Option<Row>>, revision: u64, digest: &str) -> bool {
-    matches!(row, Some(Some(row)) if row.revision == revision && row.digest == digest)
+fn row_matches(row: Option<&Option<RowHead>>, revision: u64, digest: &str) -> bool {
+    matches!(row, Some(Some(row)) if row.header.revision == revision && row.header.digest == digest)
 }
 
 fn retry_due(failure: &Failure, record: &Eligible, now: chrono::DateTime<chrono::Utc>) -> bool {
@@ -1319,7 +1364,7 @@ fn prune(
                 break;
             }
             let current = keep.get(id).is_some_and(|(revision, digest)| {
-                decode_row(value.value(), dimensions)
+                cache::header(value.value(), dimensions)
                     .is_ok_and(|row| row.revision == *revision && row.digest == *digest)
             });
             if !current {
@@ -1372,19 +1417,30 @@ pub fn index_with(
     encoder: &dyn Encoder,
     max_records: usize,
 ) -> Result<IndexReport> {
-    let profile = encoder.profile();
-    validate_profile(&profile)?;
-    let scope = scope(&profile);
+    index_pass(store, &encoder.profile(), max_records, || Ok(encoder))
+}
+
+/// [`index_with`], asking for the encoder only when a record needs embedding.
+fn index_pass<'a>(
+    store: &GardenStore,
+    profile: &EmbeddingProfile,
+    max_records: usize,
+    encoder: impl FnOnce() -> Result<&'a dyn Encoder>,
+) -> Result<IndexReport> {
+    validate_profile(profile)?;
+    let scope = scope(profile);
     let limits = cache::limits(profile.dimensions);
     let now = store.clock.now();
-    let (records, rows, mut state) = {
+    let (records, rows, mut state, superseded) = {
         let tx = store.db.begin_read().map_err(unavailable)?;
         (
             eligible(&tx, |_| true)?,
             cached_rows(&tx, &scope, profile.dimensions)?,
-            read_state(&tx, &profile)?,
+            read_state(&tx, profile)?,
+            has_superseded(&tx)?,
         )
     };
+    let recorded = (state.failures.len(), state.last_error.clone());
     let mut report = IndexReport::default();
     let keep: HashMap<String, (u64, String)> = records
         .iter()
@@ -1413,7 +1469,14 @@ pub fn index_with(
         })
         .collect();
     pending.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
-    for record in pending.iter().take(max_records) {
+    let batch = &pending[..pending.len().min(max_records)];
+    let encoder = if batch.is_empty() {
+        None
+    } else {
+        Some(encoder()?)
+    };
+    for record in batch {
+        let Some(encoder) = encoder else { break };
         let entry = encoder.passages(&record.text).and_then(|plan| {
             if plan.passages.len() > MAX_PASSAGES {
                 return Err(invalid("Too many native embedding passages"));
@@ -1504,6 +1567,11 @@ pub fn index_with(
         report.indexed += 1;
     }
     report.pending = pending.len().saturating_sub(report.indexed + report.failed);
+    let refresh = state
+        .last_run_at
+        .as_deref()
+        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+        .is_none_or(|at| now.signed_duration_since(at).abs() >= IDLE_STATE_REFRESH);
     state.last_run_at = Some(now.to_rfc3339_opts(SecondsFormat::Secs, true));
     if report.indexed > 0 || (report.pending == 0 && state.failures.is_empty()) {
         state.last_success_at = state.last_run_at.clone();
@@ -1511,11 +1579,53 @@ pub fn index_with(
             state.last_error = None;
         }
     }
+    let idle = report
+        == IndexReport {
+            pending: report.pending,
+            ..IndexReport::default()
+        };
+    if idle
+        && !refresh
+        && !superseded
+        && recorded == (state.failures.len(), state.last_error.clone())
+    {
+        return Ok(report);
+    }
     let tx = store.db.begin_write().map_err(unavailable)?;
-    write_state(&tx, &profile, &state)?;
-    tx.delete_table(PREVIOUS_VECTORS).map_err(unavailable)?;
+    write_state(&tx, profile, &state)?;
+    drop_superseded(&tx)?;
     tx.commit().map_err(unavailable)?;
     Ok(report)
+}
+
+/// Whether vectors in a layout no longer read still take up space.
+fn has_superseded(tx: &redb::ReadTransaction) -> Result<bool> {
+    for table in [PREVIOUS_VECTORS, LEGACY_VECTORS] {
+        match tx.open_table(table) {
+            Ok(_) => return Ok(true),
+            Err(redb::TableError::TableDoesNotExist(_)) => {}
+            Err(e) => return Err(unavailable(e)),
+        }
+    }
+    Ok(false)
+}
+fn drop_superseded(tx: &redb::WriteTransaction) -> Result<()> {
+    for table in [PREVIOUS_VECTORS, LEGACY_VECTORS] {
+        tx.delete_table(table).map_err(unavailable)?;
+    }
+    Ok(())
+}
+
+/// Owner maintenance: discard derived vectors in superseded layouts, then return the
+/// file's free pages to the filesystem. Every other table keeps its exact contents.
+/// # Errors
+/// Storage failures. An interrupted run leaves a complete, usable database.
+pub fn compact(store: &mut GardenStore) -> Result<()> {
+    let tx = store.db.begin_write().map_err(unavailable)?;
+    drop_superseded(&tx)?;
+    tx.commit().map_err(unavailable)?;
+    store.db.compact().map_err(unavailable)?;
+    Ok(())
 }
 
 /// Read-only indexing status, scoped to what `auth` may read when given.
@@ -1542,10 +1652,12 @@ pub fn index_status(
     let mut failed_ids = Vec::new();
     for r in &records {
         match rows.get(&r.id) {
-            Some(Some(row)) if row.revision == r.revision && row.digest == r.digest => {
-                if row.entry.vectors.is_empty() {
+            Some(Some(row))
+                if row.header.revision == r.revision && row.header.digest == r.digest =>
+            {
+                if row.header.passages == 0 {
                     unembeddable += 1;
-                } else if row.entry.partial {
+                } else if row.header.partial {
                     partial += 1;
                 } else {
                     indexed += 1;
@@ -1603,7 +1715,7 @@ pub fn index_status(
         status["vectorPassages"] = json!(
             rows.values()
                 .flatten()
-                .map(|row| row.entry.vectors.len())
+                .map(|row| row.header.passages)
                 .sum::<usize>()
         );
     }
