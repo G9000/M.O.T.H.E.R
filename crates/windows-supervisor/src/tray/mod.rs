@@ -135,6 +135,23 @@ impl Controller {
         })
     }
 
+    /// Give the owner's inbox its own terminal window. Approval happens there, never here.
+    fn review(&self) -> io::Result<()> {
+        let home = self.app.dir.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        mother_windows_stdio::spawn_terminal(
+            self.app.mother().as_os_str(),
+            [
+                "inbox".as_ref(),
+                "--hold".as_ref(),
+                "--db".as_ref(),
+                home.join("garden.redb").as_os_str(),
+                "--endpoint".as_ref(),
+                self.app.dir.join("service.json").as_os_str(),
+            ],
+        )?;
+        Ok(())
+    }
+
     fn check(&self) -> io::Result<Outcome> {
         let names = update::components(self.mode);
         let installed = update::revision(self);
@@ -253,6 +270,7 @@ impl Controller {
     fn perform(&self, action: Action) -> io::Result<Outcome> {
         match action {
             Action::Open => self.open()?,
+            Action::Review => self.review()?,
             Action::Resume => {
                 self.command("resume")?;
                 self.wait_online()?;
@@ -269,6 +287,7 @@ impl Controller {
 
 enum Action {
     Open,
+    Review,
     Resume,
     Pause,
     Check,

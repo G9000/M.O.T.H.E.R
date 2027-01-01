@@ -42,6 +42,7 @@ Click the M.O.T.H.E.R icon beside the clock or in the hidden icons menu. Both mo
 | Menu item | Effect |
 | --- | --- |
 | Open Garden | Ask the running owner for its current read-only Garden and open it in the default browser. |
+| Review memories | Open the [inbox](terminal.md#review-inboxes) in a terminal window while the owner runs. |
 | Pause M.O.T.H.E.R | Confirm, pause recovery, finish admitted requests and stop the managed owner. All clients lose access. The existing tunnel process is left alone. |
 | Start or Resume M.O.T.H.E.R | Restore the owner and watchdog with their existing settings. A pause persists across sign-ins until you resume. |
 | Resume recovery | Turn monitoring back on when an owner is already running. |

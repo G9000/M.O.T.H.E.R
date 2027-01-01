@@ -1,6 +1,6 @@
 //! Owner comparison of two authorized record snapshots. Only explicit confirmation
 //! invokes the reviewed-proposal callback, including when reconciling a lost reply.
-use crate::tui::{TerminalGuard, append_record, frame_block, sanitize, wrap_cells};
+use crate::tui::{TerminalGuard, append_record, frame_block, sanitize, wrap_cells, wrap_words};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use mother::error::Result;
 use ratatui::{
@@ -350,11 +350,11 @@ impl<'a> Comparison<'a> {
         let h = usize::from(inner.height);
         let mut original = Vec::new();
         append_record(&mut original, record);
-        let mut lines = wrap_cells(&sanitize(&original.join("\n")), w);
+        let mut lines = wrap_words(&sanitize(&original.join("\n")), w);
         lines.push(String::new());
         self.history_line[side] = lines.len();
         let history = history_text(account);
-        lines.extend(wrap_cells(&sanitize(&history), w));
+        lines.extend(wrap_words(&sanitize(&history), w));
         self.scroll[side] = self.scroll[side].min(lines.len().saturating_sub(h));
         let text = lines
             .into_iter()

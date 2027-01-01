@@ -17,11 +17,12 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::Threading::{
-        CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CreateProcessW, DETACHED_PROCESS,
-        DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, INFINITE,
-        InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
-        STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+        CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_CONSOLE, CREATE_NEW_PROCESS_GROUP, CreateProcessW,
+        DETACHED_PROCESS, DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT,
+        GetCurrentProcess, INFINITE, InitializeProcThreadAttributeList,
+        LPPROC_THREAD_ATTRIBUTE_LIST, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
+        STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+        UpdateProcThreadAttribute, WaitForSingleObject,
     },
 };
 
@@ -123,6 +124,69 @@ pub fn spawn_watcher(
     )
 }
 
+/// Open a console program in its own terminal window. It gets that window's input and
+/// output even when this process has none.
+pub fn spawn_terminal(
+    program: &OsStr,
+    arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+) -> io::Result<Child> {
+    let (application, mut command_line) = command_line(program, arguments)?;
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut process = PROCESS_INFORMATION::default();
+    // SAFETY: Both strings are NUL-terminated and the command line is writable. No handles
+    // are inherited, and both structures outlive the call.
+    if unsafe {
+        CreateProcessW(
+            application.as_ptr(),
+            command_line.as_mut_ptr(),
+            ptr::null(),
+            ptr::null(),
+            0,
+            CREATE_NEW_CONSOLE,
+            ptr::null(),
+            ptr::null(),
+            &startup,
+            &mut process,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(own(process))
+}
+
+fn own(process: PROCESS_INFORMATION) -> Child {
+    // SAFETY: Called once after a successful CreateProcessW, which transfers both handles.
+    let (process_handle, thread_handle) = unsafe {
+        (
+            OwnedHandle::from_raw_handle(process.hProcess),
+            OwnedHandle::from_raw_handle(process.hThread),
+        )
+    };
+    drop(thread_handle);
+    Child {
+        process: process_handle,
+        id: process.dwProcessId,
+    }
+}
+
+fn command_line(
+    program: &OsStr,
+    arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+) -> io::Result<(Vec<u16>, Vec<u16>)> {
+    let mut line = Vec::new();
+    append_arg(&mut line, program)?;
+    for argument in arguments {
+        line.push(b' ' as u16);
+        append_arg(&mut line, argument.as_ref())?;
+    }
+    line.push(0);
+    Ok((program.encode_wide().chain([0]).collect(), line))
+}
+
 fn spawn(
     program: &OsStr,
     arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
@@ -135,14 +199,7 @@ fn spawn(
     if independent {
         flags |= CREATE_BREAKAWAY_FROM_JOB;
     }
-    let mut command_line = Vec::new();
-    append_arg(&mut command_line, program)?;
-    let application: Vec<_> = program.encode_wide().chain([0]).collect();
-    for argument in arguments {
-        command_line.push(b' ' as u16);
-        append_arg(&mut command_line, argument.as_ref())?;
-    }
-    command_line.push(0);
+    let (application, mut command_line) = command_line(program, arguments)?;
 
     let stdio = [
         inheritable_copy(stdio[0])?,
@@ -196,18 +253,7 @@ fn spawn(
     {
         return Err(io::Error::last_os_error());
     }
-    // SAFETY: Successful CreateProcessW transfers ownership of both handles.
-    let (process_handle, thread_handle) = unsafe {
-        (
-            OwnedHandle::from_raw_handle(process.hProcess),
-            OwnedHandle::from_raw_handle(process.hThread),
-        )
-    };
-    drop(thread_handle);
-    Ok(Child {
-        process: process_handle,
-        id: process.dwProcessId,
-    })
+    Ok(own(process))
 }
 
 fn inheritable_copy(handle: BorrowedHandle<'_>) -> io::Result<OwnedHandle> {
@@ -261,4 +307,26 @@ fn append_arg(line: &mut Vec<u16>, argument: &OsStr) -> io::Result<()> {
     line.extend(std::iter::repeat_n(SLASH, 2 * slashes));
     line.push(QUOTE);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Briefly opens a terminal window"]
+    fn a_new_terminal_has_its_own_input_and_output() {
+        let report = std::env::temp_dir().join(format!("mother-console-{}", std::process::id()));
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let shell = Path::new(&system).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+        let script = format!(
+            "\"$([Console]::IsInputRedirected) $([Console]::IsOutputRedirected)\" | Out-File -Encoding ascii '{}'",
+            report.display()
+        );
+        let child = spawn_terminal(shell.as_os_str(), ["-NoProfile", "-Command", &script]).unwrap();
+        child.wait().unwrap();
+        let seen = std::fs::read_to_string(&report).unwrap();
+        std::fs::remove_file(&report).unwrap();
+        assert_eq!(seen.trim(), "False False");
+    }
 }

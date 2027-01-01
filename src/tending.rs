@@ -444,7 +444,7 @@ pub(crate) fn run(args: Tend) -> Result<()> {
         journal.mark_admitted(&id)?;
         return output(
             json!({"status":"admission_recorded","findingId":id,"proposalId":proposal["proposal"]["id"],
-            "next":"Open mother garden v1-inbox --db <garden.redb> for owner review."}),
+            "next":"The owner can review it with mother inbox."}),
         );
     }
 

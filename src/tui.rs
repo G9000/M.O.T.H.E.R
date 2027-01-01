@@ -1,7 +1,11 @@
 //! Native owner review interfaces for canonical and graph proposals.
 mod garden_inbox;
 mod inbox;
-pub(crate) use inbox::{append_record, sanitize, wrap_cells};
+mod source;
+mod text;
+pub(crate) use inbox::append_record;
+pub(crate) use source::{OpenInbox, Source};
+pub(crate) use text::{sanitize, wrap_cells, wrap_words};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use mother::error::{Error, Result};
@@ -12,7 +16,15 @@ use ratatui::{
     text::Line,
     widgets::{Block, BorderType, Paragraph},
 };
-use std::{io::IsTerminal, path::PathBuf};
+use std::{
+    io::{IsTerminal, Write},
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use text::{Passage, Tone, fit_line};
+
+/// How often a waiting list asks the running Garden for new proposals.
+const REFRESH: Duration = Duration::from_secs(4);
 
 /// The Garden's quiet frame: the terminal's own ink, thin rounded rules and no accent color,
 /// so it reads equally well on light and dark terminals.
@@ -30,6 +42,18 @@ pub(crate) fn frame_block(active: bool) -> Block<'static> {
 /// Never turn a held Enter into a second confirmation or an uncertain retry.
 fn next_event() -> Result<Event> {
     loop {
+        if let Some(event) = event_within(Duration::MAX)? {
+            return Ok(event);
+        }
+    }
+}
+
+fn event_within(limit: Duration) -> Result<Option<Event>> {
+    let start = Instant::now();
+    loop {
+        if limit != Duration::MAX && !event::poll(limit.saturating_sub(start.elapsed()))? {
+            return Ok(None);
+        }
         let event = event::read()?;
         match event {
             Event::Key(key) if key.kind == KeyEventKind::Release => continue,
@@ -40,7 +64,7 @@ fn next_event() -> Result<Event> {
             {
                 continue;
             }
-            _ => return Ok(event),
+            _ => return Ok(Some(event)),
         }
     }
 }
@@ -53,7 +77,7 @@ fn panel(frame: &mut Frame, area: Rect, title: &str, keys: &str, status: &str) -
     let mut content = block.inner(area);
     frame.render_widget(block, area);
     if !status.is_empty() && content.height > 1 {
-        let notice = inbox::fit_line(status, usize::from(content.width));
+        let notice = fit_line(status, usize::from(content.width));
         frame.render_widget(
             Line::from(notice).yellow(),
             Rect {
@@ -113,13 +137,35 @@ impl Viewport {
             .take(self.height)
             .map(|(i, row)| {
                 let mark = if i == selected { "> " } else { "  " };
-                let text = inbox::fit_line(&format!("{mark}{row}"), usize::from(area.width));
+                let text = fit_line(&format!("{mark}{row}"), usize::from(area.width));
                 if i == selected {
                     Line::from(text).reversed().bold()
                 } else {
                     Line::raw(text)
                 }
             })
+            .collect();
+        frame.render_widget(Paragraph::new(lines), area);
+    }
+
+    /// Show text for reading: wrapped between words, with quiet emphasis.
+    fn passage(&mut self, frame: &mut Frame, area: Rect, body: &Passage) {
+        let width = usize::from(area.width).max(1);
+        let rows: Vec<(Tone, String)> = body
+            .iter()
+            .flat_map(|(tone, text)| {
+                wrap_words(&sanitize(text), width)
+                    .into_iter()
+                    .map(|row| (*tone, row))
+            })
+            .collect();
+        self.height = usize::from(area.height);
+        self.top = self.top.min(rows.len().saturating_sub(self.height));
+        let lines: Vec<_> = rows
+            .into_iter()
+            .skip(self.top)
+            .take(self.height)
+            .map(|(tone, row)| tone.line(row))
             .collect();
         frame.render_widget(Paragraph::new(lines), area);
     }
@@ -176,23 +222,39 @@ pub fn run_garden(path: PathBuf) -> Result<()> {
     Ok(())
 }
 
-/// Open the native canonical inbox only when input and output are real terminals.
-pub fn run_native_inbox(path: PathBuf) -> Result<()> {
-    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-        return Err(Error::domain(
-            "TERMINAL_REQUIRED",
-            "The native v1 inbox needs an interactive terminal.",
-        ));
+/// Open the default inbox, or list it as JSON when input or output is piped.
+pub(crate) fn open_inbox(args: OpenInbox) -> Result<()> {
+    let hold = args.hold;
+    let result = Source::find(args).and_then(run_native_inbox);
+    if hold && let Err(error) = &result {
+        println!("{error}\n\nPress Enter to close this window.");
+        std::io::stdout().flush()?;
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
-    let mut inbox = inbox::Inbox::open_native(path)?;
+    result
+}
+
+/// Review proposals interactively on a terminal, or print the list as JSON.
+pub(crate) fn run_native_inbox(source: Source) -> Result<()> {
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        println!("{}", serde_json::to_string_pretty(&source.list()?)?);
+        return Ok(());
+    }
+    let mut inbox = inbox::Inbox::open_native(source)?;
     let mut terminal = ratatui::try_init()?;
     let _guard = TerminalGuard;
     crossterm::execute!(std::io::stdout(), event::EnableBracketedPaste)?;
     loop {
         terminal.draw(|frame| inbox.render(frame, frame.area()))?;
-        match next_event()? {
-            Event::Paste(text) => inbox.paste(&text),
-            Event::Key(key) => {
+        let wait = if inbox.waiting() {
+            REFRESH
+        } else {
+            Duration::MAX
+        };
+        match event_within(wait)? {
+            None => inbox.catch_up(),
+            Some(Event::Paste(text)) => inbox.paste(&text),
+            Some(Event::Key(key)) => {
                 if key.code == KeyCode::Char('c')
                     && key.modifiers.contains(KeyModifiers::CONTROL)
                     && !inbox.uncertain()
@@ -202,7 +264,7 @@ pub fn run_native_inbox(path: PathBuf) -> Result<()> {
                 match inbox.input(key) {
                     Ok(true) => break,
                     Ok(false) => {}
-                    Err(error) => inbox.message = error.to_string(),
+                    Err(error) => inbox.message = error.into_message(),
                 }
             }
             _ => {}

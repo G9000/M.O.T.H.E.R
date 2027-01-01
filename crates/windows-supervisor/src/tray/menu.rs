@@ -18,6 +18,7 @@ const RESUME: usize = 3;
 const UPDATE: usize = 4;
 const QUIT: usize = 5;
 const CHECK: usize = 6;
+const REVIEW: usize = 7;
 
 pub(super) enum Choice {
     Exit,
@@ -183,6 +184,7 @@ fn build(status: Status, busy: Option<&str>) -> io::Result<Menu> {
         Health::Online | Health::Maintenance | Health::RecoveryOff
     );
     menu.add("Open &Garden", OPEN, idle && running)?;
+    menu.add("Review &memories", REVIEW, idle && running)?;
     if running {
         // SAFETY: OPEN was added above to this live menu.
         unsafe { win::SetMenuDefaultItem(raw, OPEN as u32, 0) };
@@ -211,6 +213,7 @@ pub(super) fn show(
     let menu = build(status, busy)?;
     Ok(match menu.select(hwnd) {
         OPEN => Choice::Run(Action::Open),
+        REVIEW => Choice::Run(Action::Review),
         PAUSE
             if confirm(
                 hwnd,
@@ -239,15 +242,33 @@ mod tests {
 
     #[test]
     fn native_menu_offers_only_actions_valid_for_the_current_owner() -> io::Result<()> {
-        let commands = [OPEN, PAUSE, RESUME, CHECK, UPDATE, QUIT];
+        let commands = [OPEN, REVIEW, PAUSE, RESUME, CHECK, UPDATE, QUIT];
         for (health, expected) in [
-            (Health::Online, [true, true, false, true, true, true]),
-            (Health::Maintenance, [true, false, true, false, false, true]),
-            (Health::RecoveryOff, [true, false, true, false, false, true]),
-            (Health::Paused, [false, false, true, false, false, true]),
-            (Health::Stopped, [false, false, true, false, false, true]),
-            (Health::Starting, [false, false, false, false, false, true]),
-            (Health::Stalled, [false, false, false, false, false, true]),
+            (Health::Online, [true, true, true, false, true, true, true]),
+            (
+                Health::Maintenance,
+                [true, true, false, true, false, false, true],
+            ),
+            (
+                Health::RecoveryOff,
+                [true, true, false, true, false, false, true],
+            ),
+            (
+                Health::Paused,
+                [false, false, false, true, false, false, true],
+            ),
+            (
+                Health::Stopped,
+                [false, false, false, true, false, false, true],
+            ),
+            (
+                Health::Starting,
+                [false, false, false, false, false, false, true],
+            ),
+            (
+                Health::Stalled,
+                [false, false, false, false, false, false, true],
+            ),
         ] {
             let status = Status {
                 health,

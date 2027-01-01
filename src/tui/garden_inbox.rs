@@ -663,7 +663,7 @@ impl Inbox {
             let content = panel(frame, area, &title, keys, &self.message);
             let rows = self.items.iter().map(|item| {
                 let id = item["id"].as_str().unwrap_or("(missing ID)");
-                let id = super::inbox::fit_line(id, if area.width < 78 { 12 } else { 36 });
+                let id = super::text::fit_line(id, if area.width < 78 { 12 } else { 36 });
                 format!(
                     "{}  {}  items:{}  {}",
                     id,

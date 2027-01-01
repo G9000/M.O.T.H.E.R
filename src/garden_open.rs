@@ -54,9 +54,9 @@ pub(crate) struct OpenGarden {
     no_startup: bool,
 }
 
-pub(crate) fn run(args: OpenGarden) -> Result<()> {
-    let default_layout = args.db.is_none();
-    let (database, endpoint) = if let (Some(db), Some(endpoint)) = (args.db, args.endpoint) {
+/// Resolve an existing database and its owner endpoint, by default under MOTHER_HOME.
+pub(crate) fn layout(db: Option<PathBuf>, endpoint: Option<PathBuf>) -> Result<(PathBuf, PathBuf)> {
+    let (database, endpoint) = if let (Some(db), Some(endpoint)) = (db, endpoint) {
         (std::path::absolute(db)?, std::path::absolute(endpoint)?)
     } else {
         let home = data_directory()?;
@@ -72,6 +72,12 @@ pub(crate) fn run(args: OpenGarden) -> Result<()> {
             "The native Garden database was not found. Set MOTHER_HOME to your existing data directory, pass --db and --endpoint, or see docs/setup.md to initialize a workspace explicitly.",
         ));
     }
+    Ok((database, endpoint))
+}
+
+pub(crate) fn run(args: OpenGarden) -> Result<()> {
+    let default_layout = args.db.is_none();
+    let (database, endpoint) = layout(args.db, args.endpoint)?;
     let endpoint_dir = endpoint.parent().ok_or_else(|| {
         Error::domain(
             "CONFIGURATION",
@@ -164,7 +170,7 @@ fn lock_launch(path: &Path) -> Result<File> {
     }
 }
 
-fn running_garden(
+pub(crate) fn running_garden(
     database: &Path,
     endpoint: &Path,
     allow_legacy_binding: bool,

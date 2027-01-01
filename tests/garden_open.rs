@@ -563,3 +563,59 @@ fn missing_persona_setup_reports_compat_initialization() {
     let store = GardenStore::open_active(&fixture.db).unwrap();
     assert!(!store.v1_initialized().unwrap());
 }
+
+#[test]
+fn the_inbox_lists_from_the_running_owner_and_from_a_stopped_database() {
+    let fixture = Fixture::new();
+    fixture.provision(true);
+    let store = GardenStore::open_active(&fixture.db).unwrap();
+    let auth = store
+        .v1_grant(
+            "synthetic-proposer",
+            &["read".into(), "context:propose".into()],
+            &mother::access::ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    store
+        .v1_call(
+            &auth,
+            "mother_propose_memory",
+            serde_json::json!({
+                "workspaceId":fixture.workspace,"generation":fixture.generation,
+                "operationId":Uuid::new_v4().to_string(),"expectedRevision":0,
+                "source":"Synthetic chat","basis":"source",
+                "record":{"kind":"memory","title":"Paper boats","content":"Synthetic","status":"active","basis":"source"}
+            }),
+        )
+        .unwrap();
+    drop(store);
+    let first_title = |custom: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mother"));
+        command
+            .arg("inbox")
+            .env("MOTHER_HOME", fixture.home.path())
+            .stdin(Stdio::null());
+        if custom {
+            command.arg("--db").arg(&fixture.db);
+            command.arg("--endpoint").arg(&fixture.endpoint);
+        }
+        let output = fixture.run(&mut command);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let list: Value = serde_json::from_slice(&output.stdout).unwrap();
+        list["proposals"][0]["title"].clone()
+    };
+    assert_eq!(first_title(false), "Paper boats");
+    let _owner = fixture.start_owner(true);
+    assert_eq!(first_title(false), "Paper boats");
+    assert_eq!(first_title(true), "Paper boats");
+    // The stopped-database command names the live one instead of a storage error.
+    let refused = fixture.run(fixture.cli().args(["v1-inbox", "--db"]).arg(&fixture.db));
+    assert!(!refused.status.success());
+    let reason = String::from_utf8_lossy(&refused.stderr);
+    assert!(reason.contains("mother inbox"), "{reason}");
+}

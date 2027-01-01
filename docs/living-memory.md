@@ -18,14 +18,14 @@ For a private, dated letter written from the witnessing agent's perspective, use
 
 Use [Memory Gardening](memory-gardening.md) to find records worth revisiting and submit linked annotations for the same owner review.
 
-Stop the native owner service before opening its database with an owner command. Run `mother garden v1-inbox --db <garden.redb>` for v1 proposals or `mother garden inbox --db <garden.redb>` for graph batches. When input and output are terminals these commands open native owner review; piped invocations list proposals as JSON. A separately reviewed request can use `mother garden review --db ... --request ...` (add `--graph` for graph proposals). Restart the service after review. IPC exposes no approval operation. The former setup dashboard and generic `mother inbox` command are removed. See [native review](garden-compatibility.md) and [service operation](garden-service.md).
+Run `mother inbox` to review while M.O.T.H.E.R keeps running, or choose **Review memories** in the Windows tray. Tag changes can be [approved together](terminal.md#review-inboxes). Graph batches still need the service stopped: run `mother garden inbox --db <garden.redb>`, then restart it. A separately reviewed request can use `mother garden review --db ... --request ...` (add `--graph` for graph proposals), also with the service stopped. Piped inbox commands list proposals as JSON. MCP and its local service connection expose no approval operation. See [native review](garden-compatibility.md) and [service operation](garden-service.md).
 
 For interactive v1 review:
 
 1. Select a proposal with the arrows and press **Enter**.
 2. Check who proposed it and the source they gave. The change summary shows which fields, record links and sources the proposal would add, remove or change. Scroll down to compare the record at capture with the full proposed version. If you edit the candidate, review the updated comparison before saving.
 3. Press **s** for **Save**, **e** for **Edit**, or **d** for **Dismiss**. Save and Dismiss each require a final Enter confirmation. Escape returns without applying the action.
-4. After saving, the receipt identifies the approved record, revision and operation. Press **Enter** to read the exact revision that was saved, including any owner edits. **Esc** returns to the receipt, then to the list. In the same inbox session, **v** reopens the most recent save receipt. Dismissing a proposal preserves the existing record.
+4. After saving, the receipt identifies the approved record, revision and operation. Press **Enter** to read the exact revision that was saved, including any owner edits. **Esc** returns to the receipt, then to the list, and **n** opens the next proposal. In the same inbox session, **v** reopens the most recent save receipt. Dismissing a proposal preserves the existing record.
 
 In Edit, Tab or Shift+Tab selects the title, content, status or memory basis. Arrow keys move the text cursor; Left/Right changes a status or basis choice. Enter inserts a new line in content. Ctrl+U clears the selected text field. Ctrl+S returns the edited candidate to review; it does not publish it. Escape discards the current editor changes. Sources and references are displayed in review and retained unchanged by the editor; a different source or target requires a fresh proposal.
 

@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
     collections::BTreeMap,
-    io::Write,
+    io::{Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, Weak},
@@ -20,6 +20,9 @@ use std::{
 
 const MAX_REVIEW_BODY: usize = 96 * 1024;
 const MAX_SEARCH_BODY: usize = 4096;
+const INBOX: &str = "/api/inbox";
+/// The largest reply the terminal inbox accepts from the owner.
+const MAX_INBOX_REPLY: u64 = 8 * 1024 * 1024;
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
 const JSON: &str = "application/json";
@@ -158,6 +161,52 @@ fn garden_request(body: &str) -> Result<serde_json::Value> {
     }
     fields.insert("memoryView".into(), json!(MemoryView::Memories));
     Ok(request)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+enum InboxRequest {
+    List,
+    Get { id: String },
+    Review { request: serde_json::Value },
+}
+
+fn inbox_reply(live: &LiveView, body: &str) -> Reply {
+    let result = serde_json::from_str(body)
+        .map_err(Error::from)
+        .and_then(|request| {
+            let store = live.store()?;
+            match request {
+                InboxRequest::List => store.v1_inbox_list(),
+                InboxRequest::Get { id } => store.v1_inbox_get(&id),
+                InboxRequest::Review { request } => store.v1_review_proposal(request),
+            }
+        });
+    let (status, value) = match result {
+        Ok(value) => (200, value),
+        Err(error) => {
+            let code = error.code().to_owned();
+            let status = match code.as_str() {
+                "NOT_FOUND" => 404,
+                "CONFLICT"
+                | "REVISION_CONFLICT"
+                | "DUPLICATE_RECORD"
+                | "OPERATION_REUSED"
+                | "WORKSPACE_MISMATCH"
+                | "GENERATION_MISMATCH"
+                | "STALE_GENERATION" => 409,
+                "UNAUTHORIZED" | "FORBIDDEN" => 403,
+                "STORE_UNAVAILABLE" => 503,
+                _ => 400,
+            };
+            (status, json!({"code":code,"message":error.into_message()}))
+        }
+    };
+    Reply {
+        status,
+        kind: JSON,
+        body: Cow::Owned(value.to_string().into_bytes()),
+    }
 }
 
 /// Offline links are single-use. Live links are kept alongside the owner-private endpoint.
@@ -566,6 +615,23 @@ impl Site {
                         kind:JSON,body:Cow::Owned(json!({"code":error.code(),"message":if error.code()=="STORE_UNAVAILABLE" {"Save outcome is uncertain. Check this save before editing again.".to_owned()} else {error.to_string()}}).to_string().into_bytes())},
                 }
             }
+            ("POST", INBOX) => {
+                if !self.signed_in(bearer) {
+                    return Reply::refuse(401, "Open the inbox with mother inbox.");
+                }
+                let Some(live) = &self.live else {
+                    return Reply::refuse(404, "The inbox requires the live owner Garden.");
+                };
+                if origin.is_none() {
+                    return Reply::refuse(403, "A same-origin owner request is required.");
+                }
+                if header("content-type") != Some("application/json")
+                    || body.len() > MAX_REVIEW_BODY
+                {
+                    return Reply::refuse(400, "Expected a bounded JSON body.");
+                }
+                inbox_reply(live, body)
+            }
             ("GET", "/api/garden") => {
                 if !self.signed_in(bearer) {
                     return Reply::refuse(401, "Open the garden from the link in your terminal.");
@@ -632,6 +698,7 @@ fn read_head(stream: &mut TcpStream) -> Option<String> {
             Some(MAX_SEARCH_BODY)
         } else if headers.starts_with("POST /api/attachments ")
             || headers.starts_with("POST /api/trust ")
+            || headers.starts_with("POST /api/inbox ")
             || headers.starts_with("POST /api/garden/curation ")
         {
             Some(MAX_REVIEW_BODY)
@@ -891,6 +958,37 @@ pub(crate) struct LiveAddress {
 }
 
 impl LiveAddress {
+    /// Ask the running owner for one inbox action, as its own local page would.
+    pub(crate) fn inbox(&self, request: &serde_json::Value) -> Result<serde_json::Value> {
+        let session = self.post("/api/session", &self.token, None)?;
+        let session = session["session"].as_str().ok_or_else(no_reply)?;
+        self.post(INBOX, session, Some(&request.to_string()))
+    }
+
+    fn post(&self, path: &str, bearer: &str, body: Option<&str>) -> Result<serde_json::Value> {
+        let address = (Ipv4Addr::LOCALHOST, self.port);
+        let mut stream = TcpStream::connect_timeout(&address.into(), IO_TIMEOUT)?;
+        stream.set_write_timeout(Some(IO_TIMEOUT))?;
+        // A review waits for the store's single writer, so allow more than one exchange.
+        stream.set_read_timeout(Some(IO_TIMEOUT * 3))?;
+        let port = self.port;
+        let mut request = format!(
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nAuthorization: Bearer {bearer}\r\n"
+        );
+        if let Some(body) = body {
+            request.push_str(&format!(
+                "Content-Type: application/json\r\nContent-Length: {}\r\n",
+                body.len()
+            ));
+        }
+        request.push_str("\r\n");
+        request.push_str(body.unwrap_or_default());
+        stream.write_all(request.as_bytes())?;
+        let mut reply = Vec::new();
+        stream.take(MAX_INBOX_REPLY).read_to_end(&mut reply)?;
+        read_reply(&reply)
+    }
+
     pub(crate) fn announce(&self, open: bool, owner_pid: Option<u32>) -> Result<()> {
         let url = format!("http://127.0.0.1:{}/#{}", self.port, self.token);
         let mut response = json!({"url": url, "live": true, "readOnly": true});
@@ -904,6 +1002,48 @@ impl LiveAddress {
         }
         Ok(())
     }
+}
+
+fn no_reply() -> Error {
+    Error::domain(
+        "STORE_UNAVAILABLE",
+        "The running Garden did not finish its answer.",
+    )
+}
+
+/// Accept only a complete reply. Anything cut short leaves the outcome uncertain.
+fn read_reply(reply: &[u8]) -> Result<serde_json::Value> {
+    let text = std::str::from_utf8(reply).map_err(|_| no_reply())?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(no_reply)?;
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or_else(no_reply)?;
+    let length = head
+        .lines()
+        .find_map(|line| line.strip_prefix("Content-Length: "));
+    if length.and_then(|n| n.parse().ok()) != Some(body.len()) {
+        return Err(no_reply());
+    }
+    if status == 200 {
+        return serde_json::from_str(body).map_err(|_| no_reply());
+    }
+    let detail: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    // Every refusal from this route is JSON, so a plain 404 comes from a build without it.
+    if status == 404 && detail.is_null() {
+        return Err(Error::domain(
+            "RESTART_REQUIRED",
+            "The running M.O.T.H.E.R is older than this command. Update it from the tray, then try again.",
+        ));
+    }
+    let message = detail["message"].as_str().unwrap_or(body);
+    let error = Error::received(detail["code"].as_str().unwrap_or_default(), message);
+    // The owner answered and refused, so nothing was saved even if the code is unfamiliar.
+    if status != 503 && error.code() == "STORE_UNAVAILABLE" {
+        return Err(Error::domain("REVIEW_REFUSED", message));
+    }
+    Err(error)
 }
 
 pub(crate) struct LiveLaunch {
@@ -1494,6 +1634,127 @@ mod tests {
                 .status,
             404
         );
+    }
+
+    #[test]
+    fn owner_reviews_the_inbox_over_loopback_only_with_a_live_session() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(
+            GardenStore::initialize(
+                temp.path().join("test.redb"),
+                &uuid::Uuid::new_v4().to_string(),
+                &uuid::Uuid::new_v4().to_string(),
+            )
+            .unwrap(),
+        );
+        store.v1_initialize("Synthetic soul").unwrap();
+        let auth = store
+            .v1_grant(
+                "proposer",
+                &["read".into(), "context:propose".into()],
+                &mother::access::ClientAccess::default(),
+                None,
+            )
+            .unwrap();
+        let view = store.v1_garden_view(1).unwrap();
+        let operation = || json!(uuid::Uuid::new_v4().to_string());
+        let mut proposal = json!({"workspaceId":view["workspaceId"],"generation":view["generation"],"operationId":operation(),"expectedRevision":0,"source":"Synthetic chat","basis":"source","record":{"kind":"memory","status":"active","basis":"source","title":"Lantern","content":"Synthetic words"}});
+        store
+            .v1_call(&auth, "mother_propose_memory", proposal.clone())
+            .unwrap();
+
+        let mut page = site();
+        let bearer = format!("Authorization: Bearer {}", session(&page));
+        let kind = "Content-Type: application/json";
+        let list = r#"{"action":"list"}"#;
+        let status = |site: &Site, headers: &[&str], body: &str| {
+            site.respond(&(request("POST", INBOX, headers) + body))
+                .status
+        };
+        assert_eq!(status(&page, &[&bearer, ORIGIN, kind], list), 404);
+        let live = || {
+            Some(LiveView {
+                store: Arc::downgrade(&store),
+                search: test_search(),
+                activity: Arc::default(),
+                limit: 1,
+                attachment_root: None,
+            })
+        };
+        page.live = live();
+        assert_eq!(status(&page, &[ORIGIN, kind], list), 401);
+        assert_eq!(status(&page, &[&bearer, kind], list), 403);
+        assert_eq!(status(&page, &[&bearer, ORIGIN], list), 400);
+        let unknown = r#"{"action":"approveAll"}"#;
+        assert_eq!(status(&page, &[&bearer, ORIGIN, kind], unknown), 400);
+        assert_eq!(status(&page, &[&bearer, ORIGIN, kind], list), 200);
+
+        // The terminal client uses the same route through a real socket.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = LiveAddress {
+            port: listener.local_addr().unwrap().port(),
+            token: secret(),
+        };
+        let mut open = Site::new(address.port, address.token.clone(), Vec::new());
+        open.live = live();
+        thread::spawn(move || serve_site(listener, Arc::new(open)));
+        let listed = address.inbox(&json!({"action":"list"})).unwrap();
+        assert_eq!(listed["proposals"][0]["title"], "Lantern");
+        assert_eq!(listed["proposals"][0]["change"], "new");
+        let id = &listed["proposals"][0]["id"];
+        let full = address.inbox(&json!({"action":"get","id":id})).unwrap();
+        assert_eq!(full["record"]["content"], "Synthetic words");
+        let review = json!({"action":"review","request":{"workspaceId":view["workspaceId"],"generation":view["generation"],"operationId":operation(),"proposalId":id,"expectedRevision":1,"action":"save","record":full["record"]}});
+        let saved = address.inbox(&review).unwrap();
+        assert_eq!(saved["receipt"]["record"]["actor"], "@owner-review");
+        assert_eq!(address.inbox(&review).unwrap(), saved);
+        let mut again = review.clone();
+        again["request"]["operationId"] = operation();
+        assert_eq!(address.inbox(&again).unwrap_err().code(), "CONFLICT");
+
+        // A tag proposal lists its exact change, so the owner can approve it from the list.
+        let record = &saved["receipt"]["record"];
+        store.v1_call(&auth, "mother_tag_record", json!({"workspaceId":view["workspaceId"],"generation":view["generation"],"operationId":operation(),"id":record["id"],"expectedRevision":1,"add":["festival"]})).unwrap();
+        let listed = address.inbox(&json!({"action":"list"})).unwrap();
+        assert_eq!(listed["proposals"][0]["change"], "tags");
+        assert_eq!(listed["proposals"][0]["after"]["tags"], json!(["festival"]));
+        proposal["operationId"] = operation();
+        proposal["id"] = record["id"].clone();
+        proposal["expectedRevision"] = json!(1);
+        proposal["record"]["content"] = json!("Different words");
+        proposal["record"]["tags"] = json!(["festival"]);
+        store
+            .v1_call(&auth, "mother_propose_memory", proposal)
+            .unwrap();
+        let listed = address.inbox(&json!({"action":"list"})).unwrap();
+        let edit = listed["proposals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["change"] == "edit")
+            .unwrap();
+        assert!(edit["after"].is_null());
+
+        let mut wrong = address;
+        wrong.token = secret();
+        assert_eq!(
+            wrong.inbox(&json!({"action":"list"})).unwrap_err().code(),
+            "REVIEW_REFUSED"
+        );
+    }
+
+    #[test]
+    fn an_incomplete_inbox_reply_stays_uncertain() {
+        let whole = b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n{\"saved\":true}";
+        assert_eq!(read_reply(whole).unwrap()["saved"], true);
+        for end in [0, 20, whole.len() - 3] {
+            assert_eq!(
+                read_reply(&whole[..end]).unwrap_err().code(),
+                "STORE_UNAVAILABLE"
+            );
+        }
+        let older = b"HTTP/1.1 404 Not Found\r\nContent-Length: 10\r\n\r\nNot found.";
+        assert_eq!(read_reply(older).unwrap_err().code(), "RESTART_REQUIRED");
     }
 
     #[test]

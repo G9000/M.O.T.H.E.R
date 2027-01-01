@@ -12,7 +12,7 @@ Every build is native; there is no SQLite backend, fallback, converter or featur
 
 Updating a binary neither converts old SQLite data nor activates a prepared native destination. Old configs fail explicitly. Source preparation/activation are removed; existing journals and fences remain authoritative. Grant reissue preserves exact reviewed restrictions using new credentials; portable backups exclude grants. After canonical destination writes, rollback refuses to discard them and requires separate reconciliation. See [native compatibility](garden-compatibility.md), [service operation](garden-service.md), [migration and rollback](garden-migration.md), and [full backups](garden-backups.md).
 
-Native owner `garden inbox` / `v1-inbox` provide terminal review or piped JSON listing, and `garden review` accepts an explicit reviewed request. The former setup dashboard, app/tunnel adapters, general owner context/search/briefing/persona-update/launch commands and model installer are removed. Native v1 MCP tools remain compatible. See [setup](setup.md) for the supported surfaces.
+`mother inbox` reviews v1 proposals through the running owner. `garden inbox` / `v1-inbox` open a stopped database. All provide terminal review or piped JSON listing, and `garden review` accepts an explicit reviewed request. The former setup dashboard, app/tunnel adapters, general owner context/search/briefing/persona-update/launch commands and model installer are removed. Native v1 MCP tools remain compatible. See [setup](setup.md) for the supported surfaces.
 
 ## Historical SQLite design archive
 
