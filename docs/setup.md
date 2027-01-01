@@ -69,15 +69,16 @@ Graph-only workspaces may omit `compat-init` and use `garden grant` with explici
 
 ## Review, search and recovery
 
-Stop the owner service before separate commands that open the database, including grants, owner review, selected indexing, export and backup. Restart it afterward.
+Review proposed memories with `mother inbox` while the owner service runs. See [review inboxes](terminal.md#review-inboxes).
+
+Stop the owner service before separate commands that open the database, including grants, graph review, selected indexing, export and backup. Restart it afterward.
 
 ```powershell
-mother garden v1-inbox --db "C:\private-data\mother\garden.redb"
 mother garden inbox --db "C:\private-data\mother\garden.redb"
 mother garden review --db "C:\private-data\mother\garden.redb" --request "C:\private-data\mother\review.json"
 ```
 
-The inbox commands open native owner review when both input and output are terminals; piped invocations emit JSON listings. Review can also use a separate explicit JSON request, with `--graph` for a graph batch. Preserve its operation UUID and exact payload when reconciling uncertainty. MCP and IPC cannot approve proposals. [Living Memory](living-memory.md) explains capture, attribution and conflicts.
+The inbox commands open native owner review when both input and output are terminals; piped invocations emit JSON listings. Review can also use a separate explicit JSON request, with `--graph` for a graph batch. Preserve its operation UUID and exact payload when reconciling uncertainty. MCP cannot approve proposals. [Living Memory](living-memory.md) explains capture, attribution and conflicts.
 
 Context, search, full records, history, pins, assignments, writes and checkpoints remain MCP tools on the native v1 view. The former general owner `context`, `search`, `index`, `brief`, `connection`, `doctor`, `connect`, `apps`, `launch`, `model` and setup dashboard commands are removed. Local semantic retrieval can use already verified assets; the runtime never downloads them. See [search](semantic-search.md).
 

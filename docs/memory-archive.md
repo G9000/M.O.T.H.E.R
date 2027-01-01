@@ -92,9 +92,9 @@ Submit `mother_propose_memory_archive` with `read` and either `context:propose` 
 For a reviewed restoration use `"action": "restore"` with just the ID and two revisions on each item. Duplicate target IDs are refused.
 
 1. Save the submission receipt and its `proposal.id`. The memories have not changed.
-2. The owner stops the service before opening the [native Memory Inbox](setup.md) with `mother garden v1-inbox --db <database>`. Inspect the entire list, reasons, IDs, revisions and any primary references. Press **s** and then **Enter** to confirm, or **Esc** to return to review. Dismiss and resubmit to change the selection.
+2. The owner opens the [Memory Inbox](terminal.md#review-inboxes) with `mother inbox`. Inspect the entire list, reasons, IDs, revisions and any primary references. Press **s** and then **Enter** to confirm, or **Esc** to return to review. Dismiss and resubmit to change the selection.
 3. The write transaction checks generation, proposer permissions, current privacy and destination, target states, both revisions and primary revisions. Any conflict leaves the whole batch unchanged. The owner can dismiss a stale proposal.
-4. After the owner restarts the service, use `mother_get_proposal` with the proposal ID to check the decision. The original submission receipt remains an acknowledgment of submission. Remote summaries avoid replaying all private reasons and titles. The local inbox holds the full review.
+4. After the decision, use `mother_get_proposal` with the proposal ID to check the decision. The original submission receipt remains an acknowledgment of submission. Remote summaries avoid replaying all private reasons and titles. The local inbox holds the full review.
 
 For an uncertain result use `mother_get_receipt` with the original operation ID on the same connection, or retry the identical request with that ID. The Garden reader retains an unresolved save in tab storage for **Check save**. A confirmed conflict requires a fresh read and decision. A new operation ID must never be used as a blind retry.
 

@@ -20,7 +20,7 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
         ("content", "Content"),
         ("kind", "Kind"),
         ("status", "Status"),
-        ("basis", "Basis"),
+        ("basis", "Certainty"),
         ("tags", "Tags"),
         ("tagAliases", "Tag aliases"),
         ("references", "Related records"),
@@ -34,11 +34,9 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
             continue;
         }
         match key {
-            "references" | "sources" => append_link_changes(lines, key, &before[key], &after[key]),
-            "tags" | "tagAliases" => lines.push(format!(
-                "{label} changed from {} to {}",
-                before[key], after[key]
-            )),
+            "references" | "sources" | "tags" | "tagAliases" => {
+                append_link_changes(lines, key, &before[key], &after[key])
+            }
             "content" => {
                 let previous = before[key].as_str().unwrap_or_default();
                 let proposed = after[key].as_str().unwrap_or_default();
@@ -66,23 +64,13 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
                     }
                 } else {
                     lines.push("Content changed".into());
-                    let same = previous
-                        .chars()
-                        .zip(proposed.chars())
-                        .take_while(|(a, b)| a == b)
-                        .count();
-                    let start = same.saturating_sub(20);
-                    for (label, text) in [("Before", previous), ("After", proposed)] {
-                        let prefix = if start == 0 { "" } else { "\u{2026}" };
-                        let tail: String = text.chars().skip(start).collect();
-                        lines.push(format!("  {label}: {prefix}{}", super::fit_line(&tail, 96)));
-                    }
+                    append_line_changes(lines, previous, proposed);
                 }
             }
             _ => lines.push(format!(
-                "{label} changed from {} to {}",
-                before[key].as_str().unwrap_or("(absent)"),
-                after[key].as_str().unwrap_or("(absent)")
+                "{label} changed: {} \u{2192} {}",
+                super::basis(before[key].as_str().unwrap_or("(absent)")),
+                super::basis(after[key].as_str().unwrap_or("(absent)"))
             )),
         }
     }
@@ -92,11 +80,108 @@ pub(super) fn append_changes(lines: &mut Vec<String>, before: &Value, after: &Va
     lines.push(String::new());
 }
 
-fn append_link_changes(lines: &mut Vec<String>, key: &str, before: &Value, after: &Value) {
-    let label = if key == "sources" {
-        "source link"
+/// True when everything except the tags matches the record at capture.
+pub(super) fn only_tags(before: &Value, after: &Value) -> bool {
+    !before.is_null()
+        && [
+            "title",
+            "content",
+            "kind",
+            "status",
+            "basis",
+            "references",
+            "sources",
+        ]
+        .iter()
+        .all(|key| before[*key] == after[*key])
+        && ["tags", "tagAliases"]
+            .iter()
+            .any(|key| before[*key] != after[*key])
+}
+
+/// Beyond this many comparisons, show the changed region as one replacement.
+const MAX_COMPARISONS: usize = 250_000;
+
+/// List removed and added lines in order, leaving out the text both versions share.
+fn append_line_changes(lines: &mut Vec<String>, before: &str, after: &str) {
+    let old: Vec<_> = before.split('\n').collect();
+    let new: Vec<_> = after.split('\n').collect();
+    let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let tail = old[head..]
+        .iter()
+        .rev()
+        .zip(new[head..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (old, new) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
+    let mut show = |sign: char, text: &str| {
+        // A blank line still needs something to look at.
+        let text = if text.trim().is_empty() {
+            "(blank line)"
+        } else {
+            text
+        };
+        lines.push(format!("  {sign} {text}"));
+    };
+    if old.len() * new.len() > MAX_COMPARISONS {
+        old.iter().for_each(|text| show('\u{2212}', text));
+        new.iter().for_each(|text| show('+', text));
+        return;
+    }
+    // Longest common subsequence, counted from the end so it reads forward.
+    let width = new.len() + 1;
+    let mut shared = vec![0u32; (old.len() + 1) * width];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            shared[i * width + j] = if old[i] == new[j] {
+                shared[(i + 1) * width + j + 1] + 1
+            } else {
+                shared[(i + 1) * width + j].max(shared[i * width + j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    while i < old.len() || j < new.len() {
+        if i < old.len() && j < new.len() && old[i] == new[j] {
+            i += 1;
+            j += 1;
+        } else if i < old.len()
+            && (j == new.len() || shared[(i + 1) * width + j] >= shared[i * width + j + 1])
+        {
+            show('\u{2212}', old[i]);
+            i += 1;
+        } else {
+            show('+', new[j]);
+            j += 1;
+        }
+    }
+}
+
+pub(super) fn describe(v: &Value) -> String {
+    if let Some(text) = v.as_str() {
+        text.to_owned()
+    } else if v["alias"].is_string() {
+        format!(
+            "{} \u{2192} {}",
+            super::value(v, "alias"),
+            super::value(v, "tag")
+        )
     } else {
-        "related record"
+        format!("{} ({})", super::value(v, "label"), super::value(v, "uri"))
+    }
+}
+
+pub(super) fn append_link_changes(
+    lines: &mut Vec<String>,
+    key: &str,
+    before: &Value,
+    after: &Value,
+) {
+    let label = match key {
+        "sources" => "source link",
+        "tags" => "tag",
+        "tagAliases" => "tag alias",
+        _ => "related record",
     };
     let mut remaining = before
         .as_array()
@@ -106,13 +191,6 @@ fn append_link_changes(lines: &mut Vec<String>, key: &str, before: &Value, after
         .collect::<Vec<_>>();
     let mut previous_index = None;
     let mut reordered = false;
-    let describe = |v: &Value| {
-        if let Some(id) = v.as_str() {
-            id.to_owned()
-        } else {
-            format!("{} ({})", super::value(v, "label"), super::value(v, "uri"))
-        }
-    };
     for v in after.as_array().into_iter().flatten() {
         if let Some(position) = remaining.iter().position(|(_, old)| *old == v) {
             let (index, _) = remaining.remove(position);
@@ -234,8 +312,10 @@ mod tests {
         append_changes(&mut lines, &before, &after);
         let text = lines.join("\n");
         for expected in [
-            "Basis changed from model_inference to source",
+            "Certainty changed: inferred by the assistant \u{2192} taken from a source",
+            "\u{2212} long lead",
             "morning",
+            "+ long lead",
             "evening",
             "Added source link: Calendar (https://example.test/new)",
             "Removed source link: Calendar (https://example.test/old)",
@@ -246,6 +326,33 @@ mod tests {
             assert!(text.contains(expected), "{expected}: {text}");
         }
         assert!(!text.contains("related record: shared"));
+    }
+
+    #[test]
+    fn content_changes_list_only_the_lines_that_differ() {
+        let mut lines = Vec::new();
+        append_line_changes(
+            &mut lines,
+            "Opening\n\nTea at noon\nMusic\nClosing",
+            "Opening\n\nTea at one\nMusic\nA walk\nClosing",
+        );
+        assert_eq!(
+            lines,
+            ["  \u{2212} Tea at noon", "  + Tea at one", "  + A walk"]
+        );
+        lines.clear();
+        append_line_changes(&mut lines, "Same\n", "Same");
+        assert_eq!(lines, ["  \u{2212} (blank line)"]);
+        // Past the comparison limit every changed line is still shown.
+        lines.clear();
+        let numbered = |word: &str| {
+            (0..600)
+                .map(|n| format!("{word} {n}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        append_line_changes(&mut lines, &numbered("old"), &numbered("new"));
+        assert_eq!(lines.len(), 1200);
     }
 
     #[test]

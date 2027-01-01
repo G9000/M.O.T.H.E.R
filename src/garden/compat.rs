@@ -2367,6 +2367,19 @@ fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<
     Ok(p)
 }
 
+/// True when approval would leave everything except the tags as it was at capture.
+fn only_tags_change(p: &Value) -> bool {
+    let plain = |mut v: Value| {
+        if let Some(fields) = v.as_object_mut() {
+            fields.remove("tags");
+            fields.remove("tagAliases");
+        }
+        v
+    };
+    crate::inbox::candidate(&p["before"])
+        .is_ok_and(|before| plain(before) == plain(p["record"].clone()))
+}
+
 fn redact_gardening_proposal(proposal: &mut Value) {
     proposal["conflict"] = json!(true);
     let comparison =
@@ -2608,15 +2621,30 @@ impl GardenStore {
     /// List pending v1 proposals for the local owner; proposals remain outside canonical recall.
     pub fn v1_inbox_list(&self) -> Result<Value> {
         let tx = self.db.begin_read().map_err(unavailable)?;
-        let proposals = tx
+        let mut proposals = tx
             .values(PROPOSALS)?
             .into_iter()
             .filter(|p| p["status"] == "pending")
             .collect::<Vec<_>>();
+        // Oldest first, so nothing waits forever behind the page limit.
+        proposals.sort_by_cached_key(|p| (p["createdAt"].to_string(), p["id"].to_string()));
         let listed = proposals.iter().take(100).map(|p| {
             let title = p.get("title").unwrap_or(&p["record"]["title"]);
-            json!({"id":p["id"],"title":title,"actor":p["actor"],"status":p["status"],"revision":p["revision"]})
-        }).collect::<Vec<_>>();
+            let mut row = json!({"id":p["id"],"title":title,"actor":p["actor"],"status":p["status"],"revision":p["revision"],
+                "createdAt":p["createdAt"],"change":"new"});
+            if let Some(action) = p["lifecycle"]["action"].as_str() {
+                row["change"] = json!(action);
+            } else if !p["targetId"].is_null() {
+                row["change"] = json!("edit");
+                if !evidence_read_blocked(&tx, p, false)? && only_tags_change(p) {
+                    let tags = |v: &Value| json!({"tags":v["tags"],"tagAliases":v["tagAliases"]});
+                    row["change"] = json!("tags");
+                    row["before"] = tags(&p["before"]);
+                    row["after"] = tags(&p["record"]);
+                }
+            }
+            Ok(row)
+        }).collect::<Result<Vec<_>>>()?;
         Ok(
             json!({"workspace":metadata(&tx,"workspace")?,"omitted":proposals.len()-listed.len(),"proposals":listed}),
         )

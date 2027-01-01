@@ -3,12 +3,24 @@ mod diff;
 #[cfg(test)]
 mod tests;
 
-use super::{Viewport, panel};
+use super::{
+    Viewport, panel,
+    source::{NOT_SENT, Source},
+    text::{Passage, Tone, age, basis, column, fit_line, moment, sanitize, wrap_cells},
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use mother::{error::Result, garden::store::GardenStore};
-use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
+use mother::error::{Error, Result};
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout, Rect},
+    style::{Color, Style},
+    widgets::{Block, Borders, Padding, Paragraph},
+};
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::collections::{BTreeSet, VecDeque};
+
+/// The list keeps room for a preview only on a window this wide.
+const PREVIEW_WIDTH: u16 = 110;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InboxPage {
@@ -17,12 +29,13 @@ enum InboxPage {
     Edit,
     ConfirmSave,
     ConfirmDismiss,
+    ConfirmTags,
     SaveReceipt,
     SavedRevision,
 }
 
 pub(super) struct Inbox {
-    path: PathBuf,
+    source: Source,
     page: InboxPage,
     workspace: Value,
     items: Vec<Value>,
@@ -35,12 +48,26 @@ pub(super) struct Inbox {
     // Retain the exact request after uncertain I/O. Enter retries it explicitly.
     pending: Option<Value>,
     last_save: Option<Value>,
+    /// Tag changes picked for approval together, by proposal ID.
+    marked: BTreeSet<String>,
+    /// Titles and exact requests still to send. Each keeps its own operation ID.
+    queue: VecDeque<(String, Value)>,
+    tally: Tally,
+    /// The proposal shown beside the list, or null when it could not be read.
+    preview: Option<(String, Value)>,
+    lost: bool,
     pub(super) message: String,
 }
+
+#[derive(Default)]
+struct Tally {
+    saved: usize,
+    refused: Vec<String>,
+}
 impl Inbox {
-    fn empty(path: PathBuf) -> Self {
+    fn empty(source: impl Into<Source>) -> Self {
         Self {
-            path,
+            source: source.into(),
             page: InboxPage::List,
             workspace: Value::Null,
             items: vec![],
@@ -52,33 +79,95 @@ impl Inbox {
             view: Viewport::default(),
             pending: None,
             last_save: None,
-            message: "Proposals stay outside shared recall until saved.".into(),
+            marked: BTreeSet::new(),
+            queue: VecDeque::new(),
+            tally: Tally::default(),
+            preview: None,
+            lost: false,
+            message: IDLE.into(),
         }
     }
-    pub(super) fn open_native(path: PathBuf) -> Result<Self> {
-        let mut inbox = Self::empty(path);
+    pub(super) fn open_native(source: impl Into<Source>) -> Result<Self> {
+        let mut inbox = Self::empty(source);
         inbox.reload()?;
         Ok(inbox)
     }
     pub(super) fn uncertain(&self) -> bool {
         self.pending.is_some()
     }
-    fn list(&self) -> Result<Value> {
-        GardenStore::open_active(&self.path)?.v1_inbox_list()
+    /// True while the list may receive proposals from the running Garden.
+    pub(super) fn waiting(&self) -> bool {
+        self.source.live() && self.page == InboxPage::List && self.pending.is_none()
     }
-    fn get(&self, id: &str) -> Result<Value> {
-        GardenStore::open_active(&self.path)?.v1_inbox_get(id)
-    }
-    fn review(&self, request: Value) -> Result<Value> {
-        GardenStore::open_active(&self.path)?.v1_review_proposal(request)
+    /// Pick up new proposals without disturbing the selection or the last message.
+    pub(super) fn catch_up(&mut self) {
+        let before = self.items.len();
+        match self.reload() {
+            Ok(()) if std::mem::take(&mut self.lost) => self.message = "Connected again.".into(),
+            Ok(()) => {
+                if let Some(new @ 1..) = self.items.len().checked_sub(before) {
+                    self.message = if new == 1 {
+                        "A new proposal arrived.".into()
+                    } else {
+                        format!("{new} new proposals arrived.")
+                    };
+                }
+            }
+            Err(error) => {
+                self.lost = true;
+                self.message = error.into_message();
+            }
+        }
     }
     fn reload(&mut self) -> Result<()> {
-        let list = self.list()?;
+        let list = self.source.list()?;
+        let current = self.current()["id"].clone();
         self.workspace = list["workspace"].clone();
         self.items = list["proposals"].as_array().cloned().unwrap_or_default();
         self.omitted = list["omitted"].as_u64().unwrap_or(0);
-        self.selected = self.selected.min(self.items.len().saturating_sub(1));
+        self.selected = self
+            .items
+            .iter()
+            .position(|p| p["id"] == current)
+            .unwrap_or(self.selected)
+            .min(self.items.len().saturating_sub(1));
+        self.marked
+            .retain(|id| self.items.iter().any(|p| p["id"] == id.as_str()));
+        self.preview = None;
         Ok(())
+    }
+    fn current(&self) -> &Value {
+        self.items.get(self.selected).unwrap_or(&Value::Null)
+    }
+    fn open_selected(&mut self) -> Result<()> {
+        if let Some(id) = self.current()["id"].as_str() {
+            let proposal = self.source.get(id)?;
+            self.open_proposal(proposal);
+        }
+        Ok(())
+    }
+    /// Open the neighboring proposal, unless that would drop an edit.
+    fn step(&mut self, forward: bool) -> Result<()> {
+        if self.candidate != self.proposal["record"] {
+            self.message = "Save your edit, or press Esc to leave without it.".into();
+            return Ok(());
+        }
+        let next = if forward {
+            self.selected + 1
+        } else {
+            self.selected.wrapping_sub(1)
+        };
+        if next >= self.items.len() {
+            self.message = if forward {
+                "This is the last proposal."
+            } else {
+                "This is the first proposal."
+            }
+            .into();
+            return Ok(());
+        }
+        self.selected = next;
+        self.open_selected()
     }
     fn open_proposal(&mut self, proposal: Value) {
         self.candidate = proposal["record"].clone();
@@ -98,24 +187,115 @@ impl Inbox {
         .into();
     }
     fn stale(&self) -> bool {
-        self.proposal["conflict"] == true
-            || (!self.workspace.is_null()
-                && self.proposal["generation"] != self.workspace["generation"])
+        self.conflicts(&self.proposal)
     }
-    fn commit(&mut self, action: &str) -> Result<()> {
-        let request = self.pending.get_or_insert_with(|| {
-            let mut request = json!({"workspaceId":self.workspace["id"],"generation":self.workspace["generation"],
-                "operationId":uuid::Uuid::new_v4().to_string(),"proposalId":self.proposal["id"],
-                "expectedRevision":self.proposal["revision"],"action":action});
+    fn conflicts(&self, proposal: &Value) -> bool {
+        proposal["conflict"] == true
+            || (!self.workspace.is_null() && proposal["generation"] != self.workspace["generation"])
+    }
+    fn request(&self, proposal: &Value, action: &str) -> Value {
+        json!({"workspaceId":self.workspace["id"],"generation":self.workspace["generation"],
+            "operationId":uuid::Uuid::new_v4().to_string(),"proposalId":proposal["id"],
+            "expectedRevision":proposal["revision"],"action":action})
+    }
+    /// Send the frozen request. None means the outcome is unknown and the request is kept.
+    fn send(&mut self) -> Option<Result<Value>> {
+        let request = self.pending.clone()?;
+        let outcome = self.source.review(request);
+        if let Err(error) = &outcome
+            && error.code() == "STORE_UNAVAILABLE"
+        {
+            self.message = UNCERTAIN.into();
+            return None;
+        }
+        self.pending = None;
+        Some(outcome)
+    }
+    /// Reconcile an uncertain request before anything else. A stopped owner cannot settle it.
+    fn retry(&mut self) -> Option<Result<Value>> {
+        let request = self.pending.clone();
+        let outcome = self.send();
+        if let Some(Err(error)) = &outcome
+            && error.code() == NOT_SENT
+        {
+            self.pending = request;
+            self.message = format!("{UNCERTAIN} M.O.T.H.E.R has to be running first.");
+            return None;
+        }
+        outcome
+    }
+    /// Approve the marked tag changes one operation at a time.
+    fn commit_tags(&mut self) {
+        let mut retry = self.pending.is_some();
+        if !retry && self.queue.is_empty() {
+            self.tally = Tally::default();
+            self.queue = self
+                .items
+                .iter()
+                .filter(|p| self.is_marked(p))
+                .map(|p| (value(p, "title").to_owned(), self.request(p, "save")))
+                .collect();
+        }
+        let mut stopped = None;
+        while let Some((title, request)) = self.queue.front().cloned() {
+            let outcome = if std::mem::take(&mut retry) {
+                self.retry()
+            } else {
+                self.pending = Some(request);
+                self.send()
+            };
+            match outcome {
+                None => return,
+                Some(Ok(_)) => self.tally.saved += 1,
+                Some(Err(error)) if error.code() == NOT_SENT => {
+                    stopped = Some(error.into_message());
+                    break;
+                }
+                Some(Err(error)) => {
+                    self.tally
+                        .refused
+                        .push(format!("{title}: {}", error.into_message()));
+                }
+            }
+            self.queue.pop_front();
+        }
+        self.queue.clear();
+        self.marked.clear();
+        self.page = InboxPage::List;
+        let Tally { saved, refused } = std::mem::take(&mut self.tally);
+        let mut message = format!("Approved {}.", count(saved, "tag change"));
+        if let Some(first) = refused.first() {
+            message.push_str(&format!(" {} not approved. {first}", refused.len()));
+        }
+        if let Some(reason) = stopped {
+            message.push_str(&format!(" {reason}"));
+        }
+        if let Err(error) = self.reload() {
+            message.push_str(&format!(" Inbox refresh failed: {}", error.into_message()));
+        }
+        self.message = message;
+    }
+    fn is_marked(&self, row: &Value) -> bool {
+        row["id"]
+            .as_str()
+            .is_some_and(|id| self.marked.contains(id))
+    }
+    fn commit(&mut self, action: &str) {
+        let outcome = if self.pending.is_some() {
+            self.retry()
+        } else {
+            let mut request = self.request(&self.proposal, action);
             if action == "save" && !self.proposal["lifecycle"].is_object() {
                 request["record"] = self.candidate.clone();
             }
-            request
-        }).clone();
-        let outcome = self.review(request);
+            self.pending = Some(request);
+            self.send()
+        };
+        let Some(outcome) = outcome else {
+            return;
+        };
         match outcome {
             Ok(receipt) => {
-                self.pending = None;
                 self.page = InboxPage::List;
                 self.proposal = Value::Null;
                 self.editor = None;
@@ -138,18 +318,10 @@ impl Inbox {
                 }
             }
             Err(error) => {
-                if error.code() == "STORE_UNAVAILABLE" {
-                    self.message="Result uncertain. Enter checks/retries the identical operation. Do not submit another review.".into();
-                } else {
-                    self.pending = None;
-                    self.page = InboxPage::Review;
-                    self.message = format!(
-                        "Not saved: {error}. Refresh to inspect current state; stale proposals need a new capture."
-                    );
-                }
+                self.page = InboxPage::Review;
+                self.message = refusal(&error);
             }
         }
-        Ok(())
     }
     /// Returns true when the owner leaves this inbox.
     pub(super) fn input(&mut self, key: KeyEvent) -> Result<bool> {
@@ -160,6 +332,7 @@ impl Inbox {
                 | InboxPage::SavedRevision
                 | InboxPage::ConfirmSave
                 | InboxPage::ConfirmDismiss
+                | InboxPage::ConfirmTags
         ) && self.pending.is_none()
         {
             self.view.scroll(key.code);
@@ -175,11 +348,39 @@ impl Inbox {
                     self.reload()?;
                     self.message = "Inbox refreshed.".into();
                 }
-                KeyCode::Enter => {
-                    if let Some(id) = self.items.get(self.selected).and_then(|p| p["id"].as_str()) {
-                        let proposal = self.get(id)?;
-                        self.open_proposal(proposal);
+                KeyCode::Enter => self.open_selected()?,
+                KeyCode::Char(' ') => match self.current() {
+                    row if row["change"] == "tags" => {
+                        let id = value(row, "id").to_owned();
+                        if !self.marked.remove(&id) {
+                            self.marked.insert(id);
+                        }
+                        self.selected = (self.selected + 1).min(self.items.len() - 1);
                     }
+                    row if row.is_null() => {}
+                    _ => self.message =
+                        "Only tag changes can be approved together. Press Enter to read this one."
+                            .into(),
+                },
+                KeyCode::Char('a') => {
+                    let tags: BTreeSet<_> = self
+                        .items
+                        .iter()
+                        .filter(|p| p["change"] == "tags")
+                        .map(|p| value(p, "id").to_owned())
+                        .collect();
+                    if tags.is_empty() {
+                        self.message = "No tag changes are waiting.".into();
+                    }
+                    self.marked = if self.marked == tags {
+                        BTreeSet::new()
+                    } else {
+                        tags
+                    };
+                }
+                KeyCode::Char('s') if !self.marked.is_empty() => {
+                    self.page = InboxPage::ConfirmTags;
+                    self.view.top = 0;
                 }
                 code => {
                     self.selected =
@@ -189,13 +390,13 @@ impl Inbox {
             },
             InboxPage::Review => match key.code {
                 KeyCode::Esc => {
-                    self.reload()?;
                     self.page = InboxPage::List;
-                    self.message = "Proposals stay outside shared recall until saved.".into();
+                    self.message = IDLE.into();
+                    self.reload()?;
                 }
                 KeyCode::Char('r') => {
                     let id = self.proposal["id"].as_str().unwrap_or_default();
-                    let current = self.get(id)?;
+                    let current = self.source.get(id)?;
                     // Keep the owner's unsaved edit. Refresh only current-state evidence.
                     self.proposal = current;
                     self.reload()?;
@@ -207,6 +408,8 @@ impl Inbox {
                     }
                     .into();
                 }
+                KeyCode::Char('n') => self.step(true)?,
+                KeyCode::Char('p') => self.step(false)?,
                 KeyCode::Char('s' | 'd' | 'e') if self.proposal["status"] != "pending" => {
                     self.message = "Already resolved. Return to the inbox.".into();
                 }
@@ -257,11 +460,23 @@ impl Inbox {
                     } else {
                         "dismiss"
                     };
-                    self.commit(action)?;
+                    self.commit(action);
+                }
+                _ => {}
+            },
+            InboxPage::ConfirmTags => match key.code {
+                KeyCode::Esc if self.pending.is_none() => {
+                    self.page = InboxPage::List;
+                    self.view.top = 0;
+                }
+                KeyCode::Enter => {
+                    self.view.top = 0;
+                    self.commit_tags();
                 }
                 _ => {}
             },
             InboxPage::SaveReceipt => match key.code {
+                KeyCode::Char('n') if !self.items.is_empty() => self.open_selected()?,
                 KeyCode::Enter
                     if !self
                         .last_save
@@ -294,32 +509,7 @@ impl Inbox {
     }
     pub(super) fn render(&mut self, frame: &mut Frame, area: Rect) {
         if self.page == InboxPage::List {
-            let count = self.items.len();
-            let position = (self.selected + 1).min(count);
-            let mut title = format!("Memory Inbox · {position}/{count}");
-            if self.omitted > 0 {
-                title.push_str(&format!(" · {} more pending", self.omitted));
-            }
-            let keys = match (self.last_save.is_some(), area.width >= 72) {
-                (true, true) => {
-                    "↑↓ select   Enter review   v last save receipt   r refresh   Esc exit"
-                }
-                (false, true) => "↑↓ select   PgUp/PgDn jump   Enter review   r refresh   Esc exit",
-                (true, false) => "Enter review  v receipt  r refresh  Esc exit",
-                (false, false) => "↑↓ select  Enter review  r refresh  Esc exit",
-            };
-            let content = panel(frame, area, &title, keys, &self.message);
-            let rows = self
-                .items
-                .iter()
-                .map(|p| format!("{}  ·  {}", value(p, "title"), value(p, "actor")));
-            self.view.list(
-                frame,
-                content,
-                self.selected,
-                rows,
-                "Nothing waiting for review.",
-            );
+            self.render_list(frame, area);
             return;
         }
         if self.pending.is_some() {
@@ -347,12 +537,12 @@ impl Inbox {
             ),
             InboxPage::Review if self.proposal["lifecycle"].is_object() => (
                 "Review memory discovery",
-                "s approve all  d dismiss  r refresh  Esc inbox  ↑↓ scroll",
+                "s approve all  d dismiss  n/p next  r refresh  Esc inbox  ↑↓ scroll",
                 self.message.as_str(),
             ),
             InboxPage::Review => (
                 "Review memory",
-                "s save  e edit  d dismiss  r refresh  Esc inbox  ↑↓ scroll  Home/End",
+                "s save  e edit  d dismiss  n/p next  r refresh  Esc inbox  ↑↓ scroll",
                 self.message.as_str(),
             ),
             InboxPage::Edit => (
@@ -372,9 +562,18 @@ impl Inbox {
                     self.message.as_str(),
                 )
             }
+            InboxPage::ConfirmTags => (
+                "Approve tag changes",
+                "Enter approve all shown   Esc back   ↑↓ scroll",
+                "",
+            ),
             InboxPage::SaveReceipt => (
                 "Save receipt",
-                "Enter saved revision   Esc inbox   ↑↓ scroll",
+                if self.items.is_empty() {
+                    "Enter saved revision   Esc inbox   ↑↓ scroll"
+                } else {
+                    "n next proposal   Enter saved revision   Esc inbox"
+                },
                 self.message.as_str(),
             ),
             InboxPage::SavedRevision => {
@@ -389,62 +588,15 @@ impl Inbox {
             InboxPage::List => unreachable!(),
         };
         let content = panel(frame, area, title, keys, status);
-        let body = match self.page {
+        let body: Passage = match self.page {
             InboxPage::List => unreachable!(),
-            InboxPage::Review | InboxPage::ConfirmSave | InboxPage::ConfirmDismiss
+            InboxPage::Review => review(&self.proposal, &self.candidate, self.stale()),
+            InboxPage::ConfirmSave | InboxPage::ConfirmDismiss
                 if self.proposal["lifecycle"].is_object() =>
             {
-                archive_review(&self.proposal, self.page, self.stale())
+                plain(archive_review(&self.proposal, self.page, self.stale()))
             }
-            InboxPage::Review => {
-                let mut lines = vec![
-                    format!("From: {}", value(&self.proposal, "actor")),
-                    format!("Source: {}", value(&self.proposal, "source")),
-                    format!("Attribution: {}", value(&self.proposal, "basis")),
-                    format!("State: {}", value(&self.proposal, "status")),
-                ];
-                if self.stale() {
-                    lines.push("CONFLICT: target/workspace changed. Save is blocked; request a fresh proposal.".into());
-                }
-                if self.proposal["duplicateRecordId"].is_string() {
-                    lines.push(format!(
-                        "Possible duplicate: {}. Inspect the existing record before saving.",
-                        value(&self.proposal, "duplicateRecordId")
-                    ));
-                }
-                if let Some(similar) = self.proposal["similarRecordIds"].as_array() {
-                    for id in similar {
-                        lines.push(format!(
-                            "Related title/content: {}. Compare before saving.",
-                            id.as_str().unwrap_or("")
-                        ));
-                    }
-                }
-                lines.push(String::new());
-                diff::append_changes(&mut lines, &self.proposal["before"], &self.candidate);
-                lines.push("Before (at capture)".into());
-                append_record(&mut lines, &self.proposal["before"]);
-                if self.proposal["currentRecord"] != self.proposal["before"] {
-                    lines.push("Current record (changed since capture)".into());
-                    append_record(&mut lines, &self.proposal["currentRecord"]);
-                }
-                lines.push(String::new());
-                lines.push(
-                    if self.candidate != self.proposal["record"] {
-                        "After · Edited candidate"
-                    } else {
-                        "After · Proposed candidate"
-                    }
-                    .into(),
-                );
-                append_record(&mut lines, &self.candidate);
-                if self.candidate != self.proposal["record"] {
-                    lines.push(String::new());
-                    lines.push("Original proposal before your edits".into());
-                    append_record(&mut lines, &self.proposal["record"]);
-                }
-                lines.join("\n")
-            }
+            InboxPage::ConfirmTags => self.marked_changes(),
             InboxPage::Edit => {
                 let body = self.editor.as_ref().map_or_else(String::new, |e| {
                     e.display(
@@ -463,6 +615,10 @@ impl Inbox {
                 let receipt = &result["receipt"];
                 let record = &receipt["record"];
                 let mut lines = Vec::new();
+                if self.page == InboxPage::SavedRevision {
+                    self.view.passage(frame, content, &record_passage(record));
+                    return;
+                }
                 if let Some(items) = receipt["lifecycle"]["items"].as_array() {
                     lines.push(format!("Operation  {}", value(receipt, "operationId")));
                     lines.push(format!("Committed  {}", value(receipt, "committedAt")));
@@ -474,8 +630,6 @@ impl Inbox {
                             item["curationRevision"]
                         ));
                     }
-                } else if self.page == InboxPage::SavedRevision {
-                    append_record(&mut lines, record);
                 } else {
                     lines.extend([
                         "Saved to shared memory.".into(),
@@ -487,7 +641,7 @@ impl Inbox {
                         format!("Generation {}", value(receipt, "generation")),
                     ]);
                 }
-                lines.join("\n")
+                plain(lines)
             }
             InboxPage::ConfirmSave | InboxPage::ConfirmDismiss => {
                 let verb = if self.page == InboxPage::ConfirmSave {
@@ -495,7 +649,7 @@ impl Inbox {
                 } else {
                     "Dismiss this proposal?"
                 };
-                format!(
+                plain(vec![format!(
                     "{verb}\n\n{}\n\n{}\n\nEnter confirms this one item. Esc returns to review.",
                     value(&self.candidate, "title"),
                     if self.page == InboxPage::ConfirmSave {
@@ -503,13 +657,321 @@ impl Inbox {
                     } else {
                         "The proposal stays in audit history. It will not become active context."
                     }
-                )
+                )])
             }
         };
-        self.view.text(frame, content, &body);
+        self.view.passage(frame, content, &body);
+    }
+    fn render_list(&mut self, frame: &mut Frame, area: Rect) {
+        let total = self.items.len();
+        let position = (self.selected + 1).min(total);
+        let mut title = format!("Memory Inbox · {position}/{total}");
+        if self.omitted > 0 {
+            title.push_str(&format!(" · {} more pending", self.omitted));
+        }
+        if !self.marked.is_empty() {
+            title.push_str(&format!(" · {} marked", self.marked.len()));
+        }
+        let tags = self.items.iter().any(|p| p["change"] == "tags");
+        let wide = area.width >= 72;
+        let keys = if !self.marked.is_empty() {
+            "s approve marked   Space mark   a all or none   Enter review   Esc exit"
+        } else if tags && wide {
+            "↑↓ select   Enter review   Space mark tags   a mark all tags   Esc exit"
+        } else {
+            match (self.last_save.is_some(), wide) {
+                (true, true) => {
+                    "↑↓ select   Enter review   v last save receipt   r refresh   Esc exit"
+                }
+                (false, true) => "↑↓ select   PgUp/PgDn jump   Enter review   r refresh   Esc exit",
+                (true, false) => "Enter review  v receipt  r refresh  Esc exit",
+                (false, false) => "↑↓ select  Enter review  r refresh  Esc exit",
+            }
+        };
+        let mut content = panel(frame, area, &title, keys, &self.message);
+        let beside = area.width >= PREVIEW_WIDTH && content.height >= 8 && total > 0;
+        if beside {
+            let [list, side] =
+                Layout::horizontal([Constraint::Percentage(45), Constraint::Fill(1)])
+                    .areas(content);
+            content = list;
+            let block = Block::new()
+                .borders(Borders::LEFT)
+                .border_style(Style::new().fg(Color::DarkGray))
+                .padding(Padding::left(1));
+            let inner = block.inner(side);
+            frame.render_widget(block, side);
+            Viewport::default().passage(frame, inner, &self.look_ahead());
+        }
+        let width = usize::from(content.width).saturating_sub(2);
+        let now = chrono::Utc::now();
+        let marked = &self.marked;
+        let rows = self.items.iter().map(|p| {
+            let mark = match (tags, p["change"] == "tags", marked.contains(value(p, "id"))) {
+                (false, ..) => "",
+                (true, false, _) => "    ",
+                (true, true, true) => "[x] ",
+                (true, true, false) => "[ ] ",
+            };
+            let title = format!("{mark}{}", value(p, "title"));
+            let details = [
+                summary(p),
+                // The preview already names who sent it and when.
+                if beside {
+                    String::new()
+                } else {
+                    value(p, "actor").to_owned()
+                },
+                if beside {
+                    String::new()
+                } else {
+                    age(value(p, "createdAt"), now)
+                },
+            ];
+            let details = details
+                .iter()
+                .filter(|part| !part.is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(" · ");
+            if width < 50 {
+                return format!("{}  ·  {details}", fit_line(&title, width * 2 / 3));
+            }
+            format!("{}  {details}", column(&title, width / 2))
+        });
+        self.view.list(
+            frame,
+            content,
+            self.selected,
+            rows,
+            if self.source.live() {
+                "Nothing waiting for review. New proposals appear here on their own."
+            } else {
+                "Nothing waiting for review."
+            },
+        );
+    }
+    /// The selected proposal, read once and shown beside the list.
+    fn look_ahead(&mut self) -> Passage {
+        let id = value(self.current(), "id").to_owned();
+        if self.preview.as_ref().is_none_or(|(shown, _)| *shown != id) {
+            let proposal = self.source.get(&id).unwrap_or_default();
+            self.preview = Some((id, proposal));
+        }
+        match &self.preview {
+            Some((_, p)) if p.is_object() => review(p, &p["record"], self.conflicts(p)),
+            _ => vec![(Tone::Quiet, "Press Enter to read this proposal.".into())],
+        }
+    }
+    /// Every marked change in full. Approval covers exactly what this page lists.
+    fn marked_changes(&self) -> Passage {
+        let rows: Vec<_> = self.items.iter().filter(|p| self.is_marked(p)).collect();
+        let mut lines = vec![(
+            Tone::Plain,
+            format!(
+                "Approve {}? Titles, stories, sources and dates stay as they are.\n",
+                count(rows.len(), "tag change")
+            ),
+        )];
+        for row in rows {
+            lines.push((
+                Tone::Heading,
+                format!("{}  ·  {}", value(row, "title"), value(row, "actor")),
+            ));
+            for change in tag_changes(row) {
+                lines.push((tone(&change), format!("  {change}")));
+            }
+        }
+        lines
     }
 }
-fn archive_review(p: &Value, page: InboxPage, stale: bool) -> String {
+
+const IDLE: &str = "Proposals stay outside shared recall until saved.";
+const UNCERTAIN: &str =
+    "Result uncertain. Enter checks/retries the identical operation. Do not submit another review.";
+
+fn count(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
+fn refusal(error: &Error) -> String {
+    if error.code() == NOT_SENT {
+        return format!("Not sent. {error}");
+    }
+    format!(
+        "Not saved: {error}. Refresh to inspect current state; stale proposals need a new capture."
+    )
+}
+
+fn plain(lines: impl IntoIterator<Item = String>) -> Passage {
+    lines.into_iter().map(|line| (Tone::Plain, line)).collect()
+}
+
+fn tag_changes(row: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    for key in ["tags", "tagAliases"] {
+        diff::append_link_changes(&mut lines, key, &row["before"][key], &row["after"][key]);
+    }
+    lines
+}
+
+/// What a listed proposal would do, short enough for one row.
+fn summary(row: &Value) -> String {
+    match value(row, "change") {
+        "tags" => tag_changes(row)
+            .iter()
+            .map(|change| match change.split_once(": ") {
+                Some((verb, name)) if verb.starts_with("Added") => format!("+{name}"),
+                Some((_, name)) => format!("\u{2212}{name}"),
+                None => change.clone(),
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+        "edit" => "correction".into(),
+        other => other.into(),
+    }
+}
+
+/// Color only lines this screen wrote itself, by the words or signs they start with.
+fn tone(line: &str) -> Tone {
+    if line.starts_with("Added ") || line.starts_with("  + ") {
+        Tone::Added
+    } else if line.starts_with("Removed ") || line.starts_with("  \u{2212} ") {
+        Tone::Removed
+    } else {
+        Tone::Plain
+    }
+}
+
+/// The whole proposal in reading order: who and why, what changes, then the complete text.
+fn review(p: &Value, candidate: &Value, stale: bool) -> Passage {
+    if p["lifecycle"].is_object() {
+        return plain(archive_review(p, InboxPage::Review, stale));
+    }
+    let before = &p["before"];
+    let edited = *candidate != p["record"];
+    let only_tags = !edited && *before == p["currentRecord"] && diff::only_tags(before, candidate);
+    let mut lines: Passage = vec![(
+        Tone::Heading,
+        format!(
+            "{} from {}",
+            if before.is_null() {
+                "New memory"
+            } else if only_tags {
+                "Tag change"
+            } else {
+                "Correction"
+            },
+            value(p, "actor")
+        ),
+    )];
+    if value(&p["record"], "kind") != "memory" && before.is_null() {
+        lines[0].1 = format!(
+            "New {} from {}",
+            value(&p["record"], "kind"),
+            value(p, "actor")
+        );
+    }
+    if let Some(time) = p["createdAt"].as_str() {
+        lines[0].1.push_str(&format!(" · {}", moment(time)));
+    }
+    lines.push((Tone::Plain, format!("Source: {}", value(p, "source"))));
+    lines.push((
+        Tone::Plain,
+        format!("Certainty: {}", basis(value(p, "basis"))),
+    ));
+    if p["status"] != "pending" {
+        lines.push((Tone::Plain, format!("State: {}", value(p, "status"))));
+    }
+    if stale {
+        lines.push((
+            Tone::Alert,
+            "CONFLICT: target/workspace changed. Save is blocked; request a fresh proposal.".into(),
+        ));
+    }
+    if p["duplicateRecordId"].is_string() {
+        lines.push((
+            Tone::Alert,
+            format!(
+                "Possible duplicate: {}. Inspect the existing record before saving.",
+                value(p, "duplicateRecordId")
+            ),
+        ));
+    }
+    // A tag change rewrites nothing, so a similar story elsewhere does not matter.
+    let similar = if only_tags {
+        &Value::Null
+    } else {
+        &p["similarRecordIds"]
+    };
+    for id in similar.as_array().into_iter().flatten() {
+        lines.push((
+            Tone::Alert,
+            format!(
+                "Related title/content: {}. Compare before saving.",
+                id.as_str().unwrap_or("")
+            ),
+        ));
+    }
+    lines.push((Tone::Plain, String::new()));
+    let mut changes = Vec::new();
+    diff::append_changes(&mut changes, before, candidate);
+    if let Some(heading) = (!before.is_null()).then(|| changes.remove(0)) {
+        lines.push((Tone::Heading, heading));
+    }
+    lines.extend(changes.into_iter().map(|line| (tone(&line), line)));
+    let mut section = |heading: String, record: &Value| {
+        lines.push((Tone::Quiet, heading));
+        lines.extend(record_passage(record));
+        lines.push((Tone::Plain, String::new()));
+    };
+    if only_tags {
+        section("The memory, with its new tags".into(), candidate);
+        return lines;
+    }
+    if before.is_null() {
+        section(
+            if edited {
+                "Edited candidate"
+            } else {
+                "Proposed memory"
+            }
+            .into(),
+            candidate,
+        );
+    } else {
+        section(
+            if edited {
+                "After · Edited candidate"
+            } else {
+                "After · Proposed candidate"
+            }
+            .into(),
+            candidate,
+        );
+        section("Before (at capture)".into(), before);
+    }
+    if p["currentRecord"] != *before {
+        section(
+            "Current record (changed since capture)".into(),
+            &p["currentRecord"],
+        );
+    }
+    if edited {
+        section("Original proposal before your edits".into(), &p["record"]);
+    }
+    if before.is_null() {
+        lines.push((
+            Tone::Quiet,
+            "Before: nothing. No existing memory is replaced.".into(),
+        ));
+    } else {
+        lines.pop();
+    }
+    lines
+}
+
+fn archive_review(p: &Value, page: InboxPage, stale: bool) -> Vec<String> {
     let mut lines = vec![format!(
         "{}  ·  requested by {}",
         value(p, "title"),
@@ -557,65 +1019,69 @@ fn archive_review(p: &Value, page: InboxPage, stale: bool) -> String {
             ));
         }
     }
-    lines.join("\n")
+    lines
 }
 
 fn value<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
-pub(crate) fn sanitize(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_control() || *c == '\n')
-        .collect()
-}
 pub(crate) fn append_record(lines: &mut Vec<String>, record: &Value) {
+    lines.extend(record_passage(record).into_iter().map(|(_, line)| line));
+}
+
+/// A complete record: the story first, then its bookkeeping.
+fn record_passage(record: &Value) -> Passage {
     if record.is_null() {
-        lines.push("New record; nothing is being replaced.".into());
-        return;
+        return vec![(Tone::Plain, "No record.".into())];
     }
-    for (key, label) in [
-        ("id", "Record"),
-        ("actor", "Written by"),
-        ("createdAt", "Created"),
-        ("updatedAt", "Updated"),
-    ] {
-        if let Some(text) = record[key].as_str() {
-            lines.push(format!("{label}: {text}"));
-        }
-    }
-    lines.push(format!(
+    let mut lines = vec![(Tone::Heading, value(record, "title").to_owned())];
+    let mut story = Vec::new();
+    diff::append_content(&mut story, value(record, "content"));
+    lines.extend(plain(story));
+    lines.push((Tone::Plain, String::new()));
+    let mut details = vec![format!(
         "{} · {} · {}",
         value(record, "kind"),
         value(record, "status"),
-        value(record, "basis")
-    ));
+        basis(value(record, "basis"))
+    )];
+    let list = |key: &str| record[key].as_array().into_iter().flatten();
+    let tags: Vec<_> = list("tags").filter_map(Value::as_str).collect();
+    if !tags.is_empty() {
+        details.push(format!("Tags: {}", tags.join(", ")));
+    }
+    for alias in list("tagAliases") {
+        details.push(format!("Tag alias: {}", diff::describe(alias)));
+    }
+    for source in list("sources") {
+        details.push(format!(
+            "Source link: {} — {}",
+            value(source, "label"),
+            value(source, "uri")
+        ));
+    }
+    for reference in list("references") {
+        details.push(format!(
+            "Related record: {}",
+            reference.as_str().unwrap_or("")
+        ));
+    }
+    if let Some(actor) = record["actor"].as_str() {
+        details.push(format!("Written by: {actor}"));
+    }
+    for (key, label) in [("createdAt", "Created"), ("updatedAt", "Updated")] {
+        if let Some(time) = record[key].as_str() {
+            details.push(format!("{label}: {}", moment(time)));
+        }
+    }
     if let Some(revision) = record["revision"].as_u64() {
-        lines.push(format!("Revision {revision}"));
+        details.push(format!("Revision {revision}"));
     }
-    lines.push(value(record, "title").into());
-    diff::append_content(lines, value(record, "content"));
-    for key in ["tags", "tagAliases"] {
-        if let Some(v) = record.get(key) {
-            lines.push(format!("{key}: {v}"));
-        }
+    if let Some(id) = record["id"].as_str() {
+        details.push(format!("Record: {id}"));
     }
-    if let Some(sources) = record["sources"].as_array() {
-        for source in sources {
-            lines.push(format!(
-                "Source link: {} — {}",
-                value(source, "label"),
-                value(source, "uri")
-            ));
-        }
-    }
-    if let Some(references) = record["references"].as_array() {
-        for reference in references {
-            lines.push(format!(
-                "Related record: {}",
-                reference.as_str().unwrap_or("")
-            ));
-        }
-    }
+    lines.extend(details.into_iter().map(|line| (Tone::Quiet, line)));
+    lines
 }
 
 struct Editor {
@@ -764,7 +1230,7 @@ impl Editor {
         draft
     }
     fn display(&self, width: usize, height: usize) -> String {
-        let labels = ["Title", "Content", "Status", "Basis"];
+        let labels = ["Title", "Content", "Status", "Certainty"];
         let compact = height < self.count() + 2;
         let mut lines = Vec::new();
         if !compact {
@@ -783,14 +1249,14 @@ impl Editor {
                 let preview = if i == 1 {
                     format!("{} characters", self.fields[i].chars().count())
                 } else {
-                    self.fields[i].replace(['\n', '\r'], " ")
+                    basis(&self.fields[i]).replace(['\n', '\r'], " ")
                 };
                 lines.push(fit_line(&format!("  {label}: {preview}"), width));
                 continue;
             }
             lines.push(fit_line(&format!("> {label}"), width));
             if i >= 2 {
-                lines.push(fit_line(&format!("< {} >", self.fields[i]), width));
+                lines.push(fit_line(&format!("< {} >", basis(&self.fields[i])), width));
                 continue;
             }
             let mut shown = sanitize(&self.fields[i]);
@@ -803,50 +1269,4 @@ impl Editor {
         }
         lines.join("\n")
     }
-}
-
-pub(super) fn fit_line(text: &str, width: usize) -> String {
-    let plain = sanitize(text).replace('\n', " ");
-    if Span::raw(&plain).width() <= width {
-        return plain;
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    for grapheme in Span::raw(&plain).styled_graphemes(Style::default()) {
-        let size = Span::raw(grapheme.symbol).width();
-        if used + size >= width {
-            break;
-        }
-        out.push_str(grapheme.symbol);
-        used += size;
-    }
-    out.push('\u{2026}');
-    out
-}
-pub(crate) fn wrap_cells(text: &str, width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    for source in text.split('\n') {
-        if !source.is_empty() && source.is_ascii() {
-            for start in (0..source.len()).step_by(width.max(1)) {
-                lines.push(
-                    source[start..start.saturating_add(width.max(1)).min(source.len())].to_owned(),
-                );
-            }
-            continue;
-        }
-        let mut line = String::new();
-        let mut used = 0;
-        for grapheme in Span::raw(source).styled_graphemes(Style::default()) {
-            let size = Span::raw(grapheme.symbol).width();
-            if used + size > width && used > 0 {
-                lines.push(line);
-                line = String::new();
-                used = 0;
-            }
-            line.push_str(grapheme.symbol);
-            used += size;
-        }
-        lines.push(line);
-    }
-    lines
 }

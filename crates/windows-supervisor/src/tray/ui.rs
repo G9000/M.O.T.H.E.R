@@ -185,6 +185,7 @@ impl Work {
     fn start(c: &Arc<Controller>, action: Action) -> io::Result<Self> {
         let label = match action {
             Action::Open => "Opening Garden…",
+            Action::Review => "Opening inbox…",
             Action::Resume => "Starting up…",
             Action::Pause => "Pausing…",
             Action::Check => "Checking GitHub…",

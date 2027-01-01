@@ -1,6 +1,8 @@
 use super::*;
+use mother::garden::store::GardenStore;
 use ratatui::{Terminal, backend::TestBackend};
 use serde_json::json;
+use std::path::PathBuf;
 
 #[path = "correction_acceptance.rs"]
 mod correction_acceptance;
@@ -292,7 +294,7 @@ fn focused_editor_field_remains_visible_with_multiline_wide_title_at_minimum_siz
         let expected = match field {
             1 => "Green tea",
             2 => "active",
-            _ => "owner_statement",
+            _ => "said by the owner",
         };
         assert!(
             output.contains(expected),
@@ -509,4 +511,203 @@ fn explicit_native_inbox_reuses_review_flow_without_opening_sqlite() {
         1
     );
     assert!(!dir.path().join("context.sqlite").exists());
+}
+
+fn three_memories() -> (
+    tempfile::TempDir,
+    mother::contracts::Auth,
+    Vec<Value>,
+    Value,
+) {
+    let (dir, auth, template) = workspace_fixture();
+    let path = dir.path().join("native.redb");
+    let writer = GardenStore::open_active(&path)
+        .unwrap()
+        .v1_grant(
+            "synthetic-writer",
+            &["read".into(), "memory:write".into()],
+            &mother::access::ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let ids = ["Lantern night", "Tea with friends", "Long walk"].map(|title| {
+        call(&dir, &writer, "mother_write_record", json!({
+            "workspaceId":template["workspaceId"],"generation":template["generation"],
+            "operationId":uuid::Uuid::new_v4().to_string(),"expectedRevision":0,
+            "record":{"kind":"memory","title":title,"content":"Synthetic story","basis":"source","status":"active"}
+        }))["record"]["id"]
+            .clone()
+    });
+    for id in &ids {
+        call(
+            &dir,
+            &auth,
+            "mother_tag_record",
+            json!({
+                "workspaceId":template["workspaceId"],"generation":template["generation"],
+                "operationId":uuid::Uuid::new_v4().to_string(),"id":id,"expectedRevision":1,"add":["evenings"]
+            }),
+        );
+    }
+    (dir, auth, ids.to_vec(), template)
+}
+
+#[test]
+fn tag_changes_are_approved_together_as_separate_exact_operations() {
+    let (dir, auth, ids, template) = three_memories();
+    let path = dir.path().join("native.redb");
+    call(&dir, &auth, "mother_propose_memory", template);
+    let mut inbox = Inbox::open_native(path.clone()).unwrap();
+    let list = render(&mut inbox, 100, 12);
+    for text in ["[ ] Lantern night", "+evenings", "Tea with friends"] {
+        assert!(list.contains(text), "missing {text}: {list}");
+    }
+    // The new memory is last, and cannot join an approval of tags.
+    inbox.input(press(KeyCode::End)).unwrap();
+    inbox.input(press(KeyCode::Char(' '))).unwrap();
+    assert!(inbox.marked.is_empty());
+    assert!(inbox.message.starts_with("Only tag changes"));
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::List);
+
+    inbox.input(press(KeyCode::Char('a'))).unwrap();
+    assert_eq!(inbox.marked.len(), 3);
+    inbox.input(press(KeyCode::Home)).unwrap();
+    inbox.input(press(KeyCode::Char(' '))).unwrap();
+    assert_eq!(inbox.marked.len(), 2);
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::ConfirmTags);
+    let confirm = render(&mut inbox, 100, 16);
+    assert!(confirm.contains("Approve 2 tag changes?"), "{confirm}");
+    assert!(!confirm.contains("Lantern night"));
+    assert_eq!(confirm.matches("Added tag: evenings").count(), 2);
+    inbox.paste("\n");
+    assert_eq!(inbox.page, InboxPage::ConfirmTags);
+    inbox.input(press(KeyCode::Esc)).unwrap();
+    assert_eq!(inbox.items.len(), 4);
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(inbox.page, InboxPage::List);
+    assert_eq!(inbox.message, "Approved 2 tag changes.");
+    assert!(inbox.marked.is_empty());
+    assert_eq!(inbox.items.len(), 2);
+    let tags =
+        |id: &Value| call(&dir, &auth, "mother_get_record", json!({"id":id}))["tags"].clone();
+    assert!(tags(&ids[0]).is_null());
+    assert_eq!(tags(&ids[1]), json!(["evenings"]));
+    assert_eq!(tags(&ids[2]), json!(["evenings"]));
+}
+
+#[test]
+fn an_interrupted_tag_approval_resumes_with_the_same_operations() {
+    let (dir, auth, ids, _) = three_memories();
+    let path = dir.path().join("native.redb");
+    let away = dir.path().join("away.redb");
+    let mut inbox = Inbox::open_native(path.clone()).unwrap();
+    inbox.input(press(KeyCode::Char('a'))).unwrap();
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    std::fs::rename(&path, &away).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert!(inbox.uncertain());
+    let frozen = inbox.pending.clone().unwrap();
+    let waiting: Vec<_> = inbox.queue.iter().cloned().collect();
+    assert_eq!(waiting.len(), 3);
+    assert_eq!(waiting[0].1, frozen);
+    inbox.input(press(KeyCode::Esc)).unwrap();
+    assert_eq!(inbox.page, InboxPage::ConfirmTags);
+    assert!(render(&mut inbox, 100, 12).contains("Result uncertain"));
+
+    // The first request did commit before its answer was lost.
+    std::fs::rename(&away, &path).unwrap();
+    GardenStore::open_active(&path)
+        .unwrap()
+        .v1_review_proposal(frozen)
+        .unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(inbox.message, "Approved 3 tag changes.");
+    assert!(inbox.items.is_empty());
+    for id in &ids {
+        let record = call(&dir, &auth, "mother_get_record", json!({"id":id}));
+        assert_eq!(record["revision"], 2);
+        assert_eq!(record["tags"], json!(["evenings"]));
+    }
+}
+
+#[test]
+fn a_refused_tag_change_is_named_and_the_others_continue() {
+    let (dir, auth, ids, template) = three_memories();
+    // A second change to the first memory goes stale once the first is approved.
+    call(
+        &dir,
+        &auth,
+        "mother_tag_record",
+        json!({
+            "workspaceId":template["workspaceId"],"generation":template["generation"],
+            "operationId":uuid::Uuid::new_v4().to_string(),"id":ids[0],"expectedRevision":1,"add":["light"]
+        }),
+    );
+    let mut inbox = Inbox::open_native(dir.path().join("native.redb")).unwrap();
+    inbox.input(press(KeyCode::Char('a'))).unwrap();
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert!(
+        inbox
+            .message
+            .starts_with("Approved 3 tag changes. 1 not approved. Lantern night: "),
+        "{}",
+        inbox.message
+    );
+    assert_eq!(inbox.items.len(), 1);
+    assert!(!inbox.uncertain());
+}
+
+#[test]
+fn a_wide_window_previews_the_selection_and_review_moves_between_proposals() {
+    let (dir, auth, _, template) = three_memories();
+    call(&dir, &auth, "mother_propose_memory", template);
+    let mut inbox = Inbox::open_native(dir.path().join("native.redb")).unwrap();
+    let wide = render(&mut inbox, 150, 30);
+    for text in ["Tag change from", "Added tag: evenings", "Synthetic story"] {
+        assert!(wide.contains(text), "missing {text}: {wide}");
+    }
+    assert!(!render(&mut inbox, 100, 30).contains("Synthetic story"));
+    inbox.input(press(KeyCode::End)).unwrap();
+    assert!(render(&mut inbox, 150, 30).contains("Green tea"));
+
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    inbox.input(press(KeyCode::Char('n'))).unwrap();
+    assert_eq!(inbox.message, "This is the last proposal.");
+    inbox.input(press(KeyCode::Char('p'))).unwrap();
+    assert_eq!(inbox.selected, 2);
+    assert_eq!(inbox.proposal["id"], inbox.items[2]["id"]);
+    inbox.candidate["content"] = json!("An unsaved edit");
+    inbox.input(press(KeyCode::Char('n'))).unwrap();
+    assert_eq!(inbox.selected, 2);
+    assert_eq!(inbox.candidate["content"], "An unsaved edit");
+    inbox.input(press(KeyCode::Esc)).unwrap();
+
+    // After a save, n goes straight on to the next one.
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    inbox.input(press(KeyCode::Char('s'))).unwrap();
+    inbox.input(press(KeyCode::Enter)).unwrap();
+    assert_eq!(inbox.page, InboxPage::SaveReceipt);
+    inbox.input(press(KeyCode::Char('n'))).unwrap();
+    assert_eq!(inbox.page, InboxPage::Review);
+    assert_eq!(inbox.proposal["record"]["title"], "Tea");
+}
+
+#[test]
+fn new_arrivals_keep_the_selection_on_the_same_proposal() {
+    let (dir, auth, _, template) = three_memories();
+    let mut inbox = Inbox::open_native(dir.path().join("native.redb")).unwrap();
+    inbox.input(press(KeyCode::Down)).unwrap();
+    let chosen = inbox.current()["id"].clone();
+    call(&dir, &auth, "mother_propose_memory", template);
+    inbox.catch_up();
+    assert_eq!(inbox.message, "A new proposal arrived.");
+    assert_eq!(inbox.items.len(), 4);
+    assert_eq!(inbox.current()["id"], chosen);
+    inbox.message.clear();
+    inbox.catch_up();
+    assert_eq!(inbox.message, "");
 }

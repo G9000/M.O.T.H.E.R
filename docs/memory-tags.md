@@ -56,4 +56,6 @@ Read the full current record first. Each tool below takes one memory's `id`, `ex
 
 Approval creates a revision. The original prose and history remain available. A merge on one memory leaves other records alone. To consolidate a larger collection, select the intended memories first and submit separate changes for review. For simultaneous title, text and tag corrections use one `mother_propose_memory` request. Omitting tags on an ordinary edit preserves the current tags. Supplying tags replaces the set, so include all aliases to keep. An explicit empty array clears them.
 
+You can approve several tag changes at once in the [inbox](terminal.md#review-inboxes). Each memory still gets its own revision and receipt.
+
 After an uncertain submission check `mother_get_receipt` with the operation ID before repeating an identical request. After a conflict, read the record again and reconsider the change. The owner's review decision remains separate from MCP submission.

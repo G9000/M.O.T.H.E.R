@@ -227,7 +227,7 @@ pub(crate) enum GardenCommand {
         #[arg(long)]
         file: PathBuf,
     },
-    /// Review native v1 proposals using the owner inbox.
+    /// Review native v1 proposals in a database whose owner is stopped. See mother inbox.
     V1Inbox {
         #[arg(long)]
         db: PathBuf,
@@ -401,12 +401,6 @@ fn read_soul(path: &Path) -> Result<String> {
         ));
     }
     Ok(content)
-}
-fn run_v1_inbox(path: PathBuf) -> Result<()> {
-    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-        return crate::tui::run_native_inbox(path);
-    }
-    print_json(mother::garden::store::GardenStore::open_active(path)?.v1_inbox_list()?)
 }
 fn run_graph_inbox(path: PathBuf) -> Result<()> {
     if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
@@ -613,7 +607,16 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
             store.import_v1_bundle(bundle)?;
             print_json(json!({"imported":true,"formatVersion":1}))
         }
-        GardenCommand::V1Inbox { db } => run_v1_inbox(absolute(&db)?),
+        GardenCommand::V1Inbox { db } => {
+            let db = absolute(&db)?;
+            if mother::service::LocalService::database_has_owner(&db)? {
+                return Err(Error::domain(
+                    "OWNER_RUNNING",
+                    "M.O.T.H.E.R is running with this database. Use mother inbox to review without stopping it.",
+                ));
+            }
+            crate::tui::run_native_inbox(db.into())
+        }
         GardenCommand::Init { db } => {
             let db = absolute(&db)?;
             private_parent(&db)?;
