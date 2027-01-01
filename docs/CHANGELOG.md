@@ -1,5 +1,9 @@
 # Documentation changes
 
+## 2 January 2027
+
+- Approving a tag-only change keeps the [Visibility and Sensitivity](memory-tags.md#reviewing-changes-to-existing-memories) you chose for that memory. Earlier, it went back to Private. Changes to the words still do.
+
 ## 1 January 2027
 
 - A Garden can be [encrypted under a passphrase](garden-encryption.md). `mother garden encrypt` makes a verified encrypted copy with the same workspace, generation and grants. Full backups of an encrypted Garden are encrypted too. You enter the passphrase once when the service starts. Automatic Windows recovery cannot unlock an encrypted Garden on its own. Unencrypted Gardens are unchanged.

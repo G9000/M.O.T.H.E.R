@@ -1072,6 +1072,15 @@ fn write_transaction(
     let receipt = json!({"operationId":v["operationId"],"generation":v["generation"],"committedAt":stamp,"record":r});
     if let Some(previous) = previous.as_ref() {
         memory_controls::preserve_tag_area(tx, previous, &r)?;
+        // Compare the submitted draft: `r` may have gained a derived privacy field.
+        // Only the owner's own approval may extend what shared readers can see.
+        if review && crate::tags::only_change(previous, &v["record"]) {
+            let mut settings = settings::Settings::load(tx)?;
+            let from = integer(previous, "revision", 1, 9_007_199_254_740_990)?;
+            if settings.carry_review(string(previous, "id")?, from) {
+                settings.persist(tx)?;
+            }
+        }
     }
     put(tx, RECORDS, string(&r, "id")?, &r)?;
     put(

@@ -222,3 +222,122 @@ fn omitted_tags_survive_legacy_edits_and_invalid_tags_do_not_commit() {
         a["tags"]
     );
 }
+
+#[test]
+fn approved_tags_keep_the_owners_sharing_choice_and_other_edits_do_not() {
+    let f = Fixture::new();
+    let shared = json!({"visibility":"shared","sensitivity":"non_sensitive"});
+    let private = json!({"visibility":"private","sensitivity":"unclassified"});
+    let share = |r: &Value| {
+        let mut args = f.request(0);
+        args.as_object_mut().unwrap().remove("expectedRevision");
+        args["recordId"] = r["id"].clone();
+        args["expectedRecordRevision"] = r["revision"].clone();
+        args["expectedCurationRevision"] =
+            f.store.v1_garden_reader(r["id"].as_str().unwrap()).unwrap()["curation"]["revision"]
+                .clone();
+        args["keepsake"] = json!(false);
+        args["eventDate"] = Value::Null;
+        args["privacy"] = shared.clone();
+        f.store.v1_curate(args).unwrap();
+    };
+    let privacy =
+        |r: &Value| f.store.v1_garden_reader(r["id"].as_str().unwrap()).unwrap()["privacy"].clone();
+    let tag = |r: &Value, tag: &str| {
+        let mut args = f.request(r["revision"].as_u64().unwrap());
+        args["id"] = r["id"].clone();
+        args["add"] = json!([tag]);
+        f.call("mother_tag_record", args)
+    };
+    let write = |r: &Value, field: &str, value: Value| {
+        let mut args = f.request(r["revision"].as_u64().unwrap());
+        args["id"] = r["id"].clone();
+        args["record"] = json!({"kind":"memory","title":r["title"],"content":r["content"],"basis":r["basis"],"status":r["status"]});
+        args["record"][field] = value;
+        args
+    };
+
+    let first = f.save("family");
+    let id = first["id"].as_str().unwrap();
+    let guest = f
+        .store
+        .v1_grant(
+            "guest",
+            &["read".into()],
+            &ClientAccess {
+                mode: AccessMode::Shared,
+                subject: Some("guest".into()),
+                records: vec![id.into()],
+            },
+            None,
+        )
+        .unwrap();
+    let guest_sees = || {
+        f.store
+            .v1_call(&guest, "mother_get_record", json!({"id":id}))
+            .is_ok()
+    };
+    share(&first);
+    assert!(guest_sees());
+
+    let proposal = tag(&first, "workshop");
+    assert_eq!(
+        privacy(&first),
+        shared,
+        "a pending proposal changes nothing"
+    );
+    let second = f.approve(&proposal);
+    assert_eq!(second["revision"], 2);
+    assert_eq!(privacy(&second), shared);
+    assert!(guest_sees());
+    let bundle = f._dir.path().join("backup");
+    f.store.backup_to(&bundle).unwrap();
+    let restored = GardenStore::restore_backup(&bundle, &f._dir.path().join("restored.redb"));
+    assert_eq!(
+        restored.unwrap().v1_garden_reader(id).unwrap()["privacy"],
+        shared
+    );
+
+    // New words need a fresh decision, and tagging them later cannot revive the old one.
+    let mut edit = write(&second, "content", json!("New words"));
+    edit["source"] = json!("Synthetic chat");
+    edit["basis"] = second["basis"].clone();
+    let third = f.approve(&f.call("mother_propose_memory", edit));
+    assert_eq!(third["revision"], 3);
+    assert_eq!(privacy(&third), private);
+    assert!(!guest_sees());
+    let fourth = f.approve(&tag(&third, "rewritten"));
+    assert_eq!(privacy(&fourth), private);
+    assert!(!guest_sees());
+
+    // A tag written without the owner's review is not shared on the owner's behalf.
+    share(&fourth);
+    assert!(guest_sees());
+    let fifth = f.call(
+        "mother_write_record",
+        write(&fourth, "tags", json!(["unreviewed"])),
+    )["record"]
+        .clone();
+    assert_eq!(fifth["revision"], 5);
+    assert_eq!(privacy(&fifth), private);
+    assert!(!guest_sees());
+}
+
+#[test]
+fn approved_tags_keep_a_decision_that_overrides_an_old_sensitive_heading() {
+    let f = Fixture::new();
+    let mut args = f.request(0);
+    args["record"] = json!({"kind":"memory","title":"Lanterns","content":"Privacy: PRIVATE, SENSITIVE.\n\nOak workshop","basis":"source","status":"active"});
+    let first = f.call("mother_write_record", args)["record"].clone();
+    let id = first["id"].as_str().unwrap();
+    let reading = || f.store.v1_garden_reader(id).unwrap();
+    assert_eq!(reading()["privacy"]["sensitivity"], "sensitive");
+    let choice = json!({"visibility":"public","sensitivity":"non_sensitive"});
+    f.store.v1_curate(json!({"workspaceId":f.workspace,"generation":f.generation,"operationId":uuid(),"recordId":id,"expectedRecordRevision":1,"expectedCurationRevision":0,"keepsake":false,"eventDate":null,"privacy":choice})).unwrap();
+    let mut tag = f.request(1);
+    tag["id"] = json!(id);
+    tag["add"] = json!(["workshop"]);
+    let second = f.approve(&f.call("mother_tag_record", tag));
+    assert_eq!(second["tags"], json!(["workshop"]));
+    assert_eq!(reading()["privacy"], choice);
+}

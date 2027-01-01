@@ -110,6 +110,18 @@ impl Settings {
         self.privacy.insert(id.into(), Review { revision, privacy });
     }
 
+    /// Move the owner's decision to the next revision. A decision made for an
+    /// older revision than `from` stays behind, so it can never come back.
+    pub(super) fn carry_review(&mut self, id: &str, from: u64) -> bool {
+        match self.privacy.get_mut(id) {
+            Some(review) if review.revision == from => {
+                review.revision += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn privacy(&self, r: &Value) -> Privacy {
         let id = r["id"].as_str().unwrap_or_default();
         let review = self.privacy.get(id);

@@ -58,4 +58,6 @@ Approval creates a revision. The original prose and history remain available. A 
 
 You can approve several tag changes at once in the [inbox](terminal.md#review-inboxes). Each memory still gets its own revision and receipt.
 
+Approving a tag-only change keeps your **Visibility** and **Sensitivity** choices, so a Shared memory stays shared. Shared readers can see the new tags. A change to the title, text or sources returns the memory to Private, and so does a tag change that an assistant writes without your approval. See [what readers can open](garden-explorer.md#choose-what-to-read).
+
 After an uncertain submission check `mother_get_receipt` with the operation ID before repeating an identical request. After a conflict, read the record again and reconsider the change. The owner's review decision remains separate from MCP submission.
