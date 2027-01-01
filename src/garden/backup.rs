@@ -5,7 +5,10 @@ use super::{
 };
 use crate::{
     contracts,
-    garden::contracts::{GardenError, GardenErrorCode, MAX_SAFE_INTEGER},
+    garden::{
+        contracts::{GardenError, GardenErrorCode, MAX_SAFE_INTEGER},
+        vault::{self, FileCipher, StoreKey},
+    },
 };
 use redb::{
     Durability, ReadTransaction, ReadableDatabase, ReadableTable, TableDefinition, TableHandle,
@@ -16,7 +19,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, Read, Write},
     path::Path,
 };
 use uuid::Uuid;
@@ -24,6 +27,10 @@ use uuid::Uuid;
 const FORMAT: u32 = 1;
 const MAX_ROW: usize = 4 * 1024 * 1024;
 const CHUNK_TARGET: usize = 8 * 1024 * 1024;
+const MAX_MANIFEST: usize = 16 * 1024 * 1024;
+const MANIFEST: &str = "manifest.json";
+/// Public key-derivation data, present only in an encrypted bundle.
+const ENVELOPE: &str = "encryption.json";
 const BLOB_CHUNK: usize = 1024 * 1024;
 pub(super) const BLOBS: TableDefinition<&str, &[u8]> = TableDefinition::new("garden_blob_metadata");
 pub(super) const BLOB_BYTES: TableDefinition<(&str, u64), &[u8]> =
@@ -193,7 +200,7 @@ fn known_tables() -> BTreeSet<String> {
         )
         .collect()
 }
-pub(super) fn safe_path(path: &Path) -> Result<()> {
+pub(crate) fn safe_path(path: &Path) -> Result<()> {
     for parent in path.ancestors() {
         match fs::symlink_metadata(parent) {
             Ok(meta) => {
@@ -215,13 +222,13 @@ pub(super) fn safe_path(path: &Path) -> Result<()> {
     Ok(())
 }
 #[cfg(unix)]
-fn sync_dir(path: &Path) -> Result<()> {
+pub(crate) fn sync_dir(path: &Path) -> Result<()> {
     File::open(path)
         .and_then(|f| f.sync_all())
         .map_err(storage_error)
 }
 #[cfg(not(unix))]
-fn sync_dir(_path: &Path) -> Result<()> {
+pub(crate) fn sync_dir(_path: &Path) -> Result<()> {
     Ok(())
 }
 pub(super) fn create_bundle_dir(path: &Path) -> Result<()> {
@@ -236,25 +243,95 @@ pub(super) fn create_bundle_dir(path: &Path) -> Result<()> {
     }
     builder.create(path).map_err(storage_error)
 }
-struct Export<'a> {
+/// A bundle directory, whose files are sealed individually when it has a key.
+struct Bundle<'a> {
     dir: &'a Path,
+    key: Option<(StoreKey, FileCipher)>,
+}
+impl<'a> Bundle<'a> {
+    fn new(dir: &'a Path, key: Option<StoreKey>) -> Result<Self> {
+        let key = match key {
+            Some(key) => {
+                let cipher = key.cipher("backup")?;
+                Some((key, cipher))
+            }
+            None => None,
+        };
+        Ok(Self { dir, key })
+    }
+    /// Open an existing bundle, unlocking it when it is encrypted.
+    fn open(dir: &'a Path) -> Result<Self> {
+        safe_path(dir)?;
+        if !fs::symlink_metadata(dir).map_err(storage_error)?.is_dir() {
+            return Err(bad("Backup must be a directory"));
+        }
+        let path = dir.join(ENVELOPE);
+        safe_path(&path)?;
+        if !path.try_exists().map_err(storage_error)? {
+            return Self::new(dir, None);
+        }
+        let envelope = vault::Envelope::parse(&read_bounded(&path, 16 * 1024)?)?;
+        Self::new(dir, Some(vault::resolve(&envelope)?))
+    }
+    fn stored_name(&self, name: &str) -> String {
+        let suffix = if self.key.is_some() { ".sealed" } else { "" };
+        format!("{name}{suffix}")
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        let path = self.dir.join(self.stored_name(name));
+        match &self.key {
+            Some((_, cipher)) => {
+                let sealed = cipher.seal(name.as_bytes(), bytes).map_err(storage_error)?;
+                write_private(&path, &sealed)
+            }
+            None => write_private(&path, bytes),
+        }
+    }
+    fn read(&self, name: &str, max: usize) -> Result<Vec<u8>> {
+        let path = self.dir.join(self.stored_name(name));
+        safe_path(&path)?;
+        match &self.key {
+            Some((_, cipher)) => {
+                let sealed = read_bounded(&path, max + vault::OVERHEAD)?;
+                cipher
+                    .unseal(name.as_bytes(), &sealed)
+                    .ok_or_else(|| bad("Encrypted backup file failed authentication"))
+            }
+            None => read_bounded(&path, max),
+        }
+    }
+}
+fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut file = crate::config::create_private_file(path).map_err(storage_error)?;
+    file.write_all(bytes).map_err(storage_error)?;
+    file.sync_all().map_err(storage_error)
+}
+fn read_bounded(path: &Path, max: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(storage_error)?
+        .take(max as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(storage_error)?;
+    if bytes.len() > max {
+        return Err(bad("Backup file exceeds its size bound"));
+    }
+    Ok(bytes)
+}
+struct Export<'a> {
+    bundle: Bundle<'a>,
     manifest: Manifest,
-    file: Option<File>,
+    buffer: Vec<u8>,
     current: Option<Chunk>,
-    hash: Sha256,
     target: usize,
 }
 impl Export<'_> {
     fn finish_chunk(&mut self) -> Result<()> {
-        if let Some(file) = self.file.take() {
-            file.sync_all().map_err(storage_error)?;
-            let mut chunk = self
-                .current
-                .take()
-                .ok_or_else(|| bad("Missing chunk state"))?;
-            chunk.sha256 = hex(&self.hash.clone().finalize());
+        if let Some(mut chunk) = self.current.take() {
+            self.bundle.write(&chunk.file, &self.buffer)?;
+            chunk.sha256 = hex(&Sha256::digest(&self.buffer));
             self.manifest.chunks.push(chunk);
-            self.hash = Sha256::new();
+            self.buffer.clear();
         }
         Ok(())
     }
@@ -273,30 +350,14 @@ impl Export<'_> {
         }) {
             self.finish_chunk()?;
         }
-        if self.file.is_none() {
-            let filename = format!("chunk-{:08}.jsonl", self.manifest.chunks.len());
-            self.file = Some(
-                crate::config::create_private_file(&self.dir.join(&filename))
-                    .map_err(storage_error)?,
-            );
-            self.current = Some(Chunk {
-                file: filename,
-                section: section.into(),
-                size_bytes: 0,
-                sha256: String::new(),
-                rows: 0,
-            });
-        }
-        self.file
-            .as_mut()
-            .ok_or_else(|| bad("Missing chunk writer"))?
-            .write_all(&line)
-            .map_err(storage_error)?;
-        self.hash.update(&line);
-        let c = self
-            .current
-            .as_mut()
-            .ok_or_else(|| bad("Missing chunk metadata"))?;
+        self.buffer.extend(&line);
+        let c = self.current.get_or_insert_with(|| Chunk {
+            file: format!("chunk-{:08}.jsonl", self.manifest.chunks.len()),
+            section: section.into(),
+            size_bytes: 0,
+            sha256: String::new(),
+            rows: 0,
+        });
         c.size_bytes += line.len() as u64;
         c.rows += 1;
         *self
@@ -394,14 +455,25 @@ impl GardenStore {
         self.put_blob(File::open(path).map_err(storage_error)?)
     }
     /// Export one consistent snapshot into a new directory, writing its manifest last.
+    /// An encrypted store produces an encrypted bundle that its own passphrase unlocks.
     /// # Errors
     /// Rejects existing destinations, unknown tables, missing blobs and I/O failure.
     pub fn backup_to(&self, out: &Path) -> Result<BackupReport> {
         self.backup_with_chunk_size(out, CHUNK_TARGET)
     }
+    /// Export readable files even when the store is encrypted, at the owner's explicit request.
+    /// # Errors
+    /// Fails under the same conditions as [`Self::backup_to`].
+    pub fn backup_unencrypted_to(&self, out: &Path) -> Result<BackupReport> {
+        self.export(out, CHUNK_TARGET, None)
+    }
     /// Export with a trusted test chunk budget; row bounds remain enforced.
     #[doc(hidden)]
     pub fn backup_with_chunk_size(&self, out: &Path, target: usize) -> Result<BackupReport> {
+        let key = self.key.as_ref().map(StoreKey::for_new_file).transpose()?;
+        self.export(out, target, key)
+    }
+    fn export(&self, out: &Path, target: usize, key: Option<StoreKey>) -> Result<BackupReport> {
         if target == 0 || target > CHUNK_TARGET {
             return Err(bad("Invalid backup chunk target"));
         }
@@ -439,7 +511,7 @@ impl GardenStore {
         drop(owner_file);
         let result = (|| {
             let mut export = Export {
-                dir: out,
+                bundle: Bundle::new(out, key)?,
                 manifest: Manifest {
                     format: FORMAT,
                     required_extensions: BTreeMap::from([("mother:full-garden".into(), 1)]),
@@ -448,11 +520,13 @@ impl GardenStore {
                     sections: sections().into_iter().map(|s| (s, 0)).collect(),
                     chunks: Vec::new(),
                 },
-                file: None,
+                buffer: Vec::new(),
                 current: None,
-                hash: Sha256::new(),
                 target,
             };
+            if let Some((key, _)) = &export.bundle.key {
+                write_private(&out.join(ENVELOPE), &key.envelope_json()?)?;
+            }
             let present: BTreeSet<_> = tx
                 .list_tables()
                 .map_err(storage_error)?
@@ -530,13 +604,10 @@ impl GardenStore {
             }
             export.finish_chunk()?;
             let bytes = serde_json::to_vec_pretty(&export.manifest).map_err(storage_error)?;
-            if bytes.len() > 16 * 1024 * 1024 {
+            if bytes.len() > MAX_MANIFEST {
                 return Err(bad("Backup manifest exceeds metadata bound"));
             }
-            let mut file = crate::config::create_private_file(&out.join("manifest.json"))
-                .map_err(storage_error)?;
-            file.write_all(&bytes).map_err(storage_error)?;
-            file.sync_all().map_err(storage_error)?;
+            export.bundle.write(MANIFEST, &bytes)?;
             fs::remove_file(&marker).map_err(storage_error)?;
             sync_dir(out)?;
             Ok(report(&export.manifest))
@@ -613,25 +684,8 @@ fn report(manifest: &Manifest) -> BackupReport {
         bytes: manifest.chunks.iter().map(|c| c.size_bytes).sum(),
     }
 }
-fn read_manifest(bundle: &Path) -> Result<Manifest> {
-    safe_path(bundle)?;
-    if !fs::symlink_metadata(bundle)
-        .map_err(storage_error)?
-        .is_dir()
-    {
-        return Err(bad("Backup must be a directory"));
-    }
-    let path = bundle.join("manifest.json");
-    safe_path(&path)?;
-    let mut bytes = Vec::new();
-    File::open(path)
-        .map_err(storage_error)?
-        .take(16 * 1024 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(storage_error)?;
-    if bytes.len() > 16 * 1024 * 1024 {
-        return Err(bad("Backup manifest exceeds metadata bound"));
-    }
+fn read_manifest(bundle: &Bundle) -> Result<Manifest> {
+    let bytes = bundle.read(MANIFEST, MAX_MANIFEST)?;
     let manifest: Manifest =
         serde_json::from_slice(&bytes).map_err(|_| bad("Invalid backup manifest"))?;
     validate_identity(&manifest.workspace_id, &manifest.generation)?;
@@ -646,11 +700,14 @@ fn read_manifest(bundle: &Path) -> Result<Manifest> {
             "Unsupported backup format, required extension or canonical section",
         ));
     }
-    let mut files = BTreeSet::from(["manifest.json".to_owned()]);
+    let mut files = BTreeSet::from([bundle.stored_name(MANIFEST)]);
+    if bundle.key.is_some() {
+        files.insert(ENVELOPE.to_owned());
+    }
     let mut totals: BTreeMap<_, u64> = manifest.sections.keys().map(|s| (s.clone(), 0)).collect();
     for (index, chunk) in manifest.chunks.iter().enumerate() {
         if chunk.file != format!("chunk-{index:08}.jsonl")
-            || !files.insert(chunk.file.clone())
+            || !files.insert(bundle.stored_name(&chunk.file))
             || chunk.size_bytes == 0
             || chunk.size_bytes > CHUNK_TARGET as u64
             || chunk.rows == 0
@@ -669,7 +726,7 @@ fn read_manifest(bundle: &Path) -> Result<Manifest> {
         return Err(bad("Manifest section counts do not match chunks"));
     }
     let mut actual = BTreeSet::new();
-    for entry in fs::read_dir(bundle).map_err(storage_error)? {
+    for entry in fs::read_dir(bundle.dir).map_err(storage_error)? {
         let entry = entry.map_err(storage_error)?;
         safe_path(&entry.path())?;
         if !entry.file_type().map_err(storage_error)?.is_file() {
@@ -760,9 +817,17 @@ fn restore_staging(
     stage: &Path,
     hook: &mut impl FnMut(BackupRestoreStage),
 ) -> Result<(GardenStore, BackupReport)> {
-    let manifest = read_manifest(bundle)?;
+    let bundle = Bundle::open(bundle)?;
+    let manifest = read_manifest(&bundle)?;
     hook(BackupRestoreStage::Validated);
-    let store = GardenStore::initialize(stage, &manifest.workspace_id, &manifest.generation)?;
+    let (workspace, generation) = (&manifest.workspace_id, &manifest.generation);
+    let store = match &bundle.key {
+        // The working file is encrypted too, so restored memories never reach the disk readable.
+        Some((key, _)) => {
+            GardenStore::initialize_encrypted(stage, workspace, generation, &key.for_new_file()?)?
+        }
+        None => GardenStore::initialize(stage, workspace, generation)?,
+    };
     let mut tx = store.db.begin_write().map_err(storage_error)?;
     tx.set_durability(Durability::Immediate)
         .map_err(storage_error)?;
@@ -775,15 +840,11 @@ fn restore_staging(
     }
     tx.open_table(BLOB_BYTES).map_err(storage_error)?;
     for chunk in &manifest.chunks {
-        let path = bundle.join(&chunk.file);
-        safe_path(&path)?;
-        let file = File::open(path).map_err(storage_error)?;
-        if file.metadata().map_err(storage_error)?.len() != chunk.size_bytes {
-            return Err(bad("Chunk size mismatch"));
+        let bytes = bundle.read(&chunk.file, CHUNK_TARGET)?;
+        if bytes.len() as u64 != chunk.size_bytes || hex(&Sha256::digest(&bytes)) != chunk.sha256 {
+            return Err(bad("Chunk size or checksum mismatch"));
         }
-        let mut reader = BufReader::new(file);
-        let mut hash = Sha256::new();
-        let mut size = 0u64;
+        let mut reader = bytes.as_slice();
         let mut rows = 0u64;
         loop {
             let mut line = Vec::new();
@@ -798,19 +859,12 @@ fn restore_staging(
             if read > MAX_ROW || line.last() != Some(&b'\n') {
                 return Err(bad("Invalid or oversized chunk row"));
             }
-            hash.update(&line);
-            size = size
-                .checked_add(read as u64)
-                .ok_or_else(|| bad("Chunk size overflow"))?;
-            if size > chunk.size_bytes {
-                return Err(bad("Chunk exceeds declared size"));
-            }
             let row: Row = serde_json::from_slice(&line).map_err(|_| bad("Invalid chunk row"))?;
             insert_row(&tx, &chunk.section, row)?;
             rows += 1;
         }
-        if size != chunk.size_bytes || rows != chunk.rows || hex(&hash.finalize()) != chunk.sha256 {
-            return Err(bad("Chunk checksum or row count mismatch"));
+        if rows != chunk.rows {
+            return Err(bad("Chunk row count mismatch"));
         }
     }
     let mut state = state_write(&tx)?;

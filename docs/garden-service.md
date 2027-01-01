@@ -39,6 +39,8 @@ unknown-SID whitelist is not an equivalent protection.
 
 ## Provision and start
 
+To keep the database unreadable when its disk, a snapshot or a copy is stolen, use an [encrypted Garden](garden-encryption.md).
+
 For a new native workspace, supply your own persona and provision each harness before starting the owner. This example grants canonical reads and reviewed capture to one companion; graph authority remains independent.
 
 ```powershell

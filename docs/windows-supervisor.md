@@ -82,7 +82,7 @@ Use the installed executable for the following commands. Sign-in settings and th
 | `mother garden recovery resume` | Clear the pause and start the watcher if needed. |
 | `mother garden recovery stop` | Exit the watcher only. A later managed open or sign-in can start it again. |
 
-The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. The private `garden-owner.json` records the service identity and recall policy path. A missing required policy blocks recovery. Inspect `supervisor-status.json` and the rotating `supervisor.log` under `native-runtime` for errors.
+The watcher checks about every three seconds. Repeated failures back off from six seconds to five minutes. The private `garden-owner.json` records the service identity and recall policy path. A missing required policy blocks recovery. Recovery cannot type a passphrase, so an [encrypted Garden](garden-encryption.md#start-the-service) restarts only if `MOTHER_PASSPHRASE_FILE` is set for the watcher. Inspect `supervisor-status.json` and the rotating `supervisor.log` under `native-runtime` for errors.
 
 ## Frozen owners
 

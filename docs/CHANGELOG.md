@@ -2,6 +2,7 @@
 
 ## 1 January 2027
 
+- A Garden can be [encrypted under a passphrase](garden-encryption.md). `mother garden encrypt` makes a verified encrypted copy with the same workspace, generation and grants. Full backups of an encrypted Garden are encrypted too. You enter the passphrase once when the service starts. Automatic Windows recovery cannot unlock an encrypted Garden on its own. Unencrypted Gardens are unchanged.
 - The [Timeline](garden-explorer.md#timeline) places a memory without an event date under the first date written in its story, and labels it that way. Ask, On this day and comparisons still use event dates only.
 - [Memory settings](garden-explorer.md#curate-an-account-while-reading) offers full dates found in the story when a memory has no event date. You still choose and save.
 - Today's **Tend** and `mother_reflect` with `{"focus":"tags"}` list memories without [tags](memory-tags.md), so any connected assistant can propose some for your review. The default mix of suggestions is unchanged.

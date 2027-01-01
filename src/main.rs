@@ -17,6 +17,7 @@ mod cutover_cli;
 mod database;
 mod explorer;
 mod garden_cli;
+mod garden_keys;
 mod garden_open;
 mod loopback;
 mod mcp;
