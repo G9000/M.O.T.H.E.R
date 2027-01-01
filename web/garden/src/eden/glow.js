@@ -11,12 +11,12 @@ function pigment(lighting) {
     name:'Memory blooms', side:DoubleSide,
     uniforms:{
       ...lighting, pulse:{value:0}, focusRange:{value:0}, fade:{value:0},
-      litSlots:{value:new Vector2(-1,-1)}, breeze:{value:new Vector2()},
+      litSlots:{value:new Vector2(-1,-1)}, heldSlots:{value:new Vector2(-1,-1)}, breeze:{value:new Vector2()},
     },
     vertexShader:`
       attribute vec4 color;
       attribute vec2 petal;
-      uniform vec2 litSlots,breeze;
+      uniform vec2 litSlots,heldSlots,breeze;
       varying vec3 dye,point,surfaceNormal;
       varying vec4 detail;
       void main(){
@@ -31,6 +31,8 @@ function pigment(lighting) {
         vec2 delta=abs(litSlots-uv.x);
         detail=vec4(petal,uv.y,1.-step(.25,min(delta.x,delta.y)));
         gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+        vec2 held=abs(heldSlots-uv.x);
+        if(min(held.x,held.y)<.25)gl_Position=vec4(0.,0.,2.,1.);
       }
     `,
     fragmentShader:`
@@ -192,11 +194,21 @@ export function bloomLight(scene,lighting) {
     a.seconds.value=t;
     a.viewportHeight.value=Math.max(1,height);
   }
+  // Every flower mesh shares this material. Hide the coarse pair only while the bed itself draws.
+  function standIn(bed,close){
+    const hold=(a,b)=>()=>{
+      u.heldSlots.value.set(a,b);
+      material.uniformsNeedUpdate=true;
+    };
+    const [a,b]=close ? close.crowns.map(c=>c.slot) : [-1,-1];
+    bed.onBeforeRender=hold(a,b);
+    bed.onAfterRender=hold(-1,-1);
+  }
   function dispose(){
     air.removeFromParent();
     air.geometry.dispose();
     air.material.dispose();
     material.dispose();
   }
-  return {material,update,dispose};
+  return {material,update,standIn,dispose};
 }

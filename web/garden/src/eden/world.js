@@ -28,7 +28,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
   let watch,plot,selected,lens,drag,animation,previousTime,pair;
   let visibility,inView=true,contextLost=false;
   let guide,flight,rest,lastPerch,stroll;
-  let light,gaze=null,reading=false,spread,life,petals,targetPoint,portraitView;
+  let light,gaze=null,reading=false,spread,near,life,petals,targetPoint,portraitView;
   const budget=frameBudget(engine.compact);
   let fov=1.006,angle=fov,hour=0,paused=false,dirty=true,clock=0,lastFrame=0;
   let stalled=0, responsive=0, onDemand=false, open=false, gone=false;
@@ -53,6 +53,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     endComparison();
     remove(plot);
     remove(spread);
+    remove(near);
     remove(lens);
     light?.dispose();
     guide?.dispose();
@@ -124,6 +125,16 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     onTravel(null);
     return true;
   }
+  function showBed(visible){
+    if(plot?.mesh)plot.mesh.visible=visible;
+    if(near)near.mesh.visible=visible;
+  }
+  // A chosen plant gains the petals of its close-up while its neighbours stay in the bed.
+  function bringNear(stop){
+    remove(near);
+    near=stop ? portrait(scene,light.material,stop,true) : null;
+    if(plot?.mesh)light.standIn(plot.mesh,near);
+  }
   function release(keepFlight=false){
     if(!keepFlight || !flight)stopWalking();
     greeting.cancel();
@@ -144,7 +155,8 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     portraitView=null;
     remove(lens);
     lens=selected=null;
-    if(plot?.mesh)plot.mesh.visible=!options.scenery;
+    bringNear(null);
+    showBed(!options.scenery);
     follow();
   }
   function go(key){
@@ -214,7 +226,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     pair=null;
     camera.clearViewOffset();
     if(spread)spread.mesh.visible=true;
-    plot.mesh.visible=!spread && !options.scenery;
+    showBed(!spread && !options.scenery);
     frameSize(canvas.clientWidth,canvas.clientHeight);
     framePair(selected);
   }
@@ -224,7 +236,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     pair=cuttings(scene,light.material,selected,link.record);
     pair.path=pollenPath(scene,pair.crowns,link.direct);
     if(spread)spread.mesh.visible=false;
-    plot.mesh.visible=false;
+    showBed(false);
     frameSize(canvas.clientWidth,canvas.clientHeight);
     frameComparison(canvas.clientWidth,canvas.clientHeight);
   }
@@ -233,7 +245,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     pair=walkingBowl(scene,light.material,records);
     highlightCutting(Math.floor(records.length/2));
     if(spread)spread.mesh.visible=false;
-    plot.mesh.visible=false;
+    showBed(false);
     frameSize(canvas.clientWidth,canvas.clientHeight);
     frameComparison(canvas.clientWidth,canvas.clientHeight);
   }
@@ -255,9 +267,9 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     rest=null;
     if(guided){
       spread=portrait(scene,light.material,stop,true);
-      plot.mesh.visible=false;
+      showBed(false);
       rest=perch(spread.crowns[0],Math.atan2(stop.eye[0]-stop.x,stop.eye[2]-stop.z));
-    }
+    }else bringNear(stop);
     framePair(stop);
   }
   function read(value){
@@ -270,13 +282,13 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       if(!rest){
         remove(spread);
         spread=null;
-        plot.mesh.visible=true;
+        showBed(true);
       }
       framePair(selected);
     }
     if(reading && !lens){
       spread??=portrait(scene,light.material,selected);
-      plot.mesh.visible=false;
+      showBed(false);
       const [x,y,z]=spread.crowns[0].center;
       const aim=V(x,Math.min(spread.height,y)-.09,z);
       if(selected.appearance.stone){
@@ -311,7 +323,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
     if (!lens || pair!==lens.pair || selected!==stop) {
       remove(lens);
 
-      plot.mesh.visible=false;
+      showBed(false);
       selected=stop;
       const angle=Math.atan2(stop.eye[0]-stop.x,stop.eye[2]-stop.z);
       lens={...specimen(scene,light.material,stop,pair),angle,pair};
@@ -618,7 +630,7 @@ export function createWorld(canvas,{garden,signal,greeting,comparisonTop,onPick,
       Object.assign(options,settings);
       if('scenery' in settings){
         if(!stroll)release();
-        if(plot?.mesh)plot.mesh.visible=!options.scenery;
+        showBed(!options.scenery);
       }
       if(!options.marks)highlight(null);
       dirty=true;

@@ -120,6 +120,7 @@
                 <span id="dates"></span><span id="room-privacy"></span>
                 <div class="memory-tags" id="room-tags" role="group" aria-label="Memory tags"></div>
               </div>
+              <button id="resume" class="rresume" hidden></button>
             </header>
             <div class="reading-bar">
               <div class="lenses" role="group" aria-label="Perspective">
@@ -130,15 +131,19 @@
               <div id="room-type"></div>
             </div>
             <h2 id="room-letter" hidden></h2>
-            <div id="passage" aria-live="polite"></div>
+            <div id="match" hidden><span id="why"></span><button id="find-match" hidden>Show in story</button></div>
+            <div id="passage"></div>
             <p id="source" class="meta"></p>
-            <div id="why" hidden></div>
+            <div id="room-media"></div>
             <div class="actions">
               <button id="open">Open full record</button>
               <button id="visit">Walk there</button>
-              <button id="next">Next record →</button>
             </div>
             <section id="room-links" class="rfoot" aria-label="Linked records" hidden></section>
+            <div class="turns" role="group" aria-label="Browse memories">
+              <button id="previous" aria-keyshortcuts="ArrowLeft"></button>
+              <button id="next" aria-keyshortcuts="ArrowRight"></button>
+            </div>
           </article>
         </div>
       </section>

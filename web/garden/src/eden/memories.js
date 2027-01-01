@@ -80,7 +80,7 @@ function pebbles(b,x,y,z,a,rand) {
     const turn=a.turn+rand()*.94, drift=rand()*.076-.038;
     const point=frame([x+drift,base,z+sin(turn)*.025],turn,.075*rand()-.035);
     const phase=rand()*TAU;
-    b.surface(b.detail?48:12,b.detail?18:5,(u,v)=>{
+    b.surface(b.detail?48:20,b.detail?18:8,(u,v)=>{
       const angle=u*TAU;
       const irregular=1+.106*sin(3*angle+phase+v*.8)+.049*cos(5*angle+a.phase)+.012*sin(9*angle+v*6);
       const r=(.0003+sin(v*PI)**(river ? .55 : .32))*width*irregular*a.width;
@@ -108,7 +108,7 @@ function foliage(b,a,scale,stem,rand) {
     const width=len*(grass ? .158 : .308);
     const rise=(grass?1.78:.41)+rand()*.52;
     const tip=rand()*.62;
-    b.surface(b.detail?8:2,b.detail?13:4,(u,v)=>{
+    b.surface(b.detail?8:4,b.detail?13:6,(u,v)=>{
       const side=2*u-1;
       const ripple=1+.063*sin(v*39+u*1.6);
       const w=side*width*(.014+sin(PI*v)**.78)*ripple;
@@ -213,7 +213,7 @@ function corolla(b,a,point,r,hex,rand) {
   const iris=form==='bearded iris';
   const rose=form==='rose'||form==='camellia';
   const ray=form==='daisy'||form==='sunflower';
-  const [columns,rows]=b.closeUp ? [16,16] : b.detail ? [8,10] : ray||rose ? [2,3] : [4,6];
+  const [columns,rows]=b.closeUp ? [16,16] : b.detail ? [8,10] : rose ? [4,5] : ray ? [2,4] : [4,6];
   const tiers=iris ? [[3,.96,-.22,.44],[3,.51,1.19,.4]] :
     rose ? [[8,.9,.49,.43],[7,.67,.76,.387],[6,.434,.87,.31],[4,.24,.9,.241]] :
     form==='tulip' ? [[3,.64,1.05,.566],[3,.515,1.13,.489]] :

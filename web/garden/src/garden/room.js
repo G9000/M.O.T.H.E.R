@@ -2,10 +2,13 @@ import { errorMessage } from '../../public/errors.js';
 import { archived, eligible, filterCount, resultCount, searchPages, snapshotPage, splitClue, tagSuggestions } from './browse.js';
 import { searchGarden } from './session.js';
 import { areaName, kindName, letterTitle, readingDate, readingLabel, recordDate, reflection as isReflection } from './identity.js';
-import { connections, icon, memoryLabel, revealCurrent } from './reading-nav.js';
+import { connections, esc, icon, memoryLabel, revealCurrent } from './reading-nav.js';
 import { conversation, conversationHtml } from './conversation.js';
+import { createAttachments } from './attachments.js';
+import { markWords } from './match-marks.js';
+import { leavePlace, placeIn, placeKey, returnToPlace } from './reading-place.js';
 import { fromSnapshot, letter, readingTitle } from './reader.js';
-import { matchNote, paragraphs, preview, storyHtml } from './prose.js';
+import { matchNote, readingTime, storyHtml } from './prose.js';
 import { narrative, privacyPills } from './privacy.js';
 import { story, storyText } from './story.js';
 
@@ -17,6 +20,25 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     article = $('#room article');
   const shelf = $('#room aside'), browse = $('#browse');
   const narrow = matchMedia('(max-width: 760px)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const attachments = createAttachments();
+  /** @type {Range | null} */
+  let firstMatch = null;
+  let shownStory = '', shownMedia = '';
+  const view = () => narrow.matches ? { top: 0, bottom: innerHeight } : $('.letter').getBoundingClientRect();
+  function leave() {
+    if (!reading || lens === 'archive' || !article.getClientRects().length) return;
+    const { top, bottom } = view();
+    leavePlace(placeKey(reading, lens), $('#passage'), top, bottom);
+  }
+  function showMatch() {
+    if (!firstMatch) return;
+    const { top, bottom } = view();
+    (narrow.matches ? window : $('.letter')).scrollBy({
+      top: firstMatch.getBoundingClientRect().top - top - (bottom - top) * .3,
+      behavior: calm.matches ? 'auto' : 'smooth',
+    });
+  }
   function browseList(open) {
     browse.setAttribute('aria-expanded', String(open));
     if (open) revealCurrent(results);
@@ -114,7 +136,6 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       };
       return button;
     }));
-    $('#dates').textContent = (lens === 'archive' ? recordDate(data, true) : readingDate(data, note)) || recordDate(row, true);
     $('#room-letters').hidden = !data.witnessAccounts.length;
     $('#room-letters').textContent = String(data.witnessAccounts.length);
     const linked = witness && witness.relation !== 'self';
@@ -138,7 +159,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
         ' source references';
     } else if (lens === 'mother') {
       text = reflection
-        ? preview(paragraphs(storyText(reflection.note)).join('\n\n'))
+        ? storyText(reflection.note)
         : data.partial
           ? 'No reflection in this preview.'
           : 'No saved reflection for this account.';
@@ -154,24 +175,45 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       const label = capture ? 'Selected conversation' :
         row.basis === 'owner_statement' ? 'Paraphrased from your conversation' :
         row.basis === 'source' ? 'Summary from a source' : kindName(row);
-      text = capture ? '' : preview(paragraphs(storyText(note)).join('\n\n'));
+      text = capture ? '' : storyText(note);
       source = label + ' · Recorded by ' + (data.account.writer || 'an unknown writer');
     }
     const displayed = lens === 'owner' && !isReflection(row) ? note : reflection?.note;
-    if (capture) $('#passage').innerHTML = conversationHtml(capture, true);
-    else if (displayed?.markdown) {
-      const excerpt = storyHtml({...displayed, text:preview(displayed.text)});
-      $('#passage').innerHTML = '<div class="rtext raccount">' + excerpt + '</div>';
-    } else $('#passage').textContent = text;
-    $('#source').textContent = source + (data.partial && row.truncated ? ' · Preview only' : '');
-    const reason = matchNote(row, !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
-    $('#why').hidden = !reason;
+    const day = (lens === 'archive' ? recordDate(data, true) : readingDate(data, note)) || recordDate(row, true);
+    $('#dates').textContent = [day, displayed && !capture && readingTime(text)].filter(Boolean).join(' · ');
+    const body = capture ? conversationHtml(capture) :
+      displayed ? '<div class="rtext raccount">' + storyHtml(displayed) + '</div>' : esc(text);
+    const pictures = lens === 'archive' ? '' : attachments.html(data);
+    // A live refresh often brings the same story back. Leave it alone so the reader keeps their place.
+    const storyKey = [data.recordId, data.revision, lens, body].join('\n');
+    if (shownStory !== storyKey) {
+      shownStory = storyKey;
+      $('#passage').innerHTML = body;
+    }
+    const mediaKey = [data.recordId, data.revision, lens, JSON.stringify(data.privacy), pictures].join('\n');
+    if (shownMedia !== mediaKey) {
+      shownMedia = mediaKey;
+      attachments.clear();
+      $('#room-media').innerHTML = pictures;
+      if (pictures && data.attachments?.length) attachments.reveal($('#room-media'), data);
+    }
+    $('#resume').hidden = lens === 'archive' || placeIn(placeKey(data, lens)) === undefined;
+    const cut = lens === 'mother' ? witness?.truncated : lens === 'owner' && data.truncated;
+    $('#source').textContent = source + (!cut ? '' : data.partial ? ' · Only the beginning is in this view' :
+      ' · Very long, so only the beginning is shown');
+    firstMatch = markWords([$('#name'), $('#passage')], lens === 'archive' ? [] : row.matchedWords);
+    const reason = matchNote(row, !firstMatch && !capture && (lens === 'owner' || witness?.relation === 'self') ? text : null);
+    $('#match').hidden = !reason;
     $('#why').textContent = reason;
+    $('#find-match').hidden = !firstMatch || firstMatch.getBoundingClientRect().bottom < view().bottom;
     $('#visit').hidden = !eligible(data);
-    $('#next').hidden = rows.length < 2;
-    const next = rows[(rows.indexOf(row) + 1) % rows.length];
-    $('#next-name').textContent = readingTitle(next);
-    $('#next').title = 'Next · ' + readingTitle(next);
+    const at = rows.indexOf(row);
+    for (const [name, step] of /** @type {[string, number][]} */ ([['previous', -1], ['next', 1]])) {
+      const to = rows[at + step];
+      $('#' + name).hidden = !to;
+      $('#' + name + '-name').textContent = to ? readingTitle(to) : '';
+      $('#' + name).title = to ? (step < 0 ? 'Previous · ' : 'Next · ') + readingTitle(to) : '';
+    }
     $('#open').innerHTML = icon('book') + (lens === 'archive' ? 'Sources &amp; revisions' : 'Open full record');
     const links = connections(data, id => !data.partial || byId(id) || records().some(r => r.id === id), 3);
     $('#room-links').hidden = !links;
@@ -179,27 +221,35 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
   }
   function clear(message) {
     version++;
+    leave();
+    attachments.forget();
+    markWords([]);
+    firstMatch = null;
+    shownStory = shownMedia = '';
     reading = null;
     article.hidden = true;
     $('#empty').hidden = false;
     $('#empty').textContent = message;
-    for (const field of ['category', 'name', 'dates', 'room-tags', 'room-privacy', 'room-letter', 'room-letters', 'room-links', 'passage', 'source', 'why', 'next-name']) $('#' + field).replaceChildren();
+    for (const field of ['category', 'name', 'dates', 'room-tags', 'room-privacy', 'room-letter', 'room-letters', 'room-links', 'room-media', 'passage', 'source', 'why', 'previous-name', 'next-name']) $('#' + field).replaceChildren();
   }
   async function choose(id) {
     const row = byId(id);
     if (!row) return;
     const ticket = ++version;
     if (selected !== id) {
+      leave();
       $('.letter').scrollTop = 0;
       selected = id;
       lens = isReflection(row) ? 'mother' : 'owner';
+      if (!calm.matches) article.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     }
     for (const b of results.children) {
       const picked = b.dataset.id === id;
       b.setAttribute('aria-pressed', String(picked));
       b.tabIndex = picked ? 0 : -1;
     }
-    reading = fromSnapshot(row, records());
+    const kept = reading && reading.recordId === id && reading.revision === row.revision && !reading.partial ? reading : null;
+    reading = kept ?? fromSnapshot(row, records());
     detail();
     revealCurrent(results);
     const full = await getFull(id).catch(() => null);
@@ -250,7 +300,7 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
       results.replaceChildren();
       nextOffset = null;
       $('#more').hidden = true;
-      clear('Searching…');
+      if (!keepId || reading?.recordId !== keepId) clear('Searching…');
     }
     $('#count').textContent = 'Searching…';
     try {
@@ -338,15 +388,28 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     if (record || !reading?.partial) read(id, button, ids(), record && isReflection(record) ? 'mother' : 'owner', true);
   };
   $('#visit').innerHTML = icon('walk') + 'Walk there';
-  $('#next').innerHTML = '<span>Next</span><b id="next-name"></b>' + icon('forward');
-  $('#next').onclick = () => {
-    void choose(rows[(ids().indexOf(selected) + 1) % rows.length].id);
-    startStory();
+  $('#previous').innerHTML = icon('back') + '<span><small>Previous</small><b id="previous-name"></b></span>';
+  $('#next').innerHTML = '<span><small>Next</small><b id="next-name"></b></span>' + icon('forward');
+  function turn(step) {
+    const row = rows[ids().indexOf(selected) + step];
+    if (!row) return;
+    void choose(row.id);
+    startStory(true);
+  }
+  $('#previous').onclick = () => turn(-1);
+  $('#next').onclick = () => turn(1);
+  $('#find-match').onclick = showMatch;
+  $('#resume').innerHTML = 'Continue where you left off ' + icon('down');
+  $('#resume').onclick = () => { if (reading) returnToPlace(placeKey(reading, lens), $('#passage')); };
+  $('#room-media').onclick = e => {
+    const button = e.target.closest('[data-attachment]');
+    if (button) void attachments.open(button, reading);
   };
   $('#open').onclick = (e) => read(selected, e.currentTarget, ids(), lens);
   $('#visit').onclick = () => walk(selected);
   for (const b of article.querySelectorAll('[data-lens]'))
     b.onclick = () => {
+      leave();
       lens = b.dataset.lens;
       detail();
     };
@@ -366,6 +429,12 @@ export function readingRoom({ snapshot, records, scope, read, walk, getFull, cha
     }
     const button = e.target.closest('#matches button');
     const at = button ? ids().indexOf(button.dataset.id) : -1;
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        !e.target.closest('input, select, .rtype, audio, video')) {
+      e.preventDefault();
+      if (!e.repeat) turn(e.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
     if (e.target !== search && !button) return;
     if (e.key === 'Enter' && e.target === search) {
       e.preventDefault();

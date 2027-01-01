@@ -487,6 +487,15 @@ body:has(.sg-walk) { overflow: hidden; }
   -webkit-line-clamp:3;
   overflow:hidden;
 }
+.sg-caption .sg-opening {
+  margin:2px 0 10px;
+  color:#e8e8e8;
+  font:400 15px/1.5 var(--face);
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+}
 .sg-botany {color:#dcdcdc;font-size:13px;}
 .sg-botany::first-letter {text-transform:uppercase;}
 .sg-caption [data-action="deselect"] {align-self:flex-start;margin:-6px -6px 0 0;}
@@ -585,6 +594,7 @@ body:has(.sg-walk) { overflow: hidden; }
   .sg-find .sg-list { min-height: auto; overflow: visible; }
   .sg-pair .sg-path-meta {display:none;}
   .sg-caption h2 {-webkit-line-clamp:2;}
+  .sg-caption .sg-opening {-webkit-line-clamp:1;}
 }
 @media (max-height: 765px) {
   .sg-help {padding-block:12px;}

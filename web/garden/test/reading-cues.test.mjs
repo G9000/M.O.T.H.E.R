@@ -105,7 +105,7 @@ test('truncated JSON stays readable unless the snapshot identifies a saved conve
   assert.equal(preview('{"format":"other"}'), null);
   const partial = preview('{"eventDate":"2021-03-14", "format" : "mother.selected-conversation.v1","originals":[');
   assert.deepEqual(partial, { incomplete: true });
-  assert.match(conversationHtml(partial, true), /Open the full record/);
+  assert.match(conversationHtml(partial), /Open Sources/);
 });
 
 test('speaker, correction and summary labels come from the saved selection and render as text', () => {
@@ -121,7 +121,7 @@ test('speaker, correction and summary labels come from the saved selection and r
   assert.match(html, /User · &lt;Traveler&gt;/);
   assert.match(html, /Ships &amp; trains/);
   assert.doesNotMatch(html, /<Traveler>|<source>/);
-  assert.match(conversationHtml(saved, true), /More in the full record/);
+  assert.match(html, /Reason/);
   assert.equal(conversation({ content:'Assistant: prose' }), null);
   assert.equal(conversation({ content:'{"format":"unrelated"}' }), null);
   for (const r of [{ ...record, truncated:true }, capture({originals:[{speaker:'constructor',text:'Unknown'}]})]) {
@@ -131,13 +131,12 @@ test('speaker, correction and summary labels come from the saved selection and r
   }
 });
 
-test('conversation previews keep a complete thought and tell the reader there is more', () => {
+test('a long saved conversation is shown whole', () => {
   const phrase = 'We were still on the pier when the ferry came back. ';
   const source = capture({originals:[{speaker:'user',text:phrase.repeat(20)}]});
-  const html = conversationHtml(conversation(source),true);
-  assert.match(html,/came back\.…<\/p>/);
-  assert.match(html,/More in the full record/);
-  assert.ok(!html.includes(phrase.repeat(13)));
+  const html = conversationHtml(conversation(source));
+  assert.equal(html.split('came back.').length - 1, 20);
+  assert.doesNotMatch(html,/…|More in the full record/);
   const long = capture({originals:[{speaker:'user',text:'中'+'🪷'.repeat(410)}]});
-  assert.ok(conversationHtml(conversation(long),true).isWellFormed());
+  assert.ok(conversationHtml(conversation(long)).isWellFormed());
 });

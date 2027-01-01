@@ -75,6 +75,8 @@ The walk softens scattered light at quarter resolution. Close-ups use a separate
 
 ## How the walk stays responsive
 
+Memory flowers in the beds use lighter petals. Selecting one draws its full close-up in the same spot, while its neighbours and the shadow map keep the lighter version. The swap builds one pair of plants, about 12 ms on a desktop.
+
 Repeated plants and stones keep their slots in the near and distant draw lists until they change visibility or detail. Only the affected span of matrices in each list needs an upload. Touch devices and smaller graphics configurations use thinner distant foliage and static scenery shadows.
 
 The walk compiles its shaders side by side before it draws the first frame, and the page stays responsive meanwhile. If a shader fails, the reading room opens instead.

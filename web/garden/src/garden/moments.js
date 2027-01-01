@@ -2,12 +2,12 @@ import { variants } from './word-forms.js';
 import { accountText } from './conversation-data.js';
 
 const ignored = new Set('a an and are at by can day did do find for from i in it me moment my of on please recall remember show that the this to was we when where with you'.split(' '));
-const wordPattern = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
+export const wordPattern = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu;
 const words = (s) => String(s ?? '').toLowerCase().match(wordPattern) ?? [];
 
 export const clueWords = clue => [...new Set(words(clue).filter(word => !ignored.has(word)))];
 
-const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+export const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const particles = /[\p{Script=Hiragana}的了是在和与也都就而及或吗呢吧啊我你他她它们这那个之什么怎哪]+/u;
 
 // Chinese and Japanese clues arrive as one unbroken run. Look for the parts between particles.
