@@ -18,6 +18,11 @@ impl Home {
         let home = Self {
             dir: tempfile::tempdir_in(root).unwrap(),
         };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(home.dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        }
         home.secret("words", "synthetic garden words\n");
         home.secret("wrong", "some other garden words\n");
         fs::write(home.path("SOUL.md"), PERSONA).unwrap();
@@ -187,10 +192,8 @@ fn an_existing_garden_moves_to_encryption_with_its_connections() {
     fs::rename(home.path("garden.redb"), home.path("old.redb")).unwrap();
     fs::rename(home.path("sealed.redb"), home.path("garden.redb")).unwrap();
 
-    assert!(
-        home.refuse(None, "service --db @garden.redb --endpoint @service.json")
-            .contains("encrypted and locked")
-    );
+    let refused = home.refuse(None, "service --db @garden.redb --endpoint @service.json");
+    assert!(refused.contains("encrypted and locked"), "{refused}");
     let mut owner = home
         .command(
             Some("words"),
