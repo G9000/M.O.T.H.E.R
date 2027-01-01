@@ -43,7 +43,9 @@ enum Command {
 }
 
 pub async fn run() -> Result<()> {
-    match Cli::parse().command {
+    let command = Cli::parse().command;
+    crate::garden_keys::allow_prompt();
+    match command {
         None => {
             Cli::command().print_help()?;
             println!();

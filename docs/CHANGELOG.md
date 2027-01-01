@@ -2,6 +2,7 @@
 
 ## 1 January 2027
 
+- A Garden can be [encrypted under a passphrase](garden-encryption.md). `mother garden encrypt` makes a verified encrypted copy with the same workspace, generation and grants. Full backups of an encrypted Garden are encrypted too. You enter the passphrase once when the service starts. Automatic Windows recovery cannot unlock an encrypted Garden on its own. Unencrypted Gardens are unchanged.
 - The owner service [uses less memory](garden-service.md#memory-and-disk-use). It caps its page cache, frees the search model after five idle minutes and no longer writes to disk on every idle check. `mother garden compact` shrinks the database file.
 - `mother inbox` [reviews proposed memories](terminal.md#review-inboxes) without stopping M.O.T.H.E.R or typing a database path. The Windows tray opens it with **Review memories**. New proposals appear on their own, tag changes can be approved together, and **n** moves to the next proposal. MCP still cannot approve anything.
 - The inbox wraps text between words, shows a preview on wide windows, lists the exact lines a correction changes and uses plain words for dates and certainty. The oldest proposals come first.

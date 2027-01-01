@@ -193,6 +193,9 @@ pub(crate) enum GardenCommand {
         db: PathBuf,
         #[arg(long)]
         out: PathBuf,
+        /// Write readable files even though this Garden is encrypted.
+        #[arg(long)]
+        unencrypted: bool,
     },
     /// Verify every chunk and canonical relationship without publishing a store.
     Verify {
@@ -244,6 +247,35 @@ pub(crate) enum GardenCommand {
     Init {
         #[arg(long)]
         db: PathBuf,
+        /// Encrypt the new database under a passphrase you choose.
+        #[arg(long)]
+        encrypt: bool,
+        /// Save the recovery code to this new private file instead of showing it.
+        #[arg(long, requires = "encrypt")]
+        recovery_out: Option<PathBuf>,
+    },
+    /// Copy a database into a new encrypted file. Stop the owner service first. The original
+    /// stays readable until you replace it.
+    Encrypt {
+        #[arg(long)]
+        db: PathBuf,
+        /// New encrypted database file.
+        #[arg(long)]
+        out: PathBuf,
+        /// Save the recovery code to this new private file instead of showing it.
+        #[arg(long)]
+        recovery_out: Option<PathBuf>,
+    },
+    /// Change the passphrase of an encrypted database. Stop the owner service first.
+    Passphrase {
+        #[arg(long)]
+        db: PathBuf,
+        /// Also replace the recovery code, so the old one stops working.
+        #[arg(long)]
+        new_recovery: bool,
+        /// Save the new recovery code to this new private file instead of showing it.
+        #[arg(long, requires = "new_recovery")]
+        recovery_out: Option<PathBuf>,
     },
     /// Create graph-only credentials in an exclusive private file.
     Grant {
@@ -322,16 +354,16 @@ pub(crate) enum GardenCommand {
     },
 }
 
-fn absolute(path: &Path) -> Result<PathBuf> {
+pub(crate) fn absolute(path: &Path) -> Result<PathBuf> {
     Ok(std::path::absolute(path)?)
 }
 
-fn print_json(value: Value) -> Result<()> {
+pub(crate) fn print_json(value: Value) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(&value)?);
     Ok(())
 }
 
-fn private_parent(path: &Path) -> Result<()> {
+pub(crate) fn private_parent(path: &Path) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| Error::domain("INVALID_INPUT", "The file path needs a parent directory."))?;
@@ -427,6 +459,8 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
         | GardenCommand::Grant { db, .. }
         | GardenCommand::Revoke { db, .. }
         | GardenCommand::Backup { db, .. }
+        | GardenCommand::Encrypt { db, .. }
+        | GardenCommand::Passphrase { db, .. }
         | GardenCommand::Blob { db, .. }
         | GardenCommand::ExportV1 { db, .. }
         | GardenCommand::ImportV1 { db, .. }
@@ -566,14 +600,31 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
             )?;
             print_json(json!({"clientId":client,"scopes":scopes,"configPath":out}))
         }
-        GardenCommand::Backup { db, out } => {
+        GardenCommand::Backup {
+            db,
+            out,
+            unencrypted,
+        } => {
             let store = GardenStore::open_active(absolute(&db)?)?;
             let out = absolute(&out)?;
             private_parent(&out)?;
-            print_json(serde_json::to_value(
-                store.backup_to(&out).map_err(domain_error)?,
-            )?)
+            let report = if unencrypted {
+                store.backup_unencrypted_to(&out)
+            } else {
+                store.backup_to(&out)
+            };
+            print_json(serde_json::to_value(report.map_err(domain_error)?)?)
         }
+        GardenCommand::Encrypt {
+            db,
+            out,
+            recovery_out,
+        } => crate::garden_keys::encrypt(&absolute(&db)?, &absolute(&out)?, recovery_out),
+        GardenCommand::Passphrase {
+            db,
+            new_recovery,
+            recovery_out,
+        } => crate::garden_keys::change(&absolute(&db)?, new_recovery, recovery_out),
         GardenCommand::Verify { backup } => print_json(serde_json::to_value(
             GardenStore::verify_backup(&absolute(&backup)?).map_err(domain_error)?,
         )?),
@@ -617,7 +668,12 @@ pub(crate) fn execute_garden(command: GardenCommand) -> Result<()> {
             }
             crate::tui::run_native_inbox(db.into())
         }
-        GardenCommand::Init { db } => {
+        GardenCommand::Init {
+            db,
+            encrypt: true,
+            recovery_out,
+        } => crate::garden_keys::initialize(&absolute(&db)?, recovery_out),
+        GardenCommand::Init { db, .. } => {
             let db = absolute(&db)?;
             private_parent(&db)?;
             let workspace = uuid::Uuid::new_v4().to_string();

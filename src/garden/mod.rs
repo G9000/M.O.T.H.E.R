@@ -5,7 +5,9 @@ pub mod contracts;
 pub mod history;
 pub mod indexes;
 pub mod migrate;
+mod sealed;
 pub mod store;
+pub mod vault;
 
 pub use store::compat::linked_recall;
 pub use store::compat::view::MemoryView;

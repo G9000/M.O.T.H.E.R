@@ -13,7 +13,7 @@ mother garden verify --backup "C:\private-backups\garden-bundle"
 mother garden restore --backup "C:\private-backups\garden-bundle" --db "C:\private-data\restored.redb"
 ```
 
-Stop the owner service before direct database commands, then restart it afterward. Blob ingestion is needed only for content-addressed artifact references; URI references do not fetch external bytes. Backup output must be a new directory, restore output must be a nonexistent file, and their parent directories must exist. Keep bundles outside Git: they contain private context and are not encrypted. Restored credentials must be issued explicitly before a harness can read the restored workspace.
+Stop the owner service before direct database commands, then restart it afterward. Blob ingestion is needed only for content-addressed artifact references; URI references do not fetch external bytes. Backup output must be a new directory, restore output must be a nonexistent file, and their parent directories must exist. Keep bundles outside Git: they contain private context. Bundles are encrypted only when the [Garden itself is encrypted](garden-encryption.md#back-up-and-restore). Restored credentials must be issued explicitly before a harness can read the restored workspace.
 
 ## Bundle format
 

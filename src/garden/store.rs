@@ -3,6 +3,8 @@ use super::{
     access::{GardenAccess, GardenAction, GardenObjectVisibility},
     contracts::*,
     history, indexes,
+    sealed::SealedBackend,
+    vault::{self, StoreKey},
 };
 use crate::{
     access::{AccessMode, ClientAccess},
@@ -141,6 +143,8 @@ struct StoredOperation {
 pub struct GardenStore {
     db: Database,
     clock: Arc<dyn Clock>,
+    /// Present when the database file is encrypted; its backups use the same passphrase.
+    key: Option<StoreKey>,
 }
 impl fmt::Debug for GardenStore {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -171,9 +175,30 @@ impl GardenStore {
             .map_err(storage_error)?;
         Self::initialize_database(db, workspace, generation, clock)
     }
+    /// Exclusively initialize a new graph file encrypted under an owner's key.
+    /// # Errors
+    /// Fails under the same conditions as [`Self::initialize`].
+    pub fn initialize_encrypted(
+        path: impl AsRef<Path>,
+        workspace: &str,
+        generation: &str,
+        key: &StoreKey,
+    ) -> Result<Self> {
+        validate_identity(workspace, generation)?;
+        let file = crate::config::create_private_file(path.as_ref()).map_err(storage_error)?;
+        let backend = SealedBackend::new(key.format(file)?, key)?;
+        let db = builder()
+            .create_with_backend(backend)
+            .map_err(storage_error)?;
+        let mut store =
+            Self::initialize_database(db, workspace, generation, Arc::new(SystemClock))?;
+        store.key = Some(key.clone());
+        Ok(store)
+    }
     /// Open an existing graph, rejecting missing files and foreign storage formats.
     /// # Errors
-    /// Fails for missing, invalid, locked or unsupported databases.
+    /// Fails for missing, invalid, busy or unsupported databases, and for an encrypted
+    /// database whose passphrase is unavailable.
     #[expect(
         clippy::disallowed_methods,
         reason = "Raw open delegates to the clock-aware constructor"
@@ -185,8 +210,27 @@ impl GardenStore {
     /// # Errors
     /// Fails under the same conditions as [`Self::open`].
     pub fn open_with_clock(path: impl AsRef<Path>, clock: Arc<dyn Clock>) -> Result<Self> {
-        let db = builder().open(path).map_err(storage_error)?;
-        Self::existing(db, clock)
+        let path = path.as_ref();
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(storage_error)?;
+        let file = redb::backends::FileBackend::new(file).map_err(storage_error)?;
+        let Some(key) = vault::key_for(&file)? else {
+            drop(file);
+            let db = builder().open(path).map_err(storage_error)?;
+            return Self::existing(db, clock);
+        };
+        let backend = SealedBackend::new(file, &key)?;
+        let recovery = backend.recovery();
+        let db = builder()
+            .create_with_backend(backend)
+            .map_err(storage_error)?;
+        recovery.finish();
+        let mut store = Self::existing(db, clock)?;
+        store.key = Some(key);
+        Ok(store)
     }
     /// Initialize a synthetic backend for persistence qualification.
     #[doc(hidden)]
@@ -248,7 +292,11 @@ impl GardenStore {
         pager::initialize(&tx)?;
         media::initialize(&tx)?;
         tx.commit().map_err(storage_error)?;
-        Ok(Self { db, clock })
+        Ok(Self {
+            db,
+            clock,
+            key: None,
+        })
     }
     fn existing(db: Database, clock: Arc<dyn Clock>) -> Result<Self> {
         let (needs_inbox, needs_query) = {
@@ -295,7 +343,11 @@ impl GardenStore {
             }
             tx.commit().map_err(storage_error)?;
         }
-        Ok(Self { db, clock })
+        Ok(Self {
+            db,
+            clock,
+            key: None,
+        })
     }
     /// Owner-only credential provisioning in the same writer used by graph mutations.
     /// # Errors
