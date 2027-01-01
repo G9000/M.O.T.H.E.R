@@ -745,7 +745,10 @@ impl LocalService {
                 Ok(Some(report)) if report.indexed + report.failed > 0 => {
                     pause(Duration::from_millis(100))
                 }
-                Ok(Some(_)) => pause(Duration::from_secs(10)),
+                Ok(Some(_)) => {
+                    self.search.release_idle(MODEL_IDLE);
+                    pause(Duration::from_secs(10))
+                }
                 Err(error) if error.code() == "MODEL_UNAVAILABLE" => {
                     pause(Duration::from_secs(600))
                 }
@@ -1138,6 +1141,9 @@ impl Drop for LocalService {
         }
     }
 }
+
+/// How long the owner keeps an unused embedding model in memory.
+const MODEL_IDLE: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 /// Background indexing is on unless the owner sets `MOTHER_SEMANTIC_INDEX=off`.
 fn background_indexing_enabled() -> bool {

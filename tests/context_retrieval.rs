@@ -1264,3 +1264,84 @@ fn a_context_query_through_the_search_service_reuses_cached_terms() {
     assert_eq!(ids(&first), ids(&second));
     assert_eq!(first["pagination"]["matchingRecords"], 5);
 }
+
+#[test]
+fn an_idle_index_check_rewrites_nothing_until_its_run_time_is_old() {
+    #[derive(Debug)]
+    struct Ticking(AtomicUsize);
+    impl mother::garden::store::Clock for Ticking {
+        fn now(&self) -> chrono::DateTime<chrono::Utc> {
+            let seconds = i64::try_from(self.0.load(Ordering::SeqCst)).unwrap();
+            chrono::DateTime::from_timestamp(1_900_000_000 + seconds, 0).unwrap()
+        }
+    }
+    let Fixture {
+        dir,
+        store,
+        workspace,
+        generation,
+        chatgpt,
+        codex,
+    } = Fixture::new();
+    let path = dir.path().join("native.redb");
+    drop(store);
+    // Rows in superseded layouts are never read again, whatever they hold.
+    let superseded = ["garden_v1_vectors_v1", "garden_v1_vectors_v2"];
+    {
+        let db = redb::Database::open(&path).unwrap();
+        let tx = db.begin_write().unwrap();
+        for name in superseded {
+            tx.open_table(redb::TableDefinition::<(&str, &str), &[u8]>::new(name))
+                .unwrap()
+                .insert(("old", "row"), b"{}".as_slice())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let clock = std::sync::Arc::new(Ticking(AtomicUsize::new(0)));
+    let store = GardenStore::open_with_clock(&path, clock.clone()).unwrap();
+    let f = Fixture {
+        dir,
+        store,
+        workspace,
+        generation,
+        chatgpt,
+        codex,
+    };
+    f.write(&f.chatgpt, "Harbor", "owner_statement");
+    let encoder = Synthetic::default();
+    let last_run =
+        || index_status(&f.store, None, &encoder.profile()).unwrap()["lastRunAt"].clone();
+    assert_eq!(index_with(&f.store, &encoder, 1).unwrap().indexed, 1);
+    let first = last_run();
+    assert!(first.is_string());
+    clock.0.store(10, Ordering::SeqCst);
+    assert_eq!(index_with(&f.store, &encoder, 1).unwrap().indexed, 0);
+    assert_eq!(last_run(), first);
+    // New work is still recorded at once.
+    f.write(&f.chatgpt, "Lantern", "owner_statement");
+    assert_eq!(index_with(&f.store, &encoder, 1).unwrap().indexed, 1);
+    let second = last_run();
+    assert_ne!(second, first);
+    clock.0.store(10 + 600, Ordering::SeqCst);
+    index_with(&f.store, &encoder, 1).unwrap();
+    assert_ne!(last_run(), second);
+    let Fixture { dir, store, .. } = f;
+    drop(store);
+    let db = redb::Database::open(dir.path().join("native.redb")).unwrap();
+    let names: Vec<_> = redb::ReadableDatabase::begin_read(&db)
+        .unwrap()
+        .list_tables()
+        .unwrap()
+        .map(|table| redb::TableHandle::name(&table).to_owned())
+        .collect();
+    assert!(names.contains(&"garden_v1_vectors_v3".to_owned()));
+    assert!(superseded.iter().all(|old| !names.iter().any(|n| n == old)));
+}
+
+#[test]
+fn releasing_an_idle_model_is_a_no_op_when_none_is_loaded() {
+    let f = Fixture::new();
+    let search = NativeSearch::new(f.dir.path().join("missing-local-model"));
+    assert!(!search.release_idle(std::time::Duration::ZERO));
+}

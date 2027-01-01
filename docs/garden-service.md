@@ -83,6 +83,18 @@ A running bridge checks the owner identity before handling a request. If the own
 
 If capabilities still show an older version, check the executable paths used by the running owner and bridge, then refresh the host's tool catalog. See the [bounded recall examples](bounded-mcp-reads.md) and [connection diagnostics](health.md).
 
+## Memory and disk use
+
+The owner keeps at most 32 MiB of database pages in memory and [frees an idle search model](semantic-search.md#background-indexing). Each connected harness runs its own small bridge process, which exits when the harness closes it.
+
+The database file reuses freed space but does not shrink by itself. To return that space to the disk, make a [backup](garden-backups.md), pause [automatic recovery](windows-supervisor.md) if it is on, stop the owner, then run:
+
+```powershell
+mother garden compact --db "C:\private-data\mother\garden.redb"
+```
+
+It reports the size before and after. Memories, history, receipts, grants and the workspace generation are unchanged. It also deletes search vectors in superseded formats, which nothing reads. The command is refused while the owner has the database open.
+
 ## Authority and recovery
 
 Before sending a bearer token, the client sends a fresh challenge. The owner proves possession of that client's current stored key using HMAC-SHA256, bound to the challenge, client, service, address and workspace generation. The client verifies the proof in constant time. A redirected endpoint or replayed proof receives no bearer token. Current credentials, workspace generation and the actual tool's scope are checked again for each domain call; a successful transport handshake grants no additional scope.

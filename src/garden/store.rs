@@ -54,6 +54,15 @@ pub(crate) mod service_auth;
 pub mod trust;
 
 const MAX_TRANSACTION_OBJECTS: usize = 10_000;
+/// Most memory the storage engine may keep for pages. Its own default is 1 GiB, which lets
+/// a long-running owner hold the whole file; the operating system caches the file anyway.
+const PAGE_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
+fn builder() -> redb::Builder {
+    let mut builder = Database::builder();
+    builder.set_cache_size(PAGE_CACHE_BYTES);
+    builder
+}
 
 pub(crate) fn failure(code: GardenErrorCode, message: &str) -> GardenError {
     GardenError {
@@ -157,7 +166,7 @@ impl GardenStore {
         validate_identity(workspace, generation)?;
         let file = crate::config::create_private_file(path.as_ref()).map_err(storage_error)?;
         let backend = redb::backends::FileBackend::new(file).map_err(storage_error)?;
-        let db = Database::builder()
+        let db = builder()
             .create_with_backend(backend)
             .map_err(storage_error)?;
         Self::initialize_database(db, workspace, generation, clock)
@@ -176,7 +185,7 @@ impl GardenStore {
     /// # Errors
     /// Fails under the same conditions as [`Self::open`].
     pub fn open_with_clock(path: impl AsRef<Path>, clock: Arc<dyn Clock>) -> Result<Self> {
-        let db = Database::open(path).map_err(storage_error)?;
+        let db = builder().open(path).map_err(storage_error)?;
         Self::existing(db, clock)
     }
     /// Initialize a synthetic backend for persistence qualification.
@@ -187,7 +196,7 @@ impl GardenStore {
         generation: &str,
     ) -> Result<Self> {
         validate_identity(workspace, generation)?;
-        let db = Database::builder()
+        let db = builder()
             .create_with_backend(backend)
             .map_err(storage_error)?;
         Self::initialize_database(db, workspace, generation, Arc::new(SystemClock))
@@ -195,7 +204,7 @@ impl GardenStore {
     /// Open a synthetic backend, requiring existing Garden metadata.
     #[doc(hidden)]
     pub fn open_with_backend(backend: impl redb::StorageBackend) -> Result<Self> {
-        let db = Database::builder()
+        let db = builder()
             .create_with_backend(backend)
             .map_err(storage_error)?;
         Self::existing(db, Arc::new(SystemClock))
