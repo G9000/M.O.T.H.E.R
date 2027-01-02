@@ -9,6 +9,15 @@ mod suggest;
 pub(crate) use people::person;
 pub(crate) use selected::{Saved, Space, projection, saved, search_content};
 
+pub(crate) fn excluded_from_curation(text: &str) -> bool {
+    source::excludes(text)
+        || saved(text).is_some_and(|source| source.user_texts().any(source::excludes))
+}
+
+pub(crate) fn sensitive_for_curation(text: &str) -> bool {
+    source::sensitive(text)
+}
+
 /// Prepare only the caller-selected evidence. Submission still goes through
 /// mother_propose_memory with its usual workspace, destination and scope checks.
 pub(crate) fn extract(

@@ -1,5 +1,6 @@
 import { errorMessage } from './errors.js';
 import {mountMemoryControls, memoryStatusText} from './memory-controls.js';
+import { mountGardening } from './gardening.js';
 
 /**
  * @template {HTMLElement} T
@@ -29,17 +30,18 @@ const recallResults = control('recall-results', HTMLElement);
 const session = sessionStorage.getItem('garden-session');
 const MiB = 1024 * 1024;
 const memoryControls = mountMemoryControls(document.querySelector('#memory-controls'), {request});
+const gardening = mountGardening(control('gardening', HTMLElement), request, payload => request(payload, undefined, '/api/inbox'));
 const MODES = {
   manual_review: 'Manual review — every attachment waits for you',
   trusted_companion: 'Trusted companion — routine attachments you ask for commit automatically',
-  autonomous_gardening: 'Autonomous gardening — also self-started backfill, within limits',
+  autonomous_gardening: 'Autonomous attachments — includes backfill within limits',
 };
 
-async function request(payload, signal) {
+async function request(payload, signal, path = '/api/trust') {
   if (!session) throw new Error('Open Agent trust from your live Garden launch link.');
   const headers = { Authorization: 'Bearer ' + session };
   if (payload) headers['Content-Type'] = 'application/json';
-  const response = await fetch('/api/trust', {
+  const response = await fetch(path, {
     method: payload ? 'POST' : 'GET',
     headers,
     body: payload ? JSON.stringify(payload) : undefined,
@@ -322,12 +324,15 @@ async function load() {
   refresh.disabled = true;
   try {
     const overview = await request();
+    for (const item of document.querySelectorAll('[data-attachments]')) {
+      if (item instanceof HTMLElement) item.hidden = overview.attachmentsAvailable === false;
+    }
     renderService(overview);
     renderRecallOptions(overview);
     agents.replaceChildren(...overview.agents.map(agent => renderAgent(agent, overview.limits, overview.observedSince)));
     if (!overview.agents.length) agents.append(element('p', 'No app grants.', 'muted'));
     renderActivity(overview.activity || []);
-    await memoryControls.load();
+    await Promise.all([gardening.load(), memoryControls.load()]);
   } catch (error) {
     notice.textContent = errorMessage(error);
   } finally {

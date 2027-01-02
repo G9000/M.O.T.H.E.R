@@ -18,6 +18,10 @@ pub(super) struct Settings {
     pub(super) archives: BTreeMap<String, super::archive::Entry>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) consolidated_into: BTreeMap<String, super::archive::Primary>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) spaces: BTreeMap<String, crate::capture::Space>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) related: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -106,6 +110,45 @@ pub(super) fn valid_date(date: &str) -> bool {
 }
 
 impl Settings {
+    pub(super) fn space(&self, r: &Value) -> crate::capture::Space {
+        let original = super::view::memory_space(r);
+        if r["kind"] != "memory"
+            || matches!(
+                original,
+                crate::capture::Space::Working | crate::capture::Space::Reflection
+            )
+        {
+            return original;
+        }
+        self.spaces
+            .get(r["id"].as_str().unwrap_or_default())
+            .copied()
+            .unwrap_or(original)
+    }
+
+    pub(super) fn links(&self, id: &str) -> impl Iterator<Item = &str> {
+        self.related
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+
+    pub(super) fn related_to(&self, anchor: Option<&str>, candidate: &Value) -> bool {
+        let Some((anchor, id)) = anchor.zip(candidate["id"].as_str()) else {
+            return false;
+        };
+        (self
+            .related
+            .get(anchor)
+            .is_some_and(|peers| peers.contains(id))
+            || self
+                .related
+                .get(id)
+                .is_some_and(|peers| peers.contains(anchor)))
+            && !super::gardener::excluded(candidate)
+    }
+
     pub(super) fn review(&mut self, id: &str, revision: u64, privacy: Privacy) {
         self.privacy.insert(id.into(), Review { revision, privacy });
     }
@@ -175,6 +218,25 @@ impl Settings {
     }
     pub(super) fn validate(&self, tx: &impl View) -> Result<()> {
         super::archive::validate_settings(tx, self)?;
+        for (id, space) in &self.spaces {
+            if record(tx, id)?["kind"] != "memory" || !super::archive::allowed_space(*space) {
+                return Err(invalid("Invalid gardening classification."));
+            }
+        }
+        for (id, links) in &self.related {
+            if links.is_empty()
+                || links.len() > 30
+                || links.contains(id)
+                || record(tx, id)?["kind"] != "memory"
+            {
+                return Err(invalid("Invalid related memory list."));
+            }
+            for peer in links {
+                if record(tx, peer)?["kind"] != "memory" {
+                    return Err(invalid("Invalid related memory."));
+                }
+            }
+        }
         for (id, review) in &self.privacy {
             contracts::id(id)?;
             let r = record(tx, id)?;

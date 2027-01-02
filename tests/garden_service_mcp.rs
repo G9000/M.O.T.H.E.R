@@ -427,7 +427,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
         assert!(tool["description"].as_str().unwrap().contains("- When:"));
     }
-    assert_eq!(tools.len(), 37);
+    assert_eq!(tools.len(), 39);
     assert!(
         !tools
             .iter()
@@ -561,7 +561,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         .unwrap();
     assert_eq!(import["inputSchema"], host_file[0]["inputSchema"]);
     assert_eq!(import["_meta"]["openai/fileParams"], json!(["file"]));
-    assert_eq!(catalog.len(), 36);
+    assert_eq!(catalog.len(), 38);
     let mut bytes = include_bytes!("fixtures/attachment-sample.mp4").to_vec();
     let size = CHUNK + 1024;
     bytes.extend_from_slice(&((size - bytes.len()) as u32).to_be_bytes());
@@ -674,6 +674,7 @@ fn two_stdio_harnesses_share_one_local_owner_and_reconcile_the_same_write() {
         browser_request(port, "GET", &media_path, bearer, ""),
         (200, bytes)
     );
+    assert_gardening_via_service(&mut first, &mut second, port, bearer, &ws, &generation);
     drop(transfer);
     drop(first);
     drop(second);
@@ -1318,4 +1319,120 @@ fn recall_tickets_keep_aliases_reasons_keepsakes_and_host_visits_across_restart(
             *original
         );
     }
+}
+
+fn assert_gardening_via_service(
+    first: &mut Harness,
+    second: &mut Harness,
+    port: u16,
+    bearer: &str,
+    workspace: &str,
+    generation: &str,
+) {
+    let op = || uuid::Uuid::new_v4().to_string();
+    let owner = |payload: Value| -> Value {
+        let (status, body) =
+            browser_request(port, "POST", "/api/trust", bearer, &payload.to_string());
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+        serde_json::from_slice(&body).unwrap()
+    };
+    let mut policy = json!({"action":"gardeningPolicy","request":{
+        "workspaceId":workspace,"generation":generation,"operationId":op(),"expectedRevision":0,
+        "clientId":"synthetic-client","mode":"autonomous","operations":["addTags"],
+        "suspended":false,"personal":false,"unclassified":true,"workspaces":[]}});
+    assert_eq!(
+        browser_request(port, "POST", "/api/trust", "", &policy.to_string()).0,
+        401
+    );
+    assert_eq!(
+        first.call("mother_get_capabilities", json!({}))["gardeningPolicy"]["configured"],
+        false
+    );
+    assert_eq!(
+        browser_request(port, "POST", "/api/trust", bearer, &policy.to_string()).0,
+        400
+    );
+    let roster = owner(json!({"action":"gardeningOverview"}));
+    let grant = roster["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["clientId"] == "synthetic-client")
+        .unwrap();
+    policy["request"]["grantVersion"] = grant["grantVersion"].clone();
+    assert_eq!(owner(policy.clone())["revision"], 1);
+    let caps = second.call("mother_get_capabilities", json!({}));
+    assert_eq!(caps["v1"]["memoryGardening"], 1);
+    assert_eq!(caps["gardeningPolicy"]["automatic"], true);
+    let saved = first.call(
+        "mother_write_record",
+        json!({"workspaceId":workspace,"generation":generation,
+        "operationId":op(),"expectedRevision":0,"record":{"kind":"memory","title":"Pattern",
+        "content":"A synthetic weave","status":"active","basis":"owner_statement"}}),
+    );
+    let id = &saved["record"]["id"];
+    let mut edit = json!({"workspaceId":workspace,"generation":generation,"operationId":op(),
+        "id":id,"expectedRevision":1,"add":["Weaving"]});
+    let receipt = first.call("mother_tag_record", edit.clone());
+    assert_eq!(receipt["gardening"]["status"], "committed");
+    assert_eq!(
+        second.call(
+            "mother_get_receipt",
+            json!({"operationId":edit["operationId"]})
+        ),
+        receipt
+    );
+    let history = owner(json!({"action":"gardeningOverview"}));
+    let event = &history["activity"][0];
+    assert_eq!(event["activityId"], receipt["gardening"]["activityId"]);
+    assert_eq!(event["canUndo"], true);
+    let undo = json!({"action":"undoGardening","request":{"workspaceId":workspace,"generation":generation,
+        "operationId":op(),"activityId":event["activityId"]}});
+    let undone = owner(undo.clone());
+    assert_eq!(undone["gardening"]["status"], "undone");
+    assert_eq!(owner(undo), undone);
+    let current = second.call("mother_get_record", json!({"id":id}));
+    assert_eq!(current["revision"], 3);
+    assert!(current.get("tags").is_none());
+    let exception = first.call(
+        "mother_organize_memory",
+        json!({"workspaceId":workspace,"generation":generation,
+        "operationId":op(),"id":id,"expectedRevision":3,"expectedCurationRevision":0,
+        "action":"classify","space":"knowledge"}),
+    );
+    assert_eq!(exception["gardening"]["status"], "pending_review");
+    let inspect =
+        json!({"action":"gardeningException","activityId":exception["gardening"]["activityId"]});
+    assert_eq!(
+        browser_request(port, "POST", "/api/trust", "", &inspect.to_string()).0,
+        401
+    );
+    let proposal = owner(inspect);
+    assert_eq!(
+        proposal["currentRecords"][0]["content"],
+        "A synthetic weave"
+    );
+    assert_eq!(proposal["id"], exception["proposal"]["id"]);
+    let dismiss = json!({"action":"review","request":{"workspaceId":workspace,"generation":generation,
+        "operationId":op(),"proposalId":proposal["id"],"expectedRevision":proposal["revision"],"action":"dismiss"}});
+    assert_eq!(
+        browser_request(port, "POST", "/api/inbox", bearer, &dismiss.to_string()).0,
+        200
+    );
+    assert_eq!(
+        owner(json!({"action":"gardeningOverview"}))["activity"][0]["proposalStatus"],
+        "dismissed"
+    );
+    policy["request"]["suspended"] = json!(true);
+    policy["request"]["expectedRevision"] = json!(1);
+    policy["request"]["operationId"] = json!(op());
+    assert_eq!(owner(policy)["revision"], 2);
+    edit["operationId"] = json!(op());
+    edit["expectedRevision"] = json!(3);
+    let denied = first.rpc(
+        "tools/call",
+        json!({"name":"mother_tag_record","arguments":edit}),
+    );
+    assert_eq!(denied["result"]["isError"], true, "{denied}");
+    assert_eq!(second.call("mother_get_record", json!({"id":id})), current);
 }

@@ -54,13 +54,13 @@ Read the current workspace ID and generation from the owner. Resolve the selecte
 
 Use the memory's `revision` and `lifecycle.curationRevision`. A reason must contain non-whitespace text and fit 500 UTF-16 code units. Omit `consolidatedInto` for a standalone archive. A supplied primary must be a separate active memory at the stated revision, outside the batch. Chains and cycles are refused. A title match never creates a relationship. A saved link records the ID and revision selected at consolidation. The reader opens the current authorized record.
 
-Direct changes require `read` and `memory:write` with direct saving permitted. Owner privacy, selected area and saving destination still apply. Saving off blocks proposals and direct changes. Ask mode requires review. A change cannot reclassify a record, move it across areas or grant access to its primary.
+Without a configured [gardening policy](memory-gardening.md), direct changes require `read` and `memory:write` with direct saving permitted. With a policy, check `gardening.status` for a commit or proposal. Authorized autonomous gardeners with `read` and either `memory:curate` or `memory:write` may archive an obsolete working note, consolidate an exact duplicate or restore a memory they archived, subject to separate permissions. A different archivist, ambiguous accounts, protected memories and ordinary personal stories require review. Owner privacy, selected area and saving destination still apply. Saving off blocks proposals and direct changes. Ask mode requires review. Archiving cannot reclassify a record, move it across areas or grant access to its primary.
 
 After success, inspect `lifecycle.items` in the receipt for the IDs, resulting states, unchanged content revisions and new curation revisions. To restore, read the archived memory again, then send `mother_restore_memory` with the workspace, generation, **new** operation ID, record ID and the two current revisions. Restoration retains any explicit primary link. A preserved pin becomes eligible again under the existing recall settings. Restore before editing the original text or retracting an archived record.
 
 ## Reviewed batches
 
-Submit `mother_propose_memory_archive` with `read` and either `context:propose` or `memory:write`. A proposal cannot approve itself. The synthetic example is one indivisible review.
+Submit `mother_propose_memory_archive` with `read` and either `context:propose`, `memory:write` or a configured `memory:curate` grant. This explicit batch tool always requires owner review. The synthetic example is one indivisible review.
 
 ```json
 {

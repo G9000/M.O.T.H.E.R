@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const embedded = path.resolve(here, '../../assets/garden-explorer');
 const pages = [
   'attachments.html', 'attachment-review.js', 'trust.html', 'trust.js', 'memory-controls.js', 'errors.js',
-  'theme.css', 'owner.css', 'light.js',
+  'theme.css', 'owner.css', 'light.js', 'gardening.js',
 ];
 
 /** @param {string} out */

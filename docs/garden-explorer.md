@@ -246,7 +246,9 @@ These owner settings preserve the original text, authorship, revision and timest
 
 ## Check connected apps
 
-Under **More → Agent trust**, check the owner's version, build identifier and executable checksum where available. A build may include local changes beyond its source commit. Refresh to see each app's last request and successful record read during this service run. Use **Recall preview** to inspect results under a grant and profile without changing observed activity. This page also manages attachment trust. **More → Attachment review** opens the separate owner review surface. These controls require the running owner with attachment support.
+Under **More → Agent trust**, check the owner's version, build identifier and executable checksum where available. A build may include local changes beyond its source commit. Refresh to see each app's last request and successful record read during this service run. Use **Recall preview** to inspect results under a grant and profile without changing observed activity.
+
+Under **Memory gardening**, choose a connected app and set its [mode, operations and allowed areas](memory-gardening.md). Open **Gardening activity** to inspect changes, undo an eligible operation or review an exception. **Pause gardening** stops new changes by that app. These controls require a running owner with the live Garden. When attachment support is enabled, this page also manages attachment trust and **More → Attachment review** opens the separate media review surface.
 
 ## Local access
 

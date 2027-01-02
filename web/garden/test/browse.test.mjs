@@ -121,11 +121,13 @@ test('record navigation filters references, witnesses and linked media, includin
     defaultLens: 'mother',
     references: refs,
     referencedBy: refs,
+    relatedMemories: refs,
     witnessAccounts: refs.slice(1),
   });
   const view = readingInArea(full, personal, allowed);
   assert.deepEqual(view.references, [linked]);
   assert.deepEqual(view.referencedBy, [linked]);
+  assert.deepEqual(view.relatedMemories, [linked]);
   assert.deepEqual(view.witnessAccounts, []);
   assert.equal(view.defaultLens, 'owner');
   assert.equal(readingInArea({ ...full, keepsake: true }, personal, allowed), null);

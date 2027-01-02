@@ -7,8 +7,10 @@
 //! and never treats a title or guessed ID as a relationship: a reflection is shown only because
 //! its stored `references` name the record.
 use super::{
-    PROPOSALS, View, excerpt, inbox, metadata, recent, unavailable,
-    view::{BrowseSafety, MemoryView, history, memory_space, revisions, selected},
+    excerpt,
+    gardener::origin::{History, Provenance},
+    metadata, recent, unavailable,
+    view::{BrowseSafety, MemoryView, history, revisions, selected},
 };
 use crate::{
     contracts::{self, string},
@@ -30,79 +32,6 @@ const MAX_READER_REVISIONS: usize = 100;
 
 fn missing() -> Error {
     Error::domain("NOT_FOUND", "No such record in this garden.")
-}
-
-/// Who wrote a revision and whether the owner approved it, as far as stored evidence shows.
-struct Provenance {
-    written_at: Value,
-    writer: Value,
-    review: &'static str,
-    attribution: Value,
-}
-
-/// Saved v1 inbox proposals, keyed by the record ID and revision their approval wrote.
-fn approvals(tx: &redb::ReadTransaction) -> Result<HashMap<(String, u64), Value>> {
-    let mut out = HashMap::new();
-    for p in tx.values(PROPOSALS)? {
-        if p["status"] != "saved" {
-            continue;
-        }
-        let written = &p["receipt"]["receipt"]["record"];
-        if let (Some(id), Some(revision)) = (written["id"].as_str(), written["revision"].as_u64()) {
-            out.insert((id.to_owned(), revision), p);
-        }
-    }
-    Ok(out)
-}
-
-fn provenance(record: &Value, approvals: &HashMap<(String, u64), Value>) -> Provenance {
-    // A tag curator did not write the underlying prose. Follow only verified,
-    // consecutive approvals with identical text and basis.
-    let mut original = record;
-    while let Some((id, rev)) = original["id"].as_str().zip(original["revision"].as_u64()) {
-        let Some(p) = approvals.get(&(id.to_owned(), rev)) else {
-            break;
-        };
-        let prior = &p["before"];
-        if original["actor"] != inbox::OWNER_ACTOR
-            || prior["id"] != id
-            || prior["revision"].as_u64().and_then(|n| n.checked_add(1)) != Some(rev)
-            || !crate::tags::only_change(prior, original)
-        {
-            break;
-        }
-        original = prior;
-    }
-    let actor = &original["actor"];
-    let approved = original["id"]
-        .as_str()
-        .zip(original["revision"].as_u64())
-        .and_then(|(id, revision)| approvals.get(&(id.to_owned(), revision)));
-    let written_at = original["updatedAt"].clone();
-    match approved {
-        Some(p) if *actor == inbox::OWNER_ACTOR => Provenance {
-            written_at,
-            writer: p["actor"].clone(),
-            review: "reviewed",
-            attribution: p["source"].clone(),
-        },
-        None if *actor == inbox::OWNER_ACTOR => Provenance {
-            written_at,
-            writer: Value::Null,
-            review: "reviewed",
-            attribution: Value::Null,
-        },
-        _ => Provenance {
-            written_at,
-            writer: actor.clone(),
-            review: if original["revision"] == record["revision"] {
-                "unknown"
-            } else {
-                "reviewed"
-            },
-            attribution: Value::Null,
-        },
-    }
 }
 
 fn text(record: &Value) -> (String, bool, usize) {
@@ -142,9 +71,8 @@ fn brief(record: &Value) -> Value {
 }
 
 /// Mother's Eyes: one attributed reflection.
-fn witness(reflection: &Value, relation: &str, approvals: &HashMap<(String, u64), Value>) -> Value {
+fn witness(reflection: &Value, relation: &str, who: &Provenance) -> Value {
     let (body, truncated, length) = text(reflection);
-    let who = provenance(reflection, approvals);
     json!({
         "recordId": reflection["id"],
         "revision": reflection["revision"],
@@ -235,7 +163,7 @@ impl GardenStore {
                 }
             }
             if view.is_some() {
-                preview["memorySpace"] = json!(memory_space(r));
+                preview["memorySpace"] = json!(settings.space(r));
             }
             safety.label(id, &mut preview);
             preview
@@ -270,33 +198,29 @@ impl GardenStore {
             generation,
             found.iter().filter_map(|r| r["id"].as_str()).collect(),
         )?;
-        let approvals = approvals(&tx)?;
-        let labeled_witness =
-            |r: &Value, relation: &str| label(r, witness(r, relation, &approvals));
+        let mut writing = History::default();
+        let mut author = |r: &Value| writing.author(&tx, r);
 
         found
             .into_iter()
             .map(|r| {
                 let id = string(r, "id")?;
                 let (body, truncated, length) = text(r);
-                let who = provenance(r, &approvals);
+                let who = author(r)?;
                 let naming = named_by.remove(id).unwrap_or_default();
 
                 let mut witnesses = Vec::new();
                 if is_reflection(r) {
-                    witnesses.push(labeled_witness(r, "self"));
+                    witnesses.push(label(r,witness(r,"self",&who)));
                 }
                 let candidates: Vec<&&Value> = naming
                     .iter()
                     .filter(|n| !settings.archived(n) && is_reflection(n) && n["status"] == "active" && super::recallable(n))
                     .collect();
                 let witness_omitted = candidates.len().saturating_sub(MAX_REFLECTIONS);
-                witnesses.extend(
-                    candidates
-                        .iter()
-                        .take(MAX_REFLECTIONS)
-                        .map(|n| labeled_witness(n, "references")),
-                );
+                for n in candidates.iter().take(MAX_REFLECTIONS) {
+                    witnesses.push(label(n,witness(n,"references",&author(n)?)));
+                }
 
                 let lens = if witnesses.is_empty() { "owner" } else { "mother" };
                 let references = list(r, "references")
@@ -344,6 +268,12 @@ impl GardenStore {
                     "readOnly": true,
                 }));
                 crate::tags::copy(r,&mut out);
+                let related:Vec<_>=settings.links(id)
+                    .filter(|peer| !settings.hidden(peer) && !super::gardener::excluded(r))
+                    .filter_map(|peer|by_id.get(peer))
+                    .filter(|peer|super::recallable(peer) && !super::gardener::excluded(peer))
+                    .map(|peer|brief(peer)).collect();
+                if !related.is_empty(){out["relatedMemories"]=json!(related);}
                 if let Some(link) = settings.consolidated_into.get(id)
                     && let Some(primary) = by_id.get(link.id.as_str()) {
                     out["primaryMemory"] = brief(primary);

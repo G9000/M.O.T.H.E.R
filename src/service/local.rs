@@ -1030,6 +1030,8 @@ impl LocalService {
                     value["v1"]["memoryReflection"] = json!(1);
                     value["v1"]["memoryQuery"] = json!(1);value["v1"]["memoryTags"]=json!(1);
                     value["v1"]["memoryArchive"] = json!(1);
+                    value["v1"]["memoryGardening"] = json!(1);
+                    value["gardeningPolicy"]=self.store.gardening_policy(auth).unwrap_or_else(|e|json!({"error":e.code(),"automatic":false}));
                     value["v1"]["relationshipPreview"] = json!(self.store.can_prepare_relationship(auth));
                 }
                 if let Err(error) = self.store.require_unscoped_memory_path(auth) {

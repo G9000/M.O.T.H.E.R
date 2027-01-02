@@ -43,6 +43,7 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/trust" => ("text/html; charset=utf-8", asset!("trust.html")),
         "/trust.js" => (JS, asset!("trust.js")),
         "/memory-controls.js" => (JS, asset!("memory-controls.js")),
+        "/gardening.js" => (JS, asset!("gardening.js")),
         "/errors.js" => (JS, asset!("errors.js")),
         "/light.js" => (JS, asset!("light.js")),
         "/theme.css" => (CSS, asset!("theme.css")),
@@ -345,15 +346,19 @@ impl Site {
             return reply;
         }
         match (method, path) {
-            ("GET", "/")
-                if self
+            ("GET", "/") if self.live.is_some() => {
+                let links = if self
                     .live
                     .as_ref()
-                    .is_some_and(|live| live.attachment_root.is_some()) =>
-            {
+                    .is_some_and(|live| live.attachment_root.is_some())
+                {
+                    r#"<span id="owner-links"><a href="/attachments" aria-label="Attachment review">Attachment review</a><a href="/trust" aria-label="Agent trust">Agent trust</a></span>"#
+                } else {
+                    r#"<span id="owner-links"><a href="/trust" aria-label="Agent trust">Agent trust</a></span>"#
+                };
                 let html = String::from_utf8_lossy(asset!("index.html")).replacen(
                     r#"<span id="owner-links"></span>"#,
-                    r#"<span id="owner-links"><a href="/attachments" aria-label="Attachment review">Attachment review</a><a href="/trust" aria-label="Agent trust">Agent trust</a></span>"#,
+                    links,
                     1,
                 );
                 Reply {
@@ -399,6 +404,7 @@ impl Site {
                     if method == "GET" {
                         let mut overview = live.activity.trust_overview(&store)?;
                         overview["activity"] = activity(&store)?["items"].take();
+                        overview["attachmentsAvailable"] = json!(live.attachment_root.is_some());
                         return Ok(overview);
                     }
                     if origin.is_none() {
@@ -417,6 +423,38 @@ impl Site {
                     }
                     let body: serde_json::Value = serde_json::from_str(body)?;
                     match body["action"].as_str() {
+                        Some("gardeningOverview") => {
+                            let before = body
+                                .get("before")
+                                .map(|value| {
+                                    value.as_u64().filter(|id| *id > 0).ok_or_else(|| {
+                                        Error::domain(
+                                            "INVALID_INPUT",
+                                            "Expected an activity number.",
+                                        )
+                                    })
+                                })
+                                .transpose()?;
+                            store.gardening_overview(before)
+                        }
+                        Some("gardeningPolicy") => {
+                            if body["request"]["grantVersion"].as_str().is_none() {
+                                return Err(Error::domain(
+                                    "INVALID_INPUT",
+                                    "Refresh Agent trust to select the current connection.",
+                                ));
+                            }
+                            store.set_gardening_policy(body["request"].clone())
+                        }
+                        Some("gardeningException") => store.gardening_exception(
+                            body["activityId"].as_u64().ok_or_else(|| {
+                                Error::domain(
+                                    "INVALID_INPUT",
+                                    "Expected a gardening activity number.",
+                                )
+                            })?,
+                        ),
+                        Some("undoGardening") => store.undo_gardening(body["request"].clone()),
                         Some("memoryOverview") => store.memory_controls_overview(),
                         Some("memoryControls") => {
                             store.set_memory_controls(body["request"].clone())
@@ -1865,9 +1903,10 @@ mod tests {
             search: test_search(),
             activity: Arc::default(),
             limit: 1,
-            attachment_root: Some(temp.path().join("synthetic-sessions")),
+            attachment_root: None,
         });
         let home = site.respond(&request("GET", "/", &[]));
+        assert!(!String::from_utf8_lossy(&home.body).contains(r#"href="/attachments""#));
         assert!(
             std::str::from_utf8(&home.body)
                 .unwrap()
@@ -1877,6 +1916,7 @@ mod tests {
         for path in [
             "/trust.js",
             "/memory-controls.js",
+            "/gardening.js",
             "/errors.js",
             "/attachment-review.js",
         ] {

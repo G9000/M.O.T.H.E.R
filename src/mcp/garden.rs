@@ -55,7 +55,7 @@ impl ServerHandler for GraphServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(if self.v1_enabled {
-                super::with_memory_format(NATIVE_INSTRUCTIONS)
+                super::memory_instructions(NATIVE_INSTRUCTIONS)
             } else {
                 INSTRUCTIONS.to_owned()
             })
@@ -174,6 +174,10 @@ fn dispatch(
             value["v1"]["memoryQuery"] = json!(1);
             value["v1"]["memoryTags"] = json!(1);
             value["v1"]["memoryArchive"] = json!(1);
+            value["v1"]["memoryGardening"] = json!(1);
+            value["gardeningPolicy"] = store
+                .gardening_policy(&auth)
+                .unwrap_or_else(|e| json!({"error":e.code(),"automatic":false}));
             value["v1"]["relationshipPreview"] = json!(store.can_prepare_relationship(&auth));
         }
         if let Err(error) = store.require_unscoped_memory_path(&auth) {
@@ -304,7 +308,17 @@ pub(super) fn advertised_tools(v1_enabled: bool) -> Result<Vec<Tool>> {
         discovery.description = Some("Discover the explicitly configured graph-only prototype, supported tools and current workspace identity. No persona, v1 compatibility or migration is installed by this connection.".into());
         vec![discovery]
     };
-    let graph: Vec<Tool> = serde_json::from_value(Value::Array(available))?;
+    let mut graph: Vec<Tool> = serde_json::from_value(Value::Array(available))?;
+    if v1_enabled {
+        // Keep write and receipt descriptors together so all grants fit four bounded pages.
+        graph.sort_by_key(|tool| match tool.name.as_ref() {
+            "mother_garden_query" => 0,
+            "mother_garden_get" => 1,
+            "mother_garden_apply" => 2,
+            "mother_garden_get_receipt" => 3,
+            _ => 4,
+        });
+    }
     tools.extend(graph);
     Ok(tools)
 }
@@ -333,7 +347,9 @@ fn context_catalog(description: &'static str) -> Result<Vec<Tool>> {
     tools.sort_by_key(|tool| match tool.name.as_ref() {
         "mother_get_capabilities" => 0,
         "mother_list_tags"
+        | "mother_gardening_scan"
         | "mother_search_tags"
+        | "mother_reflect"
         | "mother_get_proposal"
         | "mother_list_archived_memories" => 3,
         _ if tool.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true) => 1,

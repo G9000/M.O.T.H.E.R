@@ -15,7 +15,7 @@
     <a class="wordmark" href="/" aria-label="M.O.T.H.E.R, open the Memory Garden"><img src="/mother-logo.webp" alt="" width="38" height="38"><span>M.O.T.H.E.R</span></a>
     <nav class="views" aria-label="Owner pages">
       <a href="/">Memory Garden</a>
-      <a href="/attachments">Attachment review</a>
+      <a href="/attachments" data-attachments>Attachment review</a>
       <a href="/trust" aria-current="page">Agent trust</a>
     </nav>
     <button id="refresh" type="button" title="Refresh" aria-label="Refresh">
@@ -27,10 +27,61 @@
   </header>
   <main class="page">
     <h1>Agent trust</h1>
-    <p>A credential's grant decides what an agent <em>may</em> do. Trust only decides which of those media attachments still wait for you.
-      Agents can never change their own trust. Uncertain matches, media with location or other details that can't be removed,
-      self-started work (unless you allow it) and anything over the daily limits always come to <a href="/attachments">Attachment review</a>.</p>
+    <p>Choose which apps may tend the Garden. Each app stays within its grant and your conversation privacy settings. Only you can change trust.</p>
     <p id="notice" role="status"></p>
+    <div id="gardening">
+      <section aria-labelledby="gardening-heading">
+        <div class="side">
+          <h2 id="gardening-heading">Memory gardening</h2>
+          <p>Choose a policy once per connection. Routine changes can take effect as the app works. You can pause them at any time.</p>
+          <p class="muted">Sensitive changes and uncertain matches need your judgment. Saving off and off-the-record boundaries always take precedence.</p>
+          <a href="#gardening-history">View gardening activity</a>
+        </div>
+        <div>
+          <label>Gardening app<select id="gardener" disabled><option value="">Choose a connected app</option></select></label>
+          <p id="gardening-state" class="mode-manual"></p>
+          <form id="gardening-form" hidden>
+            <label>Operating mode
+              <select id="gardening-mode">
+                <option value="observation">Observation · analyze only</option>
+                <option value="supervised">Supervised · review every change</option>
+                <option value="autonomous">Autonomous · commit permitted changes</option>
+              </select>
+            </label>
+            <p id="gardening-help" class="muted"></p>
+            <fieldset id="gardening-areas">
+              <legend>Areas included in gardening</legend>
+              <div class="gardening-options">
+                <label><input type="checkbox" id="gardening-personal">Personal</label>
+                <label><input type="checkbox" id="gardening-unclassified">Unclassified</label>
+              </div>
+              <label>Workspaces, one exact name per line
+                <textarea id="gardening-workspaces" rows="2" autocomplete="off" spellcheck="false"></textarea>
+              </label>
+              <p class="muted">Leave blank to exclude work. Mixed records stay outside gardening.</p>
+            </fieldset>
+            <fieldset id="gardening-permissions">
+              <legend>Allow without review</legend>
+              <div id="gardening-options" class="gardening-options"></div>
+              <p class="muted">Unchecked operations still need review. Consolidation archives an exact duplicate and keeps both originals.</p>
+            </fieldset>
+            <div class="actions">
+              <button type="submit" id="gardening-save">Save policy</button>
+              <button type="button" id="gardening-pause" class="revoke">Pause gardening</button>
+            </div>
+          </form>
+          <p id="gardening-message" role="status"></p>
+          <button type="button" id="gardening-check" hidden>Check last change</button>
+        </div>
+      </section>
+      <section class="wide" id="gardening-history" aria-labelledby="gardening-heading-log">
+        <h2 id="gardening-heading-log">Gardening activity</h2>
+        <p class="muted">Newest first. Expand an entry to inspect the change. Undo preserves the original receipt and requires the current versions to match.</p>
+        <div id="gardening-log"></div>
+        <p id="gardening-history-message" role="status"></p>
+        <div><button type="button" id="gardening-older" hidden>Show older activity</button></div>
+      </section>
+    </div>
     <section aria-labelledby="service-heading">
       <div class="side">
         <h2 id="service-heading">Owner service</h2>
@@ -114,8 +165,10 @@
         <div id="recall-results" class="recall-results"></div>
       </div>
     </section>
-    <div id="agents"></div>
-    <section class="wide" aria-labelledby="activity-heading">
+    <h2 data-attachments>Attachment trust</h2>
+    <p data-attachments>Attachment limits are separate from memory gardening. Uncertain matches, details that cannot be removed and files over your limits go to <a href="/attachments">Attachment review</a>.</p>
+    <div id="agents" data-attachments></div>
+    <section class="wide" aria-labelledby="activity-heading" data-attachments>
       <h2 id="activity-heading">Recent attachment activity</h2>
       <p class="muted">Automatic commits are marked “trust policy”; your own approvals are marked “you approved”. Retracting removes the link from the memory; the original file and its receipt stay in the Garden.</p>
       <div class="table-wrap" id="activity"></div>

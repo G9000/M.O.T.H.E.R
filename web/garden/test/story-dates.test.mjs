@@ -69,7 +69,7 @@ test('Tend offers one tagging request for up to six memories and asks for review
   const page = todayPages([card], { live:true });
   assert.match(page, /<h2>Tend<\/h2>[\s\S]*Memories without tags/);
   assert.match(page, /kiln-5 \(revision 1\)/);
-  assert.match(page, /mother_list_tags[\s\S]*mother_tag_record[\s\S]*wait for my approval/);
+  assert.match(page, /mother_list_tags[\s\S]*mother_tag_record[\s\S]*committed changes separately from pending review/);
   assert.doesNotMatch(page, /linked annotation/);
   assert.doesNotMatch(todayPages([card], { live:false }), /mother_tag_record/);
   assert.match(todayPages([{ ...card, kind:'tend', sources:sources.slice(0, 2) }], { live:true }), /linked annotation/);

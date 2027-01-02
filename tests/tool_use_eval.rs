@@ -679,6 +679,7 @@ fn known_tools_are_exactly_what_the_server_advertises_to_a_context_client() {
             "mother_create_tag",
             "mother_tag_record",
             "mother_merge_tags",
+            "mother_organize_memory",
         ])
     );
 

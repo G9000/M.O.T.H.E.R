@@ -381,7 +381,7 @@ fn native_discovery_pages_fit_host_frames_without_losing_tools() {
     let (config, _, _) = configured(dir.path(), true, true);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 38);
+    assert_eq!(tools.len(), 40);
     assert!(
         tools
             .iter()
@@ -404,7 +404,7 @@ fn context_only_native_discovery_preserves_v1_without_graph_descriptors() {
     let (config, _, _) = configured(dir.path(), true, false);
     let mut client = Client::connect(&config);
     let tools = client.tools();
-    assert_eq!(tools.len(), 30);
+    assert_eq!(tools.len(), 32);
     assert!(
         !tools
             .iter()
@@ -520,7 +520,7 @@ fn ordinary_mcp_selects_native_v1_and_preserves_legacy_schemas() {
     let mut client = Client::connect(&config);
     assert!(client.instructions.contains("## Details"));
     let tools = client.tools();
-    assert_eq!(tools.len(), 30);
+    assert_eq!(tools.len(), 32);
     let legacy: Vec<Value> =
         serde_json::from_str(include_str!("../contracts/mcp-tools.json")).unwrap();
     for mut expected in legacy {
@@ -877,4 +877,66 @@ fn check_work(reader: Option<&Path>) {
     let current = client.call("mother_get_record", json!({"id":id}));
     assert_eq!(current["revision"], 1);
     assert_eq!(current["completed"][1], step);
+}
+
+#[test]
+fn native_gardening_advertises_authority_and_commits_without_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let (config, workspace, generation) = configured(dir.path(), true, false);
+    let op = || uuid::Uuid::new_v4().to_string();
+    {
+        let store = GardenStore::open_active(dir.path().join("native.redb")).unwrap();
+        store
+            .set_gardening_policy(json!({"workspaceId":workspace,"generation":generation,
+            "operationId":op(),"expectedRevision":0,"clientId":"native-client","mode":"autonomous",
+            "operations":["addTags","classify"],"suspended":false,"personal":false,
+            "unclassified":true,"workspaces":[]}))
+            .unwrap();
+    }
+    let mut client = Client::connect(&config);
+    let capabilities = client.call("mother_get_capabilities", json!({}));
+    assert_eq!(capabilities["v1"]["memoryGardening"], 1);
+    assert_eq!(capabilities["gardeningPolicy"]["automatic"], true);
+    let tools = client.tools();
+    for name in ["mother_gardening_scan", "mother_organize_memory"] {
+        assert!(tools.iter().any(|t| t["name"] == name));
+    }
+    assert!(
+        !tools
+            .iter()
+            .any(|t| t["name"] == "mother_set_gardening_policy")
+    );
+    let saved = client.call(
+        "mother_write_record",
+        json!({"workspaceId":workspace,
+        "generation":generation,"operationId":op(),"expectedRevision":0,"record":{
+            "kind":"memory","status":"active","title":"Glaze","content":"A blue bowl",
+            "basis":"owner_statement"}}),
+    );
+    let id = &saved["record"]["id"];
+    let scan = client.call("mother_gardening_scan", json!({"focus":"untagged"}));
+    assert_eq!(scan["items"][0]["id"], *id);
+    let edit = json!({"workspaceId":workspace,"generation":generation,"operationId":op(),
+        "id":id,"expectedRevision":1,"add":["Ceramics"]});
+    let changed = client.call("mother_tag_record", edit.clone());
+    assert_eq!(changed["gardening"]["status"], "committed");
+    assert!(changed.get("proposal").is_none());
+    assert_eq!(
+        client.call(
+            "mother_get_receipt",
+            json!({"operationId":edit["operationId"]})
+        ),
+        changed
+    );
+    let organized = client.call(
+        "mother_organize_memory",
+        json!({"workspaceId":workspace,
+        "generation":generation,"operationId":op(),"id":id,"expectedRevision":2,
+        "expectedCurationRevision":0,"action":"classify","space":"episode"}),
+    );
+    assert_eq!(organized["gardening"]["status"], "committed");
+    assert_eq!(
+        client.call("mother_get_record", json!({"id":id}))["tags"],
+        json!(["ceramics"])
+    );
 }

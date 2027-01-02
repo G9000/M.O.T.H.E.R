@@ -983,6 +983,10 @@ fn archive_review(p: &Value, page: InboxPage, stale: bool) -> Vec<String> {
     lines.push(match page {
         InboxPage::ConfirmDismiss => "Dismiss this entire request? No memory will change.",
         _ if p["lifecycle"]["action"] == "restore" => "Return these memories to ordinary recall where privacy and keepsake settings allow.",
+        _ if p["lifecycle"]["action"] == "classify" => "Change the recall space. Original wording and privacy stay unchanged.",
+        _ if p["lifecycle"]["action"] == "link" => "Add a link for discovery. It does not establish a source or a fact.",
+        _ if p["lifecycle"]["action"] == "unlink" => "Remove a discovery link. Source references stay unchanged.",
+        _ if p["lifecycle"]["action"] == "reindex" => "Request a fresh local search index for this revision. The original stays unchanged.",
         _ => "Move these memories out of ordinary recall and the living Garden. Originals and revisions stay available.",
     }.into());
     if page == InboxPage::ConfirmSave {
@@ -1009,6 +1013,17 @@ fn archive_review(p: &Value, page: InboxPage, stale: bool) -> Vec<String> {
         ));
         if let Some(reason) = item["reason"].as_str() {
             lines.push(format!("Reason · {reason}"));
+        }
+        if let Some(space) = item["space"].as_str() {
+            lines.push(format!("Recall space · {space}"));
+        }
+        if let Some(peer) = item.get("relatedTo") {
+            lines.push(format!(
+                "Related · {} · {} · revision {}",
+                value(row, "primaryTitle"),
+                value(peer, "id"),
+                peer["expectedRevision"]
+            ));
         }
         if let Some(primary) = item.get("consolidatedInto") {
             lines.push(format!(

@@ -7,6 +7,8 @@ mod curation;
 mod database_viewer;
 #[path = "engineering.rs"]
 mod engineering;
+#[path = "gardener/mod.rs"]
+mod gardener;
 #[path = "compat_search.rs"]
 pub(crate) mod learned;
 #[path = "linked_recall.rs"]
@@ -603,7 +605,10 @@ impl GardenStore {
         let auth = &bound;
         if matches!(
             tool,
-            "mother_archive_memory" | "mother_restore_memory" | "mother_propose_memory_archive"
+            "mother_archive_memory"
+                | "mother_restore_memory"
+                | "mother_propose_memory_archive"
+                | "mother_organize_memory"
         ) {
             return archive::change(self, Some(auth), tool, args);
         }
@@ -650,6 +655,10 @@ impl GardenStore {
             tx.set_durability(Durability::Immediate)
                 .map_err(unavailable)?;
             metadata(&tx, "workspace")?;
+            if tag_edit {
+                return gardener::tags(self, tx, auth, tool, args);
+            }
+            gardener::guard_writer(&tx, auth, tool, &args)?;
             if matches!(tool, "mother_pin_record" | "mother_assign_task") {
                 memory_controls::validate_write_target(&tx, auth, &args)?;
                 let result = if tool == "mother_pin_record" {
@@ -664,13 +673,10 @@ impl GardenStore {
             let destination = memory_controls::require_save(
                 &tx,
                 auth,
-                tag_edit || tool == "mother_propose_memory",
+                tool == "mother_propose_memory",
                 requested_destination.as_ref(),
             )?;
             memory_controls::validate_write_target(&tx, auth, &args)?;
-            if tag_edit {
-                args = memory_tags::proposal(&tx, auth, tool, args)?;
-            }
             memory_controls::bind_operation(&tx, auth, &args, destination.as_ref())?;
             let operation_key = key(&args, &auth.client_id)?;
             let replay = tx.get(OPERATIONS, &operation_key)?.is_some()
@@ -682,13 +688,16 @@ impl GardenStore {
                     }
                     let input = Write::parse(args)?;
                     principal(&tx, auth, &input.kind.scope())?;
-                    write_transaction(&tx, &auth.client_id, &input, self.clock.as_ref(), false)?
+                    write_transaction(
+                        &tx,
+                        &auth.client_id,
+                        &input,
+                        self.clock.as_ref(),
+                        WriteOrigin::Direct,
+                    )?
                 }
-                "mother_propose_memory"
-                | "mother_create_tag"
-                | "mother_tag_record"
-                | "mother_merge_tags" => {
-                    let result = propose(&tx, auth, args, self.clock.as_ref())?;
+                "mother_propose_memory" => {
+                    let result = propose(&tx, auth, args, self.clock.as_ref(), false)?;
                     if let Some(id) = result["proposal"]["id"]
                         .as_str()
                         .or_else(|| result["id"].as_str())
@@ -715,8 +724,9 @@ impl GardenStore {
         let mut p = principal(&tx, auth, "read")?;
         memory_controls::narrow(&tx, auth, &mut p)?;
         let mut result = match tool {
+            "mother_gardening_scan" => gardener::scan(&tx, auth, &p, &args)?,
             "mother_list_tags" | "mother_search_tags" => {
-                memory_tags::catalog(&tx, &p.access, tool, &args)?
+                memory_tags::catalog(&tx, auth, &p.access, tool, &args)?
             }
             "mother_extract_memories" => {
                 crate::capture::extract(&args, &metadata(&tx, "workspace")?)?
@@ -766,6 +776,7 @@ impl GardenStore {
                 } else {
                     p.access.receipt(&auth.client_id, &mut r)?;
                 }
+                gardener::decorate(&tx, auth, &mut r)?;
                 r
             }
             "mother_get_proposal" => {
@@ -885,6 +896,7 @@ impl GardenStore {
         if graph_state_exists(&tx)?
             || settings::Settings::load(&tx)? != Default::default()
             || tx.optional_get(V1_META, "memoryPrivacy")?.is_some()
+            || tx.optional_get(V1_META, "gardeningSequence")?.is_some()
         {
             return Err(Error::domain(
                 "FULL_BACKUP_REQUIRED",
@@ -968,6 +980,11 @@ fn prepare_grant(
     {
         return Err(invalid("media:attach requires read"));
     }
+    if scopes.iter().any(|scope| scope == "memory:curate")
+        && !scopes.iter().any(|scope| scope == "read")
+    {
+        return Err(invalid("memory:curate requires read"));
+    }
     super::media::validate_scopes(scopes, access.mode == AccessMode::Shared).map_err(invalid)?;
     let mut bytes = [0; 32];
     rand::rng().fill_bytes(&mut bytes);
@@ -987,13 +1004,21 @@ fn prepare_grant(
     ))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WriteOrigin {
+    Direct,
+    OwnerReview,
+    Gardening,
+}
+
 fn write_transaction(
     tx: &redb::WriteTransaction,
     actor: &str,
     input: &Write,
     clock: &dyn super::Clock,
-    review: bool,
+    origin: WriteOrigin,
 ) -> Result<Value> {
+    let review = origin == WriteOrigin::OwnerReview;
     let v = &input.value;
     identity(tx, v)?;
     let k = key(v, actor)?;
@@ -1049,7 +1074,7 @@ fn write_transaction(
             r["privacy"] = prev["privacy"].clone();
         }
     }
-    if !review
+    if origin == WriteOrigin::Direct
         && r.get("tags").is_none()
         && let Some(prev) = &previous
     {
@@ -1071,13 +1096,17 @@ fn write_transaction(
     r["updatedAt"] = json!(stamp);
     let receipt = json!({"operationId":v["operationId"],"generation":v["generation"],"committedAt":stamp,"record":r});
     if let Some(previous) = previous.as_ref() {
+        if origin == WriteOrigin::Gardening {
+            gardener::origin::carry(tx, previous, &r)?;
+        }
         memory_controls::preserve_tag_area(tx, previous, &r)?;
-        // Compare the submitted draft: `r` may have gained a derived privacy field.
-        // Only the owner's own approval may extend what shared readers can see.
-        if review && crate::tags::only_change(previous, &v["record"]) {
+        // Owner review can extend sharing. Automatic tag changes can only carry a private decision.
+        if origin != WriteOrigin::Direct && crate::tags::only_change(previous, &v["record"]) {
             let mut settings = settings::Settings::load(tx)?;
             let from = integer(previous, "revision", 1, 9_007_199_254_740_990)?;
-            if settings.carry_review(string(previous, "id")?, from) {
+            if (review || settings.privacy(previous).visibility == settings::Visibility::Private)
+                && settings.carry_review(string(previous, "id")?, from)
+            {
                 settings.persist(tx)?;
             }
         }
@@ -1110,7 +1139,7 @@ fn write_transaction(
         let retire = Write::parse(
             json!({"workspaceId":v["workspaceId"],"generation":v["generation"],"operationId":Uuid::new_v4().to_string(),"id":id,"expectedRevision":target["expectedRevision"],"record":draft}),
         )?;
-        write_transaction(tx, actor, &retire, clock, false)?;
+        write_transaction(tx, actor, &retire, clock, WriteOrigin::Direct)?;
     }
     Ok(receipt)
 }
@@ -1501,6 +1530,9 @@ fn audit_operation(tx: &redb::ReadTransaction, k: &str, op: &Value) -> Result<()
     Ok(())
 }
 fn audit_inbox_operation(tx: &redb::ReadTransaction, w: &Value, op: &Value) -> Result<()> {
+    if op["family"] == "gardening" {
+        return gardener::audit_operation(tx, w, op);
+    }
     if op["family"] == "archive" {
         return archive::audit_direct(tx, w, op);
     }
@@ -1583,12 +1615,16 @@ fn audit_native(tx: &redb::ReadTransaction) -> Result<()> {
                     "assignments",
                     "recallSettings",
                     "memoryPrivacy",
+                    "gardeningSequence",
                 ]
                 .contains(&k.value())
                     && ![
                         "memoryPrivacyOperation/",
                         "memoryCapture/",
                         "memoryProposal/",
+                        "gardeningActivity/",
+                        "gardeningOperation/",
+                        "gardeningText/",
                     ]
                     .iter()
                     .any(|prefix| k.value().starts_with(prefix))
@@ -1615,6 +1651,7 @@ fn audit_native(tx: &redb::ReadTransaction) -> Result<()> {
     let w = metadata(tx, "workspace")?;
     settings::Settings::load(tx)?.validate(tx)?;
     memory_controls::validate(tx)?;
+    let gardening_revisions = gardener::audit(tx, &w)?;
     contracts::validate_workspace(&w)?;
     contracts::validate_persona(&metadata(tx, "persona")?)?;
     let state = super::state_read(tx).map_err(graph)?;
@@ -1642,12 +1679,14 @@ fn audit_native(tx: &redb::ReadTransaction) -> Result<()> {
         if string(&r, "id")? != k {
             return Err(invalid("Native record key disagrees"));
         }
+        gardening_revisions.verify(&r)?;
         audit_record(tx, &r)
     })?;
     visit_rows(tx, OPERATIONS, |k, op| {
         if !generations.contains(string(&op, "generation")?) {
             return Err(invalid("Undeclared native operation generation"));
         }
+        gardening_revisions.verify(&op["receipt"]["record"])?;
         audit_operation(tx, k, &op)
     })?;
     visit_rows(tx, PROPOSALS, |k, p| {
@@ -2347,6 +2386,7 @@ fn full_proposal(tx: &impl View, mut p: Value, access: &ClientAccess) -> Result<
         .transpose()?;
     p["conflict"] = json!(
         p["generation"] != w["generation"]
+            || gardener::stale_review(tx, &p)?
             || current
                 .as_ref()
                 .is_some_and(|r| r["revision"] != p["expectedRevision"])
@@ -2506,6 +2546,12 @@ fn evidence_read_blocked(
     proposal: &Value,
     immutable_receipt: bool,
 ) -> Result<bool> {
+    if let Some(target) = proposal["targetId"].as_str()
+        && proposal["record"]["kind"] == "memory"
+        && gardener::excluded(&record(tx, target)?)
+    {
+        return Ok(true);
+    }
     let source = string(proposal, "source")?;
     let comparison = crate::gardening::comparison_bindings(source)?;
     if crate::gardening::bindings(source)?.is_none() && comparison.is_none() {
@@ -2560,11 +2606,19 @@ fn propose(
     auth: &Auth,
     raw: Value,
     clock: &dyn super::Clock,
+    tag_curation: bool,
 ) -> Result<Value> {
     let mut v = crate::inbox::parse_proposal(raw)?;
     let kind = Kind::parse(string(&v["record"], "kind")?)?;
     let mut p = match principal(tx, auth, "context:propose") {
         Ok(p) => p,
+        Err(e) if e.code() == "FORBIDDEN" && tag_curation => {
+            match principal(tx, auth, "memory:curate") {
+                Ok(p) => p,
+                Err(e) if e.code() == "FORBIDDEN" => principal(tx, auth, &kind.scope())?,
+                Err(e) => return Err(e),
+            }
+        }
         Err(e) if e.code() == "FORBIDDEN" => principal(tx, auth, &kind.scope())?,
         Err(e) => return Err(e),
     };
@@ -2645,7 +2699,9 @@ impl GardenStore {
                 row["change"] = json!(action);
             } else if !p["targetId"].is_null() {
                 row["change"] = json!("edit");
-                if !evidence_read_blocked(&tx, p, false)? && only_tags_change(p) {
+                if evidence_read_blocked(&tx, p, false)? {
+                    row["title"] = json!("Memory evidence unavailable");
+                } else if only_tags_change(p) {
                     let tags = |v: &Value| json!({"tags":v["tags"],"tagAliases":v["tagAliases"]});
                     row["change"] = json!("tags");
                     row["before"] = tags(&p["before"]);
@@ -2701,23 +2757,32 @@ impl GardenStore {
                     "Review cannot change proposal kind.",
                 ));
             }
-            let proposer: Principal =
+            let mut proposer: Principal =
                 serde_json::from_value(tx.get(PRINCIPALS, string(&p, "actor")?)?.ok_or_else(
                     || Error::domain("UNAUTHORIZED", "Proposer no longer has a current grant."),
                 )?)?;
             proposer.access.validate()?;
             let kind = Kind::parse(string(&draft, "kind")?)?;
-            if !proposer
-                .scopes
-                .iter()
-                .any(|s| s == "context:propose" || *s == kind.scope())
-            {
+            if !proposer.scopes.iter().any(|s| {
+                s == "context:propose"
+                    || *s == kind.scope()
+                    || (s == "memory:curate" && crate::tags::only_change(&p["before"], &draft))
+            }) {
                 return Err(Error::domain(
                     "FORBIDDEN",
                     "Proposer needs context:propose or the corresponding kind write scope.",
                 ));
             }
             if let Some(id) = p["targetId"].as_str() {
+                if kind == Kind::Memory {
+                    gardener::review_access(
+                        &tx,
+                        &p,
+                        &mut proposer,
+                        &[gardener::Target { id, peer: None }],
+                        destination.as_ref(),
+                    )?;
+                }
                 proposer.access.require(id)?;
             }
             proposer.access.references(&draft)?;
@@ -2741,7 +2806,7 @@ impl GardenStore {
                 inbox::OWNER,
                 &Write::parse(write)?,
                 self.clock.as_ref(),
-                true,
+                WriteOrigin::OwnerReview,
             )?;
             if let Some(destination) = destination.as_ref() {
                 memory_controls::classify_saved(&tx, &written["record"], destination)?;

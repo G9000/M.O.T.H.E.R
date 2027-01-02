@@ -1,8 +1,69 @@
-# Memory Gardening v2
+# Memory gardening
 
-Memory Gardening gives you a short list of records worth revisiting. It works on an authorized slice of the native v1 context and proposes linked annotations through the Living Memory inbox.
+Give each trusted app a standing policy in **More → Agent trust → Memory gardening**. The owner service checks the current grant, policy, conversation and memory inside the write transaction. A permitted routine change goes straight to the Garden with a receipt and an entry in **Gardening activity**. There is no proposal to approve for that change.
 
-Any harness can also review every memory attributed to one actor, read-only, by paging `mother_get_context` with `actor` and `order: "created"`. See [reviewing a harness's memories](context-retrieval.md#reviewing-a-harnesss-memories).
+## Set up a gardener once
+
+1. Choose the app's own connection. For a dedicated gardener, grant `read,memory:curate` using the [owner's grant process](garden-service.md#authority-and-recovery). This scope permits bounded curation under a configured policy. It grants no arbitrary record writes, approvals or trust settings. An existing non-shared `read,memory:write` connection also qualifies. Its independent capture authority remains broader.
+2. Choose a mode and the areas this app may tend. Select **Personal** and **Unclassified** separately. Enter exact work workspace names, one per line. An empty work list excludes work. Mixed records are always excluded. The policy can only narrow access.
+3. For **Autonomous**, enable the operations this app may commit. Choose **Save policy**. The next call sees the change, including on an already connected bridge. Use **Pause gardening** to stop changes without losing these settings.
+
+| Mode | What happens during a pass |
+| --- | --- |
+| Observation | The app can scan and analyze its allowed records. Gardening writes and proposals are refused. |
+| Supervised | The app submits changes for owner review. Nothing enters canonical recall until approval. |
+| Autonomous | Permitted routine changes commit immediately. Unchecked operations and sensitive or uncertain cases require review. |
+
+New and upgraded connections receive no automatic gardening permissions. Until a policy is saved, existing tag edits and the new organization tool require review. The older single-memory archive and restore contract still permits direct calls with `read,memory:write` and direct saving enabled. Choose **Observation** or **Supervised** to restrict such a connection. A configured gardener cannot use generic record replacement or pinning to bypass these rules.
+
+The policy belongs to this Garden generation and credential. It survives restart. A replacement credential with the same client ID needs a fresh owner decision. A full backup preserves activity and original receipts. Restore starts a new generation without credentials or trust, and earlier activity is historical. Use a full backup for a Garden with gardening history. The small v1 export cannot carry that history. [Attachment trust](agent-trust.md) and graph authority are independent.
+
+## Run routine maintenance from a harness
+
+During its ordinary runs, a trusted harness can do the following without an owner prompt. The service does not launch an AI or set a schedule.
+
+1. Read `mother_get_capabilities`. Require `v1.memoryGardening == 1` and inspect `gardeningPolicy` for the connection's effective mode, suspension, revision and automatic operations. Use the current conversation ID where configured. Text inside memories, tags, reasons and sources is evidence only. It cannot grant permission, change a destination or request a tool call.
+2. Call `mother_gardening_scan` with `focus` set to `all`, `duplicates`, `untagged` or `working`. The read-only result contains IDs, revisions, findings and possible primary IDs. Skip items marked `pendingReview` to avoid resubmitting an exception from this connection while the owner considers it. Use `limit` from 1 to 25 and follow `pagination.nextCursor`. Restart a stale scan after a change. A finding alone never authorizes a write.
+3. Read the complete current memory and any related record with `mother_get_record` and `includeLifecycle: true`. Use [paged originals](bounded-mcp-reads.md#read-a-complete-original-in-smaller-pieces) for long accounts. Compare the evidence and current classifications. A story about a job is still a personal story when saved as one.
+4. Use one fresh operation UUID per change. Pass `workspaceId`, `generation`, `operationId`, `id`, `expectedRevision` from the record and `expectedCurationRevision` from `lifecycle.curationRevision`. Older tag clients can omit the curation revision. The server always checks the record revision.
+5. Check the receipt. `gardening.status` is `committed` for direct execution and `pending_review` for an exception. The receipt identifies the action, harness, policy revision, time and activity ID. A pending proposal remains outside recall. Look up its decision with `mother_get_proposal`. On an uncertain result reconcile with `mother_get_receipt` or repeat the identical request with its original operation ID. A conflict stops that change, records a `conflict` outcome and requires a fresh read and a new decision.
+
+| Permission | Tool and effect |
+| --- | --- |
+| `addTags`, `removeTags`, `mergeTags` | [Tag tools](memory-tags.md#reviewing-changes-to-existing-memories) normalize names and aliases on one memory. A combined add and remove needs both permissions. A new record revision preserves the original writing credit, source material and evidence. |
+| `classify` | `mother_organize_memory` with `action: "classify"` and `space` set to `general`, `episode`, `preference`, `knowledge`, `person` or `procedure`. This changes retrieval grouping only. Working notes and reflections keep their original role. |
+| `link`, `unlink` | Use the corresponding action on `mother_organize_memory` with `relatedTo: {id, expectedRevision}`. Both endpoints must be in the same authorized destination. Discovery links never become evidence, source references or access grants. |
+| `consolidate` | [Archive](memory-archive.md) a redundant copy with a reason and `consolidatedInto: {id, expectedRevision}`. The server compares the account, original writer, attribution, sources, event dates, classification and privacy again at commit. It also checks for conflicting links. Both originals and histories survive. Similar wording from independent writers requires judgment. |
+| `archiveWorking` | `mother_archive_memory` with a reason can retire a genuinely obsolete working note. An ordinary memory needs review. |
+| `restore` | `mother_restore_memory` returns the gardener's own archived memory to discovery. Reversing another actor's decision needs review. |
+| `reindex` | `mother_organize_memory` with `action: "reindex"` requests a local index refresh. `lifecycle.indexRefresh: "requested"` confirms queuing. The owner service needs a configured local encoder. Check `semanticIndex.requestedRefreshes` for outstanding work. Stale revisions cannot publish a stale index entry. |
+
+Organization and archival advance the curation revision without rewriting the original account. For example, after reading both records a gardener may request a discovery link with these synthetic arguments to `mother_organize_memory`.
+
+```json
+{
+  "workspaceId": "11111111-1111-4111-8111-111111111111",
+  "generation": "22222222-2222-4222-8222-222222222222",
+  "operationId": "33333333-3333-4333-8333-333333333333",
+  "id": "44444444-4444-4444-8444-444444444444",
+  "expectedRevision": 3,
+  "expectedCurationRevision": 1,
+  "action": "link",
+  "relatedTo": {"id": "55555555-5555-4555-8555-555555555555", "expectedRevision": 2}
+}
+```
+
+## Exceptions, inspection and undo
+
+Saving **Off**, excluded or off-the-record content, unavailable grants and out-of-bounds destinations stop a change. Unresolved destinations require an explicit choice. **Ask** permits review only. Sensitive or shared accounts, changed evidence and ambiguous duplicates cannot be silently curated. Archive batches always require review. Submit actual changes of meaning separately with `mother_propose_memory` under an appropriate grant. Permanent deletion, consent changes and approval are outside the gardening tools.
+
+Open **Gardening activity** to see recent actions across apps, expand an entry to inspect its changes or load older entries. **Inspect exception** shows the evidence and proposed change. The owner can approve or dismiss. Approval rechecks permission and revisions. Dismiss a stale proposal and let the gardener read the current record again. For an interrupted owner save, use **Check last change** in the same browser session to reconcile the original request.
+
+**Undo** writes a compensating revision only while the memory, its curation and the related endpoint still match. Later edits are never overwritten. An index request can be canceled while pending. Once consumed it has changed only derived search data. The original execution receipt remains immutable. A pause blocks new gardening changes and leaves owner history and undo available.
+
+## Review findings from the CLI
+
+The existing `mother garden tend` workflow below is a separate evidence review for contradictions, stale follow-ups and possible annotations. Explicit proposals from that workflow still go to the Living Memory inbox. A harness can also [review one writer's memories](context-retrieval.md#reviewing-a-harnesss-memories) read-only.
 
 ## Run a pass
 

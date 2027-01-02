@@ -1,5 +1,5 @@
 //! Tag vocabulary is reconstructed from the caller's current recallable records.
-//! Edits use the existing proposal transaction and never grant bulk authority.
+//! Build the same normalized, single-record delta for review and automatic curation.
 use super::{
     Auth, INBOX_OPERATIONS, Result, Value, View, contracts, integer, invalid, key, memory_controls,
     principal, recallable, settings, string, summary_review, visible_records,
@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn catalog(
     tx: &impl View,
+    auth: &Auth,
     access: &crate::access::ClientAccess,
     tool: &str,
     args: &Value,
@@ -32,12 +33,16 @@ pub(super) fn catalog(
         .transpose()?
         .unwrap_or(0) as usize;
     let settings = settings::Settings::load(tx)?;
-    let area = memory_controls::owner_areas(tx)?;
+    let classify = memory_controls::destinations(tx)?;
+    let include = super::gardener::vocabulary_filter(tx, auth)?;
     let mut vocabulary = BTreeMap::<String, (usize, BTreeSet<String>)>::new();
     for r in visible_records(tx, access, &settings)?
         .iter()
         .filter(|r| r["kind"] == "memory" && recallable(r))
-        .filter(|r| super::engineering::show(r, area(r)))
+        .filter(|r| {
+            let destination = classify(r);
+            include(r, &destination) && super::engineering::show(r, destination.area)
+        })
     {
         for tag in tags::names(r, "tags")? {
             vocabulary.entry(tag).or_default().0 += 1;
@@ -72,7 +77,7 @@ pub(super) fn catalog(
     Ok(json!({"tags":rows, "total":total, "nextOffset":(next < total).then_some(next)}))
 }
 
-pub(super) fn proposal(
+pub(super) fn draft(
     tx: &redb::WriteTransaction,
     auth: &Auth,
     tool: &str,

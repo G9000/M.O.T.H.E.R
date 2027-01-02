@@ -96,6 +96,7 @@ export function readingInArea(reading, scope, allowedIds) {
     primaryMemory: reading.primaryMemory && allowed(reading.primaryMemory) ? reading.primaryMemory : undefined,
     references: links(reading.references),
     referencedBy: links(reading.referencedBy),
+    relatedMemories: links(reading.relatedMemories ?? []),
     witnessAccounts: witnesses,
     defaultLens: witnesses.length ? reading.defaultLens : 'owner',
   };

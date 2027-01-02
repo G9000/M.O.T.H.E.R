@@ -95,12 +95,16 @@ pub(super) fn select(
     values: Vec<Value>,
 ) -> Result<(Vec<Value>, Option<Value>)> {
     let mut outgoing = BTreeSet::new();
+    let mut link_anchor = None;
     if let Some(anchor) = &plan.related_to {
         let record = values
             .iter()
             .find(|v| v["id"] == *anchor)
             .ok_or_else(not_found)?;
         outgoing.extend(spaces::references(record).map(str::to_owned));
+        if !super::gardener::excluded(record) {
+            link_anchor = Some(anchor.as_str());
+        }
     }
     let mut selected = Vec::new();
     let bounded =
@@ -113,13 +117,15 @@ pub(super) fn select(
         let id = string(&record, "id")?;
         if let Some(anchor) = &plan.related_to
             && (id == anchor
-                || (!outgoing.contains(id) && !spaces::references(&record).any(|r| r == anchor)))
+                || (!outgoing.contains(id)
+                    && !spaces::references(&record).any(|r| r == anchor)
+                    && !settings.related_to(link_anchor, &record)))
         {
             continue;
         }
         let raw = string(&record, "content")?;
         let saved = capture::saved(raw);
-        let space = spaces::space(&record, saved.as_ref().and_then(|s| s.memory_space));
+        let space = settings.space(&record);
         if plan.space.is_some_and(|wanted| wanted != space)
             || plan
                 .person

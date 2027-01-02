@@ -64,7 +64,6 @@ fn fill_preview(card: &mut Value, record: &Value, person: Option<&str>) -> Resul
     for key in ["title", "kind", "status", "actor", "basis"] {
         card[key] = record[key].clone();
     }
-    card["memorySpace"] = json!(space(record, saved.as_ref().and_then(|s| s.memory_space)));
     let mut statement = false;
     if let Some(s) = &saved {
         if card["eventDate"].is_null()
@@ -184,6 +183,7 @@ pub(super) fn recall(
         .map(|r| Ok((string(r, "id")?, r)))
         .collect::<Result<HashMap<_, _>>>()?;
     let archived_anchor;
+    let mut link_anchor = None;
     let outgoing = if let Some(id) = related {
         contracts::id(id)?;
         let source = if let Some(&r) = by_id.get(id) {
@@ -200,6 +200,9 @@ pub(super) fn recall(
         } else {
             return Err(not_found());
         };
+        if !super::gardener::excluded(source) {
+            link_anchor = Some(id);
+        }
         references(source)
             .chain(settings.consolidated_into.get(id).map(|p| p.id.as_str()))
             .collect::<BTreeSet<_>>()
@@ -213,6 +216,7 @@ pub(super) fn recall(
             && (id == anchor
                 || (!outgoing.contains(id)
                     && !references(record).any(|r| r == anchor)
+                    && !settings.related_to(link_anchor, record)
                     && settings
                         .consolidated_into
                         .get(id)
@@ -223,9 +227,7 @@ pub(super) fn recall(
         if wanted.is_some() || person.is_some() || query.is_some() {
             let raw = string(record, "content")?;
             let saved = capture::saved(raw);
-            if wanted
-                .is_some_and(|s| s != space(record, saved.as_ref().and_then(|s| s.memory_space)))
-            {
+            if wanted.is_some_and(|s| s != settings.space(record)) {
                 continue;
             }
             if let Some(name) = &person
@@ -247,10 +249,21 @@ pub(super) fn recall(
         let links = references(record)
             .filter(|r| by_id.contains_key(*r))
             .collect::<Vec<_>>();
-        cards.push(
-            json!({"id":id,"revision":record["revision"],"updatedAt":record["updatedAt"],
-            "eventDate":settings.date(id),"references":links}),
-        );
+        let mut card = json!({"id":id,"revision":record["revision"],"updatedAt":record["updatedAt"],
+            "eventDate":settings.date(id),"references":links,"memorySpace":settings.space(record)});
+        let related: Vec<_> = settings
+            .links(id)
+            .filter(|r| {
+                by_id
+                    .get(*r)
+                    .is_some_and(|peer| !super::gardener::excluded(peer))
+                    && !super::gardener::excluded(record)
+            })
+            .collect();
+        if !related.is_empty() {
+            card["relatedMemoryIds"] = json!(related);
+        }
+        cards.push(card);
     }
     cards.sort_unstable_by(recent);
     let coverage = if media_only || media.is_some() || include.unwrap_or(false) {

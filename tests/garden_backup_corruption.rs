@@ -378,3 +378,65 @@ fn symlinked_chunk_is_rejected_even_when_bytes_and_manifest_match() {
     std::os::unix::fs::symlink(&outside, &chunk).unwrap();
     f.rejected();
 }
+
+#[test]
+fn altered_gardening_history_cannot_disagree_with_the_canonical_tag_receipt() {
+    let f = Fixture::new();
+    f.store.v1_initialize("A synthetic garden.").unwrap();
+    let author = f
+        .store
+        .v1_grant(
+            "author",
+            &["read".into(), "memory:write".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let tender = f
+        .store
+        .v1_grant(
+            "tender",
+            &["read".into(), "memory:curate".into()],
+            &ClientAccess::default(),
+            None,
+        )
+        .unwrap();
+    let request = |mut fields: Value| {
+        fields["workspaceId"] = json!(f.workspace);
+        fields["generation"] = json!(f.generation);
+        fields["operationId"] = json!(Uuid::new_v4().to_string());
+        fields
+    };
+    let r=f.store.v1_call(&author,"mother_write_record",request(json!({"expectedRevision":0,"record":{
+        "kind":"memory","title":"A shell","content":"At the pier.","basis":"source","status":"active"
+    }}))).unwrap();
+    f.store
+        .set_gardening_policy(request(json!({"clientId":"tender","expectedRevision":0,
+        "mode":"autonomous","suspended":false,"operations":["addTags"],"personal":false,
+        "unclassified":true,"workspaces":[]})))
+        .unwrap();
+    f.store
+        .v1_call(
+            &tender,
+            "mother_tag_record",
+            request(json!({"id":r["record"]["id"],
+        "expectedRevision":1,"add":["shells"]})),
+        )
+        .unwrap();
+    f.snapshot();
+    GardenStore::verify_backup(&f.bundle).unwrap();
+    edit_rows(&f.bundle, "garden_v1_meta", |rows| {
+        let row = rows
+            .iter_mut()
+            .find(|row| {
+                let payload: Value =
+                    serde_json::from_slice(&unhex(row["value"].as_str().unwrap())).unwrap();
+                payload["action"] == "edit_tags"
+            })
+            .unwrap();
+        edit_payload(row, |event| {
+            event["after"]["tags"]["tags"] = json!(["unrelated"])
+        });
+    });
+    f.rejected();
+}

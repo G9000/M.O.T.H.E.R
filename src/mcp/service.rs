@@ -37,6 +37,7 @@ struct Owner {
     accepts_read_budget: bool,
     accepts_memory_controls: bool,
     accepts_archive: bool,
+    accepts_gardening: bool,
 }
 
 impl AttachmentClient for Owner {
@@ -145,7 +146,7 @@ impl ServerHandler for Bridge {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(if context {
-                super::with_memory_format(INSTRUCTIONS)
+                super::memory_instructions(INSTRUCTIONS)
             } else {
                 INSTRUCTIONS.to_owned()
             })
@@ -197,6 +198,11 @@ impl ServerHandler for Bridge {
         let name = request.name.clone();
         let result = tokio::task::spawn_blocking(move || {
             let args = Value::Object(request.arguments.unwrap_or_default());
+            if !session.accepts_gardening && is_tag_edit(&request.name)
+                && args.get("expectedCurationRevision").is_some()
+            {
+                return Err(Error::domain("UNSUPPORTED_VERSION", "The owner cannot check a curation revision on a tag edit. Upgrade and reconnect before retrying."));
+            }
             if !session.accepts_archive &&
                 (args.get("includeArchived").is_some() || args.get("includeLifecycle").is_some())
             {
@@ -269,6 +275,50 @@ fn remove_read_budget_from_catalog(tools: &mut [Tool]) {
         if let Some(fields) = schema.get_mut("properties").and_then(Value::as_object_mut) {
             fields.remove("maxResponseBytes");
         }
+    }
+}
+
+fn is_tag_edit(name: &str) -> bool {
+    matches!(
+        name,
+        "mother_create_tag" | "mother_tag_record" | "mother_merge_tags"
+    )
+}
+
+fn remove_gardening_from_catalog(tools: &mut Vec<Tool>) {
+    tools.retain(|t| {
+        !matches!(
+            t.name.as_ref(),
+            "mother_gardening_scan" | "mother_organize_memory"
+        )
+    });
+    for tool in tools {
+        if is_tag_edit(&tool.name)
+            && let Some(fields) = Arc::make_mut(&mut tool.input_schema)
+                .get_mut("properties")
+                .and_then(Value::as_object_mut)
+        {
+            fields.remove("expectedCurationRevision");
+        }
+        let description = match tool.name.as_ref() {
+            "mother_create_tag" => {
+                "Propose adding a tag and optional aliases to one current memory. Search for existing names first. Owner review is required."
+            }
+            "mother_tag_record" => {
+                "Propose adding or removing tags on one current memory. Removing a tag removes its aliases. Owner review is required."
+            }
+            "mother_merge_tags" => {
+                "Propose merging two tags on one current memory, keeping the former name as an alias. Owner review is required."
+            }
+            "mother_archive_memory" => {
+                "Archive one active memory without deleting evidence. Requires read and memory:write. Read both records before linking a primary."
+            }
+            "mother_restore_memory" => {
+                "Return one archived memory to ordinary discovery under current privacy and keepsake controls. Requires read and memory:write."
+            }
+            _ => continue,
+        };
+        tool.description = Some(description.into());
     }
 }
 
@@ -393,6 +443,10 @@ impl Owner {
             tools.retain(|t| t.name.as_ref() != "mother_find_moment");
         }
         let accepts_archive = available["v1"]["memoryArchive"] == 1;
+        let accepts_gardening = accepts_archive && available["v1"]["memoryGardening"] == 1;
+        if !accepts_gardening {
+            remove_gardening_from_catalog(&mut tools);
+        }
         if !accepts_archive {
             remove_archive_from_catalog(&mut tools);
         }
@@ -470,6 +524,7 @@ impl Owner {
             accepts_read_budget,
             accepts_memory_controls,
             accepts_archive,
+            accepts_gardening,
         })
     }
 }
@@ -552,8 +607,44 @@ mod tests {
     }
 
     #[test]
+    fn old_owners_keep_review_only_tags_and_revision_checked_archives() {
+        let mut tools = garden::advertised_context_tools().unwrap();
+        let total = tools.len();
+        remove_gardening_from_catalog(&mut tools);
+        assert_eq!(tools.len(), total - 2);
+        for tool in tools {
+            assert!(!matches!(
+                tool.name.as_ref(),
+                "mother_gardening_scan" | "mother_organize_memory"
+            ));
+            let fields = &tool.input_schema["properties"];
+            if is_tag_edit(&tool.name) {
+                assert!(fields.get("expectedCurationRevision").is_none());
+                assert!(
+                    tool.description
+                        .as_deref()
+                        .unwrap()
+                        .contains("Owner review is required")
+                );
+            } else if matches!(
+                tool.name.as_ref(),
+                "mother_archive_memory" | "mother_restore_memory"
+            ) {
+                assert!(fields.get("expectedCurationRevision").is_some());
+                assert!(
+                    tool.description
+                        .as_deref()
+                        .unwrap()
+                        .contains("memory:write")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn older_owner_cannot_advertise_archive_tools_or_flags() {
         let mut tools = garden::advertised_context_tools().unwrap();
+        remove_gardening_from_catalog(&mut tools);
         let total = tools.len();
         remove_archive_from_catalog(&mut tools);
         assert_eq!(tools.len(), total - 4);

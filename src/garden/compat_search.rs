@@ -3,8 +3,8 @@
 #[path = "memory_query_tests.rs"]
 mod memory_query_tests;
 use super::{
-    View, metadata, principal, recallable, recent, unavailable, unsettled, view::MemoryView,
-    visible_records,
+    View, gardener::index::Requests, metadata, principal, recallable, recent, unavailable,
+    unsettled, view::MemoryView, visible_records,
 };
 use crate::{
     contracts::{self, Auth},
@@ -1431,13 +1431,14 @@ fn index_pass<'a>(
     let scope = scope(profile);
     let limits = cache::limits(profile.dimensions);
     let now = store.clock.now();
-    let (records, rows, mut state, superseded) = {
+    let (records, rows, mut state, superseded, refreshes) = {
         let tx = store.db.begin_read().map_err(unavailable)?;
         (
             eligible(&tx, |_| true)?,
             cached_rows(&tx, &scope, profile.dimensions)?,
             read_state(&tx, profile)?,
             has_superseded(&tx)?,
+            Requests::load(&tx)?,
         )
     };
     let recorded = (state.failures.len(), state.last_error.clone());
@@ -1458,17 +1459,26 @@ fn index_pass<'a>(
             .is_some_and(|(revision, digest)| *revision == f.revision && *digest == f.digest)
             && !row_matches(rows.get(id), f.revision, &f.digest)
     });
+    let mut discard =
+        refreshes.stale(|id, rev| keep.get(id).is_some_and(|(active, _)| *active == rev));
+    let requested = |r: &Eligible| refreshes.pending(&r.id, r.revision);
     let mut pending: Vec<&Eligible> = records
         .iter()
-        .filter(|r| !row_matches(rows.get(&r.id), r.revision, &r.digest))
         .filter(|r| {
-            state
-                .failures
-                .get(&r.id)
-                .is_none_or(|f| retry_due(f, r, now))
+            requested(r)
+                || (!row_matches(rows.get(&r.id), r.revision, &r.digest)
+                    && state
+                        .failures
+                        .get(&r.id)
+                        .is_none_or(|f| retry_due(f, r, now)))
         })
         .collect();
-    pending.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
+    pending.sort_by(|a, b| {
+        requested(b)
+            .cmp(&requested(a))
+            .then(b.updated_at.cmp(&a.updated_at))
+            .then(a.id.cmp(&b.id))
+    });
     let batch = &pending[..pending.len().min(max_records)];
     let encoder = if batch.is_empty() {
         None
@@ -1501,6 +1511,9 @@ fn index_pass<'a>(
             Err(error) => {
                 report.failed += 1;
                 record_index_failure(&mut state, record, now, &error);
+                if requested(record) {
+                    discard.push(&record.id);
+                }
                 continue;
             }
         };
@@ -1519,7 +1532,9 @@ fn index_pass<'a>(
             .filter(|v| recallable(v) && !settings.hidden(&record.id))
             .map(|v| eligible_record(&v))
             .transpose()?;
-        if current.is_none_or(|c| c.revision != record.revision || c.digest != record.digest) {
+        if current.is_none_or(|c| c.revision != record.revision || c.digest != record.digest)
+            || (requested(record) && !refreshes.consume(&tx, &record.id)?)
+        {
             report.skipped_changed += 1;
             tx.abort().map_err(unavailable)?;
             continue;
@@ -1549,6 +1564,9 @@ fn index_pass<'a>(
                 drop(table);
                 tx.abort().map_err(unavailable)?;
                 report.failed += 1;
+                if requested(record) {
+                    discard.push(&record.id);
+                }
                 record_index_failure(
                     &mut state,
                     record,
@@ -1586,12 +1604,14 @@ fn index_pass<'a>(
         };
     if idle
         && !refresh
+        && discard.is_empty()
         && !superseded
         && recorded == (state.failures.len(), state.last_error.clone())
     {
         return Ok(report);
     }
     let tx = store.db.begin_write().map_err(unavailable)?;
+    refreshes.discard(&tx, &discard)?;
     write_state(&tx, profile, &state)?;
     drop_superseded(&tx)?;
     tx.commit().map_err(unavailable)?;
@@ -1648,6 +1668,11 @@ pub fn index_status(
     let records = eligible(&tx, |id| access.as_ref().is_none_or(|a| a.allows(id)))?;
     let rows = cached_rows(&tx, &scope, profile.dimensions)?;
     let state = read_state(&tx, profile)?;
+    let refreshes = Requests::load(&tx)?;
+    let requested = records
+        .iter()
+        .filter(|r| refreshes.pending(&r.id, r.revision))
+        .count();
     let (mut indexed, mut partial, mut unembeddable, mut failed, mut pending) = (0, 0, 0, 0, 0);
     let mut failed_ids = Vec::new();
     for r in &records {
@@ -1696,7 +1721,8 @@ pub fn index_status(
         "failures": failed_ids,
         "staleVectors": if access.is_none() {json!(stale)} else {Value::Null},
         "progress": if eligible == 0 {1.0} else {done as f64 / eligible as f64},
-        "complete": pending == 0 && failed == 0,
+        "complete": pending == 0 && failed == 0 && requested==0,
+        "requestedRefreshes": requested,
         "lastRunAt": state.last_run_at,
         "lastSuccessAt": state.last_success_at,
         // A custom encoder's diagnostic may quote a different caller's record.

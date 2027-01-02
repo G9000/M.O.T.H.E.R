@@ -476,6 +476,7 @@ pub(super) fn is_read(name: &str) -> bool {
     matches!(
         name,
         "mother_list_tags"
+            | "mother_gardening_scan"
             | "mother_list_archived_memories"
             | "mother_search_tags"
             | "mother_find_moment"

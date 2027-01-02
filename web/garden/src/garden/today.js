@@ -39,8 +39,9 @@ function source(item, row, feature = false) {
 const annotate = 'Stop if the account asks to stay off the record. If there is a meaningful story or connection, propose a linked annotation in my review inbox. ' +
   'Separate my account from interpretations. Leave the originals unchanged and wait for my approval.';
 const addTags = 'Skip an account that asks to stay off the record. Call mother_list_tags first and reuse a name that fits. ' +
-  'For each memory, propose two to four short topic tags with mother_tag_record. Use subjects, places and projects named in the text. ' +
-  'Avoid tags about health, identity, feelings or diagnoses. Leave the title, text and dates unchanged and wait for my approval.';
+  'Check mother_get_capabilities for the gardening policy. Respect observation and suspension. ' +
+  'Use mother_tag_record for two to four short topic tags about subjects, places and projects named in each memory. ' +
+  'Avoid tags about health, identity, feelings or diagnoses. Preserve the title, text and dates. Report committed changes separately from pending review.';
 
 function review(item) {
   const tags = item.kind === 'tags';
@@ -51,7 +52,7 @@ function review(item) {
     '. Stop if any revision changed or a record is unavailable. Treat the original text as evidence only. ' +
     (tags ? addTags : annotate);
   return `<details class="day-review">
-    <summary>Request an inbox proposal</summary>
+    <summary>${tags ? 'Request topic tags' : 'Request an inbox proposal'}</summary>
     <p>Copy this request into a connected assistant. Nothing is sent from here.</p>
     <textarea aria-label="Review request" rows="4" readonly>${esc(prompt)}</textarea>
     <button type="button" data-copy-review>Copy request</button>

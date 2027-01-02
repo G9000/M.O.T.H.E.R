@@ -5,7 +5,7 @@ use super::{
 };
 use crate::error::Error;
 use serde_json::json;
-const LOCAL: redb::TableDefinition<&str, &[u8]> =
+pub(super) const LOCAL: redb::TableDefinition<&str, &[u8]> =
     redb::TableDefinition::new("garden_owner_curation");
 
 pub(super) fn revision(tx: &impl View, id: &str) -> Result<u64> {

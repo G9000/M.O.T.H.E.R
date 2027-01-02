@@ -1345,3 +1345,59 @@ fn releasing_an_idle_model_is_a_no_op_when_none_is_loaded() {
     let search = NativeSearch::new(f.dir.path().join("missing-local-model"));
     assert!(!search.release_idle(std::time::Duration::ZERO));
 }
+
+#[test]
+fn gardener_refreshes_only_the_requested_revision_and_can_cancel_before_publication() {
+    let f = Fixture::new();
+    let encoder = Synthetic::default();
+    let status = || index_status(&f.store, Some(&f.codex), &encoder.profile()).unwrap();
+    let op = || Uuid::new_v4().to_string();
+    let policy = json!({"workspaceId":f.workspace,"generation":f.generation,"operationId":op(),
+        "expectedRevision":0,"clientId":f.codex.client_id,"mode":"autonomous","suspended":false,
+        "operations":["reindex"],"personal":false,"unclassified":true,"workspaces":[]});
+    let r = f.write(&f.chatgpt, "Blue pottery", "source");
+    let other = f.write(&f.chatgpt, "Another story", "source");
+    f.store.set_gardening_policy(policy).unwrap();
+    encoder.fail.store(true, Ordering::SeqCst);
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().failed, 2);
+    encoder.fail.store(false, Ordering::SeqCst);
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().indexed, 0);
+    let request = |revision: u64| {
+        json!({"workspaceId":f.workspace,"generation":f.generation,
+        "operationId":op(),"id":r["id"],"expectedRevision":1,"expectedCurationRevision":revision,"action":"reindex"})
+    };
+    let refresh = |args| {
+        f.store
+            .v1_call(&f.codex, "mother_organize_memory", args)
+            .unwrap()
+    };
+    let args = request(0);
+    let receipt = refresh(args.clone());
+    assert_eq!(receipt["gardening"]["status"], "committed");
+    assert_eq!(receipt["lifecycle"]["indexRefresh"], "requested");
+    assert_eq!(status()["requestedRefreshes"], 1);
+    let undo = |receipt: &Value| {
+        f.store.undo_gardening(json!({"workspaceId":f.workspace,
+        "generation":f.generation,"operationId":op(),"activityId":receipt["gardening"]["activityId"]}))
+    };
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().indexed, 1);
+    assert_eq!(status()["requestedRefreshes"], 0);
+    assert_eq!(status()["failures"][0]["id"], other["id"]);
+    assert_eq!(refresh(args), receipt);
+    assert_eq!(status()["requestedRefreshes"], 0);
+    assert_eq!(undo(&receipt).unwrap_err().code(), "CONFLICT");
+    let cancel = refresh(request(1));
+    assert_eq!(undo(&cancel).unwrap()["gardening"]["status"], "undone");
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().indexed, 0);
+    assert_eq!(status()["requestedRefreshes"], 0);
+    refresh(request(3));
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().indexed, 1);
+    refresh(request(4));
+    f.revise(&f.chatgpt, &r, "No longer in ordinary recall.", "retracted");
+    assert_eq!(index_with(&f.store, &encoder, 2).unwrap().indexed, 0);
+    assert_eq!(status()["requestedRefreshes"], 0);
+    assert_eq!(encoder.passages.load(Ordering::SeqCst), 2);
+    let bundle = f.dir.path().join("backup");
+    f.store.backup_to(&bundle).unwrap();
+    GardenStore::verify_backup(&bundle).unwrap();
+}

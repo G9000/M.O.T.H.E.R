@@ -58,11 +58,12 @@ export function connections(r, available = (_id) => true, limit = Infinity) {
   if (r.primaryMemory) add(r.primaryMemory, 'primary');
   for (const record of r.references) add(record, 'outgoing');
   for (const record of r.referencedBy) add(record, 'incoming');
+  for (const record of r.relatedMemories ?? []) add(record, 'related');
   if (!links.size) return '';
   const letters = new Set(r.witnessAccounts.filter(w => w.relation !== 'self').map(w => w.recordId));
-  const link = ({ record: b, incoming, outgoing, primary }) => {
+  const link = ({ record: b, incoming, outgoing, primary, related }) => {
     const relation = primary ? 'Consolidated into' : incoming && outgoing ? 'Linked both ways' : outgoing ? 'References' :
-      letters.has(b.id) ? 'Reflection on this memory' : 'Mentioned by';
+      letters.has(b.id) ? 'Reflection on this memory' : related && !incoming ? 'Related memory' : 'Mentioned by';
     const retired = ['retracted', 'superseded', 'cancelled'].includes(b.status);
     const flag = b.lifecycle?.state === 'archived' ? ' · Archived' : b.sourceReview ? ' · Source review needed' : retired ? ` · ${b.status}` : '';
     return `<button data-read="${esc(b.id)}">

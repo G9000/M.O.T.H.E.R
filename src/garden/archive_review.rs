@@ -1,9 +1,8 @@
 //! A lifecycle proposal uses the v1 inbox and its receipts, without a replacement draft.
-use super::super::{PENDING, PRINCIPALS, PROPOSALS, V1_META, narrow_privacy, not_found};
+use super::super::{PENDING, PRINCIPALS, PROPOSALS, gardener, not_found};
 use super::{
-    Action, Auth, Batch, ClientAccess, Error, Principal, Result, Settings, Value, View,
-    WriteTransaction, authorize, contracts, identity, inbox, invalid, memory, memory_controls, put,
-    string,
+    Action, Batch, ClientAccess, Error, Principal, Result, Settings, Value, View, WriteTransaction,
+    authorize, contracts, identity, inbox, invalid, memory, memory_controls, put, string,
 };
 use chrono::SecondsFormat;
 use serde_json::json;
@@ -13,12 +12,16 @@ fn pending(actor: &str, request: &Value, batch: &Batch, id: &str, at: &str) -> V
     let verb = match batch.action {
         Action::Archive => "Archive",
         Action::Restore => "Restore",
+        Action::Classify => "Classify",
+        Action::Link => "Link",
+        Action::Unlink => "Unlink",
+        Action::Reindex => "Reindex",
     };
     let n = batch.items.len();
     let title = format!("{verb} {n} {}", if n == 1 { "memory" } else { "memories" });
     json!({"id":id,"revision":1,"status":"pending","title":title,"actor":actor,
         "workspaceId":request["workspaceId"],"generation":request["generation"],
-        "source":"Memory lifecycle review","lifecycle":batch,
+        "source":if batch.organizing() {"Memory organization review"} else {"Memory lifecycle review"},"lifecycle":batch,
         "createdAt":at,"updatedAt":at,"receipt":null})
 }
 
@@ -68,6 +71,17 @@ pub(in super::super) fn proposal_details(
 ) -> Result<Value> {
     let batch = Batch::parse(&p["lifecycle"])?;
     batch.authorize(access)?;
+    for target in batch.targets() {
+        for id in std::iter::once(target.id).chain(target.peer) {
+            if gardener::excluded(&memory(tx, id)?) {
+                p["conflict"] = json!(true);
+                p["lifecycle"]["items"] = json!([]);
+                p["reviewItems"] = json!([]);
+                p["receipt"] = Value::Null;
+                return Ok(p);
+            }
+        }
+    }
     let settings = Settings::load(tx)?;
     p["conflict"] = json!(
         p["generation"] != workspace["generation"]
@@ -78,7 +92,7 @@ pub(in super::super) fn proposal_details(
         let r = memory(tx, &item.id)?;
         let mut row =
             json!({"id":item.id,"title":r["title"],"actor":r["actor"],"revision":r["revision"]});
-        if let Some(primary) = &item.consolidated_into {
+        if let Some(primary) = item.peer() {
             row["primaryTitle"] = memory(tx, &primary.id)?["title"].clone();
         }
         rows.push(row);
@@ -106,21 +120,9 @@ pub(in super::super) fn review(
             Error::domain("UNAUTHORIZED", "The proposer no longer has a grant.")
         })?)?;
     authorize(&proposer, true)?;
-    narrow_privacy(tx, &mut proposer)?;
     let destination = memory_controls::review_destination(tx, p)?;
-    let binding = tx.optional_get(V1_META, &format!("memoryProposal/{}", string(p, "id")?))?;
-    let auth = Auth {
-        client_id: actor.to_owned(),
-        token: String::new(),
-        conversation_id: binding
-            .as_ref()
-            .and_then(|b| b["conversationId"].as_str())
-            .map(str::to_owned),
-    };
-    memory_controls::narrow(tx, &auth, &mut proposer)?;
     let batch = Batch::parse(&p["lifecycle"])?;
-    batch.authorize(&proposer.access)?;
-    batch.check_destination(tx, destination.as_ref())?;
+    gardener::review_access(tx, p, &mut proposer, &batch.targets(), destination.as_ref())?;
     let at = clock.now().to_rfc3339_opts(SecondsFormat::Millis, true);
     batch.apply(tx, request, inbox::OWNER, &at).map(Some)
 }
@@ -165,7 +167,7 @@ fn verify_request(tx: &impl View, request: &Value) -> Result<Batch> {
             .as_u64()
             .unwrap_or_default()
             < item.expected_revision
-            || matches!(&item.consolidated_into, Some(primary) if memory(tx,&primary.id)?["revision"].as_u64().unwrap_or_default() < primary.expected_revision)
+            || matches!(item.peer(), Some(primary) if memory(tx,&primary.id)?["revision"].as_u64().unwrap_or_default() < primary.expected_revision)
         {
             return Err(invalid(
                 "Archive operation references an unavailable revision.",

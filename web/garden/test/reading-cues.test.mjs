@@ -68,16 +68,18 @@ test('links keep their direction, review cues and visibility, even with duplicat
     referencedBy:[{id:'c',title:'Mutual'}, {id:'e',title:'Letter'}, {id:'f',title:'Source',sourceReview:true},
       {id:'g',title:'Outside this selection'}],
     witnessAccounts:[{recordId:'e',relation:'incoming'}],
+    relatedMemories:[{id:'b',title:'Also linked'}, {id:'h',title:'Same pottery class'}, {id:'g',title:'Outside this selection'}],
   };
   const html = connections(related, id => id !== 'g');
-  assert.equal(html.match(/data-read=/g).length, 4);
+  assert.equal(html.match(/data-read=/g).length, 5);
+  assert.match(html, /Related memory<\/small><b>Same pottery class/);
   assert.doesNotMatch(html, /Hidden|Outside this selection|A memory|<b><b>/);
   assert.match(html, /References<\/small><b>&lt;b&gt;&amp;/);
   assert.match(html, /Linked both ways<\/small><b>Mutual/);
   assert.match(html, /Reflection on this memory<\/small><b>Letter/);
   assert.match(html, /Mentioned by · Source review needed/);
   assert.equal(connections(related, () => false), '');
-  assert.match(connections(related, undefined, 1), /Showing 1 of 5/);
+  assert.match(connections(related, undefined, 1), /Showing 1 of 6/);
 });
 
 test('the reader offers only adjacent authorized titles and remembers a link outside the sequence', () => {

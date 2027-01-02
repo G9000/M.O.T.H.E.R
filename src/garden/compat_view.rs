@@ -487,7 +487,7 @@ impl GardenStore {
                 }
                 crate::tags::copy(&r, &mut out);
                 if view.is_some() {
-                    out["memorySpace"] = json!(memory_space(&r));
+                    out["memorySpace"] = json!(settings.space(&r));
                 }
                 if let Some(safety) = &safety {
                     safety.label(id, &mut out);

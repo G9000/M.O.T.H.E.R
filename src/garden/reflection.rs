@@ -66,7 +66,7 @@ fn prepare(
 ) -> Result<()> {
     for r in records {
         r["area"] = json!(area(r));
-        r["memorySpace"] = json!(view::memory_space(r));
+        r["memorySpace"] = json!(settings.space(r));
         r["eventDate"] = settings
             .date(contracts::string(r, "id")?)
             .unwrap_or(Value::Null);

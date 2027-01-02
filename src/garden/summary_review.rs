@@ -1,67 +1,21 @@
 //! Project the freshness of derived accounts from their explicit record references.
 //! Canonical records, history and proposal receipts are never changed by a read.
-use super::{
-    ClientAccess, PROPOSALS, RECORDS, Result, Value, View, inbox, record, settings, unavailable,
-};
+use super::{ClientAccess, RECORDS, Result, Value, View, record, settings, unavailable};
 use redb::ReadableTable;
 use serde_json::json;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 fn derived(r: &Value) -> bool {
     r["kind"] == "checkpoint" || (r["kind"] == "memory" && r["basis"] == "model_inference")
 }
 
-type RevisionBindings = HashMap<(String, u64), HashMap<String, u64>>;
 #[derive(Default)]
 pub(super) struct Review {
-    bindings: Option<RevisionBindings>,
+    history: super::gardener::origin::History,
 }
 
 impl Review {
-    /// Reviewed gardening proposals preserve the exact source revision the owner accepted.
-    fn bound_revision(&mut self, tx: &impl View, summary: &Value, id: &str) -> Result<Option<u64>> {
-        if summary["actor"] != inbox::OWNER_ACTOR {
-            return Ok(None);
-        }
-        if self.bindings.is_none() {
-            let mut index = HashMap::new();
-            for prop in tx.values(PROPOSALS)? {
-                if prop["status"] != "saved" {
-                    continue;
-                }
-                let written = &prop["receipt"]["receipt"]["record"];
-                let (Some(key), Some(rev)) = (written["id"].as_str(), written["revision"].as_u64())
-                else {
-                    continue;
-                };
-                if let Some(bindings) =
-                    crate::gardening::bindings(prop["source"].as_str().unwrap_or_default())?
-                {
-                    index.insert(
-                        (key.to_owned(), rev),
-                        bindings
-                            .into_iter()
-                            .map(|(id, v)| (id.to_owned(), v))
-                            .collect(),
-                    );
-                }
-            }
-            self.bindings = Some(index);
-        }
-        Ok(self
-            .bindings
-            .as_ref()
-            .and_then(|i| {
-                i.get(&(
-                    summary["id"].as_str()?.to_owned(),
-                    summary["revision"].as_u64()?,
-                ))
-            })
-            .and_then(|b| b.get(id))
-            .copied())
-    }
-
     pub(super) fn annotate(
         &mut self,
         tx: &impl View,
@@ -118,14 +72,22 @@ impl Review {
                 };
                 let rev = source["revision"].as_u64().unwrap_or(1);
                 let retired = !super::recallable(&source);
+                let evidence = self.history.author(tx, &source)?;
+                let changed_at = evidence.revision;
                 let needs_review = if retired {
                     true
-                } else if rev == 1 {
+                } else if changed_at == 1 {
                     false
                 } else {
-                    match self.bound_revision(tx, &summary, id)? {
-                        Some(bound) => bound != rev,
-                        None => source["updatedAt"].as_str() >= summary["updatedAt"].as_str(),
+                    let account = self.history.author(tx, &summary)?;
+                    let binding = crate::gardening::bindings(
+                        account.attribution.as_str().unwrap_or_default(),
+                    )?
+                    .and_then(|items| items.into_iter().find(|(key, _)| *key == id))
+                    .map(|(_, revision)| revision);
+                    match binding {
+                        Some(bound) => bound < changed_at || bound > rev,
+                        None => evidence.written_at.as_str() >= account.written_at.as_str(),
                     }
                 };
                 if needs_review {

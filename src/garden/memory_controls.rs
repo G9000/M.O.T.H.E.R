@@ -142,6 +142,11 @@ pub(super) fn owner_areas(tx: &impl View) -> Result<impl Fn(&Value) -> Area> {
     Ok(move |record: &Value| classified(&policy, record).map_or(Area::Unclassified, |d| d.area))
 }
 
+pub(super) fn destinations(tx: &impl View) -> Result<impl Fn(&Value) -> Destination> {
+    let policy = load(tx)?;
+    Ok(move |record: &Value| destination(&policy, record))
+}
+
 pub(super) fn require_destination(
     tx: &impl View,
     target: &Destination,

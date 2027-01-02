@@ -1,5 +1,7 @@
 # Agent trust for media attachments
 
+For tagging, organization, duplicate consolidation, working notes and local indexing, use the separate [memory gardening policy](memory-gardening.md). The attachment mode named `autonomous_gardening` below applies only to media. Neither policy grants authority over the other.
+
 A credential's **grant** decides what an agent may do. A **trust policy** decides which of the agent's authorized media attachments still wait in owner review. Trust never adds a scope, and agents can't read or change another agent's policy, or change their own.
 
 ## Modes
